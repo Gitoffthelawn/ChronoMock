@@ -9316,8 +9316,8 @@
     "name": "r4-4b N37b calendar id",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "    check_declared_id(\"calendar\", path.display(), &calendar.id, id)?;\n",
+        "file": "crates/dates/src/calendar_file.rs",
+        "from": "    check_declared_id(\"calendar\", &file, &calendar.id, id)?;\n",
         "to": ""
       }
     ],
@@ -18952,7 +18952,7 @@
     "name": "r5-6a P12 a file --calendar refuses is listed",
     "edits": [
       {
-        "file": "crates/cli/src/calendar_catalogue.rs",
+        "file": "crates/dates/src/calendar_catalogue.rs",
         "from": "        Err(reason) => Err(RefusedJson { file, id: Some(stem), reason }),",
         "to": "        Err(_) => Ok(CalendarEntryJson { file, id: stem, country: String::new(), name: None }),"
       }
@@ -18971,9 +18971,9 @@
     "name": "r5-6a P12 a title is read without the checks --calendar makes",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "    let (_, text) = read_calendar_at(path, id)?;",
-        "to": "    let _ = id; let text = read_catalogue_file(path)?;"
+        "file": "crates/dates/src/calendar_catalogue.rs",
+        "from": "        read_calendar(&text, &stem, &place)?;\n",
+        "to": ""
       }
     ],
     "runner": "rust",

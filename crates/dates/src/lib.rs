@@ -15,6 +15,10 @@ pub mod calc;
 /// the crate-private civil primitives.
 pub mod calendar;
 
+/// The calendar catalogue, `chronomock.calendars/1`: every calendar of a folder, in one shape for every
+/// surface.
+pub mod calendar_catalogue;
+
 /// The calendar file, `chronomock.calendar/1`: its schema, read strictly, and its checks.
 pub mod calendar_file;
 

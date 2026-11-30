@@ -1,0 +1,97 @@
+//! The calendar catalogue, `chronomock.calendars/1`: every calendar of a folder, in the one shape every
+//! surface reads (R5-D50, the pattern of ADR-22).
+//!
+//! The window offered three calendars written into its own code, and a preset whose market named a
+//! fourth left the calendar already picked in place without a word, so a business-day step counted
+//! in the wrong country (R5-P12). The engine is the one reader of the calendar files, so it is the one
+//! that says which there are. Each file of a calendar folder is read through [`read_calendar`] - the
+//! reader `--calendar` uses once it has found a file - and handed on as a calendar with its title, or
+//! as a refusal with the sentence `--calendar` gives for it. Listing the folder is the caller's: the
+//! program reads it off disk.
+//!
+//! The invariant is the point: a calendar is listed exactly when `calc --calendar <id>` counts in it.
+
+use serde::Serialize;
+
+use crate::calendar_file::{calendar_title, read_calendar};
+use crate::catalogue_file::is_valid_catalogue_id;
+
+/// The machine shape of the catalogue - additive fields only, like every other `chronomock.*/1`.
+pub const CALENDARS_SCHEMA: &str = "chronomock.calendars/1";
+
+/// The whole catalogue: where it was read from, the calendars it holds, and the files it left out.
+#[derive(Debug, Serialize)]
+pub struct CalendarCatalogueJson {
+    pub schema: &'static str,
+    pub dir: String,
+    pub calendars: Vec<CalendarEntryJson>,
+    pub refused: Vec<RefusedJson>,
+}
+
+impl CalendarCatalogueJson {
+    /// The catalogue read from the folder `dir`: the calendars it lists and the files it left out.
+    pub fn new(dir: String, calendars: Vec<CalendarEntryJson>, refused: Vec<RefusedJson>) -> Self {
+        CalendarCatalogueJson { schema: CALENDARS_SCHEMA, dir, calendars, refused }
+    }
+}
+
+/// One calendar, by the id `--calendar` takes, with what a person knows it by.
+#[derive(Debug, Serialize)]
+pub struct CalendarEntryJson {
+    pub file: String,
+    pub id: String,
+    pub country: String,
+    /// The file's own name for the calendar, absent when the file gives none.
+    pub name: Option<NameJson>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct NameJson {
+    pub en: String,
+    pub local: String,
+}
+
+/// A file the catalogue left out, with the sentence `--calendar` gives for it. `id` is the name the
+/// file is found by, absent when that name cannot be one.
+#[derive(Debug, Serialize)]
+pub struct RefusedJson {
+    pub file: String,
+    pub id: Option<String>,
+    pub reason: String,
+}
+
+/// One file of a calendar folder, listed or refused: `file` is its name, `place` how a refusal names it
+/// (its path), and `read` gives its text - asked only once the name is one `--calendar` can take, so a
+/// file that can never be named is never read.
+pub fn calendar_entry(
+    file: String,
+    place: impl std::fmt::Display,
+    read: impl FnOnce() -> Result<String, String>,
+) -> Result<CalendarEntryJson, RefusedJson> {
+    let stem = std::path::Path::new(&file).file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+    // `--calendar` takes an id, and an id is the file name - a name it refuses can never be used.
+    if !is_valid_catalogue_id(&stem) {
+        return Err(RefusedJson {
+            reason: format!(
+                "'{file}' cannot be named by --calendar - a calendar's file name is its id, made of letters, digits, '-' and '_'"
+            ),
+            file,
+            id: None,
+        });
+    }
+    // The title through the reader `--calendar` uses, one read of the file, so a calendar has a title
+    // here exactly when `calc --calendar <id>` can count in it.
+    let title = read().and_then(|text| {
+        read_calendar(&text, &stem, &place)?;
+        calendar_title(&text).map_err(|e| format!("{e} (in {place})"))
+    });
+    match title {
+        Ok(title) => Ok(CalendarEntryJson {
+            file,
+            id: stem,
+            country: title.country,
+            name: title.name.map(|(en, local)| NameJson { en, local }),
+        }),
+        Err(reason) => Err(RefusedJson { file, id: Some(stem), reason }),
+    }
+}

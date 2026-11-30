@@ -17,7 +17,7 @@
 use serde::Deserialize;
 
 use crate::calendar::{check_day, check_easter_offset, check_month, check_order, RuleError, EASTER_OFFSET_RANGE};
-use crate::catalogue_file::{from_object, json_refusal, refuse_hidden_characters};
+use crate::catalogue_file::{check_declared_id, from_object, json_refusal, refuse_hidden_characters};
 
 /// The schema field on its own, read before the rest of the file. A file written to a later version
 /// has to be refused as that - read strictly first, it would be refused over whichever of its new
@@ -218,6 +218,16 @@ struct TitleDto {
 pub fn calendar_title(text: &str) -> Result<CalendarTitle, String> {
     let title: TitleDto = from_object(text).map_err(|e| json_refusal("calendar", &e))?;
     Ok(CalendarTitle { country: title.country, name: title.name.map(|name| (name.en, name.local)) })
+}
+
+/// Read and check a calendar file from its text, found by the id `id` - the one way a calendar file is
+/// read: `--calendar` reads it so once it has found the file, and the calendar catalogue reads every
+/// file it lists so, which keeps a calendar listed exactly when `--calendar` counts in it. `file` is how
+/// a refusal names the file - its path, for a file read from disk.
+pub fn read_calendar(text: &str, id: &str, file: impl std::fmt::Display) -> Result<crate::calendar::Calendar, String> {
+    let calendar = calendar_from_text(text).map_err(|e| format!("{e} (in {file})"))?;
+    check_declared_id("calendar", &file, &calendar.id, id)?;
+    Ok(calendar)
 }
 
 /// The largest number of holidays a calendar may declare - see the note where it is enforced. The

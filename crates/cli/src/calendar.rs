@@ -5,8 +5,8 @@
 //! catalogue (beside itself, then the working directory), the size and the byte order mark of a file
 //! read from disk, and the words after a catalogue command.
 
-use chronomock::calendar_file::{calendar_from_text, calendar_title, CalendarTitle};
-use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id};
+use chronomock::calendar_file::read_calendar;
+use chronomock::catalogue_file::is_valid_catalogue_id;
 
 /// Locate `<kind>/<id>.json` - the shared lookup behind calendars and presets.
 ///
@@ -153,26 +153,13 @@ pub(crate) fn load_calendar(id: &str) -> Result<chronomock::calendar::Calendar, 
     load_calendar_at(&path, id)
 }
 
-/// Load and validate the calendar file at `path`, found as `id`. Apart from the lookup, so a caller
-/// can tell a calendar that is not there from one that is there and cannot be used (R5-D5, item 2).
+/// Load and validate the calendar file at `path`, found as `id`: read off disk, then read the one way a
+/// calendar file is read ([`chronomock::calendar_file::read_calendar`]), as the calendar catalogue reads
+/// every file it lists. Apart from the lookup, so a caller can tell a calendar that is not there from one
+/// that is there and cannot be used (R5-D5, item 2).
 pub(crate) fn load_calendar_at(path: &std::path::Path, id: &str) -> Result<chronomock::calendar::Calendar, String> {
-    read_calendar_at(path, id).map(|(calendar, _)| calendar)
-}
-
-/// The title of the calendar file at `path`, found as `id`, or the refusal `--calendar` gives for the
-/// same file. Through the reader [`load_calendar_at`] uses, one read of the file, so a calendar has a
-/// title here exactly when `calc --calendar <id>` can count in it.
-pub(crate) fn calendar_title_at(path: &std::path::Path, id: &str) -> Result<CalendarTitle, String> {
-    let (_, text) = read_calendar_at(path, id)?;
-    calendar_title(&text).map_err(|e| format!("{e} (in {})", path.display()))
-}
-
-/// Read, validate and match the id of the calendar file at `path`, keeping the text it was read from.
-fn read_calendar_at(path: &std::path::Path, id: &str) -> Result<(chronomock::calendar::Calendar, String), String> {
     let text = read_catalogue_file(path)?;
-    let calendar = calendar_from_text(&text).map_err(|e| format!("{e} (in {})", path.display()))?;
-    check_declared_id("calendar", path.display(), &calendar.id, id)?;
-    Ok((calendar, text))
+    read_calendar(&text, id, path.display())
 }
 
 /// What a catalogue command (`chrono presets`, `chrono calendars`) was asked for: a folder to read in
@@ -259,6 +246,8 @@ fn read_catalogue_text(file: impl std::io::Read, size: u64, path: &std::path::Pa
 mod tests {
     use super::*;
     use crate::testutil::read_data;
+    use chronomock::calendar_file::calendar_from_text;
+    use chronomock::catalogue_file::check_declared_id;
 
     /// A catalogue file is outside input, and `read_to_string` on it was the last unbounded read in
     /// this tool. The size is checked BEFORE the read, so a file that cannot be a catalogue never has
