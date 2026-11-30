@@ -5,7 +5,7 @@
 //! than a date, so the same file answers differently on different days - `resolve_parameters` and
 //! `resolve_moment` turn it into a concrete moment.
 //!
-//! The step grammar it accepts is `crate::grammar`, the same one the calculator flags use. As with
+//! The step grammar it accepts is `chronomock::grammar`, the same one the calculator flags use. As with
 //! the calendar reader, this consumer owns the I/O and the serde and the core engine stays pure.
 //!
 //! 🔴 SECURITY (docs/04 4.1): a preset describes TIME, never a TARGET. The schema has no path field,
@@ -26,7 +26,7 @@ use chronomock::filetime_utc_to_wall;
 use chrono_proto::TimeModeKind;
 
 use crate::calendar::{catalogue_search_places, check_declared_id, find_catalogue_file, is_valid_catalogue_id};
-use crate::grammar::{parse_nearest, parse_set_time, parse_snap, parse_unit, unknown_unit};
+use chronomock::grammar::{parse_nearest, parse_set_time, parse_snap, parse_unit, unknown_unit};
 use crate::zone::parse_zone_to_bias;
 /// A parsed preset: its declared parameters and its RAW moment (docs/04 4.3), not yet resolved to a
 /// `MomentExpr` - because a parametric base/shift needs values (`--param` / `default`) that the file

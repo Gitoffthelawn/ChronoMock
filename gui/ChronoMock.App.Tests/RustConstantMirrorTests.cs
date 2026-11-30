@@ -273,7 +273,7 @@ public class RustConstantMirrorTests
     [Fact]
     public void The_builders_words_are_the_codes_the_engine_writes_in_the_catalogue()
     {
-        var grammar = ReadRustSource("crates", "cli", "src", "grammar.rs");
+        var grammar = ReadRustSource("crates", "dates", "src", "grammar.rs");
         var vm = new CalculatorViewModel(new CalcClient(() => "chrono"));
 
         Assert.Equal(ArmWords(grammar, "unit_code").Order(), vm.Units.Select(u => u.Token).Order());

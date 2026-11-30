@@ -4,7 +4,7 @@
 //! one is `chronomock.calc/1`, which the GUI reads over the same boundary the substitution side uses
 //! (ADR-6). Both come from the same evaluation, so they cannot disagree.
 //!
-//! The step grammar is `crate::grammar` - the same parser the preset reader uses.
+//! The step grammar is `chronomock::grammar` - the same parser the preset reader uses.
 //!
 //! The calculator surface of the shared step grammar (docs/04 section 4.3). The driver parses typed
 //! flags into a canonical `MomentExpr`, resolves "now" for a today/now base (the core stays pure and
@@ -24,7 +24,7 @@ use chronomock::calc::{Base, EvalContext, EvalError, MomentExpr, Sign, Step};
 use chronomock::filetime_utc_to_wall;
 
 use crate::cli::{flag_value, print_calc_usage};
-use crate::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap};
+use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap};
 use crate::output::{diag, out, outln, Stream};
 use crate::preset::{load_for, load_market_calendar, PresetRefusal, PresetStage, Surface};
 use crate::zone::{format_bias, now_filetime_utc, parse_zone_to_bias, session_zone_default};

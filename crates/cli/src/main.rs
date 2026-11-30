@@ -14,8 +14,8 @@
 //!   * `chrono __cdp-*` - hidden diagnostic probes for the Chromium path ([`cdp_probe`]).
 //!
 //! This file is the dispatcher and nothing else. Everything it names lives in a module
-//! beside it, and the direction of the dependencies between them is the point: the
-//! grammar knows nothing of the calculator, the calculator nothing of the driver, and
+//! beside it, and the direction of the dependencies between them is the point: the date
+//! library knows nothing of the calculator, the calculator nothing of the driver, and
 //! neither of them anything of the mechanism.
 
 /// `chrono calc` - the date calculator.
@@ -51,8 +51,6 @@ mod embedded_bridge;
 mod events;
 /// Applications on Mozilla's Gecko engine and their sandbox (ADR-28).
 mod gecko;
-/// The step grammar shared by the calculator flags and the preset reader.
-mod grammar;
 /// Writing to the caller without ever crashing on a reader that left.
 mod output;
 mod own_path;

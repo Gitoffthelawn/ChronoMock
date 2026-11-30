@@ -5,20 +5,20 @@
 //! sentence structural instead of a promise - the two callers cannot drift apart without meeting
 //! here first.
 
-use chronomock::calc::{Base, NearestTarget, Sign, SnapTarget, Step, Unit};
+use crate::calc::{Base, NearestTarget, Sign, SnapTarget, Step, Unit};
 
 /// Parse a `--base` value: the keywords `today`/`now`, or an absolute civil date-time.
-pub(crate) fn parse_base(raw: &str) -> Result<Base, String> {
+pub fn parse_base(raw: &str) -> Result<Base, String> {
     match raw {
         "today" => Ok(Base::Today),
         "now" => Ok(Base::Now),
-        _ => Ok(Base::Absolute(chronomock::calc::parse_civil_datetime(raw)?)),
+        _ => Ok(Base::Absolute(crate::calc::parse_civil_datetime(raw)?)),
     }
 }
 
 /// Parse a `--shift` value `±N<unit>` into a shift step. The sign is mandatory - the
 /// unit accepts short codes and full names. Minute stays `m` - month is `mo`, never `m`.
-pub(crate) fn parse_shift(raw: &str) -> Result<Step, String> {
+pub fn parse_shift(raw: &str) -> Result<Step, String> {
     let sign = match raw.as_bytes().first() {
         Some(b'+') => Sign::Plus,
         Some(b'-') => Sign::Minus,
@@ -51,7 +51,7 @@ const UNITS: [Unit; 9] = [
 /// The refusal of a unit this grammar does not read, with the units it does (R5-D5, item 3). `snap`
 /// and `nearest` already listed their targets, and `--shift +2mth` left the reader to guess. The list
 /// comes from [`unit_code`], so a unit added there is listed here too.
-pub(crate) fn unknown_unit(token: &str) -> String {
+pub fn unknown_unit(token: &str) -> String {
     let codes: Vec<&str> = UNITS.iter().map(|&u| unit_code(u)).collect();
     format!("unknown unit '{token}' (use {} - m is minutes, mo is months)", codes.join(", "))
 }
@@ -59,7 +59,7 @@ pub(crate) fn unknown_unit(token: &str) -> String {
 /// Map a unit token (short code or full name) to a canonical unit. 🔴 `m` is minutes,
 /// `mo` is months - never conflate them (the substitution `--at` delta already uses `m`
 /// for minutes, so calc keeps the same convention).
-pub(crate) fn parse_unit(s: &str) -> Option<Unit> {
+pub fn parse_unit(s: &str) -> Option<Unit> {
     Some(match s {
         "s" | "sec" | "secs" | "seconds" => Unit::Seconds,
         "m" | "min" | "mins" | "minutes" => Unit::Minutes,
@@ -75,7 +75,7 @@ pub(crate) fn parse_unit(s: &str) -> Option<Unit> {
 }
 
 /// The sign a shift is written with - the inverse of the first character [`parse_shift`] reads.
-pub(crate) fn sign_code(sign: Sign) -> &'static str {
+pub fn sign_code(sign: Sign) -> &'static str {
     match sign {
         Sign::Plus => "+",
         Sign::Minus => "-",
@@ -86,7 +86,7 @@ pub(crate) fn sign_code(sign: Sign) -> &'static str {
 /// token the window's step builder offers. The preset catalogue writes every unit this way, so the
 /// window never has to know that `month`, `months` and `mo` are one unit (R4-S22). No catch-all arm:
 /// a new unit cannot be added without its code.
-pub(crate) fn unit_code(unit: Unit) -> &'static str {
+pub fn unit_code(unit: Unit) -> &'static str {
     match unit {
         Unit::Seconds => "s",
         Unit::Minutes => "m",
@@ -102,7 +102,7 @@ pub(crate) fn unit_code(unit: Unit) -> &'static str {
 
 /// The code a snap target is written with - the inverse of [`parse_snap`], for the same reason as
 /// [`unit_code`].
-pub(crate) fn snap_code(target: SnapTarget) -> &'static str {
+pub fn snap_code(target: SnapTarget) -> &'static str {
     match target {
         SnapTarget::StartOfMonth => "som",
         SnapTarget::EndOfMonth => "eom",
@@ -115,7 +115,7 @@ pub(crate) fn snap_code(target: SnapTarget) -> &'static str {
 
 /// The code a nearest target is written with - the inverse of [`parse_nearest`]. The leap day keeps
 /// its long form, which is the one the window's builder has always sent.
-pub(crate) fn nearest_code(target: NearestTarget) -> &'static str {
+pub fn nearest_code(target: NearestTarget) -> &'static str {
     match target {
         NearestTarget::NextBusinessDay => "nbd",
         NearestTarget::PrevBusinessDay => "pbd",
@@ -124,7 +124,7 @@ pub(crate) fn nearest_code(target: NearestTarget) -> &'static str {
 }
 
 /// Parse a `--snap` target token (full or short form) into a typed target.
-pub(crate) fn parse_snap(raw: &str) -> Result<SnapTarget, String> {
+pub fn parse_snap(raw: &str) -> Result<SnapTarget, String> {
     Ok(match raw {
         "start-of-month" | "som" => SnapTarget::StartOfMonth,
         "end-of-month" | "eom" => SnapTarget::EndOfMonth,
@@ -139,7 +139,7 @@ pub(crate) fn parse_snap(raw: &str) -> Result<SnapTarget, String> {
 }
 
 /// Parse a `--nearest` target token into a typed target.
-pub(crate) fn parse_nearest(raw: &str) -> Result<NearestTarget, String> {
+pub fn parse_nearest(raw: &str) -> Result<NearestTarget, String> {
     Ok(match raw {
         "next-business-day" | "nbd" => NearestTarget::NextBusinessDay,
         "prev-business-day" | "previous-business-day" | "pbd" => NearestTarget::PrevBusinessDay,
@@ -154,14 +154,14 @@ pub(crate) fn parse_nearest(raw: &str) -> Result<NearestTarget, String> {
 
 /// Parse a `--set-time` value `HH:MM:SS`. Field ranges are validated in the core
 /// evaluator (BadSetTime), so parsing only checks the shape and numeric form here.
-pub(crate) fn parse_set_time(raw: &str) -> Result<Step, String> {
+pub fn parse_set_time(raw: &str) -> Result<Step, String> {
     let p: Vec<&str> = raw.split(':').collect();
     if p.len() != 3 {
         return Err(format!("set-time must be HH:MM:SS, got '{raw}'"));
     }
-    // Digits only, for the reason `chronomock::is_ascii_digits` gives: the parse alone took `+23` as
+    // Digits only, for the reason `crate::is_ascii_digits` gives: the parse alone took `+23` as
     // an hour (R4-N34).
-    if !p.iter().all(|f| chronomock::is_ascii_digits(f)) {
+    if !p.iter().all(|f| crate::is_ascii_digits(f)) {
         return Err(format!("set-time must be HH:MM:SS in digits, got '{raw}'"));
     }
     let hour = p[0].parse().map_err(|_| format!("bad hour in set-time '{raw}'"))?;

@@ -14,6 +14,10 @@ pub mod calc;
 /// the crate-private civil primitives.
 pub mod calendar;
 
+/// The step grammar: one reader for the shift, snap, nearest, set-time and base words, shared by
+/// the calculator's flags and the preset files.
+pub mod grammar;
+
 /// Which characters do not show as themselves - judged once for the readers of calendars and presets
 /// and for quoting what a target says (R5-B1).
 pub mod text;

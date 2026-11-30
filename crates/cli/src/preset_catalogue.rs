@@ -25,7 +25,7 @@ use chronomock::calc::{Base, CivilDateTime, Step, Unit};
 use serde::Serialize;
 
 use crate::calendar::{find_catalogue_dir, is_valid_catalogue_id, parse_catalogue_args};
-use crate::grammar::{nearest_code, sign_code, snap_code, unit_code};
+use chronomock::grammar::{nearest_code, sign_code, snap_code, unit_code};
 use crate::output::{diag, out, outln};
 use crate::preset::{
     base_from, calendar_for_market, load_preset_at, step_from, variant_label, BaseDto, ParamKind, ParamValue,
@@ -403,7 +403,7 @@ fn render_catalogue(catalogue: &CatalogueJson) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grammar::{parse_nearest, parse_set_time, parse_shift, parse_snap};
+    use chronomock::grammar::{parse_nearest, parse_set_time, parse_shift, parse_snap};
     use crate::preset::resolve_moment;
     use crate::zone::parse_zone_to_bias;
     use chronomock::calc::{parse_civil_datetime, MomentExpr};

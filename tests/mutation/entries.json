@@ -6333,7 +6333,7 @@
     "name": "r4-18 month code full name",
     "edits": [
       {
-        "file": "crates/cli/src/grammar.rs",
+        "file": "crates/dates/src/grammar.rs",
         "from": "        Unit::Months => \"mo\",\n",
         "to": "        Unit::Months => \"month\",\n"
       }
@@ -6352,7 +6352,7 @@
     "name": "r4-18 snap code swapped",
     "edits": [
       {
-        "file": "crates/cli/src/grammar.rs",
+        "file": "crates/dates/src/grammar.rs",
         "from": "        SnapTarget::EndOfMonth => \"eom\",\n",
         "to": "        SnapTarget::EndOfMonth => \"som\",\n"
       }
@@ -6371,15 +6371,15 @@
     "name": "r4-18 nearest code unreadable",
     "edits": [
       {
-        "file": "crates/cli/src/grammar.rs",
+        "file": "crates/dates/src/grammar.rs",
         "from": "        NearestTarget::NextLeapDay => \"next-leap-day\",\n",
         "to": "        NearestTarget::NextLeapDay => \"next-business-day\",\n"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "grammar::tests::every_code_reads_back_as_the_value_it_names",
     "match": "exact",
@@ -6390,7 +6390,7 @@
     "name": "r4-18 sign reversed",
     "edits": [
       {
-        "file": "crates/cli/src/grammar.rs",
+        "file": "crates/dates/src/grammar.rs",
         "from": "        Sign::Plus => \"+\",\n        Sign::Minus => \"-\",\n",
         "to": "        Sign::Plus => \"-\",\n        Sign::Minus => \"+\",\n"
       }
@@ -17537,15 +17537,15 @@
     "name": "prop-k2 R4-N34 a sign in a set-time field is refused",
     "edits": [
       {
-        "file": "crates/cli/src/grammar.rs",
-        "from": "    if !p.iter().all(|f| chronomock::is_ascii_digits(f)) {",
+        "file": "crates/dates/src/grammar.rs",
+        "from": "    if !p.iter().all(|f| crate::is_ascii_digits(f)) {",
         "to": "    if p.iter().any(|f| f.is_empty()) {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "grammar::tests::properties::a_step_value_is_read_exactly_when_the_grammar_writes_it_so",
     "match": "exact",
