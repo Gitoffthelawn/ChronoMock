@@ -27,7 +27,8 @@ use crate::cli::{flag_value, print_calc_usage};
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap};
 use crate::output::{diag, out, outln, Stream};
 use crate::preset::{load_for, load_market_calendar, PresetRefusal, PresetStage, Surface};
-use crate::zone::{format_bias, now_filetime_utc, parse_zone_to_bias, session_zone_default};
+use crate::zone::{format_bias, now_filetime_utc, session_zone_default};
+use chronomock::grammar::parse_zone_to_bias;
 /// Parsed `chrono calc` arguments: a base, an ordered step list, and the session
 /// zone used to resolve a today/now base.
 pub(crate) struct CalcArgs {

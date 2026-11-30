@@ -28,7 +28,7 @@ use chrono_proto::TimeModeKind;
 use crate::calendar::{catalogue_search_places, find_catalogue_file};
 use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id};
 use chronomock::grammar::{parse_nearest, parse_set_time, parse_snap, parse_unit, unknown_unit};
-use crate::zone::parse_zone_to_bias;
+use chronomock::grammar::parse_zone_to_bias;
 /// A parsed preset: its declared parameters and its RAW moment (docs/04 4.3), not yet resolved to a
 /// `MomentExpr` - because a parametric base/shift needs values (`--param` / `default`) that the file
 /// alone does not carry. `resolve_parameters` + `resolve_moment` turn it into a concrete moment.

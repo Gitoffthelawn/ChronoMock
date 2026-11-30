@@ -16513,17 +16513,17 @@
     "name": "prop-k1 R4-N34 an inner plus is read as a digit",
     "edits": [
       {
-        "file": "crates/cli/src/zone.rs",
-        "from": "    if !chronomock::is_ascii_digits(h) {",
+        "file": "crates/dates/src/grammar.rs",
+        "from": "    if !crate::is_ascii_digits(h) {",
         "to": "    if h.is_empty() {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "zone::tests::properties::any_text_is_the_bias_it_writes_or_a_refusal",
+    "test": "grammar::tests::zone_properties::any_text_is_the_bias_it_writes_or_a_refusal",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -16532,17 +16532,17 @@
     "name": "prop-k1 the zone band reaches fifteen hours",
     "edits": [
       {
-        "file": "crates/cli/src/zone.rs",
+        "file": "crates/dates/src/grammar.rs",
         "from": "    if hours > 14 {",
         "to": "    if hours > 15 {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "zone::tests::properties::any_text_is_the_bias_it_writes_or_a_refusal",
+    "test": "grammar::tests::zone_properties::any_text_is_the_bias_it_writes_or_a_refusal",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -16551,17 +16551,17 @@
     "name": "prop-k1 the zone reader turns the sign the wrong way",
     "edits": [
       {
-        "file": "crates/cli/src/zone.rs",
+        "file": "crates/dates/src/grammar.rs",
         "from": "    Ok(-offset)\n}",
         "to": "    Ok(offset)\n}"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "zone::tests::properties::every_bias_in_the_band_reads_back_from_its_label",
+    "test": "grammar::tests::zone_properties::every_bias_in_the_band_reads_back_from_its_label",
     "match": "exact",
     "build": "",
     "notHere": ""

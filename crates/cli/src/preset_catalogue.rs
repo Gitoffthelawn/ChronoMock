@@ -406,7 +406,7 @@ mod tests {
     use super::*;
     use chronomock::grammar::{parse_nearest, parse_set_time, parse_shift, parse_snap};
     use crate::preset::resolve_moment;
-    use crate::zone::parse_zone_to_bias;
+    use chronomock::grammar::parse_zone_to_bias;
     use chronomock::calc::{parse_civil_datetime, MomentExpr};
 
     fn words(list: &[&str]) -> Vec<String> {

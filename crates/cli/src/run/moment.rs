@@ -517,7 +517,7 @@ mod tests {
     fn a_zone_step_in_a_preset_keeps_its_instant_in_the_session_zone() {
         use chronomock::calc::{CivilDateTime, SnapTarget};
         let base = CivilDateTime { year: 2030, month: 1, day: 15, hour: 0, minute: 0, second: 0 };
-        let kathmandu = crate::zone::parse_zone_to_bias("+05:45").expect("a zone");
+        let kathmandu = chronomock::grammar::parse_zone_to_bias("+05:45").expect("a zone");
         let mut moment = MomentExpr {
             base: Base::Absolute(base),
             steps: vec![Step::Zone(kathmandu), Step::Snap(SnapTarget::StartOfMonth)],
