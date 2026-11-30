@@ -1,8 +1,8 @@
 //! Test-only helpers shared by more than one module's tests.
 //!
-//! `read_data` reaches the REAL shipped `calendars/` and `presets/`, so the golden tests in
-//! `calendar.rs` and `preset.rs` run against what actually ships (RELEASE-004). One copy, because
-//! two copies of a path helper drift and then only one of them is wrong.
+//! `read_data` reaches the REAL shipped `calendars/` and `presets/`, in the date library's catalogue,
+//! so the golden tests here run against what actually ships (RELEASE-004). One copy per crate, because
+//! two copies of a path helper in one crate drift and then only one of them is wrong.
 
 // Read a shipped data file from the repo (CARGO_MANIFEST_DIR is crates/cli). The golden tests below
 // exercise the REAL calendars/ and presets/ that ship, through the real engine - so a typo in a

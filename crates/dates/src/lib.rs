@@ -1,9 +1,10 @@
 //! Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
 //!
 //! Pure: plain data in, plain values out. No clock, no zone of the host, no file and no I/O - the
-//! caller hands over "now" and the zone as data. That is what lets one engine serve the Chrono Mock
-//! program on Windows and run as a library on any system. It depends on nothing, and the dependency
-//! guard in `crates/cli/tests/hygiene.rs` keeps it that way.
+//! caller hands over "now" and the zone as data, and a calendar or a preset as the text of its file.
+//! That is what lets one engine serve the Chrono Mock program on Windows and run as a library on any
+//! system. It depends on serde alone, to read those files, and the dependency guard in
+//! `crates/cli/tests/hygiene.rs` keeps it that way.
 
 /// Date-arithmetic engine: the canonical step model shared by the calculator and the substitution
 /// moment grammar. A child module, so it may reuse the crate-private civil-date primitives below
@@ -13,6 +14,12 @@ pub mod calc;
 /// Business-day and holiday calendar engine (pure, data-driven). Like `calc`, a child module reusing
 /// the crate-private civil primitives.
 pub mod calendar;
+
+/// The calendar file, `chronomock.calendar/1`: its schema, read strictly, and its checks.
+pub mod calendar_file;
+
+/// A catalogue file - a calendar or a preset - read as JSON and refused in its author's words.
+pub mod catalogue_file;
 
 /// The step grammar: one reader for the shift, snap, nearest, set-time and base words, shared by
 /// the calculator's flags and the preset files.
@@ -25,6 +32,10 @@ pub mod text;
 /// What the random properties share - edges, a drawn calendar, a deadline, the weekly canary.
 #[cfg(test)]
 mod search;
+
+/// The shipped catalogue, read by the tests that check what actually ships.
+#[cfg(test)]
+mod testutil;
 
 /// The widest zone offset accepted, in minutes either side of UTC: 14:59.
 ///

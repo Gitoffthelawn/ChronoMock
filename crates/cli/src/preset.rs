@@ -25,7 +25,8 @@ use chronomock::calendar::Calendar;
 use chronomock::filetime_utc_to_wall;
 use chrono_proto::TimeModeKind;
 
-use crate::calendar::{catalogue_search_places, check_declared_id, find_catalogue_file, is_valid_catalogue_id};
+use crate::calendar::{catalogue_search_places, find_catalogue_file};
+use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id};
 use chronomock::grammar::{parse_nearest, parse_set_time, parse_snap, parse_unit, unknown_unit};
 use crate::zone::parse_zone_to_bias;
 /// A parsed preset: its declared parameters and its RAW moment (docs/04 4.3), not yet resolved to a
@@ -721,9 +722,9 @@ fn refuse_oversized(steps: usize, parameters: usize) -> Result<(), PresetError> 
 /// moment stays raw because a parametric base/shift needs values `resolve_parameters` supplies later -
 /// a non-parametric preset resolves trivially (empty values). Unknown major schema is refused.
 pub(crate) fn parse_preset(text: &str) -> Result<Preset, PresetError> {
-    crate::calendar::refuse_hidden_characters("preset", text).map_err(PresetError::BadFile)?;
+    chronomock::catalogue_file::refuse_hidden_characters("preset", text).map_err(PresetError::BadFile)?;
     let dto: PresetDto =
-        crate::calendar::from_object(text).map_err(|e| PresetError::BadFile(crate::calendar::json_refusal("preset", &e)))?;
+        chronomock::catalogue_file::from_object(text).map_err(|e| PresetError::BadFile(chronomock::catalogue_file::json_refusal("preset", &e)))?;
     if dto.schema != "chronomock.preset/1" {
         return Err(PresetError::BadFile(format!(
             "unsupported preset schema '{}' (this build reads chronomock.preset/1)",
@@ -1098,7 +1099,7 @@ pub(crate) fn load_preset_at(path: &std::path::Path, id: &str) -> Result<Preset,
         PresetError::NotBuilt(m) => PresetError::NotBuilt(in_file(m)),
         other => other,
     })?;
-    check_declared_id("preset", path, &preset.id, id).map_err(PresetError::BadFile)?;
+    check_declared_id("preset", path.display(), &preset.id, id).map_err(PresetError::BadFile)?;
     Ok(preset)
 }
 
@@ -1106,7 +1107,7 @@ pub(crate) fn load_preset_at(path: &std::path::Path, id: &str) -> Result<Preset,
 mod tests {
     use super::*;
     use chronomock::calc::SnapTarget;
-    use crate::calendar::calendar_from_text;
+    use chronomock::calendar_file::calendar_from_text;
     use crate::testutil::read_data;
 
     /// A trial-SHAPED preset (docs/04 4.2): a `date` parameter fills the base, a `duration` parameter
@@ -1750,7 +1751,7 @@ mod tests {
             let stem = path.file_stem().and_then(|s| s.to_str()).expect("a file name").to_string();
             let text = crate::calendar::read_catalogue_file(&path).unwrap_or_else(|e| panic!("{stem}: {e}"));
             let preset = parse_preset(&text).unwrap_or_else(|e| panic!("{stem}: {}", e.message()));
-            check_declared_id("preset", &path, &preset.id, &stem).unwrap_or_else(|e| panic!("{e}"));
+            check_declared_id("preset", path.display(), &preset.id, &stem).unwrap_or_else(|e| panic!("{e}"));
             seen += 1;
         }
         assert!(seen >= 14, "the fourteen shipped presets at least, found {seen}");

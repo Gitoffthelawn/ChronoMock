@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::calendar::{calendar_title_at, find_catalogue_dir, is_valid_catalogue_id, parse_catalogue_args};
+use crate::calendar::{calendar_title_at, find_catalogue_dir, parse_catalogue_args};
+use chronomock::catalogue_file::is_valid_catalogue_id;
 use crate::output::{diag, out, outln};
 
 /// The machine shape of the catalogue - additive fields only, like every other `chronomock.*/1`.

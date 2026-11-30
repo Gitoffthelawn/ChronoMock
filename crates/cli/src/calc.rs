@@ -477,7 +477,7 @@ pub(crate) fn calc_moment_json(
 /// id that cannot be a file name is an argument to fix.
 fn load_named_calendar(id: &str) -> Result<chronomock::calendar::Calendar, String> {
     let path = crate::calendar::find_calendar_file(id).map_err(|e| {
-        if crate::calendar::is_valid_catalogue_id(id) {
+        if chronomock::catalogue_file::is_valid_catalogue_id(id) {
             format!("chrono calc: {e} (calc.calendar_not_found)")
         } else {
             format!("chrono calc: {e} (calc.bad_argument)")

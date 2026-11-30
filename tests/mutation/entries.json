@@ -245,17 +245,17 @@
     "name": "pr-a calendar name without expecting",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "#[serde(deny_unknown_fields, expecting = \"a name - an object with en and local\")]",
         "to": "#[serde(deny_unknown_fields)]"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
+    "test": "calendar_file::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -264,9 +264,9 @@
     "name": "pr-a position at the end as before",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "format!(\"bad {kind} JSON{place}: {}\", chronomock::text::escape_hidden(&said))",
-        "to": "format!(\"bad {kind} JSON: {}{place}\", chronomock::text::escape_hidden(&said))"
+        "file": "crates/dates/src/catalogue_file.rs",
+        "from": "format!(\"bad {kind} JSON{place}: {}\", crate::text::escape_hidden(&said))",
+        "to": "format!(\"bad {kind} JSON: {}{place}\", crate::text::escape_hidden(&said))"
       }
     ],
     "runner": "rust",
@@ -283,17 +283,17 @@
     "name": "pr-a u32 without translation",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "(\"expected u32\", \"expected a whole number, zero or more\"),",
         "to": "(\"NEVER expected u32\", \"expected a whole number, zero or more\"),"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
+    "test": "calendar_file::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -302,7 +302,7 @@
     "name": "pr-a step without a value, without translation",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "\"invalid type: unit variant, expected newtype variant\",",
         "to": "\"NEVER invalid type: unit variant, expected newtype variant\","
       }
@@ -321,7 +321,7 @@
     "name": "pr-a list as a length as before",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "said.strip_prefix(\"invalid length \")",
         "to": "said.strip_prefix(\"NEVER invalid length \")"
       }
@@ -359,9 +359,9 @@
     "name": "pr-a catalogue with the old wording",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "format!(\"bad {kind} JSON{place}: {}\", chronomock::text::escape_hidden(&said))",
-        "to": "format!(\"bad {kind} JSON: {}\", chronomock::text::escape_hidden(&said))"
+        "file": "crates/dates/src/catalogue_file.rs",
+        "from": "format!(\"bad {kind} JSON{place}: {}\", crate::text::escape_hidden(&said))",
+        "to": "format!(\"bad {kind} JSON: {}\", crate::text::escape_hidden(&said))"
       }
     ],
     "runner": "rust",
@@ -697,7 +697,7 @@
     "name": "pr-a review nine value list read",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "serde::Deserializer::deserialize_map(self.0, visitor)",
         "to": "serde::Deserializer::deserialize_struct(self.0, _name, _fields, visitor)"
       }
@@ -716,17 +716,17 @@
     "name": "pr-a review calendar list read",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "serde::Deserializer::deserialize_map(self.0, visitor)",
         "to": "serde::Deserializer::deserialize_struct(self.0, _name, _fields, visitor)"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
+    "test": "calendar_file::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -735,7 +735,7 @@
     "name": "pr-a review column zero",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "error.column().max(1)",
         "to": "error.column()"
       }
@@ -8009,17 +8009,17 @@
     "name": "r4-20 range without a check",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "    if dto.valid_from < FIRST_GREGORIAN_YEAR || dto.valid_from > law_as_of.year {",
         "to": "    if dto.valid_from < i64::MIN + FIRST_GREGORIAN_YEAR && dto.valid_from > law_as_of.year {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_calendar_says_which_years_it_answers_for",
+    "test": "calendar_file::tests::a_calendar_says_which_years_it_answers_for",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -8028,17 +8028,17 @@
     "name": "r4-20 holiday before the range accepted",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "            if let Some(to) = h.valid_to\n                && to < dto.valid_from {",
         "to": "            if let Some(to) = h.valid_to\n                && to < i64::MIN {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_calendar_says_which_years_it_answers_for",
+    "test": "calendar_file::tests::a_calendar_says_which_years_it_answers_for",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -8047,17 +8047,17 @@
     "name": "r4-20 law as of without the length",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "    if text.len() != 10 {",
         "to": "    if text.is_empty() {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_calendar_says_which_years_it_answers_for",
+    "test": "calendar_file::tests::a_calendar_says_which_years_it_answers_for",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -8066,17 +8066,17 @@
     "name": "r4-20 range not passed",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "        valid_from: Some(dto.valid_from),\n",
         "to": "        valid_from: None,\n"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::pl_answers_from_2002_and_knows_the_centenary_day_off",
+    "test": "calendar_file::tests::pl_answers_from_2002_and_knows_the_centenary_day_off",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -8091,11 +8091,11 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::pl_answers_from_2002_and_knows_the_centenary_day_off",
+    "test": "calendar_file::tests::pl_answers_from_2002_and_knows_the_centenary_day_off",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -8110,11 +8110,11 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::us_banking_matches_the_federal_reserve_table_from_its_first_year",
+    "test": "calendar_file::tests::us_banking_matches_the_federal_reserve_table_from_its_first_year",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9145,17 +9145,17 @@
     "name": "r4-4b N38 root",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "#[serde(\n    deny_unknown_fields,\n    expecting = \"a calendar - an object with schema",
         "to": "#[serde(\n    expecting = \"a calendar - an object with schema"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::an_unknown_field_is_refused_at_every_level_and_named",
+    "test": "calendar_file::tests::an_unknown_field_is_refused_at_every_level_and_named",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9164,17 +9164,17 @@
     "name": "r4-4b N38 holiday",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "#[serde(deny_unknown_fields, expecting = \"a holiday - ",
         "to": "#[serde(expecting = \"a holiday - "
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::an_unknown_field_is_refused_at_every_level_and_named",
+    "test": "calendar_file::tests::an_unknown_field_is_refused_at_every_level_and_named",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9183,17 +9183,17 @@
     "name": "r4-4b N38 name",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "#[serde(deny_unknown_fields, expecting = \"a name - ",
         "to": "#[serde(expecting = \"a name - "
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::an_unknown_field_is_refused_at_every_level_and_named",
+    "test": "calendar_file::tests::an_unknown_field_is_refused_at_every_level_and_named",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9202,17 +9202,17 @@
     "name": "r4-4b N38 rule",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "    rename_all = \"snake_case\",\n    deny_unknown_fields,\n    expecting = \"a rule - ",
         "to": "    rename_all = \"snake_case\",\n    expecting = \"a rule - "
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::an_unknown_field_is_refused_at_every_level_and_named",
+    "test": "calendar_file::tests::an_unknown_field_is_refused_at_every_level_and_named",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9221,17 +9221,17 @@
     "name": "r4-4b N38 schema read first",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "if schema.schema != \"chronomock.calendar/1\" {",
         "to": "if false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_later_schema_is_refused_as_a_schema_not_as_an_unknown_field",
+    "test": "calendar_file::tests::a_later_schema_is_refused_as_a_schema_not_as_an_unknown_field",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9240,7 +9240,7 @@
     "name": "r4-4b N38 contract field known",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "    #[serde(default, rename = \"stability\")]\n    _stability: Option<String>,\n",
         "to": ""
       }
@@ -9265,11 +9265,11 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::calendar_rules_out_of_range_are_refused_with_the_field_named",
+    "test": "calendar_file::tests::calendar_rules_out_of_range_are_refused_with_the_field_named",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9297,17 +9297,17 @@
     "name": "r4-4b N37b case as Windows",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "if declared.eq_ignore_ascii_case(requested) {",
         "to": "if declared == requested {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_declared_id_other_than_the_file_name_is_refused",
+    "test": "catalogue_file::tests::a_declared_id_other_than_the_file_name_is_refused",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -9317,7 +9317,7 @@
     "edits": [
       {
         "file": "crates/cli/src/calendar.rs",
-        "from": "    check_declared_id(\"calendar\", path, &calendar.id, id)?;\n",
+        "from": "    check_declared_id(\"calendar\", path.display(), &calendar.id, id)?;\n",
         "to": ""
       }
     ],
@@ -9337,7 +9337,7 @@
     "edits": [
       {
         "file": "crates/cli/src/preset.rs",
-        "from": "    check_declared_id(\"preset\", path, &preset.id, id).map_err(PresetError::BadFile)?;\n",
+        "from": "    check_declared_id(\"preset\", path.display(), &preset.id, id).map_err(PresetError::BadFile)?;\n",
         "to": ""
       }
     ],
@@ -14392,17 +14392,17 @@
     "name": "r5-w2 a calendar takes hidden characters",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/calendar_file.rs",
         "from": "    refuse_hidden_characters(\"calendar\", text)?;\n",
         "to": ""
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_calendar_text_or_key_with_a_hidden_character_is_refused_by_its_place",
+    "test": "calendar_file::tests::a_calendar_text_or_key_with_a_hidden_character_is_refused_by_its_place",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -14564,7 +14564,7 @@
     "edits": [
       {
         "file": "crates/cli/src/preset.rs",
-        "from": "    crate::calendar::refuse_hidden_characters(\"preset\", text).map_err(PresetError::BadFile)?;\n",
+        "from": "    chronomock::catalogue_file::refuse_hidden_characters(\"preset\", text).map_err(PresetError::BadFile)?;\n",
         "to": ""
       }
     ],
@@ -14582,8 +14582,8 @@
     "name": "r5-w2 a refusal quotes a bad file raw",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "    format!(\"bad {kind} JSON{place}: {}\", chronomock::text::escape_hidden(&said))",
+        "file": "crates/dates/src/catalogue_file.rs",
+        "from": "    format!(\"bad {kind} JSON{place}: {}\", crate::text::escape_hidden(&said))",
         "to": "    format!(\"bad {kind} JSON{place}: {said}\")"
       }
     ],
@@ -17613,9 +17613,9 @@
     "name": "prop-k2 R5-B1 a hidden character in a key of a catalogue file is refused",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "                    if let Some((at, c)) = chronomock::text::first_hidden_char(key) {",
-        "to": "                    if let Some((at, c)) = chronomock::text::first_hidden_char(\"\") {"
+        "file": "crates/dates/src/catalogue_file.rs",
+        "from": "                    if let Some((at, c)) = crate::text::first_hidden_char(key) {",
+        "to": "                    if let Some((at, c)) = crate::text::first_hidden_char(\"\") {"
       }
     ],
     "runner": "rust",
@@ -17632,7 +17632,7 @@
     "name": "prop-k2 PR A (g) a number below zero where zero or more belongs is refused without the Rust type",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "    (\"expected u32\", \"expected a whole number, zero or more\"),",
         "to": "    (\"expected u32 \", \"expected a whole number, zero or more\"),"
       }
@@ -17651,17 +17651,17 @@
     "name": "prop-k2 R2-N8 an observance rule over a weekend other than Saturday and Sunday is refused",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
-        "from": "    if observed != chronomock::calendar::Observed::None && weekend != [0, 6] {",
-        "to": "    if observed != chronomock::calendar::Observed::None && weekend != [0, 6] && false {"
+        "file": "crates/dates/src/calendar_file.rs",
+        "from": "    if observed != crate::calendar::Observed::None && weekend != [0, 6] {",
+        "to": "    if observed != crate::calendar::Observed::None && weekend != [0, 6] && false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::properties::a_calendar_reads_as_written_or_is_refused_for_its_one_flaw",
+    "test": "calendar_file::tests::properties::a_calendar_reads_as_written_or_is_refused_for_its_one_flaw",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -17708,17 +17708,17 @@
     "name": "prop-k2 2d an unknown rule type or step name is refused as an unknown name",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "    (\"unknown variant\", \"unknown name\"),",
         "to": "    (\"unknown variant \", \"unknown name\"),"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
+    "test": "calendar_file::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -17727,17 +17727,17 @@
     "name": "prop-k2 2d a rule type that is not text is refused without a variant identifier",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "    (\"expected variant identifier\", \"expected a name, written as text\"),",
         "to": "    (\"expected variant identifier \", \"expected a name, written as text\"),"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
+    "test": "calendar_file::tests::a_wrong_type_anywhere_in_a_calendar_is_refused_in_the_files_own_words",
     "match": "exact",
     "build": "",
     "notHere": ""

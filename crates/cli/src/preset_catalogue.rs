@@ -24,7 +24,8 @@ use std::path::{Path, PathBuf};
 use chronomock::calc::{Base, CivilDateTime, Step, Unit};
 use serde::Serialize;
 
-use crate::calendar::{find_catalogue_dir, is_valid_catalogue_id, parse_catalogue_args};
+use crate::calendar::{find_catalogue_dir, parse_catalogue_args};
+use chronomock::catalogue_file::is_valid_catalogue_id;
 use chronomock::grammar::{nearest_code, sign_code, snap_code, unit_code};
 use crate::output::{diag, out, outln};
 use crate::preset::{
