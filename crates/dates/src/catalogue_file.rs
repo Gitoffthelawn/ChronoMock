@@ -15,6 +15,26 @@ pub fn is_valid_catalogue_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// The largest catalogue file (calendar or preset) this library reads, in bytes.
+///
+/// Two hundred times the largest shipped one, and a bound rather than a judgement about what a file
+/// should contain. Calendars are the one catalogue outsiders are invited to write, and a generated file,
+/// or a text that is not a catalogue at all, should be refused by name rather than parsed whole: the
+/// holiday and parameter counts bound the lists a file declares, not the length of its strings. The
+/// program reads a file off disk against the same number and stops reading one byte past it.
+pub const MAX_CATALOGUE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Refuse a catalogue text longer than [`MAX_CATALOGUE_BYTES`], before anything reads it.
+pub fn refuse_oversized_text(kind: &str, text: &str) -> Result<(), String> {
+    if text.len() > MAX_CATALOGUE_BYTES {
+        return Err(format!(
+            "{kind} text is {} bytes, past the {MAX_CATALOGUE_BYTES}-byte limit for a catalogue file",
+            text.len()
+        ));
+    }
+    Ok(())
+}
+
 /// Refuse a catalogue file whose `id` is not the name it was found by (R4-N37, the owner's decision
 /// R4-D14).
 ///

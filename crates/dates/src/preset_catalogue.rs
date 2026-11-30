@@ -296,12 +296,30 @@ mod tests {
     use crate::grammar::{parse_nearest, parse_set_time, parse_shift, parse_snap, parse_zone_to_bias};
     use crate::preset::resolve_moment;
 
+    /// A value for every parameter of a preset, each its own: a date a year apart, a duration a day
+    /// apart, the variant offsets in turn. With one stand-in for every parameter of a kind, a canonical
+    /// form naming the wrong parameter resolved to the same moment and passed.
+    fn distinct_values(parameters: &[Parameter]) -> HashMap<String, ParamValue> {
+        parameters
+            .iter()
+            .zip(0i64..)
+            .map(|(p, i)| {
+                let value = match p.kind {
+                    ParamKind::Date => {
+                        ParamValue::Date(CivilDateTime { year: 2001 + i, month: 1, day: 1, hour: 0, minute: 0, second: 0 })
+                    }
+                    ParamKind::Duration => ParamValue::Duration { amount: 1 + i, unit: crate::calc::Unit::Days },
+                    ParamKind::Variant => ParamValue::Variant(VARIANTS[usize::try_from(i).unwrap() % VARIANTS.len()].1),
+                };
+                (p.id.clone(), value)
+            })
+            .collect()
+    }
+
     /// The moment a listed preset resolves to, rebuilt from its CANONICAL form through the step grammar
-    /// alone - the words the window sends back as flags.
-    fn moment_from_canonical(entry: &serde_json::Value) -> MomentExpr {
-        let kind_of = |id: &str| {
-            entry["parameters"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap()["type"].as_str().unwrap().to_string()
-        };
+    /// alone - the words the window sends back as flags - with each parameter it names read from
+    /// `values` by that name.
+    fn moment_from_canonical(entry: &serde_json::Value, values: &HashMap<String, ParamValue>) -> MomentExpr {
         let at = |v: &serde_json::Value| parse_civil_datetime(v["at"].as_str().unwrap()).unwrap();
         let base_json = &entry["moment"]["base"];
         let base = match base_json["kind"].as_str().unwrap() {
@@ -309,10 +327,13 @@ mod tests {
             "now" => Base::Now,
             "absolute" => Base::Absolute(at(base_json)),
             "absolute_utc" => Base::AbsoluteUtc(at(base_json)),
-            "parameter" => match stand_in(ParamKind::Date) {
-                ParamValue::Date(date) => Base::Absolute(date),
-                _ => unreachable!(),
-            },
+            "parameter" => {
+                let id = base_json["parameter"].as_str().expect("a parameter base names its parameter");
+                match values.get(id) {
+                    Some(ParamValue::Date(date)) => Base::Absolute(*date),
+                    other => panic!("the base names '{id}', which is {other:?}, not a date parameter"),
+                }
+            }
             other => panic!("unknown base kind {other}"),
         };
         let steps = entry["moment"]["steps"]
@@ -323,9 +344,11 @@ mod tests {
                 let text = |key: &str| s[key].as_str().unwrap().to_string();
                 match s["kind"].as_str().unwrap() {
                     "shift" => match s.get("parameter").and_then(|p| p.as_str()) {
-                        // The stand-ins: one day for a duration, the zero-day choice for a variant.
-                        Some(id) if kind_of(id) == "duration" => parse_shift(&format!("{}1d", text("sign"))).unwrap(),
-                        Some(_) => parse_shift("+0d").unwrap(),
+                        Some(id) => match values.get(id) {
+                            Some(ParamValue::Duration { amount, .. }) => parse_shift(&format!("{}{amount}d", text("sign"))).unwrap(),
+                            Some(ParamValue::Variant(days)) => parse_shift(&format!("{days:+}d")).unwrap(),
+                            other => panic!("a shift names '{id}', which is {other:?}"),
+                        },
                         None => parse_shift(&format!("{}{}{}", text("sign"), s["amount"], text("unit"))).unwrap(),
                     },
                     "snap" => Step::Snap(parse_snap(&text("target")).unwrap()),
@@ -359,10 +382,9 @@ mod tests {
                 let json = serde_json::to_value(&entry).unwrap();
                 let text = std::fs::read_to_string(&path).unwrap();
                 let preset = read_preset(&text, &file[..file.len() - 5], path.display()).unwrap();
-                let stand_ins: HashMap<String, ParamValue> =
-                    preset.parameters.iter().map(|p| (p.id.clone(), stand_in(p.kind))).collect();
-                let engine = resolve_moment(preset.moment.clone(), &stand_ins).unwrap();
-                assert_eq!(moment_from_canonical(&json), engine, "{} in {}", entry.id, dir.display());
+                let values = distinct_values(&preset.parameters);
+                let engine = resolve_moment(preset.moment.clone(), &values).unwrap();
+                assert_eq!(moment_from_canonical(&json, &values), engine, "{} in {}", entry.id, dir.display());
                 listed += 1;
             }
             assert!(listed >= least, "{}: {listed} presets listed, at least {least} expected", dir.display());
@@ -396,12 +418,17 @@ mod tests {
             let read = parse_preset(&text).map_err(|e| fail(&e))?;
             let entry = canonical_entry(&read, "drawn.json".to_string()).map_err(|e| fail(&e))?;
             let json = serde_json::to_value(&entry).expect("an entry serialises");
-            let stand_ins: HashMap<String, ParamValue> = read.parameters.iter().map(|p| (p.id.clone(), stand_in(p.kind))).collect();
-            let engine = crate::preset::resolve_moment(read.moment.clone(), &stand_ins).map_err(|e| fail(&e))?;
-            prop_assert_eq!(moment_from_canonical(&json), engine, "{}", text);
+            let values = distinct_values(&read.parameters);
+            let engine = crate::preset::resolve_moment(read.moment.clone(), &values).map_err(|e| fail(&e))?;
+            prop_assert_eq!(moment_from_canonical(&json, &values), engine, "{}", text);
             prop_assert_eq!(&json["calendar"], &market_calendar(preset.market));
-            for (listed, drawn) in json["parameters"].as_array().expect("a list").iter().zip(&preset.parameters) {
+            // Every declared parameter, in its order: pairing two lists stops at the shorter one, so a
+            // catalogue that dropped one would leave nothing to compare.
+            let listed_parameters = json["parameters"].as_array().expect("a list");
+            prop_assert_eq!(listed_parameters.len(), preset.parameters.len(), "{}", text);
+            for (listed, drawn) in listed_parameters.iter().zip(&preset.parameters) {
                 let id = drawn.id.as_str();
+                prop_assert_eq!(listed["id"].as_str(), Some(id));
                 let default = &listed["default"];
                 let read_back = match (drawn.kind, default) {
                     (_, serde_json::Value::Null) => None,
@@ -414,7 +441,18 @@ mod tests {
                 };
                 let owed = drawn.default.as_ref().map(|d| d.value());
                 prop_assert_eq!(format!("{read_back:?}"), format!("{owed:?}"), "{}: the default reads back as another value", id);
-                prop_assert_eq!(listed["choices"].is_array(), drawn.kind == ParamKind::Variant, "{}", id);
+                // The choices the window offers, written out rather than read from VARIANTS, so a table
+                // emptied or moved is a red case. Another kind of parameter offers none.
+                let choices = if drawn.kind == ParamKind::Variant {
+                    serde_json::json!([
+                        { "label": "day_before", "days": -1 },
+                        { "label": "on_day", "days": 0 },
+                        { "label": "day_after", "days": 1 }
+                    ])
+                } else {
+                    serde_json::Value::Null
+                };
+                prop_assert_eq!(&listed["choices"], &choices, "{}", id);
             }
             Ok(())
         }

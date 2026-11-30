@@ -8048,8 +8048,8 @@
     "edits": [
       {
         "file": "crates/dates/src/calendar_file.rs",
-        "from": "    if text.len() != 10 {",
-        "to": "    if text.is_empty() {"
+        "from": "    let shaped = text.len() == 10\n",
+        "to": "    let shaped = !text.is_empty()\n"
       }
     ],
     "runner": "rust",

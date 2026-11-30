@@ -188,14 +188,11 @@ pub(crate) fn parse_catalogue_args(command: &str, args: &[String]) -> Result<Cat
     Ok(parsed)
 }
 
-/// The largest catalogue file (calendar or preset) this build will read.
-///
-/// Two hundred times the largest shipped one, and a bound rather than a judgement about what a file
-/// should contain: `read_to_string` on a file with no ceiling is the one unbounded input left in this
-/// tool, and calendars are the one catalogue outsiders are invited to write. A generated file, or a
-/// path that turns out to point at something that is not a catalogue at all, should be refused by
-/// name rather than pulled into memory whole.
-pub(crate) const MAX_CATALOGUE_BYTES: u64 = 4 * 1024 * 1024;
+/// The largest catalogue file (calendar or preset) this build will read: the library's bound, where its
+/// reason stands ([`chronomock::catalogue_file::MAX_CATALOGUE_BYTES`]), as the size a file reports on
+/// disk. Here it is applied before the read - `read_to_string` on a file with no ceiling would pull a
+/// file that is not a catalogue into memory whole before the library could refuse its text.
+pub(crate) const MAX_CATALOGUE_BYTES: u64 = chronomock::catalogue_file::MAX_CATALOGUE_BYTES as u64;
 
 /// Read a catalogue file, refusing one too large to be a catalogue.
 ///

@@ -17,7 +17,7 @@
 use serde::Deserialize;
 
 use crate::calendar::{check_day, check_easter_offset, check_month, check_order, RuleError, EASTER_OFFSET_RANGE};
-use crate::catalogue_file::{check_declared_id, from_object, json_refusal, refuse_hidden_characters};
+use crate::catalogue_file::{check_declared_id, from_object, json_refusal, refuse_hidden_characters, refuse_oversized_text};
 
 /// The schema field on its own, read before the rest of the file. A file written to a later version
 /// has to be refused as that - read strictly first, it would be refused over whichever of its new
@@ -115,7 +115,7 @@ pub(crate) fn weekday_index(name: &str) -> Result<u32, String> {
         "thursday" => 4,
         "friday" => 5,
         "saturday" => 6,
-        other => return Err(format!("unknown weekday '{other}'")),
+        other => return Err(format!("unknown weekday '{other}' - write a day name, Monday to Sunday")),
     })
 }
 
@@ -157,7 +157,10 @@ pub(crate) fn rule_from(id: &str, dto: RuleDto) -> Result<crate::calendar::Holid
             // while this comment claimed otherwise (R2-N4). Anything outside the range would walk
             // past the end for every month, so it stays a load error.
             check_order(order).map_err(|e| rule_refusal(id, e))?;
-            HolidayRule::NthWeekday { month, weekday: weekday_index(&weekday)?, order }
+            // Named like every other rule field: in a file of many holidays, a bare "unknown weekday"
+            // left the author to find which one.
+            let weekday = weekday_index(&weekday).map_err(|e| format!("holiday '{id}': {e}"))?;
+            HolidayRule::NthWeekday { month, weekday, order }
         }
         RuleDto::EasterOffset { offset } => {
             // Kept inside the year of its own Easter (R4-N39, the owner's decision R4-D12). Easter
@@ -238,6 +241,7 @@ pub(crate) const MAX_HOLIDAYS: usize = 2000;
 /// engine's types. Separated from the on-disk lookup (symmetry with `parse_preset`) so the shipped
 /// calendars can be golden-tested against the real engine without the file-resolution step.
 pub fn calendar_from_text(text: &str) -> Result<crate::calendar::Calendar, String> {
+    refuse_oversized_text("calendar", text)?;
     refuse_hidden_characters("calendar", text)?;
     let schema: SchemaDto = from_object(text).map_err(|e| json_refusal("calendar", &e))?;
     // An unknown major schema version is refused, not half-understood (docs/04 section 3.1).
@@ -360,10 +364,13 @@ pub fn calendar_from_text(text: &str) -> Result<crate::calendar::Calendar, Strin
 }
 
 /// The calendar's `law_as_of`, a plain `YYYY-MM-DD` that names a real day, read through the same
-/// civil-date parser as every other date here.
+/// civil-date parser as every other date here. The shape is checked first, because the parser takes any
+/// run of digits in each field: `02026-1-01` and `2026-01-010` would read as real days.
 fn law_as_of_from(text: &str) -> Result<crate::calc::CivilDateTime, String> {
     let refuse = || format!("calendar 'law_as_of' is '{text}', not a date written YYYY-MM-DD");
-    if text.len() != 10 {
+    let shaped = text.len() == 10
+        && text.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    if !shaped {
         return Err(refuse());
     }
     crate::calc::parse_civil_datetime(&format!("{text}T00:00:00")).map_err(|_| refuse())
@@ -508,6 +515,7 @@ mod tests {
             (r#"{"type":"fixed","month":2,"day":30}"#, "day 30"),
             (r#"{"type":"nth_weekday","month":1,"weekday":"monday","order":9}"#, "order 9"),
             (r#"{"type":"nth_weekday","month":0,"weekday":"monday","order":1}"#, "month 0"),
+            (r#"{"type":"nth_weekday","month":1,"weekday":"funday","order":1}"#, "unknown weekday 'funday' - write a day name"),
             (r#"{"type":"easter_offset","offset":5000}"#, "5000"),
             // R4-N39: one day past either end already leaves the year of its Easter in some year.
             (r#"{"type":"easter_offset","offset":-81}"#, "-81"),
@@ -858,8 +866,11 @@ mod tests {
             (r#","valid_from":2002,"law_as_of":"2026-02-30","source":"s""#, "2026-02-30"),
             (r#","valid_from":2002,"law_as_of":"6 October 2026","source":"s""#, "6 October 2026"),
             (r#","valid_from":2002,"law_as_of":"2026-10-06T00:00:00","source":"s""#, "YYYY-MM-DD"),
-            // The civil parser reads a year with a leading zero, so the length is what keeps it out.
+            // The civil parser takes any run of digits in each field, so the shape is what keeps these
+            // out: a year with a leading zero, a one-digit month in ten bytes, a three-digit day.
             (r#","valid_from":2002,"law_as_of":"02026-10-06","source":"s""#, "02026-10-06"),
+            (r#","valid_from":2002,"law_as_of":"02026-1-01","source":"s""#, "02026-1-01"),
+            (r#","valid_from":2002,"law_as_of":"2026-01-010","source":"s""#, "2026-01-010"),
         ] {
             let err = calendar_from_text(&cal(root, "")).expect_err("an impossible range or date");
             assert!(err.contains(needle), "names the value: {err}");
@@ -868,6 +879,16 @@ mod tests {
         let err = calendar_from_text(&cal(full, r#","valid_to":2001"#)).expect_err("ends before the range");
         assert!(err.contains("valid_to 2001") && err.contains("valid_from 2002"), "got: {err}");
         calendar_from_text(&cal(full, r#","valid_to":2002"#)).expect("one that ends inside it loads");
+    }
+
+    /// A text past the catalogue limit is refused by its size, before the hidden-character walk and the
+    /// JSON reader hold it whole. The program stops reading a file at the limit, a library caller hands
+    /// over text of any length.
+    #[test]
+    fn a_calendar_text_past_the_size_limit_is_refused_before_it_is_read() {
+        let text = format!("{{{}", " ".repeat(crate::catalogue_file::MAX_CATALOGUE_BYTES));
+        let err = calendar_from_text(&text).expect_err("past the limit");
+        assert!(err.starts_with("calendar text is 4194305 bytes, past the 4194304-byte limit"), "{err}");
     }
 
     #[test]

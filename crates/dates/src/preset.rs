@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Deserialize;
 
 use crate::calc::{Base, MomentExpr, Sign, Step, Unit};
-use crate::catalogue_file::{check_declared_id, from_object, json_refusal, refuse_hidden_characters};
+use crate::catalogue_file::{check_declared_id, from_object, json_refusal, refuse_hidden_characters, refuse_oversized_text};
 use crate::grammar::{parse_nearest, parse_set_time, parse_snap, parse_unit, parse_zone_to_bias, unknown_unit};
 
 /// A parsed preset: its declared parameters and its RAW moment (docs/04 4.3), not yet resolved to a
@@ -650,7 +650,12 @@ pub fn shift_from(s: ShiftDto, values: &HashMap<String, ParamValue>) -> Result<S
             }
             Some(ParamValue::Variant(days)) => {
                 let sign = if *days < 0 { Sign::Minus } else { Sign::Plus };
-                Ok(Step::Shift { sign, amount: days.abs(), unit: Unit::Days })
+                // A file cannot write this (its label is read through VARIANTS), but the value type is
+                // public, and i64::MIN has no magnitude: `abs` would overflow.
+                let amount = days.checked_abs().ok_or_else(|| {
+                    PresetError::BadFile(format!("shift parameter '{id}' is {days} days, which has no size a shift can take"))
+                })?;
+                Ok(Step::Shift { sign, amount, unit: Unit::Days })
             }
             Some(ParamValue::Date(_)) => {
                 Err(PresetError::BadFile(format!("shift parameter '{id}' must be a duration or variant, not a date")))
@@ -709,6 +714,7 @@ fn refuse_oversized(steps: usize, parameters: usize) -> Result<(), PresetError> 
 /// moment stays raw because a parametric base/shift needs values `resolve_parameters` supplies later -
 /// a non-parametric preset resolves trivially (empty values). Unknown major schema is refused.
 pub fn parse_preset(text: &str) -> Result<Preset, PresetError> {
+    refuse_oversized_text("preset", text).map_err(PresetError::BadFile)?;
     refuse_hidden_characters("preset", text).map_err(PresetError::BadFile)?;
     let dto: PresetDto =
         from_object(text).map_err(|e| PresetError::BadFile(json_refusal("preset", &e)))?;
@@ -903,6 +909,9 @@ fn parameter_source(p: &Parameter, cli: &HashMap<String, String>) -> String {
 /// with. Not a wire format and not parsed back - the machine surface carries the resolved moment.
 fn param_value_text(v: &ParamValue) -> String {
     match v {
+        // With its time when it has one: a date parameter may be written with a time of day, and the
+        // report then named another moment than the one the preset used.
+        ParamValue::Date(d) if (d.hour, d.minute, d.second) != (0, 0, 0) => d.to_iso(),
         ParamValue::Date(d) => format!("{:04}-{:02}-{:02}", d.year, d.month, d.day),
         ParamValue::Duration { amount, unit } => format!("{amount} {}", unit.name()),
         // A boundary variant by its label (docs/05 3.6), and an offset no variant has by its days.
@@ -1243,6 +1252,47 @@ mod tests {
     /// Build a --param map for tests.
     fn param_map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    /// A text past the catalogue limit is refused by its size, before the hidden-character walk and the
+    /// JSON reader hold it whole - a library caller hands over text of any length.
+    #[test]
+    fn a_preset_text_past_the_size_limit_is_refused_before_it_is_read() {
+        let text = format!("{{{}", " ".repeat(crate::catalogue_file::MAX_CATALOGUE_BYTES));
+        let err = parse_preset(&text).expect_err("past the limit");
+        assert!(err.message().starts_with("preset text is 4194305 bytes, past the 4194304-byte limit"), "{err:?}");
+    }
+
+    /// The variant offsets shift by their own size and sign, and a value no file can write - one with no
+    /// magnitude - is refused instead of overflowing.
+    #[test]
+    fn a_variant_shift_takes_the_size_of_its_offset_and_refuses_one_without_a_size() {
+        let shift = || serde_json::from_str::<ShiftDto>(r#"{"parameter":"v"}"#).unwrap();
+        let with = |days: i64| -> HashMap<String, ParamValue> { [("v".to_string(), ParamValue::Variant(days))].into() };
+        for (days, sign) in [(-1, Sign::Minus), (0, Sign::Plus), (1, Sign::Plus)] {
+            assert_eq!(shift_from(shift(), &with(days)).unwrap(), Step::Shift { sign, amount: days.abs(), unit: Unit::Days });
+        }
+        let err = shift_from(shift(), &with(i64::MIN)).expect_err("no size");
+        assert!(err.message().contains("which has no size a shift can take"), "{err:?}");
+    }
+
+    /// What a preset was filled with names the moment it used: a date parameter written with a time of
+    /// day is reported with that time, and one at midnight keeps the short date.
+    #[test]
+    fn the_report_names_the_time_a_date_parameter_was_filled_with() {
+        let declared = || Parameter {
+            id: "start".into(),
+            kind: ParamKind::Date,
+            default: None,
+            default_hint: None,
+            label_texts: Default::default(),
+        };
+        let with = |text: &str| -> HashMap<String, ParamValue> {
+            [("start".to_string(), ParamValue::Date(parse_param_date(text).unwrap()))].into()
+        };
+        let report = |text: &str| parameter_provenance(&[declared()], &param_map(&[("start", text)]), &with(text));
+        assert_eq!(report("2026-01-01T09:30:00")[0].1, "2026-01-01T09:30:00");
+        assert_eq!(report("2026-01-01")[0].1, "2026-01-01");
     }
 
     /// A `both` preset over `today` with a snap step maps to the canonical moment and carries its
