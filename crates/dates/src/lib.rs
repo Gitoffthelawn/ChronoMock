@@ -11,6 +11,9 @@
 /// without widening their visibility.
 pub mod calc;
 
+/// The calculator's answer, `chronomock.calc/1`: built from the engine's results and the caller's "now".
+pub mod calc_document;
+
 /// Business-day and holiday calendar engine (pure, data-driven). Like `calc`, a child module reusing
 /// the crate-private civil primitives.
 pub mod calendar;

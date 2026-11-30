@@ -6697,17 +6697,17 @@
     "name": "r4-18 s23 instant always false",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
+        "file": "crates/dates/src/calc_document.rs",
         "from": "            instant: reading.is_instant(),",
         "to": "            instant: false,"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calc::tests::each_reading_says_whether_it_is_an_instant_and_which_time_to_show",
+    "test": "calc_document::tests::each_reading_says_whether_it_is_an_instant_and_which_time_to_show",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6716,17 +6716,17 @@
     "name": "r4-18 s23 epoch without the hour",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
-        "from": "        chronomock::calc::DateReading::Iso => time_written,\n        _ => reading.is_instant(),",
-        "to": "        chronomock::calc::DateReading::Iso => time_written,\n        _ => false,"
+        "file": "crates/dates/src/calc_document.rs",
+        "from": "        DateReading::Iso => time_written,\n        _ => reading.is_instant(),",
+        "to": "        DateReading::Iso => time_written,\n        _ => false,"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calc::tests::each_reading_says_whether_it_is_an_instant_and_which_time_to_show",
+    "test": "calc_document::tests::each_reading_says_whether_it_is_an_instant_and_which_time_to_show",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -8123,7 +8123,7 @@
     "name": "r4-20 metadata judges before the range",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
+        "file": "crates/dates/src/calc_document.rs",
         "from": "    let (business_day, holiday) = match calendar.filter(|cal| cal.judges_year(civil.year)) {",
         "to": "    let (business_day, holiday) = match calendar {"
       }
@@ -8181,8 +8181,8 @@
     "name": "r4-20 stale without the step reach",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
-        "from": "        if judged_here || reach.is_some_and(|day| chronomock::calendar::outdated(cal, today, day)) {",
+        "file": "crates/dates/src/calc_document.rs",
+        "from": "        if judged_here || reach.is_some_and(|day| crate::calendar::outdated(cal, today, day)) {",
         "to": "        if judged_here || reach.is_some_and(|_| false) {"
       }
     ],
@@ -8201,7 +8201,7 @@
     "name": "r4-20 json without the reach",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
+        "file": "crates/dates/src/calc_document.rs",
         "from": "significance_keys(&result, bias, calendar, today, outcome.calendar_reach.as_ref())",
         "to": "significance_keys(&result, bias, calendar, today, None)"
       }
@@ -8898,7 +8898,7 @@
     "name": "r4-4a N36 an instant keeps its time",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
+        "file": "crates/dates/src/calc_document.rs",
         "from": "        _ => reading.is_instant(),",
         "to": "        _ => false,"
       }
@@ -8955,17 +8955,17 @@
     "name": "r4-4a N36 zone in JSON",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
+        "file": "crates/dates/src/calc_document.rs",
         "from": "zone_bias_min: bias,\n            readings,",
         "to": "zone_bias_min: 0,\n            readings,"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calc::tests::the_analysis_json_names_its_zone",
+    "test": "calc_document::tests::the_analysis_json_names_its_zone",
     "match": "exact",
     "build": "",
     "notHere": ""
