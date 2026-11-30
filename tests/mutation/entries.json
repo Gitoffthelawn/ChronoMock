@@ -207,15 +207,15 @@
     "name": "pr-a languages text without expecting",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "#[serde(expecting = \"a text in each language - an object like {\\\"en\\\": \\\"...\\\", \\\"pl\\\": \\\"...\\\"} with en required\")]\n",
         "to": ""
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_wrong_type_anywhere_in_a_preset_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -226,17 +226,17 @@
     "name": "pr-a languages text without expecting, guard",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "#[serde(expecting = \"a text in each language - an object like {\\\"en\\\": \\\"...\\\", \\\"pl\\\": \\\"...\\\"} with en required\")]\n",
         "to": ""
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::every_dto_of_a_hand_written_file_names_what_it_expects",
+    "test": "catalogue_file::tests::every_dto_of_a_hand_written_file_names_what_it_expects",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -270,9 +270,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_wrong_type_anywhere_in_a_preset_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -308,9 +308,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_wrong_type_anywhere_in_a_preset_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -327,9 +327,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_wrong_type_anywhere_in_a_preset_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -340,17 +340,17 @@
     "name": "pr-a dto guard blind",
     "edits": [
       {
-        "file": "crates/cli/src/calendar.rs",
+        "file": "crates/dates/src/catalogue_file.rs",
         "from": "line.trim_start().starts_with(\"#[derive(\")",
         "to": "line.trim_start().starts_with(\"#[derive (\")"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::every_dto_of_a_hand_written_file_names_what_it_expects",
+    "test": "catalogue_file::tests::every_dto_of_a_hand_written_file_names_what_it_expects",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -703,9 +703,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_wrong_type_anywhere_in_a_preset_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -741,9 +741,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_wrong_type_anywhere_in_a_preset_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -6358,9 +6358,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset_catalogue::tests::the_canonical_form_says_what_the_engine_resolves",
     "match": "exact",
@@ -6396,9 +6396,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset_catalogue::tests::the_canonical_form_says_what_the_engine_resolves",
     "match": "exact",
@@ -6409,7 +6409,7 @@
     "name": "r4-18 applies to without a check",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "    if !matches!(dto.applies_to.as_str(), \"calculator\" | \"substitution\" | \"both\") {",
         "to": "    if dto.applies_to.is_empty() {"
       }
@@ -6428,7 +6428,7 @@
     "name": "r4-18 applies to refuses both",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "    if !matches!(dto.applies_to.as_str(), \"calculator\" | \"substitution\" | \"both\") {",
         "to": "    if !matches!(dto.applies_to.as_str(), \"calculator\" | \"substitution\") {"
       }
@@ -6447,9 +6447,9 @@
     "name": "r4-18 set time without the range in the catalogue",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
-        "from": "            if !chronomock::calc::is_time_of_day(hour, minute, second) {",
-        "to": "            if false && !chronomock::calc::is_time_of_day(hour, minute, second) {"
+        "file": "crates/dates/src/preset_catalogue.rs",
+        "from": "            if !crate::calc::is_time_of_day(hour, minute, second) {",
+        "to": "            if false && !crate::calc::is_time_of_day(hour, minute, second) {"
       }
     ],
     "runner": "rust",
@@ -6485,7 +6485,7 @@
     "name": "r4-18 default variant without a label",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "            variant_label(*days).map_or(serde_json::Value::Null, |label| serde_json::Value::String(label.to_string()))",
         "to": "            variant_label(*days).map_or(serde_json::Value::Null, |_| serde_json::Value::Null)"
       }
@@ -6504,7 +6504,7 @@
     "name": "r4-18 market calendar lost",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "        calendar: calendar_for_market(preset.market.as_deref()),",
         "to": "        calendar: None,"
       }
@@ -6523,7 +6523,7 @@
     "name": "r4-18 parameter base as a date",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "    if let BaseDto::Object { parameter: Some(id), .. } = base {\n        return Ok(BaseJson::Parameter { parameter: id.clone() });\n    }\n",
         "to": ""
       }
@@ -6542,7 +6542,7 @@
     "name": "r4-18 languages english only",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "            .filter_map(|(lang, value)| match value {",
         "to": "            .filter(|_| false)\n            .filter_map(|(lang, value)| match value {"
       }
@@ -6561,7 +6561,7 @@
     "name": "r4-18 variant shift with a sign",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "            Step::Shift { sign, .. } if !variant => Some(sign_code(sign)),",
         "to": "            Step::Shift { sign, .. } => Some(sign_code(sign)),"
       }
@@ -7483,15 +7483,15 @@
     "name": "r4-19-21 engine does not read the label",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "    let label_texts = dto.label.map(PresetTextDto::into_texts).unwrap_or_default();",
         "to": "    let label_texts = dto.label.map(|_| BTreeMap::new()).unwrap_or_default();"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_parameter_label_is_read_in_every_language_and_may_be_left_out",
     "match": "exact",
@@ -7502,7 +7502,7 @@
     "name": "r4-19-21 catalogue loses the label",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "        label: p.label_texts.clone(),",
         "to": "        label: BTreeMap::new(),"
       }
@@ -8528,7 +8528,7 @@
     "name": "r4-3 S12b market pair",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "        \"us\" => Some(\"us-banking\"),",
         "to": "        \"us\" => None,"
       }
@@ -8548,15 +8548,15 @@
     "name": "r4-3 S12c ceiling (unit)",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "        m if m > chrono_core::MULTIPLIER_MAX => {",
-        "to": "        m if false && m > chrono_core::MULTIPLIER_MAX => {"
+        "file": "crates/dates/src/preset.rs",
+        "from": "        m if m > MULTIPLIER_MAX => {",
+        "to": "        m if false && m > MULTIPLIER_MAX => {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::preset_time_mode_maps_to_wire_shape",
     "match": "exact",
@@ -8567,9 +8567,9 @@
     "name": "r4-3 S12c ceiling (binary)",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "        m if m > chrono_core::MULTIPLIER_MAX => {",
-        "to": "        m if false && m > chrono_core::MULTIPLIER_MAX => {"
+        "file": "crates/dates/src/preset.rs",
+        "from": "        m if m > MULTIPLIER_MAX => {",
+        "to": "        m if false && m > MULTIPLIER_MAX => {"
       }
     ],
     "runner": "rust",
@@ -8587,9 +8587,9 @@
     "name": "r4-3 S12c preset named",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "    let in_file = |m: String| format!(\"preset '{id}': {m} (in {})\", path.display());",
-        "to": "    let in_file = |m: String| format!(\"{m} (in {})\", path.display());"
+        "file": "crates/dates/src/preset.rs",
+        "from": "    let in_file = |m: String| format!(\"preset '{id}': {m} (in {file})\");",
+        "to": "    let in_file = |m: String| format!(\"{m} (in {file})\");"
       }
     ],
     "runner": "rust",
@@ -9336,8 +9336,8 @@
     "name": "r4-4b N37b preset id",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "    check_declared_id(\"preset\", path.display(), &preset.id, id).map_err(PresetError::BadFile)?;\n",
+        "file": "crates/dates/src/preset.rs",
+        "from": "    check_declared_id(\"preset\", &file, &preset.id, id).map_err(PresetError::BadFile)?;\n",
         "to": ""
       }
     ],
@@ -9356,8 +9356,8 @@
     "name": "r4-4b N37c preset names its file",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "format!(\"preset '{id}': {m} (in {})\", path.display())",
+        "file": "crates/dates/src/preset.rs",
+        "from": "format!(\"preset '{id}': {m} (in {file})\")",
         "to": "format!(\"preset '{id}': {m}\")"
       }
     ],
@@ -9376,15 +9376,15 @@
     "name": "r4-4b N33 base",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "if fields.len() > 1 {",
         "to": "if false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_that_says_two_things_at_once_is_refused",
     "match": "exact",
@@ -9395,15 +9395,15 @@
     "name": "r4-4b N33 shift size",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "if shift.amount.is_some() || shift.unit.is_some() {",
         "to": "if false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_that_says_two_things_at_once_is_refused",
     "match": "exact",
@@ -9414,15 +9414,15 @@
     "name": "r4-4b N33 variant sign",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "if variant && shift.sign.is_some() {",
         "to": "if false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_that_says_two_things_at_once_is_refused",
     "match": "exact",
@@ -9433,15 +9433,15 @@
     "name": "r4-4b N33 parameter twice",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "if parameters[..i].iter().any(|earlier| earlier.id == p.id) {",
         "to": "if false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_that_says_two_things_at_once_is_refused",
     "match": "exact",
@@ -14525,15 +14525,15 @@
     "name": "r5-w2 a step is named by its index from zero",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "        let place = |m: String| format!(\"step {}: {m}\", index + 1);",
         "to": "        let place = |m: String| format!(\"step {}: {m}\", index);"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_step_that_will_not_resolve_is_named_by_its_number",
     "match": "exact",
@@ -14544,15 +14544,15 @@
     "name": "r5-w2 a preset one step past the limit is taken",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "    if steps > MAX_PRESET_STEPS {",
         "to": "    if steps > MAX_PRESET_STEPS + 1 {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_past_the_step_or_parameter_limit_is_refused",
     "match": "exact",
@@ -14563,15 +14563,15 @@
     "name": "r5-w2 a preset takes hidden characters",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "    chronomock::catalogue_file::refuse_hidden_characters(\"preset\", text).map_err(PresetError::BadFile)?;\n",
+        "file": "crates/dates/src/preset.rs",
+        "from": "    refuse_hidden_characters(\"preset\", text).map_err(PresetError::BadFile)?;\n",
         "to": ""
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_text_with_a_hidden_character_is_refused_by_its_place",
     "match": "exact",
@@ -14588,9 +14588,9 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_refusal_quoting_the_file_writes_a_hidden_character_as_its_code",
     "match": "exact",
@@ -17619,11 +17619,11 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::properties::a_hidden_character_anywhere_is_refused_by_its_place_and_never_repeated",
+    "test": "catalogue_file::tests::properties::a_hidden_character_anywhere_is_refused_by_its_place_and_never_repeated",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -17638,11 +17638,11 @@
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
-    "test": "calendar::tests::properties::a_wrong_kind_anywhere_is_refused_in_the_files_own_words",
+    "test": "catalogue_file::tests::properties::a_wrong_kind_anywhere_is_refused_in_the_files_own_words",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -17670,15 +17670,15 @@
     "name": "prop-k2 R4-N33 a preset parameter declared twice is refused",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "        if parameters[..i].iter().any(|earlier| earlier.id == p.id) {",
         "to": "        if false && parameters[..i].iter().any(|earlier| earlier.id == p.id) {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::properties::a_preset_reads_as_written_or_is_refused_for_its_one_flaw",
     "match": "exact",
@@ -17689,15 +17689,15 @@
     "name": "prop-k2 R4-S22 the catalogue lists a duration default with its own unit",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "        Some(ParamValue::Duration { amount, unit }) => serde_json::json!({ \"amount\": amount, \"unit\": unit_code(*unit) }),",
         "to": "        Some(ParamValue::Duration { amount, unit: _ }) => serde_json::json!({ \"amount\": amount, \"unit\": unit_code(Unit::Days) }),"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset_catalogue::tests::properties::the_catalogue_lists_a_preset_exactly_when_it_can_be_used",
     "match": "exact",
@@ -17746,15 +17746,15 @@
     "name": "prop-k2 2d a preset step that is not an object is refused in the file words",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "        StepDto::deserialize(OneKey(step)).map(OneStep)",
         "to": "        StepDto::deserialize(step).map(OneStep)"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_step_that_is_not_one_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -17765,15 +17765,15 @@
     "name": "prop-k2 2d a preset step with a second key is refused naming it",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "            Some(second) => Err(self.refusal(format_args!(\"names a second, `{second}`\"))),",
         "to": "            Some(_) => Ok(value),"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_step_that_is_not_one_is_refused_in_the_files_own_words",
     "match": "exact",
@@ -17784,15 +17784,15 @@
     "name": "prop-k2 2d a date that is not one is refused quoting what was written",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
-        "from": "        chronomock::calc::parse_civil_datetime_as(&format!(\"{s}T00:00:00\"), s)",
-        "to": "        chronomock::calc::parse_civil_datetime(&format!(\"{s}T00:00:00\"))"
+        "file": "crates/dates/src/preset.rs",
+        "from": "        crate::calc::parse_civil_datetime_as(&format!(\"{s}T00:00:00\"), s)",
+        "to": "        crate::calc::parse_civil_datetime(&format!(\"{s}T00:00:00\"))"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_date_that_is_not_one_is_refused_quoting_what_was_written",
     "match": "exact",
@@ -17803,7 +17803,7 @@
     "name": "prop-k2 2d the catalogue names a step that does not resolve by its number",
     "edits": [
       {
-        "file": "crates/cli/src/preset_catalogue.rs",
+        "file": "crates/dates/src/preset_catalogue.rs",
         "from": "        .map(|(i, step)| canonical_step(step, &stand_ins, &preset.parameters).map_err(|e| e.at_step(i)))",
         "to": "        .map(|(_, step)| canonical_step(step, &stand_ins, &preset.parameters))"
       }
@@ -18544,15 +18544,15 @@
     "name": "r5-9a A2 a preset for the other surface is taken",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "        if surface.takes(&self.applies_to) {",
         "to": "        if true {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_is_taken_onto_a_surface_and_filled_the_same_way_for_both",
     "match": "exact",
@@ -18563,15 +18563,15 @@
     "name": "r5-9a A2 a bad value is blamed on the file",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": ".map_err(|e| (e, PresetStage::Parameters))?;",
         "to": ".map_err(|e| (e, PresetStage::File))?;"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_is_taken_onto_a_surface_and_filled_the_same_way_for_both",
     "match": "exact",
@@ -18933,15 +18933,15 @@
     "name": "r5-9a CR131 a date hint on a duration loads",
     "edits": [
       {
-        "file": "crates/cli/src/preset.rs",
+        "file": "crates/dates/src/preset.rs",
         "from": "    if dto.default_hint.as_deref() == Some(\"target_file_creation\") && kind != ParamKind::Date {",
         "to": "    if false {"
       }
     ],
     "runner": "rust",
-    "package": "chrono-cli",
+    "package": "chronomock",
     "target": [
-      "--bins"
+      "--lib"
     ],
     "test": "preset::tests::a_preset_is_taken_onto_a_surface_and_filled_the_same_way_for_both",
     "match": "exact",

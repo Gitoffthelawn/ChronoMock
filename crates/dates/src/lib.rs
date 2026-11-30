@@ -21,6 +21,12 @@ pub mod calendar_file;
 /// A catalogue file - a calendar or a preset - read as JSON and refused in its author's words.
 pub mod catalogue_file;
 
+/// Presets: a named moment with parameters, read from the text of a preset file.
+pub mod preset;
+
+/// The preset catalogue, `chronomock.presets/1`: every preset of a folder, in one shape for every surface.
+pub mod preset_catalogue;
+
 /// The step grammar: one reader for the shift, snap, nearest, set-time and base words, shared by
 /// the calculator's flags and the preset files.
 pub mod grammar;

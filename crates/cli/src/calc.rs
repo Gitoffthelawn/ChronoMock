@@ -26,7 +26,8 @@ use chronomock::filetime_utc_to_wall;
 use crate::cli::{flag_value, print_calc_usage};
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap};
 use crate::output::{diag, out, outln, Stream};
-use crate::preset::{load_for, load_market_calendar, PresetRefusal, PresetStage, Surface};
+use crate::preset::{load_for, load_market_calendar};
+use chronomock::preset::{PresetRefusal, PresetStage, Surface};
 use crate::zone::{format_bias, now_filetime_utc, session_zone_default};
 use chronomock::grammar::parse_zone_to_bias;
 /// Parsed `chrono calc` arguments: a base, an ordered step list, and the session
@@ -491,8 +492,8 @@ fn load_named_calendar(id: &str) -> Result<chronomock::calendar::Calendar, Strin
 /// that does not resolve a part of it have a key of their own wherever they come from. A bad file has
 /// two, because the same kind of error is fixed in the file at one stage and in the values at the other.
 /// Each key stands inside its sentence, the shape `tests/wire_keys.rs` reads a calculator key by.
-fn preset_refusal(e: &crate::preset::PresetError, stage: PresetStage) -> String {
-    use crate::preset::PresetError;
+fn preset_refusal(e: &chronomock::preset::PresetError, stage: PresetStage) -> String {
+    use chronomock::preset::PresetError;
     let m = e.message();
     match (e, stage) {
         (PresetError::NotFound(_), _) => format!("chrono calc: {m} (calc.preset_not_found)"),
@@ -510,7 +511,7 @@ fn preset_refusal(e: &crate::preset::PresetError, stage: PresetStage) -> String 
 /// window computed the same preset - one catalogue, two answers. Returns the header line naming the
 /// calendar and where it came from, empty when none was implied.
 fn adopt_market_calendar(
-    preset: &crate::preset::Preset,
+    preset: &chronomock::preset::Preset,
     calendar: &mut Option<chronomock::calendar::Calendar>,
 ) -> Result<String, String> {
     if calendar.is_some() {
@@ -1127,7 +1128,7 @@ mod tests {
     /// one is fixed in the file and the other on the command line or in the window's fields.
     #[test]
     fn calendar_and_preset_failures_end_in_their_own_key() {
-        use crate::preset::PresetError;
+        use chronomock::preset::PresetError;
         let line = |e: PresetError, stage| preset_refusal(&e, stage);
         assert!(line(PresetError::NotFound("gone".into()), PresetStage::File).ends_with("gone (calc.preset_not_found)"));
         assert!(line(PresetError::NotBuilt("later".into()), PresetStage::Parameters).ends_with("(calc.preset_not_built)"));

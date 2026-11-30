@@ -472,7 +472,7 @@ fn the_logical_core_never_discards_an_error() {
     let mut offenders = Vec::new();
     // Each root with the fewest files it has today, so a move that empties one is seen rather than
     // passed over as clean.
-    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 7)] {
+    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 9)] {
         let mut sources = Vec::new();
         let mut stack = vec![repo_root().join(root)];
         while let Some(dir) = stack.pop() {
