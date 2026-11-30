@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use chrono_proto::{TargetConsole, TargetSpec, TimeModeKind};
 
 use crate::cli::{flag_value, refuse_repeat};
-use crate::zone::parse_zone_to_bias;
+use chronomock::grammar::parse_zone_to_bias;
 
 /// The flags of `run` that take exactly one value, each refused when given twice (R5-P16). `--param`
 /// repeats on purpose, one parameter each, and refuses a repeated id on its own.

@@ -472,7 +472,7 @@ fn the_logical_core_never_discards_an_error() {
     let mut offenders = Vec::new();
     // Each root with the fewest files it has today, so a move that empties one is seen rather than
     // passed over as clean.
-    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 4)] {
+    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 11)] {
         let mut sources = Vec::new();
         let mut stack = vec![repo_root().join(root)];
         while let Some(dir) = stack.pop() {
@@ -652,8 +652,9 @@ fn test_item_ends(code: &str, depth: &mut usize) -> bool {
 /// until somebody decides where it belongs, which is the point.
 const ALLOWED_DEPENDENCIES: &[(&str, &[&str])] = &[
     // The date library is the bottom layer and goes out on its own to other systems, so it depends
-    // on nothing at all - no chrono crate (rule 16 holds for it too) and no third-party one.
-    ("dates", &[]),
+    // on no chrono crate (rule 16 holds for it too), and on serde alone to read the calendar and
+    // preset files it is handed as text.
+    ("dates", &["serde", "serde_json"]),
     ("core", &["chronomock"]),
     ("ctl", &[]),
     ("proto", &["serde", "serde_json"]),

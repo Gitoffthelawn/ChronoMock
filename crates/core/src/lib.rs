@@ -60,7 +60,10 @@ pub enum TimeMode {
 /// while `GetSystemTime` silently fell back to the REAL clock (its conversion rejects the instant),
 /// and successive reads jumped backwards and forwards between centuries - two epochs in one process
 /// and a non-monotonic clock, against untouchable rules 2 and 3, with the audit still saying `works`.
-pub const MULTIPLIER_MAX: i64 = 1_000_000;
+///
+/// The number lives with the preset format, in the date library, which refuses a preset asking for
+/// more - one value for both.
+pub const MULTIPLIER_MAX: i64 = chronomock::preset::MULTIPLIER_MAX;
 
 /// The smallest accepted time multiplier. Zero is the wire spelling of "freeze" that the GUI's
 /// freeze button sends, so it is a value, not an error. Anything negative would run the wall clock

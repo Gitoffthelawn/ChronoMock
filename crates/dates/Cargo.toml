@@ -15,9 +15,14 @@ workspace = true
 [lib]
 name = "chronomock"
 
-# Nothing: no clock, no file, no system call, no other crate. The caller hands over "now" and the
-# zone as data. The dependency guard in crates/cli/tests/hygiene.rs holds this list empty.
+# No clock, no file, no system call. The caller hands over "now" and the zone as data, and the
+# calendars and presets as text. serde reads that text: the calendar and preset files are JSON, read
+# strictly and refused in their authors' words. The program already ships both crates, so the
+# licences it carries do not change. The dependency guard in crates/cli/tests/hygiene.rs holds this
+# list to these two.
 [dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 # The random properties only (see proptest in the workspace manifest).
 [dev-dependencies]

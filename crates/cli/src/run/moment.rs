@@ -12,11 +12,10 @@ use chrono_proto::{MomentKind, MomentSpec, TimeSpec};
 use super::args::RunArgs;
 use crate::calc::{calc_error_exit_code, describe_calc_error, resolve_now_civil};
 use crate::cli::print_usage;
-use crate::grammar::parse_shift;
+use chronomock::grammar::parse_shift;
 use crate::output::{diag, Stream};
-use crate::preset::{
-    load_for, load_market_calendar, parameter_provenance, read_target_creation_date, PresetRefusal, Surface,
-};
+use crate::preset::{load_for, load_market_calendar, read_target_creation_date, session_mode};
+use chronomock::preset::{parameter_provenance, PresetRefusal, Surface};
 
 /// Where the session's moment and mode came from. The wire carries only the resolved absolute
 /// moment, which is right for the core and useless to a reader asking "why that date" - a preset
@@ -105,7 +104,7 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
         };
         Decided {
             at: Some(eval_preset_moment(&p.id, p.market.as_deref(), &moment, now, now_bias)?),
-            mode: p.time_mode.mode,
+            mode: session_mode(&p.time_mode),
             multiplier: p.time_mode.multiplier,
             scale_duration: p.time_mode.scale_duration,
             // The zone the moment was computed in travels with it: a preset moment paired with a bias of
@@ -517,7 +516,7 @@ mod tests {
     fn a_zone_step_in_a_preset_keeps_its_instant_in_the_session_zone() {
         use chronomock::calc::{CivilDateTime, SnapTarget};
         let base = CivilDateTime { year: 2030, month: 1, day: 15, hour: 0, minute: 0, second: 0 };
-        let kathmandu = crate::zone::parse_zone_to_bias("+05:45").expect("a zone");
+        let kathmandu = chronomock::grammar::parse_zone_to_bias("+05:45").expect("a zone");
         let mut moment = MomentExpr {
             base: Base::Absolute(base),
             steps: vec![Step::Zone(kathmandu), Step::Snap(SnapTarget::StartOfMonth)],

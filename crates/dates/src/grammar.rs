@@ -1,24 +1,24 @@
-//! The step grammar: one parser for `--shift`, `--snap`, `--nearest`, `--set-time` and `--base`.
+//! The step grammar: one parser for `--shift`, `--snap`, `--nearest`, `--set-time`, `--base` and `--zone`.
 //!
 //! Shared on purpose between the calculator flags and the preset reader, and the code said so long
 //! before it had a file: "so there is one grammar, not two". Keeping it here is what makes that
 //! sentence structural instead of a promise - the two callers cannot drift apart without meeting
 //! here first.
 
-use chronomock::calc::{Base, NearestTarget, Sign, SnapTarget, Step, Unit};
+use crate::calc::{Base, NearestTarget, Sign, SnapTarget, Step, Unit};
 
 /// Parse a `--base` value: the keywords `today`/`now`, or an absolute civil date-time.
-pub(crate) fn parse_base(raw: &str) -> Result<Base, String> {
+pub fn parse_base(raw: &str) -> Result<Base, String> {
     match raw {
         "today" => Ok(Base::Today),
         "now" => Ok(Base::Now),
-        _ => Ok(Base::Absolute(chronomock::calc::parse_civil_datetime(raw)?)),
+        _ => Ok(Base::Absolute(crate::calc::parse_civil_datetime(raw)?)),
     }
 }
 
 /// Parse a `--shift` value `±N<unit>` into a shift step. The sign is mandatory - the
 /// unit accepts short codes and full names. Minute stays `m` - month is `mo`, never `m`.
-pub(crate) fn parse_shift(raw: &str) -> Result<Step, String> {
+pub fn parse_shift(raw: &str) -> Result<Step, String> {
     let sign = match raw.as_bytes().first() {
         Some(b'+') => Sign::Plus,
         Some(b'-') => Sign::Minus,
@@ -51,7 +51,7 @@ const UNITS: [Unit; 9] = [
 /// The refusal of a unit this grammar does not read, with the units it does (R5-D5, item 3). `snap`
 /// and `nearest` already listed their targets, and `--shift +2mth` left the reader to guess. The list
 /// comes from [`unit_code`], so a unit added there is listed here too.
-pub(crate) fn unknown_unit(token: &str) -> String {
+pub fn unknown_unit(token: &str) -> String {
     let codes: Vec<&str> = UNITS.iter().map(|&u| unit_code(u)).collect();
     format!("unknown unit '{token}' (use {} - m is minutes, mo is months)", codes.join(", "))
 }
@@ -59,7 +59,7 @@ pub(crate) fn unknown_unit(token: &str) -> String {
 /// Map a unit token (short code or full name) to a canonical unit. 🔴 `m` is minutes,
 /// `mo` is months - never conflate them (the substitution `--at` delta already uses `m`
 /// for minutes, so calc keeps the same convention).
-pub(crate) fn parse_unit(s: &str) -> Option<Unit> {
+pub fn parse_unit(s: &str) -> Option<Unit> {
     Some(match s {
         "s" | "sec" | "secs" | "seconds" => Unit::Seconds,
         "m" | "min" | "mins" | "minutes" => Unit::Minutes,
@@ -75,7 +75,7 @@ pub(crate) fn parse_unit(s: &str) -> Option<Unit> {
 }
 
 /// The sign a shift is written with - the inverse of the first character [`parse_shift`] reads.
-pub(crate) fn sign_code(sign: Sign) -> &'static str {
+pub fn sign_code(sign: Sign) -> &'static str {
     match sign {
         Sign::Plus => "+",
         Sign::Minus => "-",
@@ -86,7 +86,7 @@ pub(crate) fn sign_code(sign: Sign) -> &'static str {
 /// token the window's step builder offers. The preset catalogue writes every unit this way, so the
 /// window never has to know that `month`, `months` and `mo` are one unit (R4-S22). No catch-all arm:
 /// a new unit cannot be added without its code.
-pub(crate) fn unit_code(unit: Unit) -> &'static str {
+pub fn unit_code(unit: Unit) -> &'static str {
     match unit {
         Unit::Seconds => "s",
         Unit::Minutes => "m",
@@ -102,7 +102,7 @@ pub(crate) fn unit_code(unit: Unit) -> &'static str {
 
 /// The code a snap target is written with - the inverse of [`parse_snap`], for the same reason as
 /// [`unit_code`].
-pub(crate) fn snap_code(target: SnapTarget) -> &'static str {
+pub fn snap_code(target: SnapTarget) -> &'static str {
     match target {
         SnapTarget::StartOfMonth => "som",
         SnapTarget::EndOfMonth => "eom",
@@ -115,7 +115,7 @@ pub(crate) fn snap_code(target: SnapTarget) -> &'static str {
 
 /// The code a nearest target is written with - the inverse of [`parse_nearest`]. The leap day keeps
 /// its long form, which is the one the window's builder has always sent.
-pub(crate) fn nearest_code(target: NearestTarget) -> &'static str {
+pub fn nearest_code(target: NearestTarget) -> &'static str {
     match target {
         NearestTarget::NextBusinessDay => "nbd",
         NearestTarget::PrevBusinessDay => "pbd",
@@ -124,7 +124,7 @@ pub(crate) fn nearest_code(target: NearestTarget) -> &'static str {
 }
 
 /// Parse a `--snap` target token (full or short form) into a typed target.
-pub(crate) fn parse_snap(raw: &str) -> Result<SnapTarget, String> {
+pub fn parse_snap(raw: &str) -> Result<SnapTarget, String> {
     Ok(match raw {
         "start-of-month" | "som" => SnapTarget::StartOfMonth,
         "end-of-month" | "eom" => SnapTarget::EndOfMonth,
@@ -139,7 +139,7 @@ pub(crate) fn parse_snap(raw: &str) -> Result<SnapTarget, String> {
 }
 
 /// Parse a `--nearest` target token into a typed target.
-pub(crate) fn parse_nearest(raw: &str) -> Result<NearestTarget, String> {
+pub fn parse_nearest(raw: &str) -> Result<NearestTarget, String> {
     Ok(match raw {
         "next-business-day" | "nbd" => NearestTarget::NextBusinessDay,
         "prev-business-day" | "previous-business-day" | "pbd" => NearestTarget::PrevBusinessDay,
@@ -154,20 +154,67 @@ pub(crate) fn parse_nearest(raw: &str) -> Result<NearestTarget, String> {
 
 /// Parse a `--set-time` value `HH:MM:SS`. Field ranges are validated in the core
 /// evaluator (BadSetTime), so parsing only checks the shape and numeric form here.
-pub(crate) fn parse_set_time(raw: &str) -> Result<Step, String> {
+pub fn parse_set_time(raw: &str) -> Result<Step, String> {
     let p: Vec<&str> = raw.split(':').collect();
     if p.len() != 3 {
         return Err(format!("set-time must be HH:MM:SS, got '{raw}'"));
     }
-    // Digits only, for the reason `chronomock::is_ascii_digits` gives: the parse alone took `+23` as
+    // Digits only, for the reason `crate::is_ascii_digits` gives: the parse alone took `+23` as
     // an hour (R4-N34).
-    if !p.iter().all(|f| chronomock::is_ascii_digits(f)) {
+    if !p.iter().all(|f| crate::is_ascii_digits(f)) {
         return Err(format!("set-time must be HH:MM:SS in digits, got '{raw}'"));
     }
     let hour = p[0].parse().map_err(|_| format!("bad hour in set-time '{raw}'"))?;
     let minute = p[1].parse().map_err(|_| format!("bad minute in set-time '{raw}'"))?;
     let second = p[2].parse().map_err(|_| format!("bad second in set-time '{raw}'"))?;
     Ok(Step::SetTime { hour, minute, second })
+}
+
+/// Parse a "+HH:MM" / "-HH:MM" offset into a session bias in minutes.
+/// UTC = local + bias, so a local zone of UTC+2 gives bias -120.
+pub fn parse_zone_to_bias(raw: &str) -> Result<i32, String> {
+    let bytes = raw.as_bytes();
+    let sign = match bytes.first() {
+        Some(b'+') => 1,
+        Some(b'-') => -1,
+        _ => return Err(format!("zone must start with + or -, got '{raw}'")),
+    };
+    let rest = &raw[1..];
+    let (h, m) = rest
+        .split_once(':')
+        .ok_or_else(|| format!("zone must look like +HH:MM, got '{raw}'"))?;
+    // An INNER sign is rejected, not silently taken as a component (M-4). Parsing as u32 caught a minus
+    // and let a PLUS through, because Rust's integer parsers accept one - so `++05:00` and `+05:+30`
+    // were valid zones (R4-N34). The digits check is what refuses both. Range-check hours 0..=14 and
+    // minutes 0..=59, which also keeps
+    // `hours * 60 + mins` well inside i32: the old i32 parse overflowed on a huge value and, in a
+    // release build (no overflow-checks), WRAPPED to a wrong bias - a silently wrong session time,
+    // exactly the "off by N hours" error untouchable rule 2 guards against.
+    //
+    // The bound is 14 on BOTH sides, though the real map runs -12:00..=+14:00, so -13:00 and -14:00
+    // are offsets no place on earth uses. Deliberate, and left as it is after review (R2-C4): this is
+    // a tool for putting an app in a time it will not otherwise see, and refusing an offset merely
+    // because no country uses it would drop coverage to buy nothing (untouchable rule 27). The
+    // session stays internally consistent at any offset in the band. What was wrong was the MESSAGE,
+    // which said "0..=14" as if that were the map - it now says which part is real.
+    if !crate::is_ascii_digits(h) {
+        return Err(format!("bad zone hours in '{raw}' (digits only)"));
+    }
+    if !crate::is_ascii_digits(m) {
+        return Err(format!("bad zone minutes in '{raw}' (digits only)"));
+    }
+    let hours: u32 = h.parse().map_err(|_| format!("bad zone hours in '{raw}' (digits only)"))?;
+    let mins: u32 = m.parse().map_err(|_| format!("bad zone minutes in '{raw}' (digits only)"))?;
+    if hours > 14 {
+        return Err(format!(
+            "zone hours out of range in '{raw}' (0..=14 - real zones run -12:00..=+14:00, and this tool allows the wider band on purpose)"
+        ));
+    }
+    if mins > 59 {
+        return Err(format!("zone minutes out of range in '{raw}' (0..=59)"));
+    }
+    let offset = sign * (hours as i32 * 60 + mins as i32);
+    Ok(-offset)
 }
 
 #[cfg(test)]
@@ -371,6 +418,108 @@ mod tests {
 
                 prop_assert_eq!(parse_snap(&snap).ok(), looked_up(&SNAP_WORDS, &snap), "--snap {:?}", snap);
                 prop_assert_eq!(parse_nearest(&nearest).ok(), looked_up(&NEAREST_WORDS, &nearest), "--nearest {:?}", nearest);
+            }
+        }
+    }
+
+    #[test]
+    fn zone_parses_valid_offsets_and_rejects_garbage() {
+        // UTC = local + bias, so a local +HH:MM gives bias -(H*60 + M). Real offsets across the range parse.
+        assert_eq!(parse_zone_to_bias("+00:00").unwrap(), 0);
+        assert_eq!(parse_zone_to_bias("+02:00").unwrap(), -120);
+        assert_eq!(parse_zone_to_bias("-05:00").unwrap(), 300);
+        assert_eq!(parse_zone_to_bias("+05:45").unwrap(), -345); // Nepal
+        assert_eq!(parse_zone_to_bias("+14:00").unwrap(), -840); // max real offset
+        assert_eq!(parse_zone_to_bias("-12:00").unwrap(), 720);
+        // An INNER sign is rejected (M-4), never silently taken as a negative component.
+        assert!(parse_zone_to_bias("+-5:00").is_err());
+        assert!(parse_zone_to_bias("+05:-30").is_err());
+        // And a PLUS, which the u32 parse alone let through (R4-N34).
+        assert!(parse_zone_to_bias("++05:00").is_err());
+        assert!(parse_zone_to_bias("+05:+30").is_err());
+        assert!(parse_zone_to_bias("+ 5:00").is_err());
+        // Out of range, non-digit, missing parts - all rejected, no silent overflow/wrap.
+        assert!(parse_zone_to_bias("+99:00").is_err());
+        assert!(parse_zone_to_bias("+05:99").is_err());
+        assert!(parse_zone_to_bias("+99999999:00").is_err()); // used to overflow i32 in a release build
+        assert!(parse_zone_to_bias("05:00").is_err()); // no leading sign
+        assert!(parse_zone_to_bias("+ab:cd").is_err());
+        assert!(parse_zone_to_bias("+05").is_err()); // no minutes
+    }
+
+    /// Random properties of the zone reader - the text after `--zone` and `--to-zone`, typed by
+    /// whoever runs the command.
+    mod zone_properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        /// What the reader must make of `raw`, worked out apart from it: a sign, digits, a colon and
+        /// digits, hours up to 14 and minutes up to 59, read in u128 so no length of digits can
+        /// overflow the judge. `None` is a refusal.
+        fn bias_of(raw: &str) -> Option<i32> {
+            let sign: i128 = match raw.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let (hours, minutes) = raw[1..].split_once(':')?;
+            let value = |digits: &str| -> Option<u128> {
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                digits.bytes().try_fold(0u128, |n, b| n.checked_mul(10)?.checked_add(u128::from(b - b'0')))
+            };
+            let (hours, minutes) = (value(hours)?, value(minutes)?);
+            if hours > 14 || minutes > 59 {
+                return None;
+            }
+            i32::try_from(-sign * (hours as i128 * 60 + minutes as i128)).ok()
+        }
+
+        /// A number as a zone writes one: at its limit and one past it far more often than chance
+        /// would give, with or without the leading zero, no digits at all, or more than any integer
+        /// holds.
+        fn number(limit: u32) -> impl Strategy<Value = String> {
+            prop_oneof![
+                3 => (0..=limit + 1).prop_map(|n| format!("{n:02}")),
+                1 => (0..=limit + 1).prop_map(|n| n.to_string()),
+                1 => "[0-9]{0,4}",
+                1 => "[0-9]{12,30}",
+            ]
+        }
+
+        /// A sign inside the text, where none belongs - mostly absent.
+        fn inner_sign() -> impl Strategy<Value = String> {
+            prop_oneof![6 => Just(String::new()), 1 => "[-+]"]
+        }
+
+        /// Text a zone is written with, built from its parts so that the shapes the reader has to
+        /// judge come up often. A pattern over the characters alone gave `++05:00` and an hour of
+        /// exactly 15 so rarely that putting back R4-N34 and widening the band to fifteen hours both
+        /// passed 256 cases (measured 2026-10-17, MISSED twice).
+        fn written() -> impl Strategy<Value = String> {
+            let sign = prop_oneof![4 => "[-+]", 1 => "", 1 => "[-+]{2}", 1 => "[^-+0-9]"];
+            let colon = prop_oneof![6 => Just(":".to_string()), 1 => Just(String::new()), 1 => Just("::".to_string())];
+            let tail = prop_oneof![6 => Just(String::new()), 1 => "[: 0-9a-z]{1,3}"];
+            let built = (sign, inner_sign(), number(14), colon, inner_sign(), number(59), tail)
+                .prop_map(|(s, before_hours, h, c, before_minutes, m, t)| format!("{s}{before_hours}{h}{c}{before_minutes}{m}{t}"));
+            prop_oneof![8 => built, 1 => ".{0,10}"]
+        }
+
+        proptest! {
+            /// R4-N34 and the wrapped bias. Any text is a bias inside the band, exactly the one its
+            /// digits say, or a refusal - `++05:00` was taken as a zone, and a huge hour count once
+            /// wrapped to a silently wrong session time (untouchable rule 2).
+            #[test]
+            fn any_text_is_the_bias_it_writes_or_a_refusal(raw in written()) {
+                prop_assert_eq!(parse_zone_to_bias(&raw).ok(), bias_of(&raw), "for {:?}", raw);
+            }
+
+            /// Every bias in the band reads back from the label every surface prints for it - the
+            /// sign convention (UTC = local + bias) holds in both directions.
+            #[test]
+            fn every_bias_in_the_band_reads_back_from_its_label(bias in -(14 * 60 + 59)..=(14 * 60 + 59)) {
+                prop_assert_eq!(parse_zone_to_bias(&crate::bias_label(bias)), Ok(bias));
             }
         }
     }

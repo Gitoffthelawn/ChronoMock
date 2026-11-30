@@ -10,7 +10,7 @@ use chronomock::calc::Step;
 use chrono_proto::{Command, Event, MomentKind, MomentSpec, PROTOCOL_VERSION};
 
 use crate::events::{command_id, emit, error_event, unsupported_command};
-use crate::grammar::parse_shift;
+use chronomock::grammar::parse_shift;
 
 /// A running session's clock, as the commands see it: what it reads now, and how it moves.
 ///

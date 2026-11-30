@@ -106,7 +106,7 @@ public class RustConstantMirrorTests
     [Fact]
     public void The_speed_ceiling_matches_the_core_multiplier_max()
     {
-        var lib = ReadRustSource("crates", "core", "src", "lib.rs");
+        var lib = ReadRustSource("crates", "dates", "src", "preset.rs");
         var rust = CaptureOne(lib, @"pub const MULTIPLIER_MAX: i64 = ([0-9_]+);", "MULTIPLIER_MAX");
         var value = long.Parse(rust.Replace("_", string.Empty), System.Globalization.CultureInfo.InvariantCulture);
 
@@ -126,7 +126,7 @@ public class RustConstantMirrorTests
     [Fact]
     public void The_catalogue_schema_matches_the_one_the_engine_writes()
     {
-        var catalogue = ReadRustSource("crates", "cli", "src", "preset_catalogue.rs");
+        var catalogue = ReadRustSource("crates", "dates", "src", "preset_catalogue.rs");
         var rust = CaptureOne(catalogue, @"const PRESETS_SCHEMA: &str = ""([^""]+)"";", "PRESETS_SCHEMA");
 
         Assert.True(
@@ -273,7 +273,7 @@ public class RustConstantMirrorTests
     [Fact]
     public void The_builders_words_are_the_codes_the_engine_writes_in_the_catalogue()
     {
-        var grammar = ReadRustSource("crates", "cli", "src", "grammar.rs");
+        var grammar = ReadRustSource("crates", "dates", "src", "grammar.rs");
         var vm = new CalculatorViewModel(new CalcClient(() => "chrono"));
 
         Assert.Equal(ArmWords(grammar, "unit_code").Order(), vm.Units.Select(u => u.Token).Order());
@@ -291,7 +291,7 @@ public class RustConstantMirrorTests
     [Fact]
     public void Every_label_the_engine_writes_has_its_text_in_both_languages()
     {
-        var preset = ReadRustSource("crates", "cli", "src", "preset.rs");
+        var preset = ReadRustSource("crates", "dates", "src", "preset.rs");
         var calc = ReadRustSource("crates", "dates", "src", "calc.rs");
         var variants = Regex.Matches(
                 CaptureOne(preset, @"const VARIANTS: \[\(&str, i64\); \d+\] = \[(.*?)\];", "VARIANTS"),

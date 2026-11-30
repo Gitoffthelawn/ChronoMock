@@ -750,7 +750,7 @@ const BUILT: [Built; 4] = [
     Built {
         prefix: "calc.variant.",
         builder: ("gui/ChronoMock.App/Calc/CalculatorViewModel.cs", "$\"calc.variant.{"),
-        words: |root| quoted_words_in(&read(root, "crates/cli/src/preset.rs"), &["const VARIANTS"], "];"),
+        words: |root| quoted_words_in(&read(root, "crates/dates/src/preset.rs"), &["const VARIANTS"], "];"),
     },
     // The readings of a pasted date and the landmarks a date lands on, by the core's `key()`.
     Built {

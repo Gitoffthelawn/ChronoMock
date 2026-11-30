@@ -1,58 +1,17 @@
 //! `chrono calendars` - the calendar catalogue, read by the engine for every surface (R5-D50, the
 //! pattern of ADR-22).
 //!
-//! The window offered three calendars written into its own code, and a preset whose market named a
-//! fourth left the calendar already picked in place without a word, so a business-day step counted
-//! in the wrong country (R5-P12). The engine is the one reader of the calendar files, so it is the one
-//! that says which there are. This module lists the folder `--calendar` looks in through
-//! [`calendar_title_at`] - the reader `--calendar` uses once it has found a file - and hands each file
-//! on as a calendar with its title, or as a refusal with the sentence `--calendar` gives for it.
-//!
-//! The invariant is the point: a calendar is listed exactly when `calc --calendar <id>` counts in it.
+//! The catalogue itself - one shape for every surface, a calendar listed exactly when `calc --calendar
+//! <id>` counts in it - is the date library's (`chronomock::calendar_catalogue`). What stays here is the
+//! program's: the folder `--calendar` looks in, read off disk, the words after the command, and the
+//! text for a person.
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, RefusedJson};
 
-use crate::calendar::{calendar_title_at, find_catalogue_dir, is_valid_catalogue_id, parse_catalogue_args};
+use crate::calendar::{find_catalogue_dir, parse_catalogue_args};
 use crate::output::{diag, out, outln};
-
-/// The machine shape of the catalogue - additive fields only, like every other `chronomock.*/1`.
-const CALENDARS_SCHEMA: &str = "chronomock.calendars/1";
-
-/// The whole catalogue: where it was read from, the calendars it holds, and the files it left out.
-#[derive(Debug, Serialize)]
-pub(crate) struct CalendarCatalogueJson {
-    schema: &'static str,
-    dir: String,
-    calendars: Vec<CalendarEntryJson>,
-    refused: Vec<RefusedJson>,
-}
-
-/// One calendar, by the id `--calendar` takes, with what a person knows it by.
-#[derive(Debug, Serialize)]
-struct CalendarEntryJson {
-    file: String,
-    id: String,
-    country: String,
-    /// The file's own name for the calendar, absent when the file gives none.
-    name: Option<NameJson>,
-}
-
-#[derive(Debug, Serialize)]
-struct NameJson {
-    en: String,
-    local: String,
-}
-
-/// A file the catalogue left out, with the sentence `--calendar` gives for it. `id` is the name the
-/// file is found by, absent when that name cannot be one.
-#[derive(Debug, Serialize)]
-struct RefusedJson {
-    file: String,
-    id: Option<String>,
-    reason: String,
-}
 
 /// Read every calendar file in `dir`. `Err` only when the folder itself cannot be read - a file that
 /// cannot be used is a refusal inside the answer, not a failure of it.
@@ -83,41 +42,16 @@ pub(crate) fn read_calendar_catalogue(dir: &Path) -> Result<CalendarCatalogueJso
 
     let mut calendars = Vec::new();
     for path in files {
-        match catalogue_entry(&path) {
+        match calendar_entry(file_name(&path), path.display(), || crate::calendar::read_catalogue_file(&path)) {
             Ok(entry) => calendars.push(entry),
             Err(refusal) => refused.push(refusal),
         }
     }
-    Ok(CalendarCatalogueJson { schema: CALENDARS_SCHEMA, dir: dir.display().to_string(), calendars, refused })
+    Ok(CalendarCatalogueJson::new(dir.display().to_string(), calendars, refused))
 }
 
 fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
-/// One file, listed or refused.
-fn catalogue_entry(path: &Path) -> Result<CalendarEntryJson, RefusedJson> {
-    let file = file_name(path);
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
-    // `--calendar` takes an id, and an id is the file name - a name it refuses can never be used.
-    if !is_valid_catalogue_id(&stem) {
-        return Err(RefusedJson {
-            reason: format!(
-                "'{file}' cannot be named by --calendar - a calendar's file name is its id, made of letters, digits, '-' and '_'"
-            ),
-            file,
-            id: None,
-        });
-    }
-    match calendar_title_at(path, &stem) {
-        Ok(title) => Ok(CalendarEntryJson {
-            file,
-            id: stem,
-            country: title.country,
-            name: title.name.map(|(en, local)| NameJson { en, local }),
-        }),
-        Err(reason) => Err(RefusedJson { file, id: Some(stem), reason }),
-    }
 }
 
 /// `chrono calendars [--dir <folder>] [--json]`. Exit 0 when the folder was read, whatever it held - a
