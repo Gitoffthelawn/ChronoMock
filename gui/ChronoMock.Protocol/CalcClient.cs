@@ -81,7 +81,7 @@ public sealed class CalcClient : ICalcEngine
     /// The engine this client runs, asked the same question from a terminal. A shipped engine finds its
     /// calendars and presets by where it stands, so the command works from any folder. A development build's
     /// engine finds them through the folder it runs in, which this client sets and a pasted command does not -
-    /// there it works from the repository root.
+    /// there it works from the checkout's catalogue folder, <c>crates/dates/catalogue</c>.
     /// </summary>
     public string? CommandLine(IReadOnlyList<string> calcArgs)
     {

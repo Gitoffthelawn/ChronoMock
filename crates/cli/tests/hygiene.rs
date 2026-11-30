@@ -502,16 +502,15 @@ fn the_logical_core_never_discards_an_error() {
 /// production files were read.
 ///
 /// Tests may discard freely - they are asserting, not handling. So a file compiled for the tests only
-/// (`#[cfg(test)] mod search;`) is skipped whole, and a source is read up to its test module - not up
-/// to its first `#[cfg(test)]`, which in a `lib.rs` is that declaration near the top, and cutting
-/// there left the rest of the file unread.
+/// (`#[cfg(test)] mod search;`) is skipped whole, and in every other source each `#[cfg(test)]` item
+/// is skipped ([`without_test_items`]) and everything else is read, wherever it stands in the file.
 fn discarded_errors(sources: &[(String, String)]) -> (usize, Vec<String>) {
     let test_only: Vec<String> = sources.iter().flat_map(|(r, text)| test_only_files(r, text)).collect();
     let mut files = 0;
     let mut found = Vec::new();
     for (path, text) in sources.iter().filter(|(r, _)| !test_only.contains(r)) {
         files += 1;
-        for (number, line) in production_rust(text).lines().enumerate() {
+        for (number, line) in without_test_items(path, text).lines().enumerate() {
             let code = code_only(line);
             for bad in ["let _ = ", ".ok();", "if let Err(_)"] {
                 if code.contains(bad) {
@@ -536,6 +535,109 @@ fn the_discard_scan_reads_past_a_test_file_declared_at_the_top() {
     let (files, found) = discarded_errors(&sources);
     assert_eq!(files, 1, "the test file counts as production");
     assert_eq!(found, ["crates/x/src/lib.rs:5 has `let _ = `"], "the discard in production was missed");
+}
+
+/// The canary of the item skip: a test-only helper's discard is not reported, a brace in its string
+/// does not stretch it, and a production discard after the helper and one after the test module both
+/// are.
+#[test]
+fn the_discard_scan_skips_test_items_and_reads_the_code_after_them() {
+    let lib = "#[cfg(test)]\nmod search;\n\n#[cfg(test)]\nfn helper() -> [u8; 2] {\n    let _ = \"{\";\n    [0, 1]\n}\n\n\
+               pub fn f(x: Option<i32>) {\n    let _ = x;\n}\n\n#[cfg(test)]\nmod tests {\n    fn t() { let _ = 1; }\n}\n\n\
+               pub fn after(x: Option<i32>) {\n    let _ = x;\n}\n";
+    let (files, found) = discarded_errors(&[("crates/x/src/lib.rs".to_string(), lib.to_string())]);
+    assert_eq!(files, 1);
+    assert_eq!(
+        found,
+        ["crates/x/src/lib.rs:11 has `let _ = `", "crates/x/src/lib.rs:20 has `let _ = `"],
+        "a test item was read as production, or the code after one was not read"
+    );
+}
+
+/// A test item whose brackets never close stops the scan, rather than taking the rest of the file for
+/// test code.
+#[test]
+#[should_panic(expected = "never closes")]
+fn a_test_item_that_never_closes_stops_the_discard_scan() {
+    without_test_items("crates/x/src/lib.rs", "#[cfg(test)]\nmod tests {\n    fn t() {}\n");
+}
+
+/// `text` with every `#[cfg(test)]` item blanked line for line, so what is left is the code that ships
+/// and a line number still points into the file.
+///
+/// An item ends at a `;` outside any bracket (`mod search;`) or where the brace of its body closes.
+/// Attributes and brackets are read off the code alone ([`rust_code_mask`]), so a bracket in a string
+/// or a comment is not counted. An item that never closes panics instead of hiding the rest of the
+/// file. The line an item ends on is blanked whole.
+fn without_test_items(path: &str, text: &str) -> String {
+    let mask = rust_code_mask(text);
+    let code: Vec<&str> = mask.lines().collect();
+    let mut out: Vec<&str> = text.lines().collect();
+    let mut i = 0;
+    while i < code.len() {
+        let Some(mut piece) = code[i].trim_start().strip_prefix("#[cfg(test)]") else {
+            i += 1;
+            continue;
+        };
+        let start = i;
+        let mut depth = 0usize;
+        while !test_item_ends(piece, &mut depth) {
+            i += 1;
+            piece = code.get(i).unwrap_or_else(|| panic!("{path}: a #[cfg(test)] item never closes"));
+        }
+        out[start..=i].fill("");
+        i += 1;
+    }
+    out.join("\n")
+}
+
+/// A Rust source with every comment and literal turned into spaces and its newlines kept, read by the
+/// same lexer as the name scan ([`skipped_at`]), so what is left is code, line for line.
+fn rust_code_mask(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = chars.clone();
+    let mut i = 0;
+    while i < chars.len() {
+        let skipped = if chars[i].is_alphanumeric() || chars[i] == '_' {
+            let end = run_end(&chars, i);
+            let word: String = chars[i..end].iter().collect();
+            let Some(after) = rust_prefixed_literal(&chars, end, &word) else {
+                i = end;
+                continue;
+            };
+            after
+        } else if let Some(end) = skipped_at(&chars, i, false) {
+            end
+        } else {
+            i += 1;
+            continue;
+        };
+        for c in &mut out[i..skipped.min(chars.len())] {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+        i = skipped;
+    }
+    out.into_iter().collect()
+}
+
+/// Whether a test item ends within `code`, given the bracket depth it entered at, which is carried on.
+fn test_item_ends(code: &str, depth: &mut usize) -> bool {
+    for c in code.chars() {
+        match c {
+            '{' | '[' | '(' => *depth += 1,
+            '}' | ']' | ')' => {
+                *depth = depth.saturating_sub(1);
+                if c == '}' && *depth == 0 {
+                    return true;
+                }
+            }
+            ';' if *depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -207,8 +207,9 @@ pub(crate) fn is_valid_catalogue_id(id: &str) -> bool {
 ///
 /// Next to the executable first, then the working directory. The second is what makes a dev
 /// checkout work: `chrono.exe` is built into `target/<triple>/release/`, which has no `calendars/`
-/// beside it, so every `cargo run -- calc --calendar` and all 133 harness scenarios resolve through
-/// the working directory. It cannot simply be dropped.
+/// beside it, so a development build finds the catalogue through the folder it runs in - the
+/// repository's `crates/dates/catalogue`, where the tests and the window's dev build start it. It
+/// cannot simply be dropped.
 ///
 /// What it must NOT do is rescue an INSTALLED layout. If the folder beside the executable exists but
 /// does not hold the file, the answer is "missing", not "here is one from wherever you happened to
@@ -1185,8 +1186,8 @@ mod tests {
     /// holidays, different answers, no warning, in output a tester quotes as evidence.
     ///
     /// The working-directory fallback itself has to stay: `chrono.exe` is built into
-    /// `target/<triple>/release/`, which has no `calendars/` beside it, so a dev checkout and all
-    /// 133 harness scenarios resolve that way.
+    /// `target/<triple>/release/`, which has no `calendars/` beside it, so a dev checkout resolves
+    /// that way.
     #[test]
     fn an_installed_catalogue_is_not_rescued_from_the_working_directory() {
         let root = std::env::temp_dir().join(format!("chrono-catalogue-test-{}", std::process::id()));
