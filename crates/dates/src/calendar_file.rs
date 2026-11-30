@@ -221,7 +221,7 @@ struct TitleDto {
 /// The title of a calendar, from the text of a file [`calendar_from_text`] has accepted. The strict reader
 /// judges the file and this reads its two title fields, so a caller that checks the file first gives a
 /// calendar a title exactly when it can be counted in.
-pub fn calendar_title(text: &str) -> Result<CalendarTitle, CatalogueError> {
+pub(crate) fn calendar_title(text: &str) -> Result<CalendarTitle, CatalogueError> {
     let title: TitleDto = from_object(text).map_err(json_fault)?;
     Ok(CalendarTitle { country: title.country, name: title.name.map(|name| (name.en, name.local)) })
 }

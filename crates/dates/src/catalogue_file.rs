@@ -86,7 +86,7 @@ pub fn is_valid_catalogue_id(id: &str) -> bool {
 pub const MAX_CATALOGUE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Refuse a catalogue text longer than [`MAX_CATALOGUE_BYTES`], before anything reads it.
-pub fn refuse_oversized_text(kind: &str, text: &str) -> Result<(), CatalogueError> {
+pub(crate) fn refuse_oversized_text(kind: &str, text: &str) -> Result<(), CatalogueError> {
     if text.len() > MAX_CATALOGUE_BYTES {
         return Err(CatalogueError::new(
             CatalogueErrorKind::TooLarge,
@@ -158,7 +158,7 @@ const SERDE_WORDS: [(&str, &str); 9] = [
 /// given where an object belongs is called that: serde reads a struct from a list too, by position, so
 /// it complained about a LENGTH ("invalid length 0, expected struct PresetDto with 9 elements") and
 /// told the author that a preset could be an array.
-pub fn json_refusal(kind: &str, error: &serde_json::Error) -> String {
+pub(crate) fn json_refusal(kind: &str, error: &serde_json::Error) -> String {
     let full = error.to_string();
     let at = format!(" at line {} column {}", error.line(), error.column());
     // serde_json counts the characters read before the error, so a file refused on its very first
@@ -217,7 +217,7 @@ impl<'de> serde::Deserializer<'de> for ObjectOnly<'_, 'de> {
 }
 
 /// A catalogue file read as `T`, its top level as an object only (see [`ObjectOnly`]), and nothing after it.
-pub fn from_object<'de, T: Deserialize<'de>>(text: &'de str) -> serde_json::Result<T> {
+pub(crate) fn from_object<'de, T: Deserialize<'de>>(text: &'de str) -> serde_json::Result<T> {
     let mut reader = serde_json::Deserializer::from_str(text);
     let value = T::deserialize(ObjectOnly(&mut reader))?;
     reader.end()?;
@@ -236,7 +236,7 @@ pub fn from_object<'de, T: Deserialize<'de>>(text: &'de str) -> serde_json::Resu
 /// so a check of the known text fields alone would still let such a character out through an error
 /// message. A file that is not JSON at all passes here and the typed read names what is wrong with it,
 /// in [`json_refusal`], which writes such a character as its code.
-pub fn refuse_hidden_characters(kind: &str, text: &str) -> Result<(), CatalogueError> {
+pub(crate) fn refuse_hidden_characters(kind: &str, text: &str) -> Result<(), CatalogueError> {
     let Ok(root) = serde_json::from_str::<serde_json::Value>(text) else {
         return Ok(());
     };

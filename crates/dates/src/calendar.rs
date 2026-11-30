@@ -49,13 +49,13 @@ pub enum RuleError {
 pub const EASTER_OFFSET_RANGE: std::ops::RangeInclusive<i32> = -80..=250;
 
 /// A month a rule may name.
-pub fn check_month(month: u32) -> Result<(), RuleError> {
+pub(crate) fn check_month(month: u32) -> Result<(), RuleError> {
     if (1..=12).contains(&month) { Ok(()) } else { Err(RuleError::Month(month)) }
 }
 
 /// A day of `month` in some year, the month checked first. February 29 is one - a holiday observed only
 /// in leap years is a real thing (R2-N7) - and April 31 is none.
-pub fn check_day(month: u32, day: u32) -> Result<(), RuleError> {
+pub(crate) fn check_day(month: u32, day: u32) -> Result<(), RuleError> {
     check_month(month)?;
     let longest = crate::max_day_in_month(month);
     if (1..=longest).contains(&day) { Ok(()) } else { Err(RuleError::Day { month, day, longest }) }
@@ -64,17 +64,17 @@ pub fn check_day(month: u32, day: u32) -> Result<(), RuleError> {
 /// Which occurrence of a weekday in its month: 1..=5 from the start, or -1 for the last. A fifth exists
 /// only in some months, and the engine answers that the holiday does not fall in a year without one
 /// (R2-N4).
-pub fn check_order(order: i32) -> Result<(), RuleError> {
+pub(crate) fn check_order(order: i32) -> Result<(), RuleError> {
     if order == -1 || (1..=5).contains(&order) { Ok(()) } else { Err(RuleError::Order(order)) }
 }
 
 /// A weekday, 0 = Sunday .. 6 = Saturday.
-pub fn check_weekday(weekday: u32) -> Result<(), RuleError> {
+pub(crate) fn check_weekday(weekday: u32) -> Result<(), RuleError> {
     if weekday <= 6 { Ok(()) } else { Err(RuleError::Weekday(weekday)) }
 }
 
 /// An Easter offset that keeps the holiday in the year of its Easter.
-pub fn check_easter_offset(offset: i32) -> Result<(), RuleError> {
+pub(crate) fn check_easter_offset(offset: i32) -> Result<(), RuleError> {
     if EASTER_OFFSET_RANGE.contains(&offset) { Ok(()) } else { Err(RuleError::EasterOffset(offset)) }
 }
 
@@ -114,26 +114,26 @@ pub enum Observed {
 /// One holiday: an identity, bilingual name, a rule, a validity range in years, and its source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holiday {
-    pub id: String,
-    pub name_en: String,
-    pub name_local: String,
-    pub rule: HolidayRule,
+    pub(crate) id: String,
+    pub(crate) name_en: String,
+    pub(crate) name_local: String,
+    pub(crate) rule: HolidayRule,
     /// First year the holiday is in force (inclusive), or None = always.
-    pub valid_from: Option<i64>,
+    pub(crate) valid_from: Option<i64>,
     /// Last year in force (inclusive), or None = still in force.
-    pub valid_to: Option<i64>,
-    pub source: String,
+    pub(crate) valid_to: Option<i64>,
+    pub(crate) source: String,
 }
 
 /// A whole calendar: weekend days, the observance modifier, the holiday list, and the years it answers
 /// for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Calendar {
-    pub id: String,
-    pub country: String,
+    pub(crate) id: String,
+    pub(crate) country: String,
     /// Weekend weekdays (0 = Sunday .. 6 = Saturday).
-    pub weekend: Vec<u32>,
-    pub observed: Observed,
+    pub(crate) weekend: Vec<u32>,
+    pub(crate) observed: Observed,
     /// The first year this calendar answers for (docs/04 section 5): from that year on every rule in it -
     /// the holidays, the weekend and the observance - has a source. `None` for a calendar built in code,
     /// which answers for every year. A calendar read from a file always has one.
@@ -142,14 +142,93 @@ pub struct Calendar {
     /// whose rules are right only from some year on - Poland before the five-day week, where Saturday was
     /// a working day - used to answer for every year the calculator computes, the year 1000 included,
     /// with the same confidence as for this one (R4-S20).
-    pub valid_from: Option<i64>,
+    pub(crate) valid_from: Option<i64>,
     /// The day the holiday list was last checked against the law, or `None` for a calendar built in
     /// code. A date after it is the law as it stood that day, carried forward - see [`outdated`].
-    pub law_as_of: Option<CivilDateTime>,
-    pub holidays: Vec<Holiday>,
+    pub(crate) law_as_of: Option<CivilDateTime>,
+    pub(crate) holidays: Vec<Holiday>,
+}
+
+// A calendar and its holidays are read, never written, from outside the library. A calendar comes from
+// its file ([`crate::calendar_file::calendar_from_text`]), which checks every field, and the engine
+// trusts what that reader let through: a hand-built calendar whose first year was i64::MIN overflowed the
+// day count of the business-day walk (measured 2026-11-30). The fields are the library's, the methods
+// below read them.
+
+impl Holiday {
+    /// The holiday's id inside its calendar, such as `independence_day`.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Its name in English.
+    pub fn name_en(&self) -> &str {
+        &self.name_en
+    }
+
+    /// Its name in the country's own language.
+    pub fn name_local(&self) -> &str {
+        &self.name_local
+    }
+
+    /// The rule that gives its date in a year.
+    pub fn rule(&self) -> &HolidayRule {
+        &self.rule
+    }
+
+    /// The first year it is in force, or `None` when it has no first year.
+    pub fn valid_from(&self) -> Option<i64> {
+        self.valid_from
+    }
+
+    /// The last year it is in force, or `None` while it still is.
+    pub fn valid_to(&self) -> Option<i64> {
+        self.valid_to
+    }
+
+    /// Where the rule comes from: the law or the document that sets it.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
 }
 
 impl Calendar {
+    /// The calendar's id, the name of its file: `pl`, `us-federal`.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The two-letter code of its country, such as `PL`.
+    pub fn country(&self) -> &str {
+        &self.country
+    }
+
+    /// The days of its weekend, 0 = Sunday .. 6 = Saturday, each once and in order.
+    pub fn weekend(&self) -> &[u32] {
+        &self.weekend
+    }
+
+    /// Which weekday a holiday that falls on the weekend is observed on.
+    pub fn observed(&self) -> Observed {
+        self.observed
+    }
+
+    /// The first year it judges - see the field's note. `None` only for a calendar the library builds
+    /// in its own tests.
+    pub fn valid_from(&self) -> Option<i64> {
+        self.valid_from
+    }
+
+    /// The day its holidays were last checked against the law - see [`outdated`].
+    pub fn law_as_of(&self) -> Option<CivilDateTime> {
+        self.law_as_of
+    }
+
+    /// Its holidays, in the order of its file.
+    pub fn holidays(&self) -> &[Holiday] {
+        &self.holidays
+    }
+
     /// Whether this calendar judges dates of `year` at all - false before its first year.
     pub fn judges_year(&self, year: i64) -> bool {
         self.valid_from.is_none_or(|first| year >= first)

@@ -6638,8 +6638,8 @@
     "edits": [
       {
         "file": "crates/cli/src/calc.rs",
-        "from": "    let Some(loaded) = load_market_calendar(&preset.id, preset.market.as_deref()) else {",
-        "to": "    let Some(loaded) = load_market_calendar(&preset.id, None) else {"
+        "from": "    let Some(loaded) = load_market_calendar(preset.id(), preset.market()) else {",
+        "to": "    let Some(loaded) = load_market_calendar(preset.id(), None) else {"
       }
     ],
     "runner": "rust",
@@ -8144,8 +8144,8 @@
     "edits": [
       {
         "file": "crates/cli/src/calc.rs",
-        "from": "        // Before the calendar's first year the calendar has no answer, and \"no\" would be one (R4-S20).\n        if let Some(first) = cal.valid_from.filter(|_| !cal.judges_year(civil.year)) {",
-        "to": "        // Before the calendar's first year the calendar has no answer, and \"no\" would be one (R4-S20).\n        if let Some(first) = cal.valid_from.filter(|_| false) {"
+        "from": "        // Before the calendar's first year the calendar has no answer, and \"no\" would be one (R4-S20).\n        if let Some(first) = cal.valid_from().filter(|_| !cal.judges_year(civil.year())) {",
+        "to": "        // Before the calendar's first year the calendar has no answer, and \"no\" would be one (R4-S20).\n        if let Some(first) = cal.valid_from().filter(|_| false) {"
       }
     ],
     "runner": "rust",
@@ -8267,8 +8267,8 @@
     "edits": [
       {
         "file": "crates/cli/src/run/moment.rs",
-        "from": "                    && out.calendar_reach.is_some_and(|day| chronomock::calendar::outdated(&calendar, &now, &day))",
-        "to": "                    && out.calendar_reach.is_some_and(|_| false)"
+        "from": "                    && out.calendar_reach().is_some_and(|day| chronomock::calendar::outdated(&calendar, &now, &day))",
+        "to": "                    && out.calendar_reach().is_some_and(|_| false)"
       }
     ],
     "runner": "rust",
@@ -8746,7 +8746,7 @@
     "edits": [
       {
         "file": "crates/cli/src/calc.rs",
-        "from": "let today = match civil_at(now_utc, outcome.result_bias) {",
+        "from": "let today = match civil_at(now_utc, outcome.result_bias()) {",
         "to": "let today = match civil_at(now_utc, zone_bias) {"
       }
     ],

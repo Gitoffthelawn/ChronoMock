@@ -314,7 +314,7 @@ mod tests {
             let stem = path.file_stem().and_then(|s| s.to_str()).expect("a file name").to_string();
             let text = read_catalogue_file(&path).unwrap_or_else(|e| panic!("{stem}: {e}"));
             let calendar = calendar_from_text(&text).unwrap_or_else(|e| panic!("{stem}: {e}"));
-            check_declared_id("calendar", path.display(), &calendar.id, &stem).unwrap_or_else(|e| panic!("{e}"));
+            check_declared_id("calendar", path.display(), calendar.id(), &stem).unwrap_or_else(|e| panic!("{e}"));
             seen += 1;
         }
         assert!(seen >= 3, "the three shipped calendars at least, found {seen}");

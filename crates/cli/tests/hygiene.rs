@@ -2349,6 +2349,17 @@ fn prose_uses_a_flat_hyphen_and_no_semicolons() {
                 in_fence = !in_fence;
                 continue;
             }
+            // A code example in a Rust doc comment is code, not prose - rule 13 leaves code blocks out.
+            let doc = line.trim_start().strip_prefix("///").or_else(|| line.trim_start().strip_prefix("//!"));
+            if !markdown && let Some(doc) = doc {
+                if doc.trim_start().starts_with("```") {
+                    in_fence = !in_fence;
+                    continue;
+                }
+                if in_fence {
+                    continue;
+                }
+            }
             let prose = if markdown {
                 !in_fence && !line.starts_with("    ")
             } else {

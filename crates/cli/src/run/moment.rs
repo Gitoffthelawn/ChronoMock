@@ -93,7 +93,7 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
         // What the preset was filled with, read while the declarations and the values are both in hand.
         // A dry run prints it, because "which date is this trial counting from" is exactly the question a
         // resolved absolute moment does not answer.
-        let provenance = parameter_provenance(&p.parameters, &ra.params, &values);
+        let provenance = parameter_provenance(p.parameters(), &ra.params, &values);
         back_in_session_zone(&mut moment, now_bias);
         let now = match resolve_now_civil(Some(now_bias)) {
             Ok(n) => n,
@@ -103,14 +103,14 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
             }
         };
         Decided {
-            at: Some(eval_preset_moment(&p.id, p.market.as_deref(), &moment, now, now_bias)?),
-            mode: session_mode(&p.time_mode),
-            multiplier: p.time_mode.multiplier,
-            scale_duration: p.time_mode.scale_duration,
+            at: Some(eval_preset_moment(p.id(), p.market(), &moment, now, now_bias)?),
+            mode: session_mode(p.time_mode()),
+            multiplier: p.time_mode().multiplier,
+            scale_duration: p.time_mode().scale_duration,
             // The zone the moment was computed in travels with it: a preset moment paired with a bias of
             // 0 would land an offset away from the instant it names.
             session_bias: Some(now_bias),
-            origin: TimeOrigin::Preset { id: p.id.clone(), parameters: provenance },
+            origin: TimeOrigin::Preset { id: p.id().to_string(), parameters: provenance },
         }
     } else {
         // Resolve a relative --at (now + delta) to an absolute moment before we spawn. With no --at at
@@ -208,11 +208,11 @@ fn eval_preset_moment(
                 // The calculator marks this `calendar_outdated`. A session has no marks to carry it, so
                 // the line goes where the caller reads the rest of the start (R4/20).
                 if let Ok(out) = &counted
-                    && out.calendar_reach.is_some_and(|day| chronomock::calendar::outdated(&calendar, &now, &day))
+                    && out.calendar_reach().is_some_and(|day| chronomock::calendar::outdated(&calendar, &now, &day))
                 {
                     diag!(
                         "chrono: preset '{id}' counted business days in the {} calendar, whose holidays were checked against the law more than a year ago - a holiday added since may be missing (calendar_outdated)",
-                        calendar.id
+                        calendar.id()
                     );
                 }
                 counted
@@ -440,7 +440,7 @@ mod tests {
     fn at_relative_fixed_unit_is_deterministic_with_now() {
         // Fixed-length units resolve exactly as before - now + a plain offset. Deterministic
         // because now is passed as data, not read from the clock.
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 8, day: 25, hour: 14, minute: 30, second: 45 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 8, 25, 14, 30, 45).unwrap();
         assert_eq!(resolve_relative_at("+1d", now).unwrap(), "2026-08-26T14:30:45");
         assert_eq!(resolve_relative_at("-2h", now).unwrap(), "2026-08-25T12:30:45");
         assert_eq!(resolve_relative_at("+1w", now).unwrap(), "2026-09-01T14:30:45");
@@ -450,17 +450,17 @@ mod tests {
     fn at_relative_now_accepts_calendar_units() {
         // The new capability: `--at` gains months/quarters/years through the shared model,
         // with the same clamp - the substitution side could not express these before.
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 8, day: 25, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 8, 25, 0, 0, 0).unwrap();
         assert_eq!(resolve_relative_at("+1mo", now).unwrap(), "2026-09-25T00:00:00");
         assert_eq!(resolve_relative_at("-18years", now).unwrap(), "2008-08-25T00:00:00");
         // End-of-month clamp reaches `--at` too: Jan 31 + 1 month = Feb 28 (2027, non-leap).
-        let jan31 = chronomock::calc::CivilDateTime { year: 2027, month: 1, day: 31, hour: 12, minute: 0, second: 0 };
+        let jan31 = chronomock::calc::CivilDateTime::new(2027, 1, 31, 12, 0, 0).unwrap();
         assert_eq!(resolve_relative_at("+1mo", jan31).unwrap(), "2027-02-28T12:00:00");
     }
 
     #[test]
     fn at_relative_business_days_need_a_calendar() {
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 8, day: 25, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 8, 25, 0, 0, 0).unwrap();
         let err = resolve_relative_at("+5bd", now).unwrap_err();
         assert!(err.contains("calendar"), "honest needs-a-calendar message, got: {err}");
     }
@@ -515,7 +515,7 @@ mod tests {
     #[test]
     fn a_zone_step_in_a_preset_keeps_its_instant_in_the_session_zone() {
         use chronomock::calc::{CivilDateTime, SnapTarget};
-        let base = CivilDateTime { year: 2030, month: 1, day: 15, hour: 0, minute: 0, second: 0 };
+        let base = CivilDateTime::new(2030, 1, 15, 0, 0, 0).unwrap();
         let kathmandu = chronomock::grammar::parse_zone_to_bias("+05:45").expect("a zone");
         let mut moment = MomentExpr {
             base: Base::Absolute(base),

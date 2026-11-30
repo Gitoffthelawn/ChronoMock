@@ -23,14 +23,32 @@ use super::{
 
 /// A civil date and time - wall-clock fields in the session zone, no UTC, no DST.
 /// This is the running value the evaluator folds steps onto.
+///
+/// Every value of this type is a real date and time inside the year band: a month of the year, a day
+/// that month has, a time of day without a leap second. The fields are read through methods and the
+/// value is built by [`CivilDateTime::new`] or a parser, so a caller cannot write a field the engine
+/// would trust. While the fields were public, fourteen public functions panicked on a value nobody had
+/// checked - month 13 indexed past the month names, a year far outside the band overflowed the day
+/// count (measured 2026-11-30) - and `to_iso` was one of them.
+///
+/// ```compile_fail
+/// // A field cannot be written from outside the library.
+/// let mut date = chronomock::calc::CivilDateTime::new(2026, 1, 31, 0, 0, 0).unwrap();
+/// date.month = 13;
+/// ```
+///
+/// ```compile_fail
+/// // Nor can a value be built from its fields.
+/// let date = chronomock::calc::CivilDateTime { year: 2026, month: 13, day: 1, hour: 0, minute: 0, second: 0 };
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CivilDateTime {
-    pub year: i64,
-    pub month: u32,
-    pub day: u32,
-    pub hour: u32,
-    pub minute: u32,
-    pub second: u32,
+    pub(crate) year: i64,
+    pub(crate) month: u32,
+    pub(crate) day: u32,
+    pub(crate) hour: u32,
+    pub(crate) minute: u32,
+    pub(crate) second: u32,
 }
 
 /// A year as text: at least four digits, and for a year before 1 CE the sign goes in FRONT of that
@@ -46,6 +64,60 @@ fn format_year(year: i64) -> String {
 }
 
 impl CivilDateTime {
+    /// A date and time from its fields, or the sentence refusing them: a year outside
+    /// [`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`], a month outside 1..=12, a day that month
+    /// does not have, a time of day outside 00:00:00..=23:59:59.
+    ///
+    /// The fields are judged by the parser every date read from text goes through, so a value built
+    /// here and one read from `2026-01-31T00:00:00` obey one rule.
+    ///
+    /// ```
+    /// use chronomock::calc::CivilDateTime;
+    /// let date = CivilDateTime::new(2026, 2, 28, 23, 59, 59).unwrap();
+    /// assert_eq!((date.year(), date.month(), date.day()), (2026, 2, 28));
+    /// assert!(CivilDateTime::new(2026, 2, 29, 0, 0, 0).is_err(), "2026 is not a leap year");
+    /// ```
+    pub fn new(year: i64, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> Result<Self, String> {
+        // The year first, and in words of its own: the parser below reads the year off text, and text for
+        // a year outside the band is text this build should not have to write.
+        if !crate::civil_year_in_band(year) {
+            return Err(format!(
+                "year {year} is outside the range this build computes on ({CIVIL_YEAR_MIN}..={CIVIL_YEAR_MAX})"
+            ));
+        }
+        parse_civil_datetime(&format!("{}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}", format_year(year)))
+    }
+
+    /// The year, counted as ISO 8601 counts it: the year before 1 CE is 0, and the one before that -1.
+    pub fn year(&self) -> i64 {
+        self.year
+    }
+
+    /// The month, 1 to 12.
+    pub fn month(&self) -> u32 {
+        self.month
+    }
+
+    /// The day of the month, from 1 to the last day that month has.
+    pub fn day(&self) -> u32 {
+        self.day
+    }
+
+    /// The hour, 0 to 23.
+    pub fn hour(&self) -> u32 {
+        self.hour
+    }
+
+    /// The minute, 0 to 59.
+    pub fn minute(&self) -> u32 {
+        self.minute
+    }
+
+    /// The second, 0 to 59 - this model has no leap second.
+    pub fn second(&self) -> u32 {
+        self.second
+    }
+
     /// Format as "YYYY-MM-DDTHH:MM:SS" - the ISO shape the rest of the tool speaks.
     pub fn to_iso(&self) -> String {
         format!(
@@ -71,7 +143,7 @@ impl CivilDateTime {
     }
 
     /// The same date at 00:00:00 - used to resolve the `today` base.
-    fn at_midnight(&self) -> Self {
+    pub fn at_midnight(&self) -> Self {
         Self { hour: 0, minute: 0, second: 0, ..*self }
     }
 }
@@ -252,28 +324,59 @@ pub struct EvalContext<'a> {
 /// (the CLI needs only the final zone for its formats block).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvalOutcome {
-    pub base: CivilDateTime,
-    pub after_each: Vec<CivilDateTime>,
-    pub result_bias: i32,
+    pub(crate) base: CivilDateTime,
+    pub(crate) after_each: Vec<CivilDateTime>,
+    pub(crate) result_bias: i32,
     /// Steps whose day was CLAMPED to the end of a shorter month, as (step index, the day asked
     /// for). `31 January + 1 month` is 28 or 29 February, and `29 February + 1 year` is 28 February.
     /// Every one of those is correct and documented, and every one is invisible in the result, which
     /// is the problem: a reader who sees only "29 became 28" cannot tell a rule from a defect, on a
     /// date they are about to act on. Reported by the engine rather than inferred by each caller from
     /// the day changing, so the two halves of the product cannot disagree about one shift.
-    pub clamped: Vec<(usize, u32)>,
+    pub(crate) clamped: Vec<(usize, u32)>,
     /// The latest day a business-day step or a business-day `nearest` judged against the calendar, or
     /// `None` when no step used it. With the result, which the metadata judges, it is everything the
     /// calendar decided in this evaluation - what [`crate::calendar::outdated`] is asked about. For a
     /// walk backwards it is the day the walk started from, one day later than the first day it judged,
     /// so the answer errs towards saying the data may be old.
-    pub calendar_reach: Option<CivilDateTime>,
+    pub(crate) calendar_reach: Option<CivilDateTime>,
 }
 
+// An answer is built by [`eval`] alone and read through the methods below. Its fields hold each other
+// up - `clamped` names steps by their place in `after_each` - and the answer's writers trust that: while
+// the fields were public, an answer a caller had rewritten with a step number past the last step made
+// `calc_moment_json` index past the list (found by `crates/dates/tests/public_api.rs`, 2026-11-30).
 impl EvalOutcome {
     /// The final moment - the last step's result, or the base when there are no steps.
     pub fn result(&self) -> CivilDateTime {
         *self.after_each.last().unwrap_or(&self.base)
+    }
+
+    /// Where the steps started.
+    pub fn base(&self) -> CivilDateTime {
+        self.base
+    }
+
+    /// The moment after each step, in order. The last one is the result.
+    pub fn after_each(&self) -> &[CivilDateTime] {
+        &self.after_each
+    }
+
+    /// The zone of the result, as a bias (minutes, UTC = local + bias) - the session's, unless a zone
+    /// step moved it.
+    pub fn result_bias(&self) -> i32 {
+        self.result_bias
+    }
+
+    /// The steps whose day was clamped to the end of a shorter month, as (step index from 0, the day
+    /// asked for) - see the field's note.
+    pub fn clamped(&self) -> &[(usize, u32)] {
+        &self.clamped
+    }
+
+    /// The latest day a business-day step judged against the calendar - see the field's note.
+    pub fn calendar_reach(&self) -> Option<CivilDateTime> {
+        self.calendar_reach
     }
 }
 
@@ -349,7 +452,7 @@ pub fn parse_civil_datetime(s: &str) -> Result<CivilDateTime, String> {
 /// [`parse_civil_datetime`], quoting `shown` in its refusals (see `crate::parse_civil_as`). For a
 /// caller that completes what was written before it is read - a bare date given midnight - so that a
 /// refusal quotes what its reader wrote, not the completed text (R5-D5 item 5).
-pub fn parse_civil_datetime_as(s: &str, shown: &str) -> Result<CivilDateTime, String> {
+pub(crate) fn parse_civil_datetime_as(s: &str, shown: &str) -> Result<CivilDateTime, String> {
     let (y, mo, d, h, mi, sec) = super::parse_civil_as(s, shown)?;
     Ok(CivilDateTime {
         year: y,
@@ -491,7 +594,7 @@ fn later(a: CivilDateTime, b: CivilDateTime) -> CivilDateTime {
 /// Public because a step is refused for it whatever moment it is applied to, so a reader that checks a
 /// written step before any moment exists - the preset catalogue - has to ask the same question, and
 /// asking it here keeps the range in one place.
-pub fn is_time_of_day(hour: u32, minute: u32, second: u32) -> bool {
+pub(crate) fn is_time_of_day(hour: u32, minute: u32, second: u32) -> bool {
     hour <= 23 && minute <= 59 && second <= 59
 }
 

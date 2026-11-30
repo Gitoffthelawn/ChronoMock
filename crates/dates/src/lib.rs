@@ -144,7 +144,7 @@ fn last_day_of_month(year: i64, month: i64) -> u32 {
 /// month lengths, so the calendar knowledge stays in one place (rule 6). Public because the
 /// calendar loader needs it to tell a day that is impossible in SOME years (Feb 29) from one
 /// impossible in EVERY year (April 31), and that loader lives in another crate.
-pub fn max_day_in_month(month: u32) -> u32 {
+pub(crate) fn max_day_in_month(month: u32) -> u32 {
     // 2024 is a leap year, so February answers 29 - the check is "possible in any year at all".
     last_day_of_month(2024, month as i64)
 }

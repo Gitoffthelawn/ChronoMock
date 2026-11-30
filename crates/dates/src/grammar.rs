@@ -51,7 +51,7 @@ const UNITS: [Unit; 9] = [
 /// The refusal of a unit this grammar does not read, with the units it does (R5-D5, item 3). `snap`
 /// and `nearest` already listed their targets, and `--shift +2mth` left the reader to guess. The list
 /// comes from [`unit_code`], so a unit added there is listed here too.
-pub fn unknown_unit(token: &str) -> String {
+pub(crate) fn unknown_unit(token: &str) -> String {
     let codes: Vec<&str> = UNITS.iter().map(|&u| unit_code(u)).collect();
     format!("unknown unit '{token}' (use {} - m is minutes, mo is months)", codes.join(", "))
 }
@@ -59,7 +59,7 @@ pub fn unknown_unit(token: &str) -> String {
 /// Map a unit token (short code or full name) to a canonical unit. 🔴 `m` is minutes,
 /// `mo` is months - never conflate them (the substitution `--at` delta already uses `m`
 /// for minutes, so calc keeps the same convention).
-pub fn parse_unit(s: &str) -> Option<Unit> {
+pub(crate) fn parse_unit(s: &str) -> Option<Unit> {
     Some(match s {
         "s" | "sec" | "secs" | "seconds" => Unit::Seconds,
         "m" | "min" | "mins" | "minutes" => Unit::Minutes,
@@ -75,7 +75,7 @@ pub fn parse_unit(s: &str) -> Option<Unit> {
 }
 
 /// The sign a shift is written with - the inverse of the first character [`parse_shift`] reads.
-pub fn sign_code(sign: Sign) -> &'static str {
+pub(crate) fn sign_code(sign: Sign) -> &'static str {
     match sign {
         Sign::Plus => "+",
         Sign::Minus => "-",
@@ -86,7 +86,7 @@ pub fn sign_code(sign: Sign) -> &'static str {
 /// token the window's step builder offers. The preset catalogue writes every unit this way, so the
 /// window never has to know that `month`, `months` and `mo` are one unit (R4-S22). No catch-all arm:
 /// a new unit cannot be added without its code.
-pub fn unit_code(unit: Unit) -> &'static str {
+pub(crate) fn unit_code(unit: Unit) -> &'static str {
     match unit {
         Unit::Seconds => "s",
         Unit::Minutes => "m",
@@ -102,7 +102,7 @@ pub fn unit_code(unit: Unit) -> &'static str {
 
 /// The code a snap target is written with - the inverse of [`parse_snap`], for the same reason as
 /// [`unit_code`].
-pub fn snap_code(target: SnapTarget) -> &'static str {
+pub(crate) fn snap_code(target: SnapTarget) -> &'static str {
     match target {
         SnapTarget::StartOfMonth => "som",
         SnapTarget::EndOfMonth => "eom",
@@ -115,7 +115,7 @@ pub fn snap_code(target: SnapTarget) -> &'static str {
 
 /// The code a nearest target is written with - the inverse of [`parse_nearest`]. The leap day keeps
 /// its long form, which is the one the window's builder has always sent.
-pub fn nearest_code(target: NearestTarget) -> &'static str {
+pub(crate) fn nearest_code(target: NearestTarget) -> &'static str {
     match target {
         NearestTarget::NextBusinessDay => "nbd",
         NearestTarget::PrevBusinessDay => "pbd",
