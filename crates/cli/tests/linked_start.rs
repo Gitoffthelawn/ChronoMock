@@ -4,7 +4,7 @@
 //! manifest asks for the folder on PATH instead, and anybody can make one with `mklink`. chrono used to
 //! look beside the path it was started by, the link, so the hook, the calendars and the presets were all
 //! missing there (measured 2026-11-02). Here a copy of the package is laid out in a scratch folder (this
-//! build's `chrono.exe` and `chrono_hook.dll`, the repository's calendars and presets) with a link to the
+//! build's `chrono.exe` and `chrono_hook.dll`, the calendars and presets the package ships) with a link to the
 //! program in another folder. Through the link, `chrono calendars` has to name the package's calendars,
 //! and a real session on this test binary has to start: a run that cannot find the hook stops with
 //! `core.hook_dll_missing` before the target is started at all. The last test keeps every lookup of the
@@ -60,8 +60,9 @@ fn layout(name: &str) -> Layout {
         hook.display()
     );
     std::fs::copy(&hook, package.join("chrono_hook.dll")).expect("this build's hook");
+    let catalogue = repo().join("crates").join("dates").join("catalogue");
     for kind in ["calendars", "presets"] {
-        copy_catalogue(&repo().join(kind), &package.join(kind));
+        copy_catalogue(&catalogue.join(kind), &package.join(kind));
     }
     let link = links.join("chrono.exe");
     if let Err(e) = std::os::windows::fs::symlink_file(package.join("chrono.exe"), &link) {

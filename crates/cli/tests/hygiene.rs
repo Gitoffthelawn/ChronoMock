@@ -26,8 +26,6 @@ const TRACKED_TREES: &[&str] = &[
     "crates",
     "gui",
     "site",
-    "calendars",
-    "presets",
     "packaging",
     "assets",
     ".github",
@@ -62,10 +60,12 @@ fn tracked_files(extensions: &[&str]) -> Vec<PathBuf> {
     let root = repo_root();
     let mut out = Vec::new();
     for tree in TRACKED_TREES.iter().copied() {
+        // A listed tree that is not there is a list a move left behind, read as clean if skipped.
+        assert!(root.join(tree).is_dir(), "{tree} is a tracked tree and is not in the repository");
         let mut stack = vec![root.join(tree)];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue; // a tree that does not exist yet is not a failure
+                continue;
             };
             for entry in entries {
                 let path = entry.expect("directory entry").path();
@@ -462,46 +462,35 @@ fn the_reach_of_a_detour_follows_every_chain_of_calls() {
 // H5. The logical core never swallows an error
 // ---------------------------------------------------------------------------------------------
 
-/// `chrono-core` is the one layer that does no I/O and touches no Windows API: its result is a
-/// returned value, never a side effect (docs/07 section 3). A discarded error there is always a
-/// hidden defect, so the rule can be absolute - unlike in the mechanism and the CLI, where 74
-/// `let _ =` are legitimate Win32 returns (measured 2026-09-06) and a blanket ban would need an
-/// exception list longer than itself.
+/// `chrono-core` and the date library beneath it are the layers that do no I/O and touch no Windows
+/// API: their result is a returned value, never a side effect (docs/07 section 3). A discarded error
+/// there is always a hidden defect, so the rule can be absolute - unlike in the mechanism and the
+/// CLI, where 74 `let _ =` are legitimate Win32 returns (measured 2026-09-06) and a blanket ban would
+/// need an exception list longer than itself.
 #[test]
 fn the_logical_core_never_discards_an_error() {
-    let mut files = 0;
     let mut offenders = Vec::new();
-    let core = repo_root().join("crates/core/src");
-    let mut stack = vec![core];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).expect("chrono-core has a src directory") {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            if !has_extension(&path, &["rs"]) {
-                continue;
-            }
-            files += 1;
-            let text = std::fs::read_to_string(&path).expect("core source is readable");
-            // Tests may discard freely - they are asserting, not handling.
-            let production = match text.find("#[cfg(test)]") {
-                Some(cut) => &text[..cut],
-                None => &text[..],
-            };
-            for (number, line) in production.lines().enumerate() {
-                let code = code_only(line);
-                for bad in ["let _ = ", ".ok();", "if let Err(_)"] {
-                    if code.contains(bad) {
-                        offenders.push(format!("{}:{} has `{bad}`", rel(&path), number + 1));
-                    }
+    // Each root with the fewest files it has today, so a move that empties one is seen rather than
+    // passed over as clean.
+    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 4)] {
+        let mut sources = Vec::new();
+        let mut stack = vec![repo_root().join(root)];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("cannot read {root}: {e}")) {
+                let path = entry.expect("directory entry").path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if has_extension(&path, &["rs"]) {
+                    let text = std::fs::read_to_string(&path).expect("core source is readable");
+                    sources.push((rel(&path), text));
                 }
             }
         }
+        let (files, found) = discarded_errors(&sources);
+        offenders.extend(found);
+        assert!(files >= least, "the scan of {root} read only {files} production files");
     }
 
-    assert!(files >= 2, "the core scan read only {files} files");
     assert!(
         offenders.is_empty(),
         "the logical core discarded an error - it does no I/O, so this is always a hidden bug, \
@@ -509,25 +498,171 @@ fn the_logical_core_never_discards_an_error() {
     );
 }
 
+/// The discarded errors in the production code of one crate's sources (`(path, text)`), and how many
+/// production files were read.
+///
+/// Tests may discard freely - they are asserting, not handling. So a file compiled for the tests only
+/// (`#[cfg(test)] mod search;`) is skipped whole, and in every other source each `#[cfg(test)]` item
+/// is skipped ([`without_test_items`]) and everything else is read, wherever it stands in the file.
+fn discarded_errors(sources: &[(String, String)]) -> (usize, Vec<String>) {
+    let test_only: Vec<String> = sources.iter().flat_map(|(r, text)| test_only_files(r, text)).collect();
+    let mut files = 0;
+    let mut found = Vec::new();
+    for (path, text) in sources.iter().filter(|(r, _)| !test_only.contains(r)) {
+        files += 1;
+        for (number, line) in without_test_items(path, text).lines().enumerate() {
+            let code = code_only(line);
+            for bad in ["let _ = ", ".ok();", "if let Err(_)"] {
+                if code.contains(bad) {
+                    found.push(format!("{path}:{} has `{bad}`", number + 1));
+                }
+            }
+        }
+    }
+    (files, found)
+}
+
+/// The canary of the scan above: a discard after a test file declared at the top of `lib.rs` is
+/// found, one in that test file and one in the test module are not.
+#[test]
+fn the_discard_scan_reads_past_a_test_file_declared_at_the_top() {
+    let lib = "#[cfg(test)]\nmod search;\n\npub fn f(x: Option<i32>) {\n    let _ = x;\n}\n\n#[cfg(test)]\nmod tests {\n    fn t() { let _ = 1; }\n}\n";
+    let search = "pub(crate) fn g() {\n    let _ = 2;\n}\n";
+    let sources = [
+        ("crates/x/src/lib.rs".to_string(), lib.to_string()),
+        ("crates/x/src/search.rs".to_string(), search.to_string()),
+    ];
+    let (files, found) = discarded_errors(&sources);
+    assert_eq!(files, 1, "the test file counts as production");
+    assert_eq!(found, ["crates/x/src/lib.rs:5 has `let _ = `"], "the discard in production was missed");
+}
+
+/// The canary of the item skip: a test-only helper's discard is not reported, a brace in its string
+/// does not stretch it, and a production discard after the helper and one after the test module both
+/// are.
+#[test]
+fn the_discard_scan_skips_test_items_and_reads_the_code_after_them() {
+    let lib = "#[cfg(test)]\nmod search;\n\n#[cfg(test)]\nfn helper() -> [u8; 2] {\n    let _ = \"{\";\n    [0, 1]\n}\n\n\
+               pub fn f(x: Option<i32>) {\n    let _ = x;\n}\n\n#[cfg(test)]\nmod tests {\n    fn t() { let _ = 1; }\n}\n\n\
+               pub fn after(x: Option<i32>) {\n    let _ = x;\n}\n";
+    let (files, found) = discarded_errors(&[("crates/x/src/lib.rs".to_string(), lib.to_string())]);
+    assert_eq!(files, 1);
+    assert_eq!(
+        found,
+        ["crates/x/src/lib.rs:11 has `let _ = `", "crates/x/src/lib.rs:20 has `let _ = `"],
+        "a test item was read as production, or the code after one was not read"
+    );
+}
+
+/// A test item whose brackets never close stops the scan, rather than taking the rest of the file for
+/// test code.
+#[test]
+#[should_panic(expected = "never closes")]
+fn a_test_item_that_never_closes_stops_the_discard_scan() {
+    without_test_items("crates/x/src/lib.rs", "#[cfg(test)]\nmod tests {\n    fn t() {}\n");
+}
+
+/// `text` with every `#[cfg(test)]` item blanked line for line, so what is left is the code that ships
+/// and a line number still points into the file.
+///
+/// An item ends at a `;` outside any bracket (`mod search;`) or where the brace of its body closes.
+/// Attributes and brackets are read off the code alone ([`rust_code_mask`]), so a bracket in a string
+/// or a comment is not counted. An item that never closes panics instead of hiding the rest of the
+/// file. The line an item ends on is blanked whole.
+fn without_test_items(path: &str, text: &str) -> String {
+    let mask = rust_code_mask(text);
+    let code: Vec<&str> = mask.lines().collect();
+    let mut out: Vec<&str> = text.lines().collect();
+    let mut i = 0;
+    while i < code.len() {
+        let Some(mut piece) = code[i].trim_start().strip_prefix("#[cfg(test)]") else {
+            i += 1;
+            continue;
+        };
+        let start = i;
+        let mut depth = 0usize;
+        while !test_item_ends(piece, &mut depth) {
+            i += 1;
+            piece = code.get(i).unwrap_or_else(|| panic!("{path}: a #[cfg(test)] item never closes"));
+        }
+        out[start..=i].fill("");
+        i += 1;
+    }
+    out.join("\n")
+}
+
+/// A Rust source with every comment and literal turned into spaces and its newlines kept, read by the
+/// same lexer as the name scan ([`skipped_at`]), so what is left is code, line for line.
+fn rust_code_mask(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = chars.clone();
+    let mut i = 0;
+    while i < chars.len() {
+        let skipped = if chars[i].is_alphanumeric() || chars[i] == '_' {
+            let end = run_end(&chars, i);
+            let word: String = chars[i..end].iter().collect();
+            let Some(after) = rust_prefixed_literal(&chars, end, &word) else {
+                i = end;
+                continue;
+            };
+            after
+        } else if let Some(end) = skipped_at(&chars, i, false) {
+            end
+        } else {
+            i += 1;
+            continue;
+        };
+        for c in &mut out[i..skipped.min(chars.len())] {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+        i = skipped;
+    }
+    out.into_iter().collect()
+}
+
+/// Whether a test item ends within `code`, given the bracket depth it entered at, which is carried on.
+fn test_item_ends(code: &str, depth: &mut usize) -> bool {
+    for c in code.chars() {
+        match c {
+            '{' | '[' | '(' => *depth += 1,
+            '}' | ']' | ')' => {
+                *depth = depth.saturating_sub(1);
+                if c == '}' && *depth == 0 {
+                    return true;
+                }
+            }
+            ';' if *depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 // ---------------------------------------------------------------------------------------------
 // H6. The dependency direction, for the whole graph
 // ---------------------------------------------------------------------------------------------
 
 /// The layering docs/07 section 2 calls an invariant: dependencies point INWARD, and nothing in a
-/// lower layer knows a higher one. `architecture.rs` guards one seventh of that sentence -
+/// lower layer knows a higher one. `architecture.rs` guards one crate of that sentence -
 /// `chrono-core` - and this guards the rest.
 ///
 /// Written as the allowed set rather than a forbidden one: a new crate with no entry here fails
 /// until somebody decides where it belongs, which is the point.
 const ALLOWED_DEPENDENCIES: &[(&str, &[&str])] = &[
-    ("core", &[]),
+    // The date library is the bottom layer and goes out on its own to other systems, so it depends
+    // on nothing at all - no chrono crate (rule 16 holds for it too) and no third-party one.
+    ("dates", &[]),
+    ("core", &["chronomock"]),
     ("ctl", &[]),
     ("proto", &["serde", "serde_json"]),
-    ("mech", &["chrono-core", "chrono-ctl", "windows"]),
+    ("mech", &["chronomock", "chrono-core", "chrono-ctl", "windows"]),
     ("hook", &["chrono-ctl", "minhook", "windows"]),
     (
         "cli",
         &[
+            "chronomock",
             "chrono-core",
             "chrono-mech",
             "chrono-proto",
