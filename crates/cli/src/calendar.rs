@@ -159,7 +159,7 @@ pub(crate) fn load_calendar(id: &str) -> Result<chronomock::calendar::Calendar, 
 /// that is there and cannot be used (R5-D5, item 2).
 pub(crate) fn load_calendar_at(path: &std::path::Path, id: &str) -> Result<chronomock::calendar::Calendar, String> {
     let text = read_catalogue_file(path)?;
-    read_calendar(&text, id, path.display())
+    read_calendar(&text, id, path.display()).map_err(|e| e.to_string())
 }
 
 /// What a catalogue command (`chrono presets`, `chrono calendars`) was asked for: a folder to read in

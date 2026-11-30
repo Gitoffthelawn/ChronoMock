@@ -9337,7 +9337,7 @@
     "edits": [
       {
         "file": "crates/dates/src/preset.rs",
-        "from": "    check_declared_id(\"preset\", &file, &preset.id, id).map_err(PresetError::BadFile)?;\n",
+        "from": "    check_declared_id(\"preset\", &file, &preset.id, id)?;\n",
         "to": ""
       }
     ],
@@ -14564,7 +14564,7 @@
     "edits": [
       {
         "file": "crates/dates/src/preset.rs",
-        "from": "    refuse_hidden_characters(\"preset\", text).map_err(PresetError::BadFile)?;\n",
+        "from": "    refuse_hidden_characters(\"preset\", text)?;\n",
         "to": ""
       }
     ],
@@ -18972,7 +18972,7 @@
     "edits": [
       {
         "file": "crates/dates/src/calendar_catalogue.rs",
-        "from": "        read_calendar(&text, &stem, &place)?;\n",
+        "from": "        read_calendar(&text, &stem, &place).map_err(|e| e.to_string())?;\n",
         "to": ""
       }
     ],

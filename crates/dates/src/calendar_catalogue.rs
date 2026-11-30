@@ -82,8 +82,8 @@ pub fn calendar_entry(
     // The title through the reader `--calendar` uses, one read of the file, so a calendar has a title
     // here exactly when `calc --calendar <id>` can count in it.
     let title = read().and_then(|text| {
-        read_calendar(&text, &stem, &place)?;
-        calendar_title(&text).map_err(|e| format!("{e} (in {place})"))
+        read_calendar(&text, &stem, &place).map_err(|e| e.to_string())?;
+        calendar_title(&text).map_err(|e| e.in_file(&place).to_string())
     });
     match title {
         Ok(title) => Ok(CalendarEntryJson {

@@ -17,7 +17,10 @@
 use serde::Deserialize;
 
 use crate::calendar::{check_day, check_easter_offset, check_month, check_order, RuleError, EASTER_OFFSET_RANGE};
-use crate::catalogue_file::{check_declared_id, from_object, json_refusal, refuse_hidden_characters, refuse_oversized_text};
+use crate::catalogue_file::{
+    check_declared_id, from_object, json_refusal, refuse_hidden_characters, refuse_oversized_text, CatalogueError,
+    CatalogueErrorKind,
+};
 
 /// The schema field on its own, read before the rest of the file. A file written to a later version
 /// has to be refused as that - read strictly first, it would be refused over whichever of its new
@@ -218,8 +221,8 @@ struct TitleDto {
 /// The title of a calendar, from the text of a file [`calendar_from_text`] has accepted. The strict reader
 /// judges the file and this reads its two title fields, so a caller that checks the file first gives a
 /// calendar a title exactly when it can be counted in.
-pub fn calendar_title(text: &str) -> Result<CalendarTitle, String> {
-    let title: TitleDto = from_object(text).map_err(|e| json_refusal("calendar", &e))?;
+pub fn calendar_title(text: &str) -> Result<CalendarTitle, CatalogueError> {
+    let title: TitleDto = from_object(text).map_err(json_fault)?;
     Ok(CalendarTitle { country: title.country, name: title.name.map(|name| (name.en, name.local)) })
 }
 
@@ -227,10 +230,19 @@ pub fn calendar_title(text: &str) -> Result<CalendarTitle, String> {
 /// read: `--calendar` reads it so once it has found the file, and the calendar catalogue reads every
 /// file it lists so, which keeps a calendar listed exactly when `--calendar` counts in it. `file` is how
 /// a refusal names the file - its path, for a file read from disk.
-pub fn read_calendar(text: &str, id: &str, file: impl std::fmt::Display) -> Result<crate::calendar::Calendar, String> {
-    let calendar = calendar_from_text(text).map_err(|e| format!("{e} (in {file})"))?;
+pub fn read_calendar(
+    text: &str,
+    id: &str,
+    file: impl std::fmt::Display,
+) -> Result<crate::calendar::Calendar, CatalogueError> {
+    let calendar = calendar_from_text(text).map_err(|e| e.in_file(&file))?;
     check_declared_id("calendar", &file, &calendar.id, id)?;
     Ok(calendar)
+}
+
+/// A calendar text serde could not read as a calendar, refused in the words of its author.
+fn json_fault(error: serde_json::Error) -> CatalogueError {
+    CatalogueError::new(CatalogueErrorKind::Json, json_refusal("calendar", &error))
 }
 
 /// The largest number of holidays a calendar may declare - see the note where it is enforced. The
@@ -240,18 +252,23 @@ pub(crate) const MAX_HOLIDAYS: usize = 2000;
 /// Parse and validate a calendar from its JSON text, mapping the `chronomock.calendar/1` schema to the
 /// engine's types. Separated from the on-disk lookup (symmetry with `parse_preset`) so the shipped
 /// calendars can be golden-tested against the real engine without the file-resolution step.
-pub fn calendar_from_text(text: &str) -> Result<crate::calendar::Calendar, String> {
+pub fn calendar_from_text(text: &str) -> Result<crate::calendar::Calendar, CatalogueError> {
     refuse_oversized_text("calendar", text)?;
     refuse_hidden_characters("calendar", text)?;
-    let schema: SchemaDto = from_object(text).map_err(|e| json_refusal("calendar", &e))?;
+    let schema: SchemaDto = from_object(text).map_err(json_fault)?;
     // An unknown major schema version is refused, not half-understood (docs/04 section 3.1).
     if schema.schema != "chronomock.calendar/1" {
-        return Err(format!(
-            "unsupported calendar schema '{}' (this build reads chronomock.calendar/1)",
-            schema.schema
+        return Err(CatalogueError::new(
+            CatalogueErrorKind::Schema,
+            format!("unsupported calendar schema '{}' (this build reads chronomock.calendar/1)", schema.schema),
         ));
     }
-    let dto: CalendarDto = from_object(text).map_err(|e| json_refusal("calendar", &e))?;
+    let dto: CalendarDto = from_object(text).map_err(json_fault)?;
+    calendar_from_dto(dto).map_err(|e| CatalogueError::new(CatalogueErrorKind::Invalid, e))
+}
+
+/// The values of a calendar file that has the shape of one, each refusal naming the field it is about.
+fn calendar_from_dto(dto: CalendarDto) -> Result<crate::calendar::Calendar, String> {
     let mut weekend = dto.weekend.iter().map(|w| weekday_index(w)).collect::<Result<Vec<_>, _>>()?;
     // Duplicates are harmless to the engine (membership is a contains) but they hide a typo, and
     // they make the count below meaningless - so fold them away before counting.
@@ -409,7 +426,7 @@ mod tests {
         };
 
         let err = calendar_from_text(&with_holidays(MAX_HOLIDAYS + 1))
-            .expect_err("past the limit this build reads");
+            .expect_err("past the limit this build reads").to_string();
         assert!(err.contains("past the limit"), "the message names the limit, got: {err}");
         assert!(err.contains(&MAX_HOLIDAYS.to_string()), "and the number, got: {err}");
 
@@ -431,18 +448,50 @@ mod tests {
         };
         assert!(calendar_from_text(&calendar("Wielkanoc", "")).is_ok(), "a plain name passes");
 
-        let err = calendar_from_text(&calendar(&format!("Wielka{}noc", escape(0x202E)), "")).unwrap_err();
+        let err = calendar_from_text(&calendar(&format!("Wielka{}noc", escape(0x202E)), "")).unwrap_err().to_string();
         assert!(
             err.contains("the text in `holidays[0].name.local`") && err.contains("U+202E") && err.contains("character 7"),
             "{err}"
         );
         assert!(err.contains("Remove it, or retype the text"), "says what to do: {err}");
         // The measured attack: a carriage return and an erase-line sequence.
-        let err = calendar_from_text(&calendar(&format!("ok{}{}[2K", escape(0x0D), escape(0x1B)), "")).unwrap_err();
+        let err = calendar_from_text(&calendar(&format!("ok{}{}[2K", escape(0x0D), escape(0x1B)), "")).unwrap_err().to_string();
         assert!(err.contains("U+000D"), "{err}");
         // A key too, because serde quotes an unknown field by its name.
-        let err = calendar_from_text(&calendar("H", &format!(r#","x{}":1"#, escape(0x200B)))).unwrap_err();
+        let err = calendar_from_text(&calendar("H", &format!(r#","x{}":1"#, escape(0x200B)))).unwrap_err().to_string();
         assert!(err.contains("a key at the top level") && err.contains("U+200B"), "{err}");
+    }
+
+    /// Each family of refusal says which kind of fault it is, so a program reading calendars it did not
+    /// write can tell a file it could fix from one to leave out. One file per family, each with that one
+    /// fault, so a refusal filed under the wrong kind is red here rather than in somebody's error handling.
+    #[test]
+    fn each_refusal_of_a_calendar_file_says_which_kind_of_fault_it_is() {
+        use crate::catalogue_file::{CatalogueErrorKind as Kind, MAX_CATALOGUE_BYTES};
+        let pl = read_data("calendars/pl.json");
+        assert!(read_calendar(&pl, "pl", "pl.json").is_ok(), "the file the cases change reads as it is");
+        let changed = |from: &str, to: &str| {
+            assert!(pl.contains(from), "pl.json no longer holds {from:?}");
+            pl.replacen(from, to, 1)
+        };
+        let cases = [
+            ("too large", " ".repeat(MAX_CATALOGUE_BYTES + 1), "pl", Kind::TooLarge),
+            ("hidden", changed(r#""country""#, &format!(r#""country{}""#, "\\u200b")), "pl", Kind::HiddenCharacter),
+            ("not json", "{ not json".to_string(), "pl", Kind::Json),
+            ("a list", "[]".to_string(), "pl", Kind::Json),
+            ("unknown field", changed(r#""country""#, r#""contry""#), "pl", Kind::Json),
+            ("later schema", changed("chronomock.calendar/1", "chronomock.calendar/2"), "pl", Kind::Schema),
+            ("another id", pl.clone(), "other", Kind::IdMismatch),
+            ("bad weekend", changed(r#""saturday""#, r#""funday""#), "pl", Kind::Invalid),
+        ];
+        for (what, text, id, kind) in cases {
+            let err = read_calendar(&text, id, "pl.json").expect_err(what);
+            assert_eq!(err.kind(), kind, "{what}: {err}");
+            assert_eq!(err.to_string(), err.message(), "{what}: the sentence is the message");
+        }
+        // The file's name joins the sentence, and the kind stays what it was.
+        let err = read_calendar(&changed(r#""saturday""#, r#""funday""#), "pl", "pl.json").unwrap_err();
+        assert!(err.message().ends_with(" (in pl.json)"), "{err}");
     }
 
     /// R2-N8: `weekend` and `observed` must describe the same weekend. A Friday-Saturday weekend with
@@ -459,7 +508,7 @@ mod tests {
 
         for observed in ["sat_to_fri_sun_to_mon", "sun_to_mon", "weekend_to_mon"] {
             let err = calendar_from_text(&cal(r#"["friday","saturday"]"#, observed))
-                .expect_err("a foreign weekend with an observance rule must be refused");
+                .expect_err("a foreign weekend with an observance rule must be refused").to_string();
             assert!(err.contains("observed"), "the message must name the field: {err}");
             assert!(err.contains(observed), "the message must name the rule: {err}");
             assert!(err.contains("none"), "the message must say what to do instead: {err}");
@@ -480,7 +529,7 @@ mod tests {
         let all_week = r#"{"schema":"chronomock.calendar/1","id":"x","country":"XX",
             "weekend":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"],
             "observed":"none","valid_from":2000,"law_as_of":"2026-01-01","source":"t","holidays":[]}"#;
-        let err = calendar_from_text(all_week).expect_err("a week with no working day is refused");
+        let err = calendar_from_text(all_week).expect_err("a week with no working day is refused").to_string();
         assert!(err.contains("weekend"), "the message must name the field: {err}");
 
         // Duplicates alone are not an error - they fold, and the calendar still works.
@@ -521,7 +570,7 @@ mod tests {
             (r#"{"type":"easter_offset","offset":-81}"#, "-81"),
             (r#"{"type":"easter_offset","offset":251}"#, "251"),
         ] {
-            let err = calendar_from_text(&cal(rule)).expect_err("out of range must be refused");
+            let err = calendar_from_text(&cal(rule)).expect_err("out of range must be refused").to_string();
             assert!(err.contains("bad"), "the message must name the holiday: {err}");
             assert!(err.contains(needle), "the message must name the value: {err}");
         }
@@ -561,13 +610,13 @@ mod tests {
             (cal("", "", r#","pl":"H""#, ""), "pl"),
             (cal("", "", "", r#","dya":2"#), "dya"),
         ] {
-            let err = calendar_from_text(&text).expect_err("an unknown field is refused");
+            let err = calendar_from_text(&text).expect_err("an unknown field is refused").to_string();
             assert!(err.contains("unknown field"), "the message says what is wrong: {err}");
             assert!(err.contains(&format!("`{field}`")), "and names the field: {err}");
         }
         // The calendar's own title is checked too - a typo there is as much a typo as anywhere else.
         let titled = cal(r#","name":{"en":"X","local":"X","loacl":"X"}"#, "", "", "");
-        assert!(calendar_from_text(&titled).expect_err("a typo in the title").contains("`loacl`"));
+        assert!(calendar_from_text(&titled).expect_err("a typo in the title").to_string().contains("`loacl`"));
 
         // The contract's own fields are not unknown, even though this reader does not use them.
         let contract = cal(r#","stability":"unstable","subregion":null,"name":{"en":"X","local":"X"}"#, "", "", "");
@@ -605,7 +654,7 @@ mod tests {
             ("a rule type it does not know", with(&|c| c["holidays"][0]["rule"]["type"] = "fxed".into())),
         ];
         for (what, text) in &cases {
-            let refusal = calendar_from_text(text).expect_err(what);
+            let refusal = calendar_from_text(text).expect_err(what).to_string();
             assert!(refusal.starts_with("bad calendar JSON at line "), "{what}: the place comes first - {refusal}");
             for word in ["Dto", "struct ", "enum ", "i64", "i32", "u32", "sequence", "map", "invalid length", "variant"] {
                 assert!(!refusal.contains(word), "{what}: says {word:?} - {refusal}");
@@ -613,7 +662,7 @@ mod tests {
         }
 
         let after_place = |text: &str| {
-            let refusal = calendar_from_text(text).expect_err("refused");
+            let refusal = calendar_from_text(text).expect_err("refused").to_string();
             refusal.split_once(": ").map(|(_, said)| said.to_string()).unwrap_or_default()
         };
         assert_eq!(
@@ -635,7 +684,7 @@ mod tests {
     fn a_later_schema_is_refused_as_a_schema_not_as_an_unknown_field() {
         let v2 = r#"{"schema":"chronomock.calendar/2","id":"x","country":"XX","weekend":[],
             "observed":"none","valid_from":2000,"law_as_of":"2026-01-01","source":"t","holidays":[],"range":[1990,2100]}"#;
-        let err = calendar_from_text(v2).expect_err("a later schema");
+        let err = calendar_from_text(v2).expect_err("a later schema").to_string();
         assert!(err.contains("unsupported calendar schema 'chronomock.calendar/2'"), "got: {err}");
         assert!(!err.contains("unknown field"), "got: {err}");
     }
@@ -649,13 +698,13 @@ mod tests {
             "weekend":["saturday","sunday"],"observed":"none","valid_from":2000,"law_as_of":"2026-01-01","source":"t","holidays":[
             {"id":"same","name":{"en":"A","local":"A"},"rule":{"type":"fixed","month":1,"day":1},"source":"t"},
             {"id":"same","name":{"en":"B","local":"B"},"rule":{"type":"fixed","month":2,"day":2},"source":"t"}]}"#;
-        assert!(calendar_from_text(dupes).expect_err("duplicate id").contains("same"));
+        assert!(calendar_from_text(dupes).expect_err("duplicate id").to_string().contains("same"));
 
         let inverted = r#"{"schema":"chronomock.calendar/1","id":"x","country":"XX",
             "weekend":["saturday","sunday"],"observed":"none","valid_from":2000,"law_as_of":"2026-01-01","source":"t","holidays":[
             {"id":"w","name":{"en":"A","local":"A"},"rule":{"type":"fixed","month":1,"day":1},
              "valid_from":2030,"valid_to":2020,"source":"t"}]}"#;
-        assert!(calendar_from_text(inverted).expect_err("inverted window").contains("valid_from"));
+        assert!(calendar_from_text(inverted).expect_err("inverted window").to_string().contains("valid_from"));
     }
 
     #[test]
@@ -857,7 +906,7 @@ mod tests {
             (r#","valid_from":2002,"source":"s""#, "law_as_of"),
             (r#","valid_from":2002,"law_as_of":"2026-10-06""#, "source"),
         ] {
-            let err = calendar_from_text(&cal(root, "")).expect_err("a required field is missing");
+            let err = calendar_from_text(&cal(root, "")).expect_err("a required field is missing").to_string();
             assert!(err.contains(&format!("`{field}`")), "names {field}: {err}");
         }
         for (root, needle) in [
@@ -872,11 +921,11 @@ mod tests {
             (r#","valid_from":2002,"law_as_of":"02026-1-01","source":"s""#, "02026-1-01"),
             (r#","valid_from":2002,"law_as_of":"2026-01-010","source":"s""#, "2026-01-010"),
         ] {
-            let err = calendar_from_text(&cal(root, "")).expect_err("an impossible range or date");
+            let err = calendar_from_text(&cal(root, "")).expect_err("an impossible range or date").to_string();
             assert!(err.contains(needle), "names the value: {err}");
         }
         // A holiday that ended before the calendar's first year can never apply.
-        let err = calendar_from_text(&cal(full, r#","valid_to":2001"#)).expect_err("ends before the range");
+        let err = calendar_from_text(&cal(full, r#","valid_to":2001"#)).expect_err("ends before the range").to_string();
         assert!(err.contains("valid_to 2001") && err.contains("valid_from 2002"), "got: {err}");
         calendar_from_text(&cal(full, r#","valid_to":2002"#)).expect("one that ends inside it loads");
     }
@@ -887,7 +936,7 @@ mod tests {
     #[test]
     fn a_calendar_text_past_the_size_limit_is_refused_before_it_is_read() {
         let text = format!("{{{}", " ".repeat(crate::catalogue_file::MAX_CATALOGUE_BYTES));
-        let err = calendar_from_text(&text).expect_err("past the limit");
+        let err = calendar_from_text(&text).expect_err("past the limit").to_string();
         assert!(err.starts_with("calendar text is 4194305 bytes, past the 4194304-byte limit"), "{err}");
     }
 
@@ -1258,7 +1307,7 @@ mod tests {
                         let text = json.to_string();
                         match calendar_from_text(&text) {
                             Ok(_) => prop_assert!(false, "{:?} loaded: {}", flaw, text),
-                            Err(refusal) => prop_assert!(refusal.contains(&said), "{:?}: {} - owed {:?}", flaw, refusal, said),
+                            Err(refusal) => prop_assert!(refusal.message().contains(&said), "{:?}: {} - owed {:?}", flaw, refusal, said),
                         }
                     }
                 }

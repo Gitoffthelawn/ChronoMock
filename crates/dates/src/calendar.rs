@@ -273,7 +273,7 @@ fn in_force(h: &Holiday, year: i64) -> bool {
 /// are: the variant names say `sun_to_mon`. For a calendar whose weekend is not Saturday-Sunday the
 /// answer would be wrong in both directions at once (a Friday holiday never shifts, a working Sunday
 /// shifts anyway), so the CLI loader refuses that combination instead of letting it through - the
-/// guard is in `crate::calendar::calendar_from_text`, not merely in this comment (rule 12).
+/// guard is in `crate::calendar_file::calendar_from_text`, not merely in this comment (rule 12).
 /// Generalising wants new variant names and a real market to define them, not a guess here.
 fn observed_days(d: i64, observed: Observed) -> i64 {
     match (weekday(d), observed) {

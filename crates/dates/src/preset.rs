@@ -129,6 +129,14 @@ pub enum PresetError {
     NotBuilt(String),
 }
 
+/// A preset file refused by a check every catalogue file goes through is a bad file. Its sentence is the
+/// whole of what the program says, so it is kept as it is.
+impl From<crate::catalogue_file::CatalogueError> for PresetError {
+    fn from(e: crate::catalogue_file::CatalogueError) -> Self {
+        PresetError::BadFile(e.message().to_string())
+    }
+}
+
 impl PresetError {
     pub fn exit_code(&self) -> i32 {
         match self {
@@ -714,8 +722,8 @@ fn refuse_oversized(steps: usize, parameters: usize) -> Result<(), PresetError> 
 /// moment stays raw because a parametric base/shift needs values `resolve_parameters` supplies later -
 /// a non-parametric preset resolves trivially (empty values). Unknown major schema is refused.
 pub fn parse_preset(text: &str) -> Result<Preset, PresetError> {
-    refuse_oversized_text("preset", text).map_err(PresetError::BadFile)?;
-    refuse_hidden_characters("preset", text).map_err(PresetError::BadFile)?;
+    refuse_oversized_text("preset", text)?;
+    refuse_hidden_characters("preset", text)?;
     let dto: PresetDto =
         from_object(text).map_err(|e| PresetError::BadFile(json_refusal("preset", &e)))?;
     if dto.schema != "chronomock.preset/1" {
@@ -769,7 +777,7 @@ pub fn read_preset(text: &str, id: &str, file: impl std::fmt::Display) -> Result
         PresetError::NotBuilt(m) => PresetError::NotBuilt(in_file(m)),
         other => other,
     })?;
-    check_declared_id("preset", &file, &preset.id, id).map_err(PresetError::BadFile)?;
+    check_declared_id("preset", &file, &preset.id, id)?;
     Ok(preset)
 }
 
