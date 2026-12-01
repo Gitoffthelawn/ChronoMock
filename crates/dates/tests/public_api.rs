@@ -15,10 +15,14 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use chronomock::builtin::{self, BuiltIn};
 use chronomock::calc::{
     analyze_date, eval, fixed_shift_ticks, format_with_mask, formats, metadata, parse_civil_datetime, significance,
-    step_instant, Base, CivilDateTime, DateAnalysis, DateReading, EvalContext, EvalOutcome, MomentExpr, NearestTarget,
-    Sign, Significance, SnapTarget, Step, Unit,
+    step_instant, Base, CivilDateTime, DateAnalysis, DateReading, EvalContext, EvalError, EvalOutcome, MomentExpr,
+    NearestTarget, Sign, Significance, SnapTarget, Step, Unit,
+};
+use chronomock::calc_request::{
+    answer, AnalysisAnswer, Answer, CalcRefusal, CalcRequest, CalendarLookup, Catalogue, MomentAnswer, Question,
 };
 use chronomock::calc_document::{
     calc_analysis_json, calc_moment_json, date_text, reading_shows_time, significance_of, time_written, PresetJson,
@@ -32,7 +36,7 @@ use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id, Catal
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap, parse_zone_to_bias};
 use chronomock::preset::{
     calendar_for_market, duration_value, parameter_provenance, parse_preset, read_preset, ParamKind, ParamValue, Preset,
-    PresetError, Surface,
+    PresetError, PresetStage, Surface,
 };
 use chronomock::preset_catalogue::{
     preset_entry, BaseJson, CatalogueJson, ChoiceJson, MomentJson, ParameterJson, PresetEntryJson, StepJson, TimeModeJson,
@@ -41,7 +45,7 @@ use chronomock::preset_catalogue::{
 use chronomock::{calendar_catalogue, preset_catalogue};
 use chronomock::text::is_hidden_char;
 use chronomock::{
-    bias_label, civil_year_in_band, filetime_utc_to_wall, is_ascii_digits, zone_bias_in_range, CIVIL_YEAR_MAX,
+    bias_label, call_json, civil_year_in_band, filetime_utc_to_wall, is_ascii_digits, zone_bias_in_range, CIVIL_YEAR_MAX,
     CIVIL_YEAR_MIN,
 };
 use proptest::prelude::*;
@@ -365,6 +369,265 @@ fn a_preset_refusal_of_any_words() -> impl Strategy<Value = PresetError> {
     ]
 }
 
+/// A refusal of the calculator says which failure it is, and why, whatever words it carries.
+fn read_calc_refusal(refusal: &CalcRefusal) {
+    assert!(refusal.key().starts_with("calc."), "{refusal:?} is keyed {}", refusal.key());
+    let _ = (refusal.message("pass --calendar"), refusal.message(""));
+}
+
+/// Everything a computed moment tells, read through its methods, and its document written.
+fn read_moment_answer(moment: &MomentAnswer) {
+    let _ = (moment.moment(), moment.today(), moment.calendar(), moment.calendar_from_market(), moment.preset(), moment.format());
+    read_answer(moment.outcome());
+    let document = moment.document();
+    assert!(document.starts_with(r#"{"schema":"chronomock.calc/1""#), "{document}");
+}
+
+/// Everything the readings of a date tell, and their document written.
+fn read_analysis_answer(analysis: &AnalysisAnswer) {
+    let _ = (analysis.analysis().is_ambiguous(), analysis.date(), analysis.now(), analysis.zone_bias_min(), analysis.calendar());
+    let document = analysis.document();
+    assert!(document.starts_with(r#"{"schema":"chronomock.calc/1""#), "{document}");
+}
+
+/// A refusal of a step, with any index and year in its fields - `EvalError` is a public enum.
+fn an_eval_error() -> impl Strategy<Value = EvalError> {
+    let index = prop_oneof![3 => 0usize..8, 1 => prop::sample::select(vec![usize::MAX, usize::MAX - 1]), 1 => any::<usize>()];
+    prop_oneof![
+        (prop::sample::select(vec!["zone", ""]), index.clone()).prop_map(|(kind, index)| EvalError::StepUnsupported { kind, index }),
+        index.clone().prop_map(|index| EvalError::NeedsCalendar { index }),
+        index.clone().prop_map(|index| EvalError::DegenerateCalendar { index }),
+        index.clone().prop_map(|index| EvalError::Overflow { index }),
+        index.clone().prop_map(|index| EvalError::BadSetTime { index }),
+        Just(EvalError::BaseYearOutOfRange),
+        Just(EvalError::BaseOverflow),
+        Just(EvalError::BaseNotACivilDate),
+        index.clone().prop_map(|index| EvalError::YearOutOfRange { index }),
+        index.clone().prop_map(|index| EvalError::TooManyBusinessDays { index }),
+        (index, any::<i64>()).prop_map(|(index, first_year)| EvalError::BeforeCalendar { index, first_year }),
+    ]
+}
+
+/// A refusal of the calculator with any words in it - `CalcRefusal` is a public enum, so a caller writes it.
+fn a_calc_refusal() -> impl Strategy<Value = CalcRefusal> {
+    prop_oneof![
+        any_bias().prop_map(CalcRefusal::Zone),
+        Just(()).prop_map(|()| CalcRefusal::Now),
+        (any_text(), any_text()).prop_map(|(id, message)| CalcRefusal::CalendarNotFound { id, message }),
+        any_text().prop_map(CalcRefusal::CalendarUnreadable),
+        (a_preset_refusal_of_any_words(), any::<bool>()).prop_map(|(error, file)| CalcRefusal::Preset {
+            error,
+            stage: if file { PresetStage::File } else { PresetStage::Parameters },
+        }),
+        (any_text(), any_text()).prop_map(|(id, applies_to)| CalcRefusal::PresetNotForCalculator { id, applies_to }),
+        any_text().prop_map(CalcRefusal::MarketCalendar),
+        any_text().prop_map(CalcRefusal::Analyze),
+        an_eval_error().prop_map(CalcRefusal::Eval),
+    ]
+}
+
+/// An id for the catalogue: mostly one it holds, in any case, and now and then any text.
+fn a_catalogue_id(kind: &'static str) -> impl Strategy<Value = String> {
+    let ids: Vec<String> = shipped(kind).into_iter().map(|(id, _)| id).collect();
+    prop_oneof![
+        4 => prop::sample::select(ids.clone()),
+        1 => prop::sample::select(ids).prop_map(|id| id.to_uppercase()),
+        1 => any_text(),
+    ]
+}
+
+/// A question with any value in each of its fields - a public enum, so a caller writes it whole. A preset
+/// is mostly one the library holds, filled with values its parameters take.
+fn a_question() -> impl Strategy<Value = Question> {
+    let format = || prop::option::weighted(0.3, any_text());
+    let moment = (a_base(), prop::collection::vec(a_step(), 0..=4), format())
+        .prop_map(|(base, steps, format)| Question::Moment { moment: MomentExpr { base, steps }, format });
+    let preset = (a_preset(), a_catalogue_id("presets"), any::<bool>(), prop::collection::vec(a_param_text(), 3), format())
+        .prop_map(|(preset, other, named_by_file, values, format)| {
+            let mut params = HashMap::new();
+            for (parameter, (date, duration, variant, text, odd)) in preset.parameters().iter().zip(values) {
+                let value = match (odd, parameter.kind()) {
+                    (0, _) => continue,
+                    (1, _) => text,
+                    (_, ParamKind::Date) => date,
+                    (_, ParamKind::Duration) => duration,
+                    (_, ParamKind::Variant) => variant,
+                };
+                params.insert(parameter.id().to_string(), value);
+            }
+            let id = if named_by_file { preset.id().to_string() } else { other };
+            Question::Preset { id, params, format }
+        });
+    prop_oneof![3 => moment, 3 => preset, 1 => a_pasted_date().prop_map(|date| Question::Analyze { date })]
+}
+
+/// A request with any value in each of its fields - `CalcRequest` is a public struct, so a caller writes it.
+fn a_request() -> impl Strategy<Value = CalcRequest> {
+    (a_question(), a_now(), a_zone(), prop::option::weighted(0.6, a_catalogue_id("calendars")))
+        .prop_map(|(question, now_utc, zone_bias_min, calendar)| CalcRequest { question, now_utc, zone_bias_min, calendar })
+}
+
+/// A catalogue a caller writes: for every id the same calendar, or a refusal in any words, and the
+/// library's presets or a refusal of each.
+#[derive(Debug)]
+struct Drawn {
+    calendar: Result<Calendar, CalendarLookup>,
+    preset: Option<(u8, String)>,
+}
+
+impl Catalogue for Drawn {
+    fn calendar(&self, _id: &str) -> Result<Calendar, CalendarLookup> {
+        self.calendar.clone()
+    }
+
+    fn preset(&self, id: &str) -> Result<Preset, PresetError> {
+        match &self.preset {
+            None => BuiltIn.preset(id),
+            Some((0, words)) => Err(PresetError::NotFound(words.clone())),
+            Some((1, words)) => Err(PresetError::BadFile(words.clone())),
+            Some((_, words)) => Err(PresetError::NotBuilt(words.clone())),
+        }
+    }
+}
+
+fn a_drawn_catalogue() -> impl Strategy<Value = Drawn> {
+    let calendar = prop_oneof![
+        3 => a_calendar().prop_filter_map("a calendar", |c| c).prop_map(Ok::<Calendar, CalendarLookup>),
+        1 => any_text().prop_map(|e| Err(CalendarLookup::NotFound(e))),
+        1 => any_text().prop_map(|e| Err(CalendarLookup::Unreadable(e))),
+    ];
+    (calendar, prop::option::weighted(0.25, (0u8..3, any_text()))).prop_map(|(calendar, preset)| Drawn { calendar, preset })
+}
+
+/// A zone a request names: mostly one inside the band, and any bias now and then.
+fn a_zone() -> impl Strategy<Value = i32> {
+    prop_oneof![6 => -899i32..=899, 1 => any_bias()]
+}
+
+/// "Now": mostly a present a machine's clock can give, and now and then any date.
+fn a_now() -> impl Strategy<Value = CivilDateTime> {
+    prop_oneof![
+        4 => (1970i64..=2100, 1u32..=12, 1u32..=28, 0u32..=23, 0u32..=59, 0u32..=59)
+            .prop_map(|(y, mo, d, h, mi, s)| CivilDateTime::new(y, mo, d, h, mi, s).expect("a date")),
+        1 => a_date(),
+    ]
+}
+
+/// A pasted date: mostly one written a way the calculator reads, and now and then any text.
+fn a_pasted_date() -> impl Strategy<Value = String> {
+    prop_oneof![
+        2 => prop::sample::select(vec![
+            "04/08/2008", "31.01.2026", "1700000000", "1700000000000", "2026-01-31T00:00:00+02:00", "2026-01-31T10:00:00",
+            "2026-01-31",
+        ])
+        .prop_map(str::to_string),
+        1 => any_text(),
+    ]
+}
+
+/// A request as text, shaped like its question - a moment from steps, a preset, a pasted date or a
+/// catalogue - with a value each field takes or any text in it, and now and then any text at all, or
+/// fields of one question in another. Built through serde_json, so a drawn string is always written as
+/// valid JSON and the request is read past its JSON.
+fn a_request_text() -> impl Strategy<Value = String> {
+    let calendar = || prop::option::weighted(0.5, a_catalogue_id("calendars"));
+    let preset = (at(), a_question(), calendar()).prop_filter_map("a preset", |((now, zone), question, calendar)| {
+        let Question::Preset { id, params, format } = question else { return None };
+        let mut request = serde_json::json!({ "op": "calc", "now": now, "zone": zone, "preset": id });
+        if !params.is_empty() {
+            let params: serde_json::Map<String, serde_json::Value> = params.into_iter().map(|(k, v)| (k, v.into())).collect();
+            request["params"] = params.into();
+        }
+        put(&mut request, "calendar", calendar);
+        put(&mut request, "format", format);
+        Some(request.to_string())
+    });
+    let pasted = (at(), a_pasted_date(), calendar()).prop_map(|((now, zone), date, calendar)| {
+        let mut request = serde_json::json!({ "op": "analyze", "now": now, "zone": zone, "date": date });
+        put(&mut request, "calendar", calendar);
+        request.to_string()
+    });
+    let catalogue = prop::sample::select(vec![r#"{"op":"calendars"}"#, r#"{"op":"presets"}"#]).prop_map(str::to_string);
+    // Fields of one question in another.
+    let mixed = (a_steps_request(), prop::sample::select(vec!["date", "preset", "params", "op", "dir", "now"]), any_text())
+        .prop_map(|(request, key, value)| {
+            let mut request: serde_json::Value = serde_json::from_str(&request).expect("a request");
+            request[key] = value.into();
+            request.to_string()
+        });
+    prop_oneof![4 => a_steps_request(), 4 => preset, 2 => pasted, 1 => catalogue, 1 => mixed, 1 => any_text(), 1 => any::<String>()]
+}
+
+/// A word a field takes, or any text now and then.
+fn word(words: Vec<&'static str>) -> impl Strategy<Value = String> {
+    prop_oneof![5 => prop::sample::select(words).prop_map(str::to_string), 1 => any_text()]
+}
+
+/// `now` and `zone` as a request writes them.
+fn at() -> impl Strategy<Value = (String, String)> {
+    // Any text in either is refused before the question is read, so it comes seldom enough for most
+    // requests to reach the calculator.
+    let now = prop_oneof![
+        8 => a_now().prop_map(|d| format!("{}Z", d.to_iso())),
+        2 => a_now().prop_map(|d| format!("{}.123Z", d.to_iso())),
+        1 => any_text(),
+    ];
+    let zone = prop_oneof![
+        12 => prop::sample::select(vec!["+01:00", "-05:00", "+00:00", "+14:59", "-14:59", "+05:45"]).prop_map(str::to_string),
+        1 => Just("+15:00".to_string()),
+        1 => any_text(),
+    ];
+    (now, zone)
+}
+
+/// A `calc` request for a moment from a base and steps, as text.
+fn a_steps_request() -> impl Strategy<Value = String> {
+    // A step and a value its flag takes, mostly, and now and then any key with any text.
+    let step = prop_oneof![
+        8 => prop::sample::select(vec![
+            ("shift", "+1mo"), ("shift", "-3bd"), ("shift", "+18years"), ("shift", "+90d"), ("set_time", "23:59:59"),
+            ("snap", "end-of-month"), ("snap", "start-of-quarter"), ("nearest", "next-business-day"),
+            ("nearest", "prev-business-day"), ("to_zone", "+05:45"),
+        ])
+        .prop_map(|(key, value)| (key, value.to_string())),
+        1 => (prop::sample::select(vec!["shift", "set_time", "snap", "nearest", "to_zone", "zone"]), any_text()),
+    ];
+    let base = prop::option::weighted(
+        0.6,
+        prop_oneof![
+            4 => prop::sample::select(vec![
+                (false, "today"), (false, "now"), (false, "2026-01-31T00:00:00"), (true, "1970-01-01T00:00:00Z"),
+                (true, "2038-01-19T03:14:07"),
+            ])
+            .prop_map(|(utc, base)| (utc, base.to_string())),
+            1 => (any::<bool>(), any_text()),
+        ],
+    );
+    let calendar = prop::option::weighted(0.5, a_catalogue_id("calendars"));
+    let format = prop::option::weighted(0.2, word(vec!["dd.MM.yyyy", "yyyy-MM-dd HH:mm:ss dddd", "MMMM tt"]));
+    (at(), base, prop::option::weighted(0.8, prop::collection::vec(step, 0..=4)), calendar, format).prop_map(
+        |((now, zone), base, steps, calendar, format)| {
+            let mut request = serde_json::json!({ "op": "calc", "now": now, "zone": zone });
+            if let Some((utc, base)) = base {
+                request[if utc { "base_utc" } else { "base" }] = base.into();
+            }
+            if let Some(steps) = steps {
+                request["steps"] = steps.into_iter().map(|(key, value)| serde_json::json!({ key: value })).collect();
+            }
+            put(&mut request, "calendar", calendar);
+            put(&mut request, "format", format);
+            request.to_string()
+        },
+    )
+}
+
+/// A field of a request, when there is a value for it.
+fn put(request: &mut serde_json::Value, key: &str, value: Option<String>) {
+    if let Some(value) = value {
+        request[key] = value.into();
+    }
+}
+
 /// A count of cases that keeps a run of the whole file under a minute in a debug build, where the
 /// business-day walks are slowest. The weekly long run raises it through `PROPTEST_CASES`.
 fn config() -> ProptestConfig {
@@ -473,6 +736,7 @@ proptest! {
         let preset = preset_entry(other.clone(), &other, || Ok(text.clone()));
         let _ = CalendarCatalogueJson::new(other.clone(), calendar.ok().into_iter().collect(), Vec::new());
         let _ = CatalogueJson::new(other, preset.ok().into_iter().collect(), Vec::new());
+        let _ = (builtin::calendar(&text), builtin::preset(&text), BuiltIn.calendar(&text), BuiltIn.preset(&text));
     }
 
     /// A shipped catalogue file with one character changed is read or refused, and a refusal says why.
@@ -542,12 +806,47 @@ proptest! {
         let presets = CatalogueJson::new(dir, presets, preset_refusals);
         prop_assert!(serde_json::to_string(&calendars).is_ok());
         prop_assert!(serde_json::to_string(&presets).is_ok());
+        // And the documents of the built-in catalogue, which take nothing from a caller.
+        prop_assert!(builtin::calendar_catalogue().refused.is_empty() && builtin::preset_catalogue().refused.is_empty());
     }
 
     /// A preset refusal a caller wrote, with any sentence, still says its code and its words.
     #[test]
     fn a_preset_refusal_of_any_words_is_read(e in a_preset_refusal_of_any_words()) {
         read_preset_refusal(&e);
+    }
+
+    /// A refusal a caller wrote, with any words and any step number, is keyed and said.
+    #[test]
+    fn a_refusal_of_any_words_is_said(refusal in a_calc_refusal(), e in an_eval_error(), hint in any_text()) {
+        read_calc_refusal(&refusal);
+        prop_assert!(e.key().starts_with("calc."));
+        let _ = e.message(&hint);
+    }
+
+    /// A request with any value in each field is answered or refused, through the built-in catalogue and
+    /// through one a caller writes.
+    #[test]
+    fn any_request_is_answered_or_refused(request in a_request(), drawn in a_drawn_catalogue(), built_in in any::<bool>()) {
+        let result = if built_in { answer(&request, &BuiltIn) } else { answer(&request, &drawn) };
+        match result {
+            Ok(Answer::Moment(moment)) => read_moment_answer(&moment),
+            Ok(Answer::Analysis(analysis)) => read_analysis_answer(&analysis),
+            Err(refusal) => read_calc_refusal(&refusal),
+        }
+    }
+
+    /// Any text gets one JSON document back: an answer or a refusal, never a panic and never nothing.
+    #[test]
+    fn any_text_gets_one_json_document(text in a_request_text()) {
+        let document = call_json(&text);
+        let parsed: serde_json::Value = serde_json::from_str(&document).map_err(|e| TestCaseError::fail(format!("{e}: {document}")))?;
+        let schema = parsed["schema"].as_str().unwrap_or("none");
+        prop_assert!(
+            ["chronomock.calc/1", "chronomock.calendars/1", "chronomock.presets/1", "chronomock.error/1"].contains(&schema),
+            "{}", document
+        );
+        prop_assert!(!document.contains('\n'), "{}", document);
     }
 
     /// A holiday rule is a public enum, so any rule a caller writes is checked or refused.

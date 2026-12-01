@@ -14,6 +14,13 @@ pub mod calc;
 /// The calculator's answer, `chronomock.calc/1`: built from the engine's results and the caller's "now".
 pub mod calc_document;
 
+/// One question to the calculator and its answer, for every surface that asks: the program's flags and
+/// a JSON request.
+pub mod calc_request;
+
+/// The calendars and presets the program ships, compiled in, for a caller with no folder to read.
+pub mod builtin;
+
 /// Business-day and holiday calendar engine (pure, data-driven). Like `calc`, a child module reusing
 /// the crate-private civil primitives.
 pub mod calendar;
@@ -37,6 +44,11 @@ pub mod preset_catalogue;
 /// The step grammar: one reader for the shift, snap, nearest, set-time and base words, shared by
 /// the calculator's flags and the preset files.
 pub mod grammar;
+
+/// The whole library behind one call: a JSON request in, a JSON document out.
+pub mod request;
+
+pub use request::call_json;
 
 /// Which characters do not show as themselves - judged once for the readers of calendars and presets
 /// and for quoting what a target says (R5-B1).

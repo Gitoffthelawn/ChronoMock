@@ -39,7 +39,9 @@ pub const PRESETS_SCHEMA: &str = "chronomock.presets/1";
 #[derive(Debug, Serialize)]
 pub struct CatalogueJson {
     pub schema: &'static str,
-    pub dir: String,
+    /// The folder it was read from, or `None` - `null` in the document - for the catalogue built into
+    /// the library ([`crate::builtin::preset_catalogue`]), which has no folder.
+    pub dir: Option<String>,
     pub presets: Vec<PresetEntryJson>,
     pub refused: Vec<RefusedJson>,
 }
@@ -47,7 +49,7 @@ pub struct CatalogueJson {
 impl CatalogueJson {
     /// The catalogue read from the folder `dir`: the presets it lists and the files it left out.
     pub fn new(dir: String, presets: Vec<PresetEntryJson>, refused: Vec<RefusedJson>) -> Self {
-        CatalogueJson { schema: PRESETS_SCHEMA, dir, presets, refused }
+        CatalogueJson { schema: PRESETS_SCHEMA, dir: Some(dir), presets, refused }
     }
 }
 

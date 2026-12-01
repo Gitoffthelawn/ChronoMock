@@ -23,7 +23,9 @@ pub const CALENDARS_SCHEMA: &str = "chronomock.calendars/1";
 #[derive(Debug, Serialize)]
 pub struct CalendarCatalogueJson {
     pub schema: &'static str,
-    pub dir: String,
+    /// The folder it was read from, or `None` - `null` in the document - for the catalogue built into
+    /// the library ([`crate::builtin::calendar_catalogue`]), which has no folder.
+    pub dir: Option<String>,
     pub calendars: Vec<CalendarEntryJson>,
     pub refused: Vec<RefusedJson>,
 }
@@ -31,7 +33,7 @@ pub struct CalendarCatalogueJson {
 impl CalendarCatalogueJson {
     /// The catalogue read from the folder `dir`: the calendars it lists and the files it left out.
     pub fn new(dir: String, calendars: Vec<CalendarEntryJson>, refused: Vec<RefusedJson>) -> Self {
-        CalendarCatalogueJson { schema: CALENDARS_SCHEMA, dir, calendars, refused }
+        CalendarCatalogueJson { schema: CALENDARS_SCHEMA, dir: Some(dir), calendars, refused }
     }
 }
 
