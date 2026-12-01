@@ -1,10 +1,17 @@
-//! Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
-//!
-//! Pure: plain data in, plain values out. No clock, no zone of the host, no file and no I/O - the
-//! caller hands over "now" and the zone as data, and a calendar or a preset as the text of its file.
-//! That is what lets one engine serve the Chrono Mock program on Windows and run as a library on any
-//! system. It depends on serde alone, to read those files, and the dependency guard in
-//! `crates/cli/tests/hygiene.rs` keeps it that way.
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The crate's page on crates.io and its documentation are one text, the README, so the two cannot
+// tell a reader different things, and its examples run as tests.
+#![doc = include_str!("../README.md")]
+
+// Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
+//
+// Pure: plain data in, plain values out. No clock, no zone of the host, no file and no I/O - the
+// caller hands over "now" and the zone as data, and a calendar or a preset as the text of its file.
+// That is what lets one engine serve the Chrono Mock program on Windows and run as a library on any
+// system. It depends on serde alone, to read those files, and the dependency guard in
+// `crates/cli/tests/hygiene.rs` keeps it that way.
 
 /// Date-arithmetic engine: the canonical step model shared by the calculator and the substitution
 /// moment grammar. A child module, so it may reuse the crate-private civil-date primitives below
@@ -13,6 +20,13 @@ pub mod calc;
 
 /// The calculator's answer, `chronomock.calc/1`: built from the engine's results and the caller's "now".
 pub mod calc_document;
+
+/// One question to the calculator and its answer, for every surface that asks: the program's flags and
+/// a JSON request.
+pub mod calc_request;
+
+/// The calendars and presets the program ships, compiled in, for a caller with no folder to read.
+pub mod builtin;
 
 /// Business-day and holiday calendar engine (pure, data-driven). Like `calc`, a child module reusing
 /// the crate-private civil primitives.
@@ -37,6 +51,11 @@ pub mod preset_catalogue;
 /// The step grammar: one reader for the shift, snap, nearest, set-time and base words, shared by
 /// the calculator's flags and the preset files.
 pub mod grammar;
+
+/// The whole library behind one call: a JSON request in, a JSON document out.
+pub mod request;
+
+pub use request::call_json;
 
 /// Which characters do not show as themselves - judged once for the readers of calendars and presets
 /// and for quoting what a target says (R5-B1).
@@ -144,7 +163,7 @@ fn last_day_of_month(year: i64, month: i64) -> u32 {
 /// month lengths, so the calendar knowledge stays in one place (rule 6). Public because the
 /// calendar loader needs it to tell a day that is impossible in SOME years (Feb 29) from one
 /// impossible in EVERY year (April 31), and that loader lives in another crate.
-pub fn max_day_in_month(month: u32) -> u32 {
+pub(crate) fn max_day_in_month(month: u32) -> u32 {
     // 2024 is a leap year, so February answers 29 - the check is "possible in any year at all".
     last_day_of_month(2024, month as i64)
 }

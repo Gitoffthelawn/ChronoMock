@@ -50,6 +50,10 @@ pub(crate) fn read_calendar_catalogue(dir: &Path) -> Result<CalendarCatalogueJso
     Ok(CalendarCatalogueJson::new(dir.display().to_string(), calendars, refused))
 }
 
+/// What the folder line says for a catalogue with no folder - one the library holds, which this program
+/// does not list today, and said rather than printed as an empty folder.
+pub(crate) const BUILT_IN: &str = "(built into the library)";
+
 fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -104,7 +108,7 @@ pub(crate) fn calendars_run(args: &[String]) -> i32 {
 /// The catalogue for a person: one line per calendar, then every file left out with its reason.
 fn render_calendar_catalogue(catalogue: &CalendarCatalogueJson) -> String {
     let mut out = String::from("Chrono Mock - calendar catalogue\n");
-    out.push_str(&format!("  folder:    {}\n", catalogue.dir));
+    out.push_str(&format!("  folder:    {}\n", catalogue.dir.as_deref().unwrap_or(BUILT_IN)));
     out.push_str(&format!(
         "  calendars: {} listed, {} left out\n",
         catalogue.calendars.len(),

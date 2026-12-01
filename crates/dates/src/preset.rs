@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Presets: a named moment with parameters, read from the text of a preset file (docs/04 section 4).
 //!
 //! Two layers, deliberately: the `*Dto` types are the file's schema `chronomock.preset/1`, and the
@@ -31,38 +34,38 @@ use crate::grammar::{parse_nearest, parse_set_time, parse_snap, parse_unit, pars
 /// the human framing (calculator) and the time mode (substitution) - the calculator ignores time_mode.
 #[derive(Debug)]
 pub struct Preset {
-    pub id: String,
-    pub name_en: String,
-    pub explains_en: String,
+    pub(crate) id: String,
+    pub(crate) name_en: String,
+    pub(crate) explains_en: String,
     /// The name and the "what it tests" line in every language the file wrote them in, English
     /// included - for the catalogue, which hands them to the window.
-    pub name_texts: BTreeMap<String, String>,
-    pub explains_texts: BTreeMap<String, String>,
+    pub(crate) name_texts: BTreeMap<String, String>,
+    pub(crate) explains_texts: BTreeMap<String, String>,
     /// `calculator` / `substitution` / `both` (docs/04 4.2). Each surface honours it.
-    pub applies_to: String,
-    pub parameters: Vec<Parameter>,
-    pub moment: MomentDto,
-    pub time_mode: PresetTimeMode,
+    pub(crate) applies_to: String,
+    pub(crate) parameters: Vec<Parameter>,
+    pub(crate) moment: MomentDto,
+    pub(crate) time_mode: PresetTimeMode,
     /// `us` / `pl` / none (docs/04 4.2): the market whose calendar counts the preset's business days
     /// in `chrono run`, as it does in the panel's scenario list (`calendar_for_market`).
-    pub market: Option<String>,
+    pub(crate) market: Option<String>,
 }
 
 /// A preset parameter (docs/04 4.2): a typed slot filled by `--param`, a file `default`, or (in a
 /// substitution session, a later slice) a `default_hint` such as the target's file date.
 #[derive(Debug)]
 pub struct Parameter {
-    pub id: String,
-    pub kind: ParamKind,
-    pub default: Option<ParamValue>,
+    pub(crate) id: String,
+    pub(crate) kind: ParamKind,
+    pub(crate) default: Option<ParamValue>,
     /// Where to propose a value from when neither `--param` nor `default` is given (docs/04 4.2).
     /// `target_file_creation` needs a target, so it is honoured only in `run` (a later slice) - the
     /// calculator, having no target, reports it as a value the user must supply.
-    pub default_hint: Option<String>,
+    pub(crate) default_hint: Option<String>,
     /// What a reader calls the parameter, in every language the file wrote it in (R4/19) - for the
     /// window, through the catalogue. Empty when the file names none, and the window then shows the id,
     /// which is also what `--param` takes on the command line.
-    pub label_texts: BTreeMap<String, String>,
+    pub(crate) label_texts: BTreeMap<String, String>,
 }
 
 /// A parameter's type. `date` fills a base - `duration` and `variant` fill a shift (a `variant` by a
@@ -129,6 +132,14 @@ pub enum PresetError {
     NotBuilt(String),
 }
 
+/// A preset file refused by a check every catalogue file goes through is a bad file. Its sentence is the
+/// whole of what the program says, so it is kept as it is.
+impl From<crate::catalogue_file::CatalogueError> for PresetError {
+    fn from(e: crate::catalogue_file::CatalogueError) -> Self {
+        PresetError::BadFile(e.message().to_string())
+    }
+}
+
 impl PresetError {
     pub fn exit_code(&self) -> i32 {
         match self {
@@ -145,7 +156,7 @@ impl PresetError {
     /// The same failure, said to be in the step at `index` (from 0, named from 1). A preset's step that
     /// would not resolve was refused with no word of which one, in a file whose steps are a list (R5-D5,
     /// item 2). The catalogue says it the same way.
-    pub fn at_step(self, index: usize) -> Self {
+    pub(crate) fn at_step(self, index: usize) -> Self {
         let place = |m: String| format!("step {}: {m}", index + 1);
         match self {
             PresetError::NotFound(m) => PresetError::NotFound(place(m)),
@@ -159,7 +170,7 @@ impl PresetError {
 // `catalogue_file::json_refusal`. A test there holds every derive in this file to it.
 #[derive(Deserialize)]
 #[serde(expecting = "a preset - an object with schema, id, name, explains, applies_to and moment")]
-pub struct PresetDto {
+pub(crate) struct PresetDto {
     schema: String,
     id: String,
     name: PresetTextDto,
@@ -182,7 +193,7 @@ pub struct PresetDto {
 /// A preset's `time_mode` object (docs/04 4.2): `{ "multiplier": N, "scale_duration_clock": bool }`.
 #[derive(Deserialize)]
 #[serde(expecting = "a time mode - an object like {\"multiplier\": 60}")]
-pub struct TimeModeDto {
+pub(crate) struct TimeModeDto {
     #[serde(default)]
     multiplier: Option<i64>,
     #[serde(default)]
@@ -194,7 +205,7 @@ pub struct TimeModeDto {
 /// `duration`), so it stays a raw value here and is parsed against the type in `parse_parameter`.
 #[derive(Deserialize)]
 #[serde(expecting = "a parameter - an object with id and type")]
-pub struct ParameterDto {
+pub(crate) struct ParameterDto {
     id: String,
     #[serde(rename = "type")]
     kind: String,
@@ -212,7 +223,7 @@ pub struct ParameterDto {
 /// A `duration` value/`default` object: `{ "amount": N, "unit": "days" }` (docs/04 4.2).
 #[derive(Deserialize)]
 #[serde(expecting = "an amount and a unit - an object like {\"amount\": 2, \"unit\": \"months\"}")]
-pub struct DurationDto {
+pub(crate) struct DurationDto {
     amount: i64,
     unit: String,
 }
@@ -224,7 +235,7 @@ pub struct DurationDto {
 /// reader left it out too, and a file listed there has to stay usable here.
 #[derive(Deserialize)]
 #[serde(expecting = "a text in each language - an object like {\"en\": \"...\", \"pl\": \"...\"} with en required")]
-pub struct PresetTextDto {
+pub(crate) struct PresetTextDto {
     en: String,
     #[serde(flatten)]
     other: BTreeMap<String, serde_json::Value>,
@@ -248,10 +259,10 @@ impl PresetTextDto {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(expecting = "a moment - an object with base and steps")]
-pub struct MomentDto {
-    pub base: BaseDto,
+pub(crate) struct MomentDto {
+    pub(crate) base: BaseDto,
     #[serde(default, deserialize_with = "steps_of_one_key")]
-    pub steps: Vec<StepDto>,
+    pub(crate) steps: Vec<StepDto>,
 }
 
 /// A moment's steps, each read through [`OneKey`].
@@ -385,7 +396,7 @@ impl<'de, A: serde::de::MapAccess<'de>> serde::de::VariantAccess<'de> for OneKey
 /// Untagged, so serde's whole sentence for a base that fits no variant is the `expecting` text.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged, expecting = "base must be \"today\", \"now\" or an object with absolute, absolute_utc or parameter")]
-pub enum BaseDto {
+pub(crate) enum BaseDto {
     Keyword(String),
     Object {
         #[serde(default)]
@@ -402,7 +413,7 @@ pub enum BaseDto {
 /// `{ "zone": "+05:45" }`. The string forms reuse the CLI parsers, keeping one grammar.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "snake_case", expecting = "a step - an object with one of shift, set_time, snap, nearest, zone")]
-pub enum StepDto {
+pub(crate) enum StepDto {
     Shift(ShiftDto),
     SetTime(String),
     Snap(String),
@@ -415,7 +426,7 @@ pub enum StepDto {
 /// The sign is optional because a `variant` parameter carries its own direction (docs/05 3.6).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(expecting = "a shift - an object with sign, amount and unit, or with parameter")]
-pub struct ShiftDto {
+pub(crate) struct ShiftDto {
     #[serde(default)]
     sign: Option<String>,
     #[serde(default)]
@@ -423,7 +434,7 @@ pub struct ShiftDto {
     #[serde(default)]
     unit: Option<String>,
     #[serde(default)]
-    pub parameter: Option<String>,
+    pub(crate) parameter: Option<String>,
 }
 
 /// The two places a preset is used (docs/04 4.2), each honouring the preset's `applies_to`.
@@ -462,7 +473,72 @@ pub enum PresetStage {
     Parameters,
 }
 
+// A preset is read, never written, from outside the library: it comes from its file ([`read_preset`]),
+// which checks it, and `fill` trusts what that reader let through. The methods below read it.
+
+impl Parameter {
+    /// The parameter's id, the name `--param id=value` gives it.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// What kind of value it takes.
+    pub fn kind(&self) -> ParamKind {
+        self.kind
+    }
+
+    /// What a reader calls it, by language code (`en`, `pl`). Empty when the file names none.
+    pub fn labels(&self) -> &BTreeMap<String, String> {
+        &self.label_texts
+    }
+}
+
 impl Preset {
+    /// The preset's id, the name of its file.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Its name in English.
+    pub fn name_en(&self) -> &str {
+        &self.name_en
+    }
+
+    /// What it tests, in English.
+    pub fn explains_en(&self) -> &str {
+        &self.explains_en
+    }
+
+    /// Its name in every language the file wrote it in, by language code.
+    pub fn names(&self) -> &BTreeMap<String, String> {
+        &self.name_texts
+    }
+
+    /// What it tests, in every language the file wrote it in, by language code.
+    pub fn explanations(&self) -> &BTreeMap<String, String> {
+        &self.explains_texts
+    }
+
+    /// `calculator`, `substitution` or `both`: where it is a question.
+    pub fn applies_to(&self) -> &str {
+        &self.applies_to
+    }
+
+    /// Its parameters, in the order of its file.
+    pub fn parameters(&self) -> &[Parameter] {
+        &self.parameters
+    }
+
+    /// How a session on it runs.
+    pub fn time_mode(&self) -> &PresetTimeMode {
+        &self.time_mode
+    }
+
+    /// `us` or `pl` for a preset that follows one country's rules, `None` otherwise.
+    pub fn market(&self) -> Option<&str> {
+        self.market.as_deref()
+    }
+
     /// The preset, when its `applies_to` makes it a question for `surface`.
     pub fn for_surface(self, surface: Surface) -> Result<Preset, PresetRefusal> {
         if surface.takes(&self.applies_to) {
@@ -489,7 +565,7 @@ impl Preset {
 
 /// Map a preset base to the core `Base`. A parametric base is refused (not built), never silently
 /// treated as `today`.
-pub fn base_from(dto: BaseDto, values: &HashMap<String, ParamValue>) -> Result<Base, PresetError> {
+pub(crate) fn base_from(dto: BaseDto, values: &HashMap<String, ParamValue>) -> Result<Base, PresetError> {
     match dto {
         BaseDto::Keyword(k) => match k.as_str() {
             "today" => Ok(Base::Today),
@@ -630,7 +706,7 @@ fn refuse_undeclared(parameters: &[Parameter], place: &str, id: &str) -> Result<
 
 /// Map a preset step to a core `Step`, reusing the CLI parsers so a preset speaks the same step
 /// grammar as the flags. A `parameter` shift is resolved from the values map.
-pub fn step_from(dto: StepDto, values: &HashMap<String, ParamValue>) -> Result<Step, PresetError> {
+pub(crate) fn step_from(dto: StepDto, values: &HashMap<String, ParamValue>) -> Result<Step, PresetError> {
     match dto {
         StepDto::Shift(s) => shift_from(s, values),
         StepDto::SetTime(raw) => parse_set_time(&raw).map_err(PresetError::BadFile),
@@ -640,7 +716,7 @@ pub fn step_from(dto: StepDto, values: &HashMap<String, ParamValue>) -> Result<S
     }
 }
 
-pub fn shift_from(s: ShiftDto, values: &HashMap<String, ParamValue>) -> Result<Step, PresetError> {
+pub(crate) fn shift_from(s: ShiftDto, values: &HashMap<String, ParamValue>) -> Result<Step, PresetError> {
     // A parametric shift takes its shape from a parameter: a `duration` gives magnitude and unit (the
     // step's sign carries direction), a `variant` gives a signed day offset (carrying its own sign).
     if let Some(id) = &s.parameter {
@@ -676,7 +752,7 @@ pub fn shift_from(s: ShiftDto, values: &HashMap<String, ParamValue>) -> Result<S
 /// Parse a shift step's `sign` field (`+`/`-`). Required for a literal or `duration`-parametric shift -
 /// a `variant`-parametric shift omits it (the variant carries its own direction), so this runs only
 /// where a sign is actually needed.
-pub fn parse_shift_sign(sign: &Option<String>) -> Result<Sign, PresetError> {
+pub(crate) fn parse_shift_sign(sign: &Option<String>) -> Result<Sign, PresetError> {
     match sign.as_deref() {
         Some("+") => Ok(Sign::Plus),
         Some("-") => Ok(Sign::Minus),
@@ -714,8 +790,8 @@ fn refuse_oversized(steps: usize, parameters: usize) -> Result<(), PresetError> 
 /// moment stays raw because a parametric base/shift needs values `resolve_parameters` supplies later -
 /// a non-parametric preset resolves trivially (empty values). Unknown major schema is refused.
 pub fn parse_preset(text: &str) -> Result<Preset, PresetError> {
-    refuse_oversized_text("preset", text).map_err(PresetError::BadFile)?;
-    refuse_hidden_characters("preset", text).map_err(PresetError::BadFile)?;
+    refuse_oversized_text("preset", text)?;
+    refuse_hidden_characters("preset", text)?;
     let dto: PresetDto =
         from_object(text).map_err(|e| PresetError::BadFile(json_refusal("preset", &e)))?;
     if dto.schema != "chronomock.preset/1" {
@@ -769,7 +845,7 @@ pub fn read_preset(text: &str, id: &str, file: impl std::fmt::Display) -> Result
         PresetError::NotBuilt(m) => PresetError::NotBuilt(in_file(m)),
         other => other,
     })?;
-    check_declared_id("preset", &file, &preset.id, id).map_err(PresetError::BadFile)?;
+    check_declared_id("preset", &file, &preset.id, id)?;
     Ok(preset)
 }
 
@@ -785,7 +861,7 @@ pub fn calendar_for_market(market: Option<&str>) -> Option<&'static str> {
 }
 
 /// Parse one file parameter declaration into a typed `Parameter`, checking the type and any default.
-pub fn parse_parameter(dto: ParameterDto) -> Result<Parameter, PresetError> {
+pub(crate) fn parse_parameter(dto: ParameterDto) -> Result<Parameter, PresetError> {
     let Some(kind) = ParamKind::from_name(&dto.kind) else {
         return Err(PresetError::NotBuilt(format!(
             "parameter '{}' has type '{}', which calc does not resolve yet (built: date, duration, variant)",
@@ -811,7 +887,7 @@ pub fn parse_parameter(dto: ParameterDto) -> Result<Parameter, PresetError> {
 }
 
 /// Parse a parameter's file `default` (a JSON value) against its declared type.
-pub fn param_value_from_json(id: &str, kind: ParamKind, v: &serde_json::Value) -> Result<ParamValue, PresetError> {
+pub(crate) fn param_value_from_json(id: &str, kind: ParamKind, v: &serde_json::Value) -> Result<ParamValue, PresetError> {
     match kind {
         ParamKind::Date => {
             let s = v
@@ -838,7 +914,7 @@ pub fn param_value_from_json(id: &str, kind: ParamKind, v: &serde_json::Value) -
 /// target's file creation date on the run path (`None` in calc, where a hint stays an honest request
 /// to pass `--param`). A `--param` naming no declared parameter is rejected - a silently ignored typo
 /// is a wrong result, not a warning.
-pub fn resolve_parameters(
+pub(crate) fn resolve_parameters(
     params: &[Parameter],
     cli: &HashMap<String, String>,
     target_date: Option<crate::calc::CivilDateTime>,
@@ -922,7 +998,7 @@ fn param_value_text(v: &ParamValue) -> String {
 /// Resolve a parameter's `default_hint` to a value. Only `target_file_creation` is built (docs/04
 /// 4.2): it fills a `date` parameter from the target's file date, available only in `run`. Without a
 /// target it is an honest "not built" asking for `--param`, not a guess.
-pub fn resolve_hint(
+pub(crate) fn resolve_hint(
     id: &str,
     kind: ParamKind,
     hint: &str,
@@ -951,7 +1027,7 @@ pub fn resolve_hint(
 /// Resolve a preset's raw moment to a concrete `MomentExpr`, substituting parameter values into a
 /// parametric base/shift. This is where the parametric preset becomes an ordinary moment the core
 /// evaluates - the core never sees a parameter.
-pub fn resolve_moment(moment: MomentDto, values: &HashMap<String, ParamValue>) -> Result<MomentExpr, PresetError> {
+pub(crate) fn resolve_moment(moment: MomentDto, values: &HashMap<String, ParamValue>) -> Result<MomentExpr, PresetError> {
     let base = base_from(moment.base, values)?;
     let steps = moment
         .steps
@@ -964,7 +1040,7 @@ pub fn resolve_moment(moment: MomentDto, values: &HashMap<String, ParamValue>) -
 
 /// Parse a `--param` value string against the parameter's type. `date` accepts a bare date - a
 /// `duration` is a magnitude and a unit with no sign (the shift carries the sign).
-pub fn parse_param_value(id: &str, kind: ParamKind, raw: &str) -> Result<ParamValue, PresetError> {
+pub(crate) fn parse_param_value(id: &str, kind: ParamKind, raw: &str) -> Result<ParamValue, PresetError> {
     match kind {
         ParamKind::Date => Ok(ParamValue::Date(parse_param_date(raw).map_err(PresetError::BadFile)?)),
         ParamKind::Duration => {
@@ -986,7 +1062,7 @@ pub const VARIANTS: [(&str, i64); 3] = [("day_before", -1), ("on_day", 0), ("day
 
 /// Map a boundary-variant label to its signed day offset. The labels are the contract - an unknown one
 /// is a usage error, never a guess.
-pub fn variant_days(id: &str, label: &str) -> Result<i64, PresetError> {
+pub(crate) fn variant_days(id: &str, label: &str) -> Result<i64, PresetError> {
     VARIANTS.iter().find(|(name, _)| *name == label).map(|(_, days)| *days).ok_or_else(|| {
         let known = VARIANTS.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(", ");
         PresetError::BadFile(format!("parameter '{id}': unknown variant '{label}' ({known})"))
@@ -994,7 +1070,7 @@ pub fn variant_days(id: &str, label: &str) -> Result<i64, PresetError> {
 }
 
 /// The label of a variant's day offset, or `None` for an offset no variant has.
-pub fn variant_label(days: i64) -> Option<&'static str> {
+pub(crate) fn variant_label(days: i64) -> Option<&'static str> {
     VARIANTS.iter().find(|(_, d)| *d == days).map(|(name, _)| *name)
 }
 
@@ -1013,7 +1089,7 @@ pub fn duration_value(id: &str, amount: i64, unit_str: &str) -> Result<ParamValu
 /// A refusal quotes what was written. It quoted the date with the midnight added, `'2026-13-01T00:00:00'`
 /// for a `default` or a `--param` that said `2026-13-01` - text its author never wrote (found by the
 /// search in step 2d, the class of R5-D5 item 5).
-pub fn parse_param_date(s: &str) -> Result<crate::calc::CivilDateTime, String> {
+pub(crate) fn parse_param_date(s: &str) -> Result<crate::calc::CivilDateTime, String> {
     if s.contains('T') || s.contains(' ') {
         crate::calc::parse_civil_datetime(s)
     } else {
@@ -1025,7 +1101,7 @@ pub fn parse_param_date(s: &str) -> Result<crate::calc::CivilDateTime, String> {
 /// and `< 1` is rejected. Presets do not express `frozen`. Past
 /// [`MULTIPLIER_MAX`] is rejected too, the bound `--mode xN` has: a plan used to approve it with exit 0
 /// and the core then refused the start (R4-S12).
-pub fn time_mode_from(dto: Option<TimeModeDto>) -> Result<PresetTimeMode, PresetError> {
+pub(crate) fn time_mode_from(dto: Option<TimeModeDto>) -> Result<PresetTimeMode, PresetError> {
     let Some(dto) = dto else { return Ok(PresetTimeMode::default()) };
     let multiplier = dto.multiplier.unwrap_or(1);
     let multiplier = match multiplier {

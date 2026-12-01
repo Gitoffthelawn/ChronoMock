@@ -60,7 +60,7 @@ pub(crate) fn read_target_creation_date(
     // day before, where the same preset with the same date given by hand gives midnight.
     chronomock::calc::parse_civil_datetime(&wall)
         .ok()
-        .map(|d| chronomock::calc::CivilDateTime { hour: 0, minute: 0, second: 0, ..d })
+        .map(|d| d.at_midnight())
 }
 
 /// Locate a preset file: next to the executable (portable layout), else in ./presets.
@@ -103,7 +103,7 @@ mod tests {
             let json = format!(
                 r#"{{"schema":"chronomock.preset/1","id":"m","name":{{"en":"n"}},"explains":{{"en":"e"}},"applies_to":"both","moment":{{"base":"today","steps":[]}}{time_mode}}}"#
             );
-            session_mode(&parse_preset(&json).expect("a preset").time_mode)
+            session_mode(parse_preset(&json).expect("a preset").time_mode())
         };
         assert_eq!(mode(""), TimeModeKind::Flow, "no time_mode is real speed");
         assert_eq!(mode(r#","time_mode":{"multiplier":1}"#), TimeModeKind::Flow);
@@ -124,7 +124,7 @@ mod tests {
             let stem = path.file_stem().and_then(|s| s.to_str()).expect("a file name").to_string();
             let text = crate::calendar::read_catalogue_file(&path).unwrap_or_else(|e| panic!("{stem}: {e}"));
             let preset = parse_preset(&text).unwrap_or_else(|e| panic!("{stem}: {}", e.message()));
-            check_declared_id("preset", path.display(), &preset.id, &stem).unwrap_or_else(|e| panic!("{e}"));
+            check_declared_id("preset", path.display(), preset.id(), &stem).unwrap_or_else(|e| panic!("{e}"));
             seen += 1;
         }
         assert!(seen >= 14, "the fourteen shipped presets at least, found {seen}");
@@ -152,7 +152,7 @@ mod tests {
             std::fs::File::options().write(true).open(&file).expect("open").set_times(times).expect("set the creation time");
             for (bias, day) in days {
                 let d = read_target_creation_date(&file.display().to_string(), Some(bias)).expect("a creation date");
-                assert_eq!((d.year, d.month, d.day, d.hour, d.minute, d.second), (2030, 6, day, 0, 0, 0), "created {created}, bias {bias}");
+                assert_eq!((d.year(), d.month(), d.day(), d.hour(), d.minute(), d.second()), (2030, 6, day, 0, 0, 0), "created {created}, bias {bias}");
             }
         }
         let _ = std::fs::remove_dir_all(&dir);

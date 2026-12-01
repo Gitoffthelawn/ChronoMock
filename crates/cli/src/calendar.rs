@@ -159,7 +159,7 @@ pub(crate) fn load_calendar(id: &str) -> Result<chronomock::calendar::Calendar, 
 /// that is there and cannot be used (R5-D5, item 2).
 pub(crate) fn load_calendar_at(path: &std::path::Path, id: &str) -> Result<chronomock::calendar::Calendar, String> {
     let text = read_catalogue_file(path)?;
-    read_calendar(&text, id, path.display())
+    read_calendar(&text, id, path.display()).map_err(|e| e.to_string())
 }
 
 /// What a catalogue command (`chrono presets`, `chrono calendars`) was asked for: a folder to read in
@@ -314,7 +314,7 @@ mod tests {
             let stem = path.file_stem().and_then(|s| s.to_str()).expect("a file name").to_string();
             let text = read_catalogue_file(&path).unwrap_or_else(|e| panic!("{stem}: {e}"));
             let calendar = calendar_from_text(&text).unwrap_or_else(|e| panic!("{stem}: {e}"));
-            check_declared_id("calendar", path.display(), &calendar.id, &stem).unwrap_or_else(|e| panic!("{e}"));
+            check_declared_id("calendar", path.display(), calendar.id(), &stem).unwrap_or_else(|e| panic!("{e}"));
             seen += 1;
         }
         assert!(seen >= 3, "the three shipped calendars at least, found {seen}");

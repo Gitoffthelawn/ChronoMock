@@ -104,7 +104,7 @@ pub(crate) fn presets_run(args: &[String]) -> i32 {
 /// The catalogue for a person: one line per preset, then every file left out with its reason.
 fn render_catalogue(catalogue: &CatalogueJson) -> String {
     let mut out = String::from("Chrono Mock - preset catalogue\n");
-    out.push_str(&format!("  folder:  {}\n", catalogue.dir));
+    out.push_str(&format!("  folder:  {}\n", catalogue.dir.as_deref().unwrap_or(crate::calendar_catalogue::BUILT_IN)));
     out.push_str(&format!(
         "  presets: {} listed, {} left out\n",
         catalogue.presets.len(),

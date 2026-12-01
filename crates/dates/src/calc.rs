@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Date-arithmetic engine - the shared step model behind both the calculator
 //! (Stage 4) and, later, the substitution moment grammar (`--at`/`jump`) and
 //! preset `moment` (docs/04 section 4.3). ONE canonical evaluable representation,
@@ -23,14 +26,32 @@ use super::{
 
 /// A civil date and time - wall-clock fields in the session zone, no UTC, no DST.
 /// This is the running value the evaluator folds steps onto.
+///
+/// Every value of this type is a real date and time inside the year band: a month of the year, a day
+/// that month has, a time of day without a leap second. The fields are read through methods and the
+/// value is built by [`CivilDateTime::new`] or a parser, so a caller cannot write a field the engine
+/// would trust. While the fields were public, fourteen public functions panicked on a value nobody had
+/// checked - month 13 indexed past the month names, a year far outside the band overflowed the day
+/// count (measured 2026-11-30) - and `to_iso` was one of them.
+///
+/// ```compile_fail
+/// // A field cannot be written from outside the library.
+/// let mut date = chronomock::calc::CivilDateTime::new(2026, 1, 31, 0, 0, 0).unwrap();
+/// date.month = 13;
+/// ```
+///
+/// ```compile_fail
+/// // Nor can a value be built from its fields.
+/// let date = chronomock::calc::CivilDateTime { year: 2026, month: 13, day: 1, hour: 0, minute: 0, second: 0 };
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CivilDateTime {
-    pub year: i64,
-    pub month: u32,
-    pub day: u32,
-    pub hour: u32,
-    pub minute: u32,
-    pub second: u32,
+    pub(crate) year: i64,
+    pub(crate) month: u32,
+    pub(crate) day: u32,
+    pub(crate) hour: u32,
+    pub(crate) minute: u32,
+    pub(crate) second: u32,
 }
 
 /// A year as text: at least four digits, and for a year before 1 CE the sign goes in FRONT of that
@@ -45,7 +66,100 @@ fn format_year(year: i64) -> String {
     if year < 0 { format!("-{:04}", -year) } else { format!("{year:04}") }
 }
 
+/// Why [`CivilDateTime::new`] refused its fields - the field, so a caller can tell the cases apart
+/// without reading the sentence, which is its [`std::fmt::Display`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CivilDateError {
+    /// A year outside [`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`].
+    Year(i64),
+    /// A month outside 1..=12.
+    Month(u32),
+    /// A day the month does not have that year.
+    Day { year: i64, month: u32, day: u32 },
+    /// A time of day outside 00:00:00..=23:59:59.
+    Time { hour: u32, minute: u32, second: u32 },
+}
+
+impl std::fmt::Display for CivilDateError {
+    /// Says the fields as given and computes nothing from them: a caller can write any value here.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CivilDateError::Year(year) => {
+                write!(f, "year {year} is outside the range this build computes on ({CIVIL_YEAR_MIN}..={CIVIL_YEAR_MAX})")
+            }
+            CivilDateError::Month(month) => write!(f, "month {month} is not a month - a month is 1 to 12"),
+            CivilDateError::Day { year, month, day } => write!(f, "month {month} of year {year} has no day {day}"),
+            CivilDateError::Time { hour, minute, second } => write!(
+                f,
+                "{hour:02}:{minute:02}:{second:02} is not a time of day - one runs from 00:00:00 to 23:59:59"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CivilDateError {}
+
 impl CivilDateTime {
+    /// A date and time from its fields, or which field refuses them: a year outside
+    /// [`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`], a month outside 1..=12, a day that month
+    /// does not have, a time of day outside 00:00:00..=23:59:59.
+    ///
+    /// The rule is the one a date read from text obeys ([`parse_civil_datetime`]), and a test holds the
+    /// two to the same answer.
+    ///
+    /// ```
+    /// use chronomock::calc::{CivilDateError, CivilDateTime};
+    /// let date = CivilDateTime::new(2026, 2, 28, 23, 59, 59).unwrap();
+    /// assert_eq!((date.year(), date.month(), date.day()), (2026, 2, 28));
+    /// // 2026 is not a leap year.
+    /// assert_eq!(CivilDateTime::new(2026, 2, 29, 0, 0, 0), Err(CivilDateError::Day { year: 2026, month: 2, day: 29 }));
+    /// ```
+    pub fn new(year: i64, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> Result<Self, CivilDateError> {
+        if !crate::civil_year_in_band(year) {
+            return Err(CivilDateError::Year(year));
+        }
+        if !(1..=12).contains(&month) {
+            return Err(CivilDateError::Month(month));
+        }
+        if day == 0 || day > last_day_of_month(year, i64::from(month)) {
+            return Err(CivilDateError::Day { year, month, day });
+        }
+        if !is_time_of_day(hour, minute, second) {
+            return Err(CivilDateError::Time { hour, minute, second });
+        }
+        Ok(Self { year, month, day, hour, minute, second })
+    }
+
+    /// The year, counted as ISO 8601 counts it: the year before 1 CE is 0, and the one before that -1.
+    pub fn year(&self) -> i64 {
+        self.year
+    }
+
+    /// The month, 1 to 12.
+    pub fn month(&self) -> u32 {
+        self.month
+    }
+
+    /// The day of the month, from 1 to the last day that month has.
+    pub fn day(&self) -> u32 {
+        self.day
+    }
+
+    /// The hour, 0 to 23.
+    pub fn hour(&self) -> u32 {
+        self.hour
+    }
+
+    /// The minute, 0 to 59.
+    pub fn minute(&self) -> u32 {
+        self.minute
+    }
+
+    /// The second, 0 to 59 - this model has no leap second.
+    pub fn second(&self) -> u32 {
+        self.second
+    }
+
     /// Format as "YYYY-MM-DDTHH:MM:SS" - the ISO shape the rest of the tool speaks.
     pub fn to_iso(&self) -> String {
         format!(
@@ -71,8 +185,29 @@ impl CivilDateTime {
     }
 
     /// The same date at 00:00:00 - used to resolve the `today` base.
-    fn at_midnight(&self) -> Self {
+    pub fn at_midnight(&self) -> Self {
         Self { hour: 0, minute: 0, second: 0, ..*self }
+    }
+
+    /// The same instant read in the zone `to`, from this wall clock read in the zone `from` - both in
+    /// minutes, UTC = local + bias - or `None` when the fields name no moment or the answer leaves the
+    /// year band. Through the instant in seconds, as a `zone` step goes, so a moment before 1601
+    /// converts too.
+    pub(crate) fn rezoned(&self, from: i32, to: i32) -> Option<Self> {
+        if !crate::civil_year_in_band(self.year) || !is_a_civil_moment(self) {
+            return None;
+        }
+        let secs = super::civil_fields_to_epoch_secs(
+            self.year,
+            self.month as i64,
+            self.day as i64,
+            self.hour as i64,
+            self.minute as i64,
+            self.second as i64,
+            from as i64,
+        )?;
+        let moved = epoch_secs_to_civil(secs, to);
+        crate::civil_year_in_band(moved.year).then_some(moved)
     }
 }
 
@@ -252,28 +387,59 @@ pub struct EvalContext<'a> {
 /// (the CLI needs only the final zone for its formats block).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvalOutcome {
-    pub base: CivilDateTime,
-    pub after_each: Vec<CivilDateTime>,
-    pub result_bias: i32,
+    pub(crate) base: CivilDateTime,
+    pub(crate) after_each: Vec<CivilDateTime>,
+    pub(crate) result_bias: i32,
     /// Steps whose day was CLAMPED to the end of a shorter month, as (step index, the day asked
     /// for). `31 January + 1 month` is 28 or 29 February, and `29 February + 1 year` is 28 February.
     /// Every one of those is correct and documented, and every one is invisible in the result, which
     /// is the problem: a reader who sees only "29 became 28" cannot tell a rule from a defect, on a
     /// date they are about to act on. Reported by the engine rather than inferred by each caller from
     /// the day changing, so the two halves of the product cannot disagree about one shift.
-    pub clamped: Vec<(usize, u32)>,
+    pub(crate) clamped: Vec<(usize, u32)>,
     /// The latest day a business-day step or a business-day `nearest` judged against the calendar, or
     /// `None` when no step used it. With the result, which the metadata judges, it is everything the
     /// calendar decided in this evaluation - what [`crate::calendar::outdated`] is asked about. For a
     /// walk backwards it is the day the walk started from, one day later than the first day it judged,
     /// so the answer errs towards saying the data may be old.
-    pub calendar_reach: Option<CivilDateTime>,
+    pub(crate) calendar_reach: Option<CivilDateTime>,
 }
 
+// An answer is built by [`eval`] alone and read through the methods below. Its fields hold each other
+// up - `clamped` names steps by their place in `after_each` - and the answer's writers trust that: while
+// the fields were public, an answer a caller had rewritten with a step number past the last step made
+// `calc_moment_json` index past the list (found by `crates/dates/tests/public_api.rs`, 2026-11-30).
 impl EvalOutcome {
     /// The final moment - the last step's result, or the base when there are no steps.
     pub fn result(&self) -> CivilDateTime {
         *self.after_each.last().unwrap_or(&self.base)
+    }
+
+    /// Where the steps started.
+    pub fn base(&self) -> CivilDateTime {
+        self.base
+    }
+
+    /// The moment after each step, in order. The last one is the result.
+    pub fn after_each(&self) -> &[CivilDateTime] {
+        &self.after_each
+    }
+
+    /// The zone of the result, as a bias (minutes, UTC = local + bias) - the session's, unless a zone
+    /// step moved it.
+    pub fn result_bias(&self) -> i32 {
+        self.result_bias
+    }
+
+    /// The steps whose day was clamped to the end of a shorter month, as (step index from 0, the day
+    /// asked for) - see the field's note.
+    pub fn clamped(&self) -> &[(usize, u32)] {
+        &self.clamped
+    }
+
+    /// The latest day a business-day step judged against the calendar - see the field's note.
+    pub fn calendar_reach(&self) -> Option<CivilDateTime> {
+        self.calendar_reach
     }
 }
 
@@ -311,13 +477,11 @@ pub enum EvalError {
     BaseOverflow,
     /// The base is not a civil date at all: a month outside 1..=12, or a day that month cannot have.
     ///
-    /// `CivilDateTime` has public fields and `eval` is public API, so a caller can hand over fields no
-    /// parser ever produced. The year was checked and the rest was not, which left the month running
-    /// through arithmetic written for 1..=12: `(month - 1)` underflows on 0 in `apply_snap`, `metadata`
-    /// and `mask_token`, and `MONTH_ABBR[month - 1]` indexes past its end above 12. Unreachable through
-    /// every surface this build ships - all of them go through `parse_civil_as` - so this is about the API
-    /// keeping the promise its own doc comment makes, on a horizon where a second consumer is likely
-    /// (rule 28).
+    /// A date is built only through `CivilDateTime::new` and the parser, which both check it, so no
+    /// caller can reach this today. `eval` checks all the same rather than trusting the type: past the
+    /// check, the month runs through arithmetic written for 1..=12 - `(month - 1)` in `apply_snap`,
+    /// `metadata` and `mask_token`, `MONTH_ABBR[month - 1]` - and a check costs nothing beside a panic
+    /// in a published library (rule 28).
     BaseNotACivilDate,
     /// A step COMPUTED a year outside that band. Its own variant, and not folded into `Overflow`,
     /// because nothing overflowed: `+300000y` from 2026 is an exact, representable number that this
@@ -338,6 +502,79 @@ pub enum EvalError {
     BeforeCalendar { index: usize, first_year: i64 },
 }
 
+impl EvalError {
+    /// The stable key of this refusal: the one `chrono calc` ends its sentence with, which the window
+    /// translates (`calc.X` to `calc.err.X`), and the one [`crate::call_json`] answers with. A test in
+    /// the program holds its sentences to these keys.
+    pub fn key(&self) -> &'static str {
+        match self {
+            EvalError::StepUnsupported { .. } => "calc.step_unsupported",
+            EvalError::NeedsCalendar { .. } => "calc.needs_calendar",
+            EvalError::DegenerateCalendar { .. } => "calc.degenerate_calendar",
+            EvalError::Overflow { .. } => "calc.overflow",
+            EvalError::BadSetTime { .. } => "calc.bad_set_time",
+            // One key for both doors into the year band: the base and a step that computes a year.
+            EvalError::BaseYearOutOfRange | EvalError::YearOutOfRange { .. } => "calc.year_out_of_range",
+            EvalError::BaseOverflow => "calc.base_overflow",
+            EvalError::BaseNotACivilDate => "calc.base_not_a_date",
+            EvalError::TooManyBusinessDays { .. } => "calc.business_days_limit",
+            EvalError::BeforeCalendar { .. } => "calc.before_calendar",
+        }
+    }
+
+    /// What went wrong, in one sentence for a person, with the step named from 1. `name_a_calendar` is
+    /// how the surface asks for a calendar - `pass --calendar` on the command line. "Not built yet" is
+    /// the product's honest vocabulary, never a silent skip or a faked result (zasady/01 section 2).
+    pub fn message(&self, name_a_calendar: &str) -> String {
+        match self {
+            EvalError::StepUnsupported { kind, index } => format!("step {} ({kind}) is not built yet", step_number(*index)),
+            EvalError::NeedsCalendar { index } => format!("step {} needs a calendar - {name_a_calendar}", step_number(*index)),
+            EvalError::DegenerateCalendar { index } => format!(
+                "step {} found no business day - this calendar marks (almost) every day as one off; check its weekend and holidays",
+                step_number(*index)
+            ),
+            EvalError::Overflow { index } => format!("step {} overflows the representable range", step_number(*index)),
+            EvalError::BadSetTime { index } => format!("step {} has an out-of-range time", step_number(*index)),
+            EvalError::BaseYearOutOfRange => format!(
+                "the base year is outside the range this build computes on ({}..={}) - pick a base inside it",
+                crate::CIVIL_YEAR_MIN,
+                crate::CIVIL_YEAR_MAX
+            ),
+            // Names the base, never a step number: this base converts before step 1 runs, and an
+            // expression with no steps can still reach here.
+            EvalError::BaseOverflow => "the UTC base names an instant outside the representable range".into(),
+            EvalError::BaseNotACivilDate => {
+                "the base is not a real date and time - check its month, day and time of day".into()
+            }
+            // Deliberately not phrased as an overflow: nothing overflowed. The step produced an exact
+            // year that this build does not compute calendars on, and naming it that way is the whole
+            // reason it is a separate variant.
+            EvalError::YearOutOfRange { index } => format!(
+                "step {} lands on a year outside the range this build computes on ({}..={}) - shorten the step or move the base",
+                step_number(*index),
+                crate::CIVIL_YEAR_MIN,
+                crate::CIVIL_YEAR_MAX
+            ),
+            EvalError::TooManyBusinessDays { index } => format!(
+                "step {} takes the business days of this calculation past {limit} - the most one calculation counts, all its steps together. Lower the counts so they add up to {limit} or less",
+                step_number(*index),
+                limit = crate::calendar::MAX_BUSINESS_DAYS
+            ),
+            EvalError::BeforeCalendar { index, first_year } => format!(
+                "step {} reaches a day before {first_year}, the first year the calendar covers - pick a later date or another calendar",
+                step_number(*index)
+            ),
+        }
+    }
+}
+
+/// A step's number for a person, counted from 1. `EvalError` is a public enum, so its index is any
+/// value a caller writes, and `index + 1` overflowed on the last one. `usize` is at most 64 bits on every
+/// target Rust supports, so the sum is exact in 128.
+fn step_number(index: usize) -> u128 {
+    index as u128 + 1
+}
+
 /// Parse a civil date-time in "YYYY-MM-DDTHH:MM:SS" form (a space may replace the `T`). The civil
 /// parser `parse_civil_as` already rejects a day that cannot exist in its month (e.g. 2025-02-31), so this
 /// maps the validated fields to `CivilDateTime` - one validation path shared with the substitution
@@ -349,7 +586,7 @@ pub fn parse_civil_datetime(s: &str) -> Result<CivilDateTime, String> {
 /// [`parse_civil_datetime`], quoting `shown` in its refusals (see `crate::parse_civil_as`). For a
 /// caller that completes what was written before it is read - a bare date given midnight - so that a
 /// refusal quotes what its reader wrote, not the completed text (R5-D5 item 5).
-pub fn parse_civil_datetime_as(s: &str, shown: &str) -> Result<CivilDateTime, String> {
+pub(crate) fn parse_civil_datetime_as(s: &str, shown: &str) -> Result<CivilDateTime, String> {
     let (y, mo, d, h, mi, sec) = super::parse_civil_as(s, shown)?;
     Ok(CivilDateTime {
         year: y,
@@ -364,9 +601,10 @@ pub fn parse_civil_datetime_as(s: &str, shown: &str) -> Result<CivilDateTime, St
 /// Whether these civil fields name a moment that exists: a month in 1..=12, a day within that month's
 /// length in that year, and a time of day within 00:00:00..=23:59:59.
 ///
-/// The time fields are checked here too, because a BASE is the one place they arrive from outside:
-/// `eval` is public API over a struct with public fields, and an hour of 99 went straight through
-/// into every rendered format (R4-N42). The steps build their time fields from arithmetic that cannot
+/// The time fields are checked here too, because a BASE is the one place they arrive from outside
+/// `eval`, and an hour of 99 once went straight through into every rendered format (R4-N42). A date is
+/// built only through checked constructors today, and `eval` checks all the same rather than trusting
+/// the type. The steps build their time fields from arithmetic that cannot
 /// leave the range, and `set_time` has its own refusal.
 fn is_a_civil_moment(c: &CivilDateTime) -> bool {
     (1..=12).contains(&c.month)
@@ -433,10 +671,10 @@ pub fn eval(expr: &MomentExpr, ctx: &EvalContext) -> Result<EvalOutcome, EvalErr
     if !crate::civil_year_in_band(base.year) {
         return Err(EvalError::BaseYearOutOfRange);
     }
-    // The other two civil fields, for the same reason the year is checked: this is public API over a
-    // struct with public fields, so "the caller already validated it" is an assumption rather than a
-    // fact. Below here the month indexes month-name tables and feeds `(month - 1)` arithmetic that has
-    // no answer for 0.
+    // The other two civil fields, for the same reason the year is checked: this is public API, and
+    // "the caller already validated it" is a promise of the type, checked here rather than trusted.
+    // Below here the month indexes month-name tables and feeds `(month - 1)` arithmetic that has no
+    // answer for 0.
     if !is_a_civil_moment(&base) {
         return Err(EvalError::BaseNotACivilDate);
     }
@@ -491,7 +729,7 @@ fn later(a: CivilDateTime, b: CivilDateTime) -> CivilDateTime {
 /// Public because a step is refused for it whatever moment it is applied to, so a reader that checks a
 /// written step before any moment exists - the preset catalogue - has to ask the same question, and
 /// asking it here keeps the range in one place.
-pub fn is_time_of_day(hour: u32, minute: u32, second: u32) -> bool {
+pub(crate) fn is_time_of_day(hour: u32, minute: u32, second: u32) -> bool {
     hour <= 23 && minute <= 59 && second <= 59
 }
 
@@ -588,6 +826,8 @@ fn business_day_error(
         crate::calendar::BusinessDayLimit::BeforeCalendar => {
             EvalError::BeforeCalendar { index, first_year: cal.valid_from.unwrap_or_default() }
         }
+        // The same refusal as a step that computes a year past the band - here the walk stopped first.
+        crate::calendar::BusinessDayLimit::OutsideYearBand => EvalError::YearOutOfRange { index },
     }
 }
 
@@ -1674,6 +1914,28 @@ mod tests {
 
     fn dt(y: i64, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> CivilDateTime {
         CivilDateTime { year: y, month: mo, day: d, hour: h, minute: mi, second: s }
+    }
+
+    /// A date built from its fields and one read from text obey one rule: in the year band, `new` builds
+    /// what the parser reads from the same fields, and refuses what it refuses, at every edge.
+    #[test]
+    fn a_date_from_fields_and_from_text_agree() {
+        let cases = [
+            (2026, 2, 28, 23, 59, 59), (2026, 2, 29, 0, 0, 0), (2024, 2, 29, 0, 0, 0), (1900, 2, 29, 0, 0, 0),
+            (2000, 2, 29, 0, 0, 0), (2026, 4, 30, 0, 0, 0), (2026, 4, 31, 0, 0, 0), (2026, 13, 1, 0, 0, 0),
+            (2026, 0, 1, 0, 0, 0), (2026, 1, 0, 0, 0, 0), (2026, 1, 32, 0, 0, 0), (2026, 1, 1, 24, 0, 0),
+            (2026, 1, 1, 0, 60, 0), (2026, 1, 1, 0, 0, 60), (-9, 5, 5, 0, 0, 0), (0, 2, 29, 0, 0, 0),
+            (CIVIL_YEAR_MAX, 12, 31, 23, 59, 59), (CIVIL_YEAR_MIN, 1, 1, 0, 0, 0),
+        ];
+        for (y, mo, d, h, mi, s) in cases {
+            let text = format!("{}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}", format_year(y));
+            assert_eq!(CivilDateTime::new(y, mo, d, h, mi, s).ok(), parse_civil_datetime(&text).ok(), "{text}");
+        }
+        assert_eq!(CivilDateTime::new(CIVIL_YEAR_MAX + 1, 1, 1, 0, 0, 0), Err(CivilDateError::Year(CIVIL_YEAR_MAX + 1)));
+        assert_eq!(CivilDateTime::new(2026, 2, 29, 0, 0, 0), Err(CivilDateError::Day { year: 2026, month: 2, day: 29 }));
+        // The sentence says the fields as given, whatever they are.
+        let any = CivilDateError::Day { year: i64::MIN, month: u32::MAX, day: 0 };
+        assert!(any.to_string().contains(&i64::MIN.to_string()), "{any}");
     }
 
     /// Just the rendered text, for the assertions that are about formatting. The unknown-token half
@@ -2798,9 +3060,9 @@ mod tests {
         }
     }
 
-    /// `eval` is public API over a struct with public fields, so "the caller validated it" is an
-    /// assumption, not a fact. It checked the year and nothing else - and below that check the month
-    /// indexes month-name tables and feeds `(month - 1)` arithmetic with no answer for 0.
+    /// `eval` checks the fields of its base rather than trusting the type that carries them. It checked
+    /// the year and nothing else - and below that check the month indexes month-name tables and feeds
+    /// `(month - 1)` arithmetic with no answer for 0.
     ///
     /// Unreachable through every surface this build ships (all of them parse the base), which is why
     /// this is a low-priority fix and not a bug report. It is fixed because the doc comment on `eval`

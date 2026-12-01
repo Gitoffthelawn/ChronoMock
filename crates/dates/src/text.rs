@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Characters that do not show as themselves.
 //!
 //! Text this tool did not write reaches a terminal and an evidence file: the names in a calendar or a
@@ -52,14 +55,14 @@ pub fn is_hidden_char(c: char) -> bool {
 
 /// The first character of `text` that does not show as itself, with its position counted in
 /// characters from 1, or `None` when every character shows.
-pub fn first_hidden_char(text: &str) -> Option<(usize, char)> {
+pub(crate) fn first_hidden_char(text: &str) -> Option<(usize, char)> {
     text.chars().enumerate().find(|&(_, c)| is_hidden_char(c)).map(|(i, c)| (i + 1, c))
 }
 
 /// `text` with every character that does not show as itself written as its code, `\u{001b}` for an
 /// escape, the way the quoting of a target's words writes it. For a message that quotes a text this
 /// tool could not refuse before quoting it.
-pub fn escape_hidden(text: &str) -> String {
+pub(crate) fn escape_hidden(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if is_hidden_char(c) {

@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! A catalogue file - a calendar or a preset - read as JSON and judged in the words of whoever wrote it.
 //!
 //! Both kinds of file are written by hand and shared, calendars by outsiders on purpose. So a refusal
@@ -6,6 +9,67 @@
 //! an id from being a path is here as well: an id names a catalogue file, never a path.
 
 use serde::Deserialize;
+
+/// Why a catalogue file - a calendar, or a preset's file checks - is refused: which kind of fault it is,
+/// and the sentence the program prints for it.
+///
+/// The sentence is written for the person who wrote the file, and it is the whole of what the program
+/// says, so it stays the one place the words live. The kind is for a program that reads files it did
+/// not write and has to tell a file it could fix from one it should leave out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogueError {
+    kind: CatalogueErrorKind,
+    message: String,
+}
+
+/// Which kind of fault refuses a catalogue file. More kinds may come with later versions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CatalogueErrorKind {
+    /// The text is longer than [`MAX_CATALOGUE_BYTES`].
+    TooLarge,
+    /// The text holds a character that does not show as itself.
+    HiddenCharacter,
+    /// The text is not JSON, or not the shape of the file.
+    Json,
+    /// The file is written to a schema this build does not read.
+    Schema,
+    /// The file's id is not the name it was found by.
+    IdMismatch,
+    /// The file is read, and a value in it is refused: a rule outside the dates a year has, too many
+    /// holidays, two holidays with one id.
+    Invalid,
+}
+
+impl CatalogueError {
+    pub(crate) fn new(kind: CatalogueErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+
+    /// Which kind of fault it is.
+    pub fn kind(&self) -> CatalogueErrorKind {
+        self.kind
+    }
+
+    /// The sentence the program prints for it.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// The same fault, said to be in `file` - how a caller names the file it read, its path for one
+    /// read from disk.
+    pub(crate) fn in_file(self, file: impl std::fmt::Display) -> Self {
+        Self { kind: self.kind, message: format!("{} (in {file})", self.message) }
+    }
+}
+
+impl std::fmt::Display for CatalogueError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for CatalogueError {}
 
 /// Whether a catalogue id (calendar / preset) is safe to turn into a file name: non-empty and made
 /// only of letters, digits, '-' and '_'. This rejects any path separator, '..', drive letter, or
@@ -25,11 +89,11 @@ pub fn is_valid_catalogue_id(id: &str) -> bool {
 pub const MAX_CATALOGUE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Refuse a catalogue text longer than [`MAX_CATALOGUE_BYTES`], before anything reads it.
-pub fn refuse_oversized_text(kind: &str, text: &str) -> Result<(), String> {
+pub(crate) fn refuse_oversized_text(kind: &str, text: &str) -> Result<(), CatalogueError> {
     if text.len() > MAX_CATALOGUE_BYTES {
-        return Err(format!(
-            "{kind} text is {} bytes, past the {MAX_CATALOGUE_BYTES}-byte limit for a catalogue file",
-            text.len()
+        return Err(CatalogueError::new(
+            CatalogueErrorKind::TooLarge,
+            format!("{kind} text is {} bytes, past the {MAX_CATALOGUE_BYTES}-byte limit for a catalogue file", text.len()),
         ));
     }
     Ok(())
@@ -46,13 +110,21 @@ pub fn refuse_oversized_text(kind: &str, text: &str) -> Result<(), String> {
 /// would name a file name that is not on disk.
 ///
 /// `file` is how the refusal names the file - its path, for a file read from disk.
-pub fn check_declared_id(kind: &str, file: impl std::fmt::Display, declared: &str, requested: &str) -> Result<(), String> {
+pub fn check_declared_id(
+    kind: &str,
+    file: impl std::fmt::Display,
+    declared: &str,
+    requested: &str,
+) -> Result<(), CatalogueError> {
     if declared.eq_ignore_ascii_case(requested) {
         return Ok(());
     }
 
-    Err(format!(
-        "{file} declares the {kind} id '{declared}', but it is found as '{requested}' - a {kind}'s id has to match its file name"
+    Err(CatalogueError::new(
+        CatalogueErrorKind::IdMismatch,
+        format!(
+            "{file} declares the {kind} id '{declared}', but it is found as '{requested}' - a {kind}'s id has to match its file name"
+        ),
     ))
 }
 
@@ -89,7 +161,7 @@ const SERDE_WORDS: [(&str, &str); 9] = [
 /// given where an object belongs is called that: serde reads a struct from a list too, by position, so
 /// it complained about a LENGTH ("invalid length 0, expected struct PresetDto with 9 elements") and
 /// told the author that a preset could be an array.
-pub fn json_refusal(kind: &str, error: &serde_json::Error) -> String {
+pub(crate) fn json_refusal(kind: &str, error: &serde_json::Error) -> String {
     let full = error.to_string();
     let at = format!(" at line {} column {}", error.line(), error.column());
     // serde_json counts the characters read before the error, so a file refused on its very first
@@ -148,7 +220,7 @@ impl<'de> serde::Deserializer<'de> for ObjectOnly<'_, 'de> {
 }
 
 /// A catalogue file read as `T`, its top level as an object only (see [`ObjectOnly`]), and nothing after it.
-pub fn from_object<'de, T: Deserialize<'de>>(text: &'de str) -> serde_json::Result<T> {
+pub(crate) fn from_object<'de, T: Deserialize<'de>>(text: &'de str) -> serde_json::Result<T> {
     let mut reader = serde_json::Deserializer::from_str(text);
     let value = T::deserialize(ObjectOnly(&mut reader))?;
     reader.end()?;
@@ -167,14 +239,17 @@ pub fn from_object<'de, T: Deserialize<'de>>(text: &'de str) -> serde_json::Resu
 /// so a check of the known text fields alone would still let such a character out through an error
 /// message. A file that is not JSON at all passes here and the typed read names what is wrong with it,
 /// in [`json_refusal`], which writes such a character as its code.
-pub fn refuse_hidden_characters(kind: &str, text: &str) -> Result<(), String> {
+pub(crate) fn refuse_hidden_characters(kind: &str, text: &str) -> Result<(), CatalogueError> {
     let Ok(root) = serde_json::from_str::<serde_json::Value>(text) else {
         return Ok(());
     };
     let refusal = |place: String, at: usize, c: char| {
-        format!(
-            "{kind} file: {place} holds U+{:04X} at character {at} - a character that does not show as itself, which a {kind} cannot carry because it can change what a terminal shows. Remove it, or retype the text in an editor that shows hidden characters",
-            c as u32
+        CatalogueError::new(
+            CatalogueErrorKind::HiddenCharacter,
+            format!(
+                "{kind} file: {place} holds U+{:04X} at character {at} - a character that does not show as itself, which a {kind} cannot carry because it can change what a terminal shows. Remove it, or retype the text in an editor that shows hidden characters",
+                c as u32
+            ),
         )
     };
     let mut pending = vec![(String::new(), &root)];
@@ -221,7 +296,7 @@ mod tests {
     #[test]
     fn a_declared_id_other_than_the_file_name_is_refused() {
         let path = std::path::Path::new("calendars").join("other.json");
-        let err = check_declared_id("calendar", path.display(), "pl", "other").expect_err("pl is not other");
+        let err = check_declared_id("calendar", path.display(), "pl", "other").expect_err("pl is not other").to_string();
         assert!(err.contains("'pl'") && err.contains("'other'"), "both ids are named: {err}");
         assert!(err.contains("other.json"), "and the file: {err}");
         check_declared_id("calendar", path.display(), "pl", "PL").expect("case is how Windows matches a file name");
@@ -440,7 +515,7 @@ mod tests {
                 match refuse_hidden_characters("drawn", &text) {
                     Ok(()) => prop_assert!(places.is_empty(), "{:?} passed, holding {:?}", text, places),
                     Err(refusal) => prop_assert!(
-                        places.iter().any(|place| refusal.contains(place.as_str())),
+                        places.iter().any(|place| refusal.message().contains(place.as_str())),
                         "{:?}: {} - the places that hold one: {:?}", text, refusal, places
                     ),
                 }
@@ -455,7 +530,10 @@ mod tests {
                 twice.push_str(&text);
                 twice.push('}');
                 for file in [&short, &twice] {
-                    let refusals = [calendar_from_text(file).err(), crate::preset::parse_preset(file).err().map(|e| e.message().to_string())];
+                    let refusals = [
+                        calendar_from_text(file).err().map(|e| e.to_string()),
+                        crate::preset::parse_preset(file).err().map(|e| e.message().to_string()),
+                    ];
                     for refusal in refusals.into_iter().flatten() {
                         prop_assert!(!refusal.chars().any(is_hidden), "{:?} is refused with a hidden character: {:?}", file, refusal);
                     }
@@ -683,7 +761,7 @@ mod tests {
                 replace(&mut document, path, value.clone());
                 let text = document.to_string();
                 let (kind, read) = if *calendar {
-                    ("calendar", calendar_from_text(&text).err())
+                    ("calendar", calendar_from_text(&text).err().map(|e| e.to_string()))
                 } else {
                     ("preset", crate::preset::parse_preset(&text).err().map(|e| e.message().to_string()))
                 };

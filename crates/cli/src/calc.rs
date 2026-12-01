@@ -20,17 +20,18 @@
 
 use std::collections::HashMap;
 
-use chronomock::calc::{Base, EvalContext, EvalError, MomentExpr, Sign, Step};
-use chronomock::calc_document::{
-    calc_analysis_json, calc_moment_json, date_text, reading_shows_time, significance_of, time_written, PresetJson,
+use chronomock::calc::{Base, EvalError, MomentExpr, Sign, Step};
+use chronomock::calc_request::{
+    answer, Answer, CalcRefusal, CalcRequest, CalendarLookup, Catalogue, MomentAnswer, Question,
 };
+use chronomock::calc_document::{date_text, reading_shows_time, significance_of, time_written};
 use chronomock::filetime_utc_to_wall;
 
 use crate::cli::{flag_value, print_calc_usage};
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap};
 use crate::output::{diag, out, outln, Stream};
-use crate::preset::{load_for, load_market_calendar};
-use chronomock::preset::{PresetRefusal, PresetStage, Surface};
+use crate::preset::load_preset;
+use chronomock::preset::PresetStage;
 use crate::zone::{format_bias, now_filetime_utc, session_zone_default};
 use chronomock::grammar::parse_zone_to_bias;
 /// Parsed `chrono calc` arguments: a base, an ordered step list, and the session
@@ -85,122 +86,47 @@ pub(crate) fn calc_run(argv: &[String]) -> i32 {
     let zone_bias = session_zone_default(ca.zone_bias_min);
     let zone_from_host = ca.zone_bias_min.is_none();
 
-    // Resolve the real current time in that zone, as data for the pure core. The instant is kept, so
-    // the same "now" can be read in the result's zone below without a second look at the clock.
-    let now_utc = now_filetime_utc();
-    let now = match civil_at(now_utc, zone_bias) {
+    // The real current time, read once, as data for the pure library: it reads this one instant in
+    // the session zone and in the zone of the result, so a second look at the clock cannot land on the
+    // far side of midnight.
+    let now_utc = match civil_at(now_filetime_utc(), 0) {
         Ok(n) => n,
         Err(e) => {
             diag!("chrono: cannot resolve current time: {e}");
             return 3;
         }
     };
-
-    // Load the calendar (if requested) before evaluating: a missing or malformed calendar is a
-    // usage error surfaced before any result, never a silently dropped metadata field.
-    let mut calendar = match &ca.calendar {
-        Some(id) => match load_named_calendar(id) {
-            Ok(c) => Some(c),
-            Err(line) => {
-                diag!("{line}");
-                return 1;
-            }
-        },
-        None => None,
-    };
-
-    // Reverse analysis (7.3): with --analyze, interpret a pasted date instead of building a moment.
-    // The build flags (--base/--shift/...) do not apply. --calendar and --zone still do.
-    if let Some(input) = &ca.analyze {
-        return match chronomock::calc::analyze_date(input, zone_bias) {
-            Ok(analysis) => {
-                if ca.json {
-                    outln!("{}", calc_analysis_json(&analysis, input, &now, Some(zone_bias), calendar.as_ref()));
-                } else {
-                    out!(
-                        "{}",
-                        render_analysis(&analysis, input, &now, Some(zone_bias), zone_from_host, calendar.as_ref())
-                    );
-                }
-                0
-            }
-            Err(e) => {
-                diag!("chrono calc: {e} (calc.analyze_unrecognized)");
-                1
-            }
-        };
-    }
-
-    // A named preset (docs/04 4.3) supplies the moment in place of the step flags - otherwise the
-    // moment is built from the flags. The preset also carries a human header (name + "explains").
-    let preset_id = ca.preset.clone();
-    let (expr, preset_header, preset_meta) = match preset_id {
-        Some(pid) => {
-            let p = match load_for(&pid, Surface::Calculator) {
-                Ok(p) => p,
-                Err(PresetRefusal::Unreadable(e)) => {
-                    diag!("{}", preset_refusal(&e, PresetStage::File));
-                    return e.exit_code();
-                }
-                // A substitution-only preset (e.g. year-rollover) is not a calculator question (docs/05
-                // 3.1). Refused instead of computing a moment nobody asked the calculator for.
-                Err(PresetRefusal::NotForSurface { id, applies_to }) => {
-                    diag!("chrono calc: preset '{id}' targets {applies_to}, not the calculator (calc.preset_not_for_calculator)");
-                    return 1;
-                }
-            };
-            // The market's calendar before the parameters, so a calendar that cannot load is the error
-            // said first, as it was.
-            let implied = match adopt_market_calendar(&p, &mut calendar) {
-                Ok(line) => line,
-                Err(e) => {
-                    diag!("chrono calc: {e} (calc.market_calendar_unavailable)");
-                    return 1;
-                }
-            };
-            // The calculator has no target, so no target_file_creation hint (None).
-            let moment = match p.fill(&ca.params, None) {
-                Ok((_, moment)) => moment,
-                Err((e, stage)) => {
-                    diag!("{}", preset_refusal(&e, stage));
-                    return e.exit_code();
-                }
-            };
-            let pj = PresetJson { id: p.id, name: p.name_en, explains: p.explains_en };
-            let header = format!("  preset:   {} - {}\n  explains: {}\n{implied}", pj.id, pj.name, pj.explains);
-            (moment, Some(header), Some(pj))
+    let json = ca.json;
+    let request = request_of(ca, now_utc, zone_bias);
+    // The calculation itself is the library's, one for every surface that asks it (calc_request).
+    let answer = match answer(&request, &DiskCatalogue) {
+        Ok(answer) => answer,
+        Err(refusal) => {
+            let (line, code) = refusal_line(&refusal);
+            diag!("{line}");
+            return code;
         }
-        None => (MomentExpr { base: ca.base, steps: ca.steps }, None, None),
     };
-    match chronomock::calc::eval(
-        &expr,
-        &EvalContext { now, zone_bias_min: zone_bias, calendar: calendar.as_ref() },
-    ) {
-        Ok(outcome) => {
-            // "Days from now" compares the result's date with today's, and a date is a date in some
-            // zone. The result is in the zone after its last `--to-zone`, so today is read there too:
-            // from -12:00 re-expressed in +14:00, the very same instant was reported as a day away
-            // (R4-N31). The same instant as `now`, because a second look at the clock can land on the
-            // far side of midnight.
-            let today = match civil_at(now_utc, outcome.result_bias) {
-                Ok(t) => t,
-                Err(e) => {
-                    diag!("chrono calc: cannot resolve current time: {e}");
-                    return 3;
-                }
-            };
-            if ca.json {
-                outln!(
-                    "{}",
-                    calc_moment_json(&outcome, &today, calendar.as_ref(), ca.format.as_deref(), preset_meta)
-                );
-                return 0;
+    match answer {
+        Answer::Analysis(a) => {
+            if json {
+                outln!("{}", a.document());
+            } else {
+                out!("{}", render_analysis(a.analysis(), a.date(), a.now(), Some(zone_bias), zone_from_host, a.calendar()));
             }
+            0
+        }
+        Answer::Moment(m) if json => {
+            outln!("{}", m.document());
+            0
+        }
+        Answer::Moment(m) => {
+            let header = preset_header(&m);
             let mut text =
-                render_calc(&expr, &outcome, Some(zone_bias), zone_from_host, &today, calendar.as_ref(), preset_header.as_deref());
+                render_calc(m.moment(), m.outcome(), Some(zone_bias), zone_from_host, m.today(), m.calendar(), header.as_deref());
             // A custom mask (7.3) adds one more line in the target app's exact format.
-            if let Some(mask) = &ca.format {
-                let rendered = chronomock::calc::format_with_mask(&outcome.result(), mask);
+            if let Some(mask) = m.format() {
+                let rendered = chronomock::calc::format_with_mask(&m.outcome().result(), mask);
                 text.push_str(&format!("  custom format:  {}\n", rendered.text));
                 // Named right under the line they affect. Without this the output carries raw mask
                 // letters and still looks like a formatted date, so the reader's first guess is their
@@ -215,26 +141,63 @@ pub(crate) fn calc_run(argv: &[String]) -> i32 {
             out!("{text}");
             0
         }
-        Err(e) => {
-            diag!("{}", describe_calc_error(&e));
-            calc_error_exit_code(&e)
-        }
     }
 }
 
-/// The calendar `--calendar` names, or the line refusing it, ending in a key that says which failure it
-/// is (R5-D5, item 2). The window translates the key, and these came to it as a bare English sentence:
-/// a calendar that is not there and one that is there and cannot be used need different hands, and an
-/// id that cannot be a file name is an argument to fix.
-fn load_named_calendar(id: &str) -> Result<chronomock::calendar::Calendar, String> {
-    let path = crate::calendar::find_calendar_file(id).map_err(|e| {
-        if chronomock::catalogue_file::is_valid_catalogue_id(id) {
-            format!("chrono calc: {e} (calc.calendar_not_found)")
-        } else {
-            format!("chrono calc: {e} (calc.bad_argument)")
+/// The question the flags ask, as the library's request. A preset supplies the moment in place of the
+/// step flags (docs/04 4.3), and `--analyze` reads a date instead of building one - the parser has
+/// already refused each of them combined with what does not apply to it.
+fn request_of(ca: CalcArgs, now_utc: chronomock::calc::CivilDateTime, zone_bias_min: i32) -> CalcRequest {
+    let CalcArgs { base, steps, zone_bias_min: _, calendar, analyze, format, preset, params, json: _ } = ca;
+    let question = match (analyze, preset) {
+        (Some(date), _) => Question::Analyze { date },
+        (None, Some(id)) => Question::Preset { id, params, format },
+        (None, None) => Question::Moment { moment: MomentExpr { base, steps }, format },
+    };
+    CalcRequest { question, now_utc, zone_bias_min, calendar }
+}
+
+/// The program's catalogue: the calendar and preset folders it finds beside itself or in the working
+/// directory, read off disk. A calendar that is not there is told apart from one that is there and
+/// cannot be used (R5-D5, item 2).
+struct DiskCatalogue;
+
+impl Catalogue for DiskCatalogue {
+    fn calendar(&self, id: &str) -> Result<chronomock::calendar::Calendar, CalendarLookup> {
+        let path = crate::calendar::find_calendar_file(id).map_err(CalendarLookup::NotFound)?;
+        crate::calendar::load_calendar_at(&path, id).map_err(CalendarLookup::Unreadable)
+    }
+
+    fn preset(&self, id: &str) -> Result<chronomock::preset::Preset, chronomock::preset::PresetError> {
+        load_preset(id)
+    }
+}
+
+/// The line refusing a calculation and the code the command ends with. Each line ends in the key of
+/// its refusal (R5-D5, item 2), written out here, which is where `tests/wire_keys.rs` reads the keys
+/// the window translates - and a test below holds each one to [`CalcRefusal::key`].
+fn refusal_line(refusal: &CalcRefusal) -> (String, i32) {
+    let m = refusal.message(NAME_A_CALENDAR);
+    match refusal {
+        // Neither is reachable from these flags - `--zone` stops at 14:59 and the clock is inside the
+        // year band - and both are said rather than left to a match that does not exist.
+        CalcRefusal::Zone(_) => (format!("chrono calc: {m} (calc.bad_argument)"), 1),
+        CalcRefusal::Now => (format!("chrono calc: {m} (calc.bad_argument)"), 3),
+        // A calendar that is not there and one that is there and cannot be used need different hands, and
+        // an id that cannot be a file name is an argument to fix.
+        CalcRefusal::CalendarNotFound { id, .. } if chronomock::catalogue_file::is_valid_catalogue_id(id) => {
+            (format!("chrono calc: {m} (calc.calendar_not_found)"), 1)
         }
-    })?;
-    crate::calendar::load_calendar_at(&path, id).map_err(|e| format!("chrono calc: {e} (calc.calendar_invalid)"))
+        CalcRefusal::CalendarNotFound { .. } => (format!("chrono calc: {m} (calc.bad_argument)"), 1),
+        CalcRefusal::CalendarUnreadable(_) => (format!("chrono calc: {m} (calc.calendar_invalid)"), 1),
+        CalcRefusal::Preset { error, stage } => (preset_refusal(error, *stage), error.exit_code()),
+        // A substitution-only preset (e.g. year-rollover) is not a calculator question (docs/05 3.1).
+        // Refused instead of computing a moment nobody asked the calculator for.
+        CalcRefusal::PresetNotForCalculator { .. } => (format!("chrono calc: {m} (calc.preset_not_for_calculator)"), 1),
+        CalcRefusal::MarketCalendar(_) => (format!("chrono calc: {m} (calc.market_calendar_unavailable)"), 1),
+        CalcRefusal::Analyze(_) => (format!("chrono calc: {m} (calc.analyze_unrecognized)"), 1),
+        CalcRefusal::Eval(e) => (describe_calc_error(e), calc_error_exit_code(e)),
+    }
 }
 
 /// The line refusing a preset, ending in its key (R5-D5, item 2). A file that is not there and a build
@@ -252,31 +215,18 @@ fn preset_refusal(e: &chronomock::preset::PresetError, stage: PresetStage) -> St
     }
 }
 
-/// Count a preset's business days in its market's calendar when no `--calendar` named one, and say so.
-///
-/// The window's calculator selects that calendar when the preset is chosen and `run --preset` has used
-/// it since R4-S12 (docs/05 3.5). `--calendar` still names another, as a calendar picked in the window
-/// replaces the market's. `calc --preset` used to stop a market preset with "pass --calendar" while the
-/// window computed the same preset - one catalogue, two answers. Returns the header line naming the
-/// calendar and where it came from, empty when none was implied.
-fn adopt_market_calendar(
-    preset: &chronomock::preset::Preset,
-    calendar: &mut Option<chronomock::calendar::Calendar>,
-) -> Result<String, String> {
-    if calendar.is_some() {
-        return Ok(String::new());
-    }
-    let Some(loaded) = load_market_calendar(&preset.id, preset.market.as_deref()) else {
-        return Ok(String::new());
+/// The lines naming the preset a moment came from, and the calendar its market implied when no
+/// `--calendar` named one (docs/05 3.5) - the window selects that calendar when the preset is chosen,
+/// and `run --preset` has used it since R4-S12.
+fn preset_header(m: &MomentAnswer) -> Option<String> {
+    let p = m.preset()?;
+    let implied = match m.calendar().filter(|_| m.calendar_from_market()) {
+        Some(calendar) => {
+            format!("  calendar: {}, from the preset's market ({})\n", calendar.id(), p.market().unwrap_or_default())
+        }
+        None => String::new(),
     };
-    let implied = loaded?;
-    let line = format!(
-        "  calendar: {}, from the preset's market ({})\n",
-        implied.id,
-        preset.market.as_deref().unwrap_or_default()
-    );
-    *calendar = Some(implied);
-    Ok(line)
+    Some(format!("  preset:   {} - {}\n  explains: {}\n{implied}", p.id(), p.name_en(), p.explains_en()))
 }
 
 /// Refuse a second base flag. `--base` and `--base-utc` read the same text in different zones, so
@@ -483,62 +433,29 @@ pub(crate) fn calc_error_exit_code(e: &EvalError) -> i32 {
     }
 }
 
-/// Human message for a calc error, carrying a stable key (docs/08 section 10) and a
-/// 1-based step number. "Not built yet" is the product's honest vocabulary, never a
-/// silent skip or a faked result (zasady/01 section 2).
+/// The line refusing a calculation that did not compute, carrying its stable key (docs/08 section 10).
+/// The sentence is the library's (`EvalError::message`), and the key is written out here, where
+/// `tests/wire_keys.rs` reads the keys the window translates - a test holds it to `EvalError::key`.
 pub(crate) fn describe_calc_error(e: &EvalError) -> String {
+    let m = e.message(NAME_A_CALENDAR);
     match e {
-        EvalError::StepUnsupported { kind, index } => {
-            format!("chrono calc: step {} ({kind}) is not built yet (calc.step_unsupported)", index + 1)
-        }
-        EvalError::NeedsCalendar { index } => {
-            format!("chrono calc: step {} needs a calendar - pass --calendar (calc.needs_calendar)", index + 1)
-        }
-        EvalError::DegenerateCalendar { index } => format!(
-            "chrono calc: step {} found no business day - this calendar marks (almost) every day as one off; check its weekend and holidays (calc.degenerate_calendar)",
-            index + 1
-        ),
-        EvalError::Overflow { index } => {
-            format!("chrono calc: step {} overflows the representable range (calc.overflow)", index + 1)
-        }
-        EvalError::BadSetTime { index } => {
-            format!("chrono calc: step {} has an out-of-range time (calc.bad_set_time)", index + 1)
-        }
-        EvalError::BaseYearOutOfRange => format!(
-            "chrono calc: the base year is outside the range this build computes on ({}..={}) (calc.year_out_of_range)",
-            chronomock::CIVIL_YEAR_MIN,
-            chronomock::CIVIL_YEAR_MAX
-        ),
-        // Names the base, never a step number: this base converts before step 1 runs, and an
-        // expression with no steps can still reach here.
-        EvalError::BaseOverflow => {
-            "chrono calc: the UTC base names an instant outside the representable range (calc.base_overflow)".into()
-        }
+        EvalError::StepUnsupported { .. } => format!("chrono calc: {m} (calc.step_unsupported)"),
+        EvalError::NeedsCalendar { .. } => format!("chrono calc: {m} (calc.needs_calendar)"),
+        EvalError::DegenerateCalendar { .. } => format!("chrono calc: {m} (calc.degenerate_calendar)"),
+        EvalError::Overflow { .. } => format!("chrono calc: {m} (calc.overflow)"),
+        EvalError::BadSetTime { .. } => format!("chrono calc: {m} (calc.bad_set_time)"),
+        EvalError::BaseYearOutOfRange | EvalError::YearOutOfRange { .. } => format!("chrono calc: {m} (calc.year_out_of_range)"),
+        EvalError::BaseOverflow => format!("chrono calc: {m} (calc.base_overflow)"),
         // Unreachable from any surface here (they all parse the base), and named anyway: this maps a
         // public API's refusal, and a match arm that does not exist is a compile error the day it is.
-        EvalError::BaseNotACivilDate => {
-            "chrono calc: the base is not a real date and time - check its month, day and time of day (calc.base_not_a_date)".into()
-        }
-        // Deliberately not phrased as an overflow: nothing overflowed. The step produced an exact
-        // year that this build does not compute calendars on, and naming it that way is the whole
-        // reason it is a separate variant.
-        EvalError::YearOutOfRange { index } => format!(
-            "chrono calc: step {} lands on a year outside the range this build computes on ({}..={}) (calc.year_out_of_range)",
-            index + 1,
-            chronomock::CIVIL_YEAR_MIN,
-            chronomock::CIVIL_YEAR_MAX
-        ),
-        EvalError::TooManyBusinessDays { index } => format!(
-            "chrono calc: step {} takes the business days of this calculation past {limit} - the most one calculation counts, all its steps together. Lower the counts so they add up to {limit} or less (calc.business_days_limit)",
-            index + 1,
-            limit = chronomock::calendar::MAX_BUSINESS_DAYS
-        ),
-        EvalError::BeforeCalendar { index, first_year } => format!(
-            "chrono calc: step {} reaches a day before {first_year}, the first year the calendar covers - pick a later date or another calendar (calc.before_calendar)",
-            index + 1
-        ),
+        EvalError::BaseNotACivilDate => format!("chrono calc: {m} (calc.base_not_a_date)"),
+        EvalError::TooManyBusinessDays { .. } => format!("chrono calc: {m} (calc.business_days_limit)"),
+        EvalError::BeforeCalendar { .. } => format!("chrono calc: {m} (calc.before_calendar)"),
     }
 }
+
+/// How the command line asks for a calendar, in a refusal that needs one.
+const NAME_A_CALENDAR: &str = "pass --calendar";
 
 /// Render a calc result: the base, the intermediate value after each step, and the
 /// final moment (7.3 - the user sees where they went wrong, not just the final number).
@@ -566,28 +483,28 @@ pub(crate) fn render_calc(
         out.push_str(h);
     }
     match &expr.base {
-        Base::Today => out.push_str(&format!("  base:    {}  (today, session zone {zone})\n", outcome.base.to_iso())),
-        Base::Now => out.push_str(&format!("  base:    {}  (now, session zone {zone})\n", outcome.base.to_iso())),
-        Base::Absolute(_) => out.push_str(&format!("  base:    {}\n", outcome.base.to_iso())),
+        Base::Today => out.push_str(&format!("  base:    {}  (today, session zone {zone})\n", outcome.base().to_iso())),
+        Base::Now => out.push_str(&format!("  base:    {}  (now, session zone {zone})\n", outcome.base().to_iso())),
+        Base::Absolute(_) => out.push_str(&format!("  base:    {}\n", outcome.base().to_iso())),
         // Shows BOTH the UTC instant the preset names and where it lands in the session zone. The
         // second line without the first would look like an ordinary local base that happens to sit
         // at an odd time, and the reader would have no way to tell the moment is anchored.
         Base::AbsoluteUtc(utc) => out.push_str(&format!(
             "  base:    {}  ({}Z in UTC, shown in session zone {zone})\n",
-            outcome.base.to_iso(),
+            outcome.base().to_iso(),
             utc.to_iso()
         )),
     }
     for (i, step) in expr.steps.iter().enumerate() {
-        out.push_str(&format!("  step {}:  {}  -> {}\n", i + 1, describe_step(step), outcome.after_each[i].to_iso()));
+        out.push_str(&format!("  step {}:  {}  -> {}\n", i + 1, describe_step(step), outcome.after_each()[i].to_iso()));
         // A clamped day is correct and surprising at the same time: `31 January + 1 month` is
         // 28 February, and `29 February + 1 year` is 28 February. The step line alone shows a day
         // that changed for no visible reason, and a reader deciding whether a fiscal year really
         // ends where the tool says cannot tell the rule from a defect. Say which it was.
-        if let Some((_, asked)) = outcome.clamped.iter().find(|(idx, _)| *idx == i) {
+        if let Some((_, asked)) = outcome.clamped().iter().find(|(idx, _)| *idx == i) {
             out.push_str(&format!(
                 "           ^ day clamped from {asked} to {} - that month is shorter\n",
-                outcome.after_each[i].day
+                outcome.after_each()[i].day()
             ));
         }
     }
@@ -595,10 +512,10 @@ pub(crate) fn render_calc(
     // Formats and significance follow the RESULT's zone, which a `zone` step may have moved away
     // from the session zone. Without a `zone` step this equals the session zone, so the output is
     // unchanged from before.
-    let result_bias = outcome.result_bias;
+    let result_bias = outcome.result_bias();
     out.push_str(&render_formats(&outcome.result(), result_bias));
     out.push_str(&render_metadata(&outcome.result(), today, calendar));
-    let marks = significance_of(&outcome.result(), result_bias, calendar, today, outcome.calendar_reach.as_ref());
+    let marks = significance_of(&outcome.result(), result_bias, calendar, today, outcome.calendar_reach().as_ref());
     out.push_str(&render_significance(&outcome.result(), &marks, calendar));
     out
 }
@@ -641,16 +558,16 @@ pub(crate) fn render_significance(
 /// holidays were checked against the law, and a date before its first year says that the calendar did not
 /// judge it at all (R4-S20, R4/20).
 fn calendar_line(civil: &chronomock::calc::CivilDateTime, cal: &chronomock::calendar::Calendar) -> String {
-    if let Some(first) = cal.valid_from.filter(|_| !cal.judges_year(civil.year)) {
-        return format!("the {} calendar starts in {first} and does not judge this date", cal.id);
+    if let Some(first) = cal.valid_from().filter(|_| !cal.judges_year(civil.year())) {
+        return format!("the {} calendar starts in {first} and does not judge this date", cal.id());
     }
-    match cal.law_as_of {
+    match cal.law_as_of() {
         Some(law) => format!(
             "weekend and holiday marks follow the {} calendar, its holidays as the law stood on {}",
-            cal.id,
+            cal.id(),
             date_text(&law)
         ),
-        None => format!("weekend and holiday marks follow the {} calendar", cal.id),
+        None => format!("weekend and holiday marks follow the {} calendar", cal.id()),
     }
 }
 
@@ -748,18 +665,18 @@ pub(crate) fn render_metadata(
 
     if let Some(cal) = calendar {
         // Before the calendar's first year the calendar has no answer, and "no" would be one (R4-S20).
-        if let Some(first) = cal.valid_from.filter(|_| !cal.judges_year(civil.year)) {
+        if let Some(first) = cal.valid_from().filter(|_| !cal.judges_year(civil.year())) {
             out.push_str(&format!(
                 "    business day  not judged - the {} calendar starts in {first}\n",
-                cal.id
+                cal.id()
             ));
             out.push_str("    holiday       not judged\n");
             return out;
         }
         let business = if chronomock::calendar::is_business_day(civil, cal) { "yes" } else { "no" };
-        out.push_str(&format!("    business day  {business}  ({})\n", cal.id));
+        out.push_str(&format!("    business day  {business}  ({})\n", cal.id()));
         let holiday = match chronomock::calendar::holiday_on(civil, cal) {
-            Some(h) => h.name_en.as_str(),
+            Some(h) => h.name_en(),
             None => "no",
         };
         out.push_str(&format!("    holiday       {holiday}\n"));
@@ -805,6 +722,8 @@ pub(crate) fn describe_step(step: &Step) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chronomock::calc::EvalContext;
+    use chronomock::calc_document::calc_analysis_json;
 
     /// A date with its own offset is shown as the instant it is, in the session zone, with the zone
     /// line saying why - not the line written for a bare number (R5-D5, item 5).
@@ -834,11 +753,70 @@ mod tests {
         assert!(line(PresetError::BadFile("no value".into()), PresetStage::Parameters).ends_with("(calc.preset_parameter)"));
 
         // The test runs where no calendar folder answers, so a valid id is not found, and an id that
-        // cannot be a file name is an argument to fix.
-        let missing = load_named_calendar("no-such-calendar").expect_err("not found");
+        // cannot be a file name is an argument to fix - through the program's own catalogue.
+        let refused = |id: &str| {
+            let now_utc = chronomock::calc::parse_civil_datetime("2026-06-01T00:00:00").unwrap();
+            let question = Question::Moment { moment: MomentExpr { base: Base::Today, steps: vec![] }, format: None };
+            let request = CalcRequest { question, now_utc, zone_bias_min: 0, calendar: Some(id.to_string()) };
+            refusal_line(&answer(&request, &DiskCatalogue).expect_err("refused")).0
+        };
+        let missing = refused("no-such-calendar");
         assert!(missing.starts_with("chrono calc: ") && missing.ends_with("(calc.calendar_not_found)"), "{missing}");
-        let bad_id = load_named_calendar("../pl").expect_err("refused");
+        let bad_id = refused("../pl");
         assert!(bad_id.ends_with("(calc.bad_argument)"), "{bad_id}");
+    }
+
+    /// Every line refusing a calculation ends in the key the library gives that refusal
+    /// (`CalcRefusal::key`, `EvalError::key`). The program writes its keys out in its sentences, where
+    /// the window's translations are checked against them (tests/wire_keys.rs), and a JSON answer
+    /// carries the library's - the two lists are one list.
+    #[test]
+    fn every_refusal_line_ends_in_the_librarys_key() {
+        use chronomock::preset::PresetError;
+        let evals = [
+            EvalError::StepUnsupported { kind: "zone", index: 0 },
+            EvalError::NeedsCalendar { index: 1 },
+            EvalError::DegenerateCalendar { index: 0 },
+            EvalError::Overflow { index: 0 },
+            EvalError::BadSetTime { index: 0 },
+            EvalError::BaseYearOutOfRange,
+            EvalError::BaseOverflow,
+            EvalError::BaseNotACivilDate,
+            EvalError::YearOutOfRange { index: 2 },
+            EvalError::TooManyBusinessDays { index: 0 },
+            EvalError::BeforeCalendar { index: 0, first_year: 1990 },
+        ];
+        let presets = [
+            PresetError::NotFound("gone".into()),
+            PresetError::BadFile("bad".into()),
+            PresetError::NotBuilt("later".into()),
+        ];
+        let mut refusals = vec![
+            CalcRefusal::Zone(15 * 60),
+            CalcRefusal::Now,
+            CalcRefusal::CalendarNotFound { id: "xx".into(), message: "not there".into() },
+            CalcRefusal::CalendarNotFound { id: "../xx".into(), message: "not an id".into() },
+            CalcRefusal::CalendarUnreadable("broken".into()),
+            CalcRefusal::PresetNotForCalculator { id: "year-rollover".into(), applies_to: "substitution".into() },
+            CalcRefusal::MarketCalendar("gone".into()),
+            CalcRefusal::Analyze("no reading".into()),
+        ];
+        refusals.extend(evals.into_iter().map(CalcRefusal::Eval));
+        for stage in [PresetStage::File, PresetStage::Parameters] {
+            refusals.extend(presets.iter().map(|e| CalcRefusal::Preset {
+                error: match e {
+                    PresetError::NotFound(m) => PresetError::NotFound(m.clone()),
+                    PresetError::BadFile(m) => PresetError::BadFile(m.clone()),
+                    PresetError::NotBuilt(m) => PresetError::NotBuilt(m.clone()),
+                },
+                stage,
+            }));
+        }
+        assert_eq!(refusals.len(), 25, "a refusal of each kind");
+        for refusal in &refusals {
+            let (line, _) = refusal_line(refusal);
+            assert!(line.ends_with(&format!("({})", refusal.key())), "{line} is not keyed {}", refusal.key());
+        }
     }
 
     #[test]
@@ -880,7 +858,7 @@ mod tests {
         for bias in [0, -120, 300, -345] {
             let ca = parse_calc_args(&["--base-utc".into(), "1970-01-01T00:00:00Z".into()]).unwrap();
             let expr = MomentExpr { base: ca.base, steps: ca.steps };
-            let now = chronomock::calc::CivilDateTime { year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+            let now = chronomock::calc::CivilDateTime::new(2026, 1, 1, 0, 0, 0).unwrap();
             let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: bias, calendar: None }).unwrap();
             assert_eq!(
                 chronomock::calc::formats(&out.result(), bias).epoch_seconds,
@@ -893,7 +871,7 @@ mod tests {
         // instant per zone. Without this the two flags could quietly become one.
         let plain = parse_calc_args(&["--base".into(), "1970-01-01T00:00:00".into()]).unwrap();
         let expr = MomentExpr { base: plain.base, steps: plain.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: -120, calendar: None }).unwrap();
         assert_eq!(chronomock::calc::formats(&out.result(), -120).epoch_seconds, Some(-7200));
     }
@@ -925,7 +903,7 @@ mod tests {
         ])
         .unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         assert_eq!(out.result().to_iso(), "2025-02-28T12:00:00");
     }
@@ -944,7 +922,7 @@ mod tests {
         ])
         .unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let text = render_calc(&expr, &out, None, false, &now, None, None);
         assert!(text.contains("base:    2008-08-04T00:00:00"), "got:\n{text}");
@@ -965,7 +943,7 @@ mod tests {
     fn render_calc_includes_the_formats_block() {
         let ca = parse_calc_args(&["--base".into(), "1970-01-01T00:00:00".into()]).unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let text = render_calc(&expr, &out, Some(0), false, &now, None, None);
         assert!(text.contains("formats:"), "got:\n{text}");
@@ -981,7 +959,7 @@ mod tests {
         let ca = parse_calc_args(&["--base".into(), "2026-01-01T00:00:00".into()]).unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
         // A fixed "today" makes days-from-now deterministic: 2026-01-01 is 9 days before 2026-01-10.
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 1, day: 10, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 1, 10, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let text = render_calc(&expr, &out, Some(0), false, &now, None, None);
         assert!(text.contains("metadata:"), "got:\n{text}");
@@ -992,30 +970,23 @@ mod tests {
         assert!(text.contains("days from now -9 days"), "got:\n{text}");
     }
 
+    /// A one-holiday calendar, read from the text of its file the way every calendar the program uses is.
+    fn test_calendar_from(valid_from: i64, law_as_of: &str) -> chronomock::calendar::Calendar {
+        chronomock::calendar_file::calendar_from_text(&format!(
+            r#"{{"schema":"chronomock.calendar/1","id":"us-test","country":"US","weekend":["saturday","sunday"],"observed":"sun_to_mon","valid_from":{valid_from},"law_as_of":"{law_as_of}","source":"test","holidays":[{{"id":"independence_day","name":{{"en":"Independence Day","local":"Independence Day"}},"rule":{{"type":"fixed","month":7,"day":4}},"source":"test"}}]}}"#
+        ))
+        .expect("the test calendar reads")
+    }
+
+    /// The test calendar for a test that is not about its range or its check against the law: it judges
+    /// every year from the first Gregorian one, and was checked long after every date these tests use.
     fn test_calendar() -> chronomock::calendar::Calendar {
-        use chronomock::calendar::{Calendar, Holiday, HolidayRule, Observed};
-        Calendar {
-            id: "us-test".into(),
-            country: "US".into(),
-            weekend: vec![0, 6],
-            observed: Observed::SunToMon,
-            valid_from: None,
-            law_as_of: None,
-            holidays: vec![Holiday {
-                id: "independence_day".into(),
-                name_en: "Independence Day".into(),
-                name_local: "Independence Day".into(),
-                rule: HolidayRule::Fixed { month: 7, day: 4 },
-                valid_from: None,
-                valid_to: None,
-                source: "test".into(),
-            }],
-        }
+        test_calendar_from(1583, "2100-01-01")
     }
 
     #[test]
     fn render_metadata_with_calendar_shows_business_day_and_holiday() {
-        let civil = chronomock::calc::CivilDateTime { year: 2026, month: 7, day: 4, hour: 0, minute: 0, second: 0 };
+        let civil = chronomock::calc::CivilDateTime::new(2026, 7, 4, 0, 0, 0).unwrap();
         let cal = test_calendar();
         let text = render_metadata(&civil, &civil, Some(&cal));
         assert!(text.contains("holiday       Independence Day"), "got:\n{text}");
@@ -1028,8 +999,8 @@ mod tests {
     /// from a file names the day it was checked against the law under the marks it decided.
     #[test]
     fn the_text_says_what_a_calendar_does_not_judge_and_when_it_was_checked() {
-        let day = |d: u32| chronomock::calc::CivilDateTime { year: 2026, month: 7, day: d, hour: 0, minute: 0, second: 0 };
-        let later = chronomock::calendar::Calendar { valid_from: Some(2030), ..test_calendar() };
+        let day = |d: u32| chronomock::calc::CivilDateTime::new(2026, 7, d, 0, 0, 0).unwrap();
+        let later = test_calendar_from(2030, "2030-01-01");
         let text = render_metadata(&day(4), &day(4), Some(&later));
         assert!(text.contains("business day  not judged - the us-test calendar starts in 2030"), "got:\n{text}");
         assert!(text.contains("holiday       not judged"), "got:\n{text}");
@@ -1039,7 +1010,7 @@ mod tests {
         let block = render_significance(&day(4), &marks, Some(&later));
         assert!(block.contains("(the us-test calendar starts in 2030 and does not judge this date)"), "got:\n{block}");
 
-        let checked = chronomock::calendar::Calendar { law_as_of: Some(day(1)), ..test_calendar() };
+        let checked = test_calendar_from(2000, "2026-07-01");
         let marks = significance_of(&day(4), 0, Some(&checked), &day(4), None);
         let block = render_significance(&day(4), &marks, Some(&checked));
         assert!(
@@ -1058,7 +1029,7 @@ mod tests {
         ])
         .unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         assert_eq!(out.result().to_iso(), "2026-06-30T23:59:59");
     }
@@ -1069,7 +1040,7 @@ mod tests {
         let ca = parse_calc_args(&["--base".into(), "2026-05-15T00:00:00".into(), "--snap".into(), "eoy".into()])
             .unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let text = render_calc(&expr, &out, Some(0), false, &now, None, None);
         assert!(text.contains("what this date lands on:"), "got:\n{text}");
@@ -1081,7 +1052,7 @@ mod tests {
         // A mid-month weekday hits no landmark, so the block is absent (positive signal only).
         let ca = parse_calc_args(&["--base".into(), "2026-08-12T09:00:00".into()]).unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let text = render_calc(&expr, &out, Some(0), false, &now, None, None);
         assert!(!text.contains("what this date lands on:"), "got:\n{text}");
@@ -1092,7 +1063,7 @@ mod tests {
         // 2026-07-04 is a Saturday and Independence Day: with a calendar the block names both.
         let ca = parse_calc_args(&["--base".into(), "2026-07-04T00:00:00".into()]).unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let cal = test_calendar();
         let text = render_calc(&expr, &out, Some(0), false, &now, Some(&cal), None);
@@ -1109,12 +1080,12 @@ mod tests {
         // day under a calendar whose weekend falls elsewhere. So the block says whose judgement it is.
         let ca = parse_calc_args(&["--base".into(), "2026-07-04T00:00:00".into()]).unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let cal = test_calendar();
         let text = render_calc(&expr, &out, Some(0), false, &now, Some(&cal), None);
         assert!(
-            text.contains("(weekend and holiday marks follow the us-test calendar)"),
+            text.contains("(weekend and holiday marks follow the us-test calendar, its holidays as the law stood on 2100-01-01)"),
             "the block does not say which calendar judged it, got:\n{text}"
         );
 
@@ -1139,7 +1110,7 @@ mod tests {
         // incidental to it. Both appear in one render, so they must not both be called the same thing.
         let ca = parse_calc_args(&["--base".into(), "2026-07-04T00:00:00".into()]).unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: 0, calendar: None }).unwrap();
         let cal = test_calendar();
         let header = "  preset:   demo - Demo\n  explains: Does the app do the thing?\n";
@@ -1163,18 +1134,18 @@ mod tests {
         ])
         .unwrap();
         let expr = MomentExpr { base: ca.base, steps: ca.steps };
-        let now = chronomock::calc::CivilDateTime { year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2000, 1, 1, 0, 0, 0).unwrap();
         let bias = ca.zone_bias_min.unwrap_or(0);
         let out = chronomock::calc::eval(&expr, &EvalContext { now, zone_bias_min: bias, calendar: None }).unwrap();
         assert_eq!(out.result().to_iso(), "2026-01-15T15:45:00");
-        assert_eq!(out.result_bias, -345);
+        assert_eq!(out.result_bias(), -345);
         let text = render_calc(&expr, &out, ca.zone_bias_min, false, &now, None, None);
         assert!(text.contains("step 1:  zone +05:45"), "got:\n{text}");
         assert!(text.contains("ISO datetime  2026-01-15T15:45:00+05:45"), "got:\n{text}");
         // Same instant as the +02:00 base (12:00+02:00 = 10:00 UTC).
-        let base = chronomock::calc::CivilDateTime { year: 2026, month: 1, day: 15, hour: 12, minute: 0, second: 0 };
+        let base = chronomock::calc::CivilDateTime::new(2026, 1, 15, 12, 0, 0).unwrap();
         assert_eq!(
-            chronomock::calc::formats(&out.result(), out.result_bias).epoch_seconds,
+            chronomock::calc::formats(&out.result(), out.result_bias()).epoch_seconds,
             chronomock::calc::formats(&base, -120).epoch_seconds
         );
     }
@@ -1188,7 +1159,7 @@ mod tests {
     #[test]
     fn render_analysis_shows_both_readings_for_an_ambiguous_date() {
         let analysis = chronomock::calc::analyze_date("04/08/2008", 0).unwrap();
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 8, day: 25, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 8, 25, 0, 0, 0).unwrap();
         let text = render_analysis(&analysis, "04/08/2008", &now, Some(0), false, None);
         assert!(text.contains("ambiguous"), "got:\n{text}");
         assert!(text.contains("US MM/DD/YYYY:  2008-04-08  (Tuesday)"), "got:\n{text}");
@@ -1206,7 +1177,7 @@ mod tests {
     fn render_analysis_names_a_holiday_with_a_calendar() {
         // 07/04/2026: the US reading is Independence Day (a Saturday), named only with a calendar.
         let analysis = chronomock::calc::analyze_date("07/04/2026", 0).unwrap();
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 1, 1, 0, 0, 0).unwrap();
         let cal = test_calendar();
         let text = render_analysis(&analysis, "07/04/2026", &now, Some(0), false, Some(&cal));
         assert!(text.contains("public holiday"), "got:\n{text}");
@@ -1334,7 +1305,7 @@ mod tests {
     /// was cut to its date while the JSON beside it carried the time.
     #[test]
     fn an_analysis_prints_the_year_in_full_and_an_instant_with_its_time() {
-        let now = chronomock::calc::CivilDateTime { year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+        let now = chronomock::calc::CivilDateTime::new(2026, 1, 1, 0, 0, 0).unwrap();
         let past = chronomock::calc::analyze_date("-0009-05-05", 0).unwrap();
         let text = render_analysis(&past, "-0009-05-05", &now, Some(0), false, None);
         assert!(text.contains("ISO 8601:  -0009-05-05  ("), "got:\n{text}");
