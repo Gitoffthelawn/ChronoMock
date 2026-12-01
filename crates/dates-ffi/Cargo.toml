@@ -1,0 +1,32 @@
+[package]
+name = "chronomock-ffi"
+version.workspace = true
+edition.workspace = true
+description = "The C interface to the chronomock date library - one JSON request in, one JSON document out - for the JavaScript and Python packages"
+# The date library's licence, because this is the date library in the form its packages load. The
+# program does not link it.
+license = "MPL-2.0"
+# Never on crates.io: a Rust caller links `chronomock` itself. The build of this crate goes out inside the
+# npm and PyPI packages of the same release (docs/plan-paczki.md, K4 and K5).
+publish.workspace = true
+
+# Shape ceilings - see [workspace.lints.clippy] and clippy.toml in the repository root.
+[lints]
+workspace = true
+
+# A library other languages load: WebAssembly for the npm package, a native library on Windows, Linux and
+# macOS for the PyPI package.
+[lib]
+name = "chronomock_ffi"
+crate-type = ["cdylib"]
+
+# The date library and the standard library, nothing else: no binding generator, so what goes out to people
+# carries no licence the date library does not. The dependency guard in crates/cli/tests/hygiene.rs holds
+# this list to the one crate.
+[dependencies]
+chronomock = { workspace = true }
+
+# The random properties (see proptest in the workspace manifest), and serde_json to read an answer back.
+[dev-dependencies]
+proptest = { workspace = true }
+serde_json = { workspace = true }

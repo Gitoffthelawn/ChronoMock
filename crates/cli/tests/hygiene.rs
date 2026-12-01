@@ -462,8 +462,9 @@ fn the_reach_of_a_detour_follows_every_chain_of_calls() {
 // H5. The logical core never swallows an error
 // ---------------------------------------------------------------------------------------------
 
-/// `chrono-core` and the date library beneath it are the layers that do no I/O and touch no Windows
-/// API: their result is a returned value, never a side effect (docs/07 section 3). A discarded error
+/// `chrono-core`, the date library beneath it and the library's C interface are the layers that do no
+/// I/O and touch no Windows API: their result is a returned value, never a side effect (docs/07
+/// section 3). A discarded error
 /// there is always a hidden defect, so the rule can be absolute - unlike in the mechanism and the
 /// CLI, where 74 `let _ =` are legitimate Win32 returns (measured 2026-09-06) and a blanket ban would
 /// need an exception list longer than itself.
@@ -472,7 +473,7 @@ fn the_logical_core_never_discards_an_error() {
     let mut offenders = Vec::new();
     // Each root with the fewest files it has today, so a move that empties one is seen rather than
     // passed over as clean.
-    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 11)] {
+    for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 11), ("crates/dates-ffi/src", 1)] {
         let (files, found) = discarded_errors(&rust_sources_under(root));
         offenders.extend(found);
         assert!(files >= least, "the scan of {root} read only {files} production files");
@@ -668,6 +669,9 @@ const ALLOWED_DEPENDENCIES: &[(&str, &[&str])] = &[
     // on no chrono crate (rule 16 holds for it too), and on serde alone to read the calendar and
     // preset files it is handed as text.
     ("dates", &["serde", "serde_json"]),
+    // The date library's C interface, which the JavaScript and Python packages load. The library and
+    // the standard library alone, so what goes out to people carries no licence the library does not.
+    ("dates-ffi", &["chronomock"]),
     ("core", &["chronomock"]),
     ("ctl", &[]),
     ("proto", &["serde", "serde_json"]),
@@ -2668,8 +2672,11 @@ fn nothing_the_tool_writes_can_crash_it() {
 // H11. No public function trusts a value its caller wrote
 // ---------------------------------------------------------------------------------------------
 
-/// The crates other code calls: the program's layers, and the date library, which anyone can.
-const LIBRARY_CRATES: &[&str] = &["dates", "core", "ctl", "mech", "proto", "hook"];
+/// The crates other code calls: the program's layers, the date library, which anyone can, and its C
+/// interface, which the JavaScript and Python packages call. The C interface takes the caller's bytes
+/// behind pointers, which no scan of fields can answer for - its own tests and the boundary tests beside
+/// them do (crates/dates-ffi) - and it is read here so that an open type it ever takes is seen.
+const LIBRARY_CRATES: &[&str] = &["dates", "dates-ffi", "core", "ctl", "mech", "proto", "hook"];
 
 /// Where the date library's public functions are called on values built the way a caller builds them.
 const LIBRARY_PROPERTY_TEST: &str = "crates/dates/tests/public_api.rs";
@@ -3259,15 +3266,20 @@ fn a_pattern_names_a_type_and_builds_nothing() {
 const MPL_NOTICE: &str = "// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the\n\
                           // MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.\n";
 
-/// The date library's directory. Its files are MPL-2.0 (crates/dates/Cargo.toml), every other crate's
-/// are the program's GPL-3.0-only.
-const MPL_CRATE: &str = "crates/dates/";
+/// The directories of the date library and of its C interface. Their files are MPL-2.0
+/// (crates/dates/Cargo.toml, crates/dates-ffi/Cargo.toml), every other crate's are the program's
+/// GPL-3.0-only.
+const MPL_CRATES: &[&str] = &["crates/dates/", "crates/dates-ffi/"];
+
+fn in_mpl_crate(rel_path: &str) -> bool {
+    MPL_CRATES.iter().any(|dir| rel_path.starts_with(dir))
+}
 
 /// What is wrong with the licence notice of one Rust source: missing from a file of the date library,
 /// or carried by a file of the program, which would tell its reader a licence the file does not have.
 fn licence_fault(rel_path: &str, text: &str) -> Option<String> {
     let text = text.replace("\r\n", "\n");
-    match (rel_path.starts_with(MPL_CRATE), text.starts_with(MPL_NOTICE), text.contains("Mozilla Public License")) {
+    match (in_mpl_crate(rel_path), text.starts_with(MPL_NOTICE), text.contains("Mozilla Public License")) {
         (true, false, _) => Some(format!("{rel_path}: the date library is MPL-2.0, and this file does not open with its notice")),
         (false, _, true) => Some(format!("{rel_path}: the program is GPL-3.0-only, and this file carries the MPL-2.0 notice")),
         _ => None,
@@ -3280,6 +3292,7 @@ fn licence_fault(rel_path: &str, text: &str) -> Option<String> {
 fn every_file_of_the_date_library_carries_its_licence_and_no_other_does() {
     // The canary: a file of the library without the notice, and a file of the program with it.
     assert!(licence_fault("crates/dates/src/x.rs", "//! A module.\n").is_some(), "a missing notice passed");
+    assert!(licence_fault("crates/dates-ffi/src/x.rs", "//! A module.\n").is_some(), "a missing notice passed in the C interface");
     assert!(licence_fault("crates/core/src/x.rs", &format!("{MPL_NOTICE}\nfn f() {{}}\n")).is_some(), "a stray notice passed");
     assert!(licence_fault("crates/dates/src/x.rs", &format!("{MPL_NOTICE}\n//! A module.\n")).is_none(), "the notice was refused");
 
@@ -3291,15 +3304,16 @@ fn every_file_of_the_date_library_carries_its_licence_and_no_other_does() {
             continue;
         }
         let r = rel(&path);
-        library_files += usize::from(r.starts_with(MPL_CRATE));
+        library_files += usize::from(in_mpl_crate(&r));
         let text = std::fs::read_to_string(&path).expect("a Rust source");
         faults.extend(licence_fault(&r, &text));
     }
-    // Sixteen sources on 2026-12-01: a scan that found none of them would pass on nothing.
-    assert!(library_files >= 16, "the licence scan found {library_files} files of the date library");
+    // Sixteen sources of the library and one of its C interface on 2026-12-01: a scan that found none of
+    // them would pass on nothing.
+    assert!(library_files >= 17, "the licence scan found {library_files} files of the date library");
     assert!(faults.is_empty(), "{faults:#?}");
     // The licence itself ships beside the sources, because crates.io packs the crate's directory alone.
-    let licence = std::fs::read_to_string(repo_root().join(MPL_CRATE).join("LICENSE")).expect("crates/dates/LICENSE");
+    let licence = std::fs::read_to_string(repo_root().join("crates/dates/LICENSE")).expect("crates/dates/LICENSE");
     assert!(licence.starts_with("Mozilla Public License Version 2.0"), "crates/dates/LICENSE is not the MPL-2.0 text");
 }
 
@@ -3410,12 +3424,19 @@ fn forbids_unsafe_code(lib: &str) -> bool {
 /// environment, a process, the network or a thread compiles and fails only when it is made, so no build
 /// can catch one. So its shipped code names none of them, nor `std` under another name, and
 /// `#![forbid(unsafe_code)]` closes the way past the standard library.
+///
+/// The C interface (crates/dates-ffi) goes out in the same packages and names none of them either. It
+/// cannot forbid unsafe code, because it reads the bytes behind its caller's pointers, so each of its
+/// unsafe blocks says why it holds (`clippy::undocumented_unsafe_blocks` in its lib.rs).
 #[test]
 fn the_date_library_asks_the_machine_nothing() {
-    let (files, found) = machine_questions(&rust_sources_under("crates/dates/src"));
-    // Fourteen production files on 2026-12-01, of sixteen sources: a scan that read none would pass.
-    assert!(files >= 14, "the machine scan read only {files} production files of crates/dates/src");
-    assert!(found.is_empty(), "the date library names the machine it runs on: {found:#?}");
+    // Fourteen production files of the library on 2026-12-01, of sixteen sources, and the one of its C
+    // interface: a scan that read none would pass.
+    for (root, least) in [("crates/dates/src", 14), ("crates/dates-ffi/src", 1)] {
+        let (files, found) = machine_questions(&rust_sources_under(root));
+        assert!(files >= least, "the machine scan read only {files} production files of {root}");
+        assert!(found.is_empty(), "the date library names the machine it runs on: {found:#?}");
+    }
     let lib = std::fs::read_to_string(repo_root().join("crates/dates/src/lib.rs")).expect("the library's lib.rs");
     assert!(
         forbids_unsafe_code(&lib),
