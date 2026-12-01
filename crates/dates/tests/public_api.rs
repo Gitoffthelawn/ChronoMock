@@ -17,24 +17,28 @@ use std::path::PathBuf;
 
 use chronomock::calc::{
     analyze_date, eval, fixed_shift_ticks, format_with_mask, formats, metadata, parse_civil_datetime, significance,
-    step_instant, Base, CivilDateTime, DateAnalysis, DateReading, EvalContext, MomentExpr, NearestTarget,
-    Sign, SnapTarget, Step, Unit,
+    step_instant, Base, CivilDateTime, DateAnalysis, DateReading, EvalContext, EvalOutcome, MomentExpr, NearestTarget,
+    Sign, Significance, SnapTarget, Step, Unit,
 };
 use chronomock::calc_document::{
     calc_analysis_json, calc_moment_json, date_text, reading_shows_time, significance_of, time_written, PresetJson,
 };
 use chronomock::calendar::{
-    add_business_days, holiday_on, is_business_day, nearest_business_day, outdated, Calendar, HolidayRule,
+    add_business_days, holiday_on, is_business_day, nearest_business_day, outdated, Calendar, Holiday, HolidayRule,
 };
-use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson};
+use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, CalendarEntryJson, NameJson};
 use chronomock::calendar_file::{calendar_from_text, read_calendar};
-use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id};
+use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id, CatalogueError};
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap, parse_zone_to_bias};
 use chronomock::preset::{
     calendar_for_market, duration_value, parameter_provenance, parse_preset, read_preset, ParamKind, ParamValue, Preset,
-    Surface,
+    PresetError, Surface,
 };
-use chronomock::preset_catalogue::{preset_entry, CatalogueJson};
+use chronomock::preset_catalogue::{
+    preset_entry, BaseJson, CatalogueJson, ChoiceJson, MomentJson, ParameterJson, PresetEntryJson, StepJson, TimeModeJson,
+};
+// Both catalogues name their refusal `RefusedJson`, so each is written with its module.
+use chronomock::{calendar_catalogue, preset_catalogue};
 use chronomock::text::is_hidden_char;
 use chronomock::{
     bias_label, civil_year_in_band, filetime_utc_to_wall, is_ascii_digits, zone_bias_in_range, CIVIL_YEAR_MAX,
@@ -258,6 +262,109 @@ fn a_param_value() -> impl Strategy<Value = ParamValue> {
     ]
 }
 
+/// A word the library writes from a fixed set, as a caller can write any such word: one it knows, an
+/// empty one, one it does not.
+fn a_static_word() -> impl Strategy<Value = &'static str> {
+    prop::sample::select(vec!["", "x", "days", "end_of_month", "next_business_day", "+", "-", "date", "on_day", "us-banking"])
+}
+
+/// Words by language, with any keys and texts.
+fn some_texts() -> impl Strategy<Value = std::collections::BTreeMap<String, String>> {
+    prop::collection::btree_map(any_text(), any_text(), 0..=2)
+}
+
+/// A calendar catalogue's entry and refusal, every field any value - the document takes them as given.
+fn a_calendar_entry() -> impl Strategy<Value = CalendarEntryJson> {
+    (any_text(), any_text(), any_text(), prop::option::of((any_text(), any_text()))).prop_map(|(file, id, country, name)| {
+        CalendarEntryJson { file, id, country, name: name.map(|(en, local)| NameJson { en, local }) }
+    })
+}
+
+fn a_calendar_refusal() -> impl Strategy<Value = calendar_catalogue::RefusedJson> {
+    (any_text(), prop::option::of(any_text()), any_text())
+        .prop_map(|(file, id, reason)| calendar_catalogue::RefusedJson { file, id, reason })
+}
+
+/// A preset catalogue's entry, every field any value.
+fn a_preset_entry() -> impl Strategy<Value = PresetEntryJson> {
+    let choice = (a_static_word(), any_count()).prop_map(|(label, days)| ChoiceJson { label, days });
+    let default = prop_oneof![
+        Just(serde_json::Value::Null),
+        any_text().prop_map(serde_json::Value::String),
+        any_count().prop_map(|n| serde_json::json!({ "amount": n, "unit": "d" })),
+    ];
+    let parameter = (any_text(), a_static_word(), some_texts(), default, prop::option::of(any_text()), prop::option::of(prop::collection::vec(choice, 0..=3)))
+        .prop_map(|(id, kind, label, default, default_hint, choices)| ParameterJson { id, kind, label, default, default_hint, choices });
+    let base = prop_oneof![
+        Just(()).prop_map(|()| BaseJson::Today),
+        Just(()).prop_map(|()| BaseJson::Now),
+        any_text().prop_map(|at| BaseJson::Absolute { at }),
+        any_text().prop_map(|at| BaseJson::AbsoluteUtc { at }),
+        any_text().prop_map(|parameter| BaseJson::Parameter { parameter }),
+    ];
+    let step = prop_oneof![
+        (prop::option::of(a_static_word()), prop::option::of(any_count()), prop::option::of(a_static_word()), prop::option::of(any_text()))
+            .prop_map(|(sign, amount, unit, parameter)| StepJson::Shift { sign, amount, unit, parameter }),
+        a_static_word().prop_map(|target| StepJson::Snap { target }),
+        a_static_word().prop_map(|target| StepJson::Nearest { target }),
+        any_text().prop_map(|time| StepJson::SetTime { time }),
+        any_text().prop_map(|offset| StepJson::Zone { offset }),
+    ];
+    let moment = (base, prop::collection::vec(step, 0..=3)).prop_map(|(base, steps)| MomentJson { base, steps });
+    let time_mode = (any_count(), any::<bool>()).prop_map(|(multiplier, scale_duration_clock)| TimeModeJson { multiplier, scale_duration_clock });
+    (
+        (any_text(), any_text(), any_text(), prop::option::of(any_text()), prop::option::of(a_static_word())),
+        (some_texts(), some_texts(), time_mode, prop::collection::vec(parameter, 0..=2), moment),
+    )
+        .prop_map(|((file, id, applies_to, market, calendar), (name, explains, time_mode, parameters, moment))| PresetEntryJson {
+            file, id, applies_to, market, calendar, name, explains, time_mode, parameters, moment,
+        })
+}
+
+fn a_preset_refusal() -> impl Strategy<Value = preset_catalogue::RefusedJson> {
+    (any_text(), prop::option::of(any_text()), any_text(), any::<i32>())
+        .prop_map(|(file, id, reason, exit_code)| preset_catalogue::RefusedJson { file, id, reason, exit_code })
+}
+
+/// Everything an answer tells, read through its methods.
+fn read_answer(outcome: &EvalOutcome) {
+    let _ = (outcome.result(), outcome.base(), outcome.after_each(), outcome.result_bias());
+    let _ = (outcome.clamped(), outcome.calendar_reach());
+}
+
+/// The words of what a date lands on.
+fn read_marks(marks: Vec<Significance>) {
+    for mark in marks {
+        let _ = (mark.key(), mark.label());
+    }
+}
+
+/// Everything a holiday tells, its rule checked.
+fn read_holiday(holiday: &Holiday) {
+    let _ = (holiday.id(), holiday.name_en(), holiday.name_local(), holiday.valid_from(), holiday.valid_to(), holiday.source());
+    let _ = holiday.rule().check();
+}
+
+/// A calendar refusal says what kind of fault it is, and why.
+fn read_catalogue_refusal(e: &CatalogueError) {
+    assert!(!e.message().is_empty(), "a refusal with no sentence");
+    let _ = e.kind();
+}
+
+/// A preset refusal says why, and the code a command ends with for it.
+fn read_preset_refusal(e: &PresetError) {
+    let _ = (e.exit_code(), e.message());
+}
+
+/// A preset refusal, with any sentence - `PresetError` is a public enum, so a caller builds it whole.
+fn a_preset_refusal_of_any_words() -> impl Strategy<Value = PresetError> {
+    prop_oneof![
+        any_text().prop_map(PresetError::NotFound),
+        any_text().prop_map(PresetError::BadFile),
+        any_text().prop_map(PresetError::NotBuilt),
+    ]
+}
+
 /// A count of cases that keeps a run of the whole file under a minute in a debug build, where the
 /// business-day walks are slowest. The weekly long run raises it through `PROPTEST_CASES`.
 fn config() -> ProptestConfig {
@@ -295,7 +402,8 @@ proptest! {
     ) {
         let _ = (date.to_iso(), date.to_filetime_utc(bias), date.at_midnight(), formats(&date, bias));
         let _ = format_with_mask(&date, &mask);
-        let _ = (metadata(&date, &today), significance(&date, bias, calendar.as_ref()), date_text(&date));
+        let _ = (metadata(&date, &today), date_text(&date));
+        read_marks(significance(&date, bias, calendar.as_ref()));
         let _ = significance_of(&date, bias, calendar.as_ref(), &today, Some(&date));
         let _ = (filetime_utc_to_wall(instant, bias), bias_label(bias), zone_bias_in_range(bias), civil_year_in_band(year));
         if let Some(calendar) = &calendar {
@@ -303,10 +411,7 @@ proptest! {
             let _ = (nearest_business_day(&date, true, calendar), nearest_business_day(&date, false, calendar));
             let _ = (add_business_days(&date, count, calendar), calendar.judges_year(year));
             let _ = (calendar.id(), calendar.country(), calendar.weekend(), calendar.observed(), calendar.valid_from(), calendar.law_as_of());
-            for holiday in calendar.holidays() {
-                let _ = (holiday.id(), holiday.name_en(), holiday.name_local(), holiday.valid_from(), holiday.valid_to(), holiday.source());
-                let _ = holiday.rule().check();
-            }
+            calendar.holidays().iter().for_each(read_holiday);
         }
     }
 
@@ -318,12 +423,17 @@ proptest! {
     ) {
         for step in &steps {
             let _ = (fixed_shift_ticks(step), step_instant(instant, bias, step));
+            let _ = match step {
+                Step::Shift { unit, .. } => unit.name(),
+                Step::Snap(target) => target.label(),
+                Step::Nearest(target) => target.label(),
+                Step::SetTime { .. } | Step::Zone(_) => "",
+            };
         }
         let expr = MomentExpr { base, steps };
         match eval(&expr, &EvalContext { now, zone_bias_min: bias, calendar: calendar.as_ref() }) {
             Ok(outcome) => {
-                let _ = (outcome.result(), outcome.base(), outcome.after_each(), outcome.result_bias());
-                let _ = (outcome.clamped(), outcome.calendar_reach());
+                read_answer(&outcome);
                 let preset = PresetJson { id: "p".into(), name: "P".into(), explains: "E".into() };
                 let _ = calc_moment_json(&outcome, &today, calendar.as_ref(), mask.as_deref(), Some(preset));
             }
@@ -378,12 +488,10 @@ proptest! {
         let changed: String = chars.into_iter().collect();
         if calendar {
             if let Err(e) = read_calendar(&changed, id, id) {
-                prop_assert!(!e.message().is_empty());
-                let _ = e.kind();
+                read_catalogue_refusal(&e);
             }
         } else if let Err(e) = read_preset(&changed, id, id) {
-            prop_assert!(!e.message().is_empty());
-            let _ = e.exit_code();
+            read_preset_refusal(&e);
         }
     }
 
@@ -399,7 +507,7 @@ proptest! {
         let mut given = HashMap::new();
         let mut any_values = HashMap::new();
         for ((parameter, (date, duration, variant, text, odd)), drawn) in preset.parameters().iter().zip(values).zip(drawn) {
-            let _ = (parameter.id(), parameter.kind(), parameter.labels());
+            let _ = (parameter.id(), parameter.kind().name(), parameter.labels());
             // One in eight is left out, so the default or the hint fills it, and one in eight is any text.
             let value = match (odd, parameter.kind()) {
                 (0, _) => continue,
@@ -419,8 +527,27 @@ proptest! {
                 let _ = parameter_provenance(preset.parameters(), &given, &filled);
                 let _ = eval(&expr, &EvalContext { now, zone_bias_min: bias, calendar: calendar.as_ref() });
             }
-            Err((e, _stage)) => prop_assert!(!e.message().is_empty()),
+            Err((e, _stage)) => read_preset_refusal(&e),
         }
+    }
+
+    /// A catalogue document takes the entries it is given, any of them, and is written as JSON.
+    #[test]
+    fn a_catalogue_document_holds_any_entries(
+        dir in any_text(),
+        calendars in prop::collection::vec(a_calendar_entry(), 0..=2), calendar_refusals in prop::collection::vec(a_calendar_refusal(), 0..=2),
+        presets in prop::collection::vec(a_preset_entry(), 0..=2), preset_refusals in prop::collection::vec(a_preset_refusal(), 0..=2),
+    ) {
+        let calendars = CalendarCatalogueJson::new(dir.clone(), calendars, calendar_refusals);
+        let presets = CatalogueJson::new(dir, presets, preset_refusals);
+        prop_assert!(serde_json::to_string(&calendars).is_ok());
+        prop_assert!(serde_json::to_string(&presets).is_ok());
+    }
+
+    /// A preset refusal a caller wrote, with any sentence, still says its code and its words.
+    #[test]
+    fn a_preset_refusal_of_any_words_is_read(e in a_preset_refusal_of_any_words()) {
+        read_preset_refusal(&e);
     }
 
     /// A holiday rule is a public enum, so any rule a caller writes is checked or refused.

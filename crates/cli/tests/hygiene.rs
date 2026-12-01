@@ -2607,3 +2607,458 @@ fn nothing_the_tool_writes_can_crash_it() {
     );
     println!("output guard: {files} source files, {safe} safe writes, no panicking writer");
 }
+
+// ---------------------------------------------------------------------------------------------
+// H11. No public function trusts a value its caller wrote
+// ---------------------------------------------------------------------------------------------
+
+/// The crates other code calls: the program's layers, and the date library, which anyone can.
+const LIBRARY_CRATES: &[&str] = &["dates", "core", "ctl", "mech", "proto", "hook"];
+
+/// Where the date library's public functions are called on values built the way a caller builds them.
+const LIBRARY_PROPERTY_TEST: &str = "crates/dates/tests/public_api.rs";
+
+/// Each type a public function of a program crate takes whose fields its caller writes, with why every
+/// value of those fields is answered rather than trusted. The date library has no such list: its own
+/// property test draws every such type, and a type it does not draw is red. A program crate is called
+/// by this program alone, so its list is a reviewed sentence rather than a drawn one. A type that is no
+/// longer taken, or no longer open, is red here too, so the list says what is true today.
+const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
+    (
+        "core",
+        "ChannelCoverage",
+        "a channel's name, a count and a flag the audit reports: `verdict_from_coverage` asks only whether \
+         each list is empty, so no field is ranged, indexed or held to agree with another",
+    ),
+    ("core", "Coverage", "the lists of channels `verdict_from_coverage` asks only to be empty or not"),
+    (
+        "core",
+        "Moment",
+        "`session_instant` and `moment_to_filetime_utc` read `local` through the civil-date parser and the \
+         bias through the zone band, so a text that is no date and a bias past the band are refused",
+    ),
+    (
+        "ctl",
+        "DurAnchor",
+        "a snapshot of the control block the core writes: the axes project it through the saturating \
+         `dur_*_at` functions with the rate held to at least 1, because a detour must never panic",
+    ),
+    ("ctl", "QpcAnchor", "the QPC twin of `DurAnchor`, projected the same saturating way"),
+    ("ctl", "ProcessAfter", "a flag and an exit code `outcome` and `park_outcome` match on, never range or index"),
+    ("ctl", "Outcome", "the verdict on an injection: matched on its variant, and an exit code only carried"),
+    ("ctl", "Park", "what a start came to: `unloaded` matches on its variant"),
+    (
+        "ctl",
+        "ChannelDef",
+        "a row of the channel table this crate writes as data: `export` compares its bit and hands back its name",
+    ),
+    (
+        "ctl",
+        "Ctl",
+        "the control block another process writes, where every value is possible by nature: its layout carries \
+         a version (`CTL_LAYOUT_VERSION`), the readers clamp a count to the length of its array and read a ring \
+         index past the ring as empty",
+    ),
+    ("ctl", "Cov", "one process's slot in the control block, read the way `Ctl` is"),
+    ("ctl", "PendingLoad", "an entry of the control block's table of loads, read the way `Ctl` is"),
+    ("ctl", "FullAnchor", "the eight values `write_anchor_full` stores into the control block, read back the way `Ctl` is"),
+    (
+        "mech",
+        "EnvChange",
+        "names and values copied into the UTF-16 block `environment_block` hands the system, never indexed or \
+         parsed",
+    ),
+    (
+        "mech",
+        "Target",
+        "`launch_line` refuses a path or an argument holding a NUL before any is used \
+         (`refuse_zero_character`), and the rest is quoted and copied into the command line",
+    ),
+    (
+        "mech",
+        "Listener",
+        "a row of the system's socket table: `loopback_host` and `blocks_ipv4_loopback_bind` only compare its \
+         flags and its address",
+    ),
+    (
+        "mech",
+        "PlainChild",
+        "its one open field is the process id, which the methods only report: they act through the handles the \
+         type keeps private",
+    ),
+    ("mech", "Session", "its one open field is the process id, reported the way `PlainChild` reports it"),
+    (
+        "mech",
+        "SessionState",
+        "two clocks and the counts the core formats: `clock_at_range_end` compares one field with a constant, \
+         `duration_at_range_end` reads a flag",
+    ),
+    (
+        "proto",
+        "Event",
+        "an event the core writes as one NDJSON line: `to_ndjson` writes every field as it is, and a failure \
+         falls back to a fixed error line rather than a panic",
+    ),
+    ("proto", "Clock", "carried in an `Event` and written the way it is"),
+    ("proto", "CoveredChannel", "carried in an `Event` and written the way it is"),
+    ("proto", "FollowedProcess", "carried in an `Event` and written the way it is"),
+    ("proto", "ReachedEngine", "carried in an `Event` and written the way it is"),
+    ("proto", "UncoveredChild", "carried in an `Event` and written the way it is"),
+    (
+        "mech",
+        "UncoveredChild",
+        "a process id and what the system said about it: the family queries ask the system about the id, \
+         which answers an unknown one with an error, and the texts are only matched and printed",
+    ),
+];
+
+/// The public face of one crate, read off its shipped code: test items and files compiled for tests
+/// left out, comments and literals blanked.
+#[derive(Debug, Default)]
+struct PublicFace {
+    /// Each public function: the type of the inherent `impl` it stands in, if any, its name, and where
+    /// it is.
+    functions: Vec<(Option<String>, String, String)>,
+    /// The parameter lists of those functions, without a receiver.
+    parameters: Vec<String>,
+    /// Types a public method reads through `self`.
+    with_methods: BTreeSet<String>,
+    /// Each public struct with a field a caller can write, and each public enum with a variant that
+    /// carries data: the text of what it holds, and where it is.
+    open: BTreeMap<String, (String, String)>,
+}
+
+/// The text between the bracket that opens at `at` and the one that closes it.
+fn bracketed(code: &str, at: usize, open: char, close: char) -> &str {
+    let mut depth = 0usize;
+    for (i, c) in code[at..].char_indices() {
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            depth -= 1;
+            if depth == 0 {
+                return &code[at + 1..at + i];
+            }
+        }
+    }
+    &code[at + 1..]
+}
+
+/// The identifier `text` starts with.
+fn leading_identifier(text: &str) -> String {
+    text.chars().take_while(|c| is_identifier_char(*c)).collect()
+}
+
+/// The inherent `impl` blocks of a file - not a trait's - as the range of their body and the type.
+fn inherent_impls(code: &str) -> Vec<(usize, usize, String)> {
+    let mut blocks = Vec::new();
+    let mut offset = 0;
+    for line in code.split('\n') {
+        let at = offset;
+        offset += line.len() + 1;
+        let trimmed = line.trim_start();
+        if !trimmed.strip_prefix("impl").is_some_and(|rest| rest.starts_with(['<', ' '])) {
+            continue;
+        }
+        let start = at + (line.len() - trimmed.len());
+        let Some(brace) = code[start..].find('{').map(|i| start + i) else {
+            continue;
+        };
+        let head = &code[start + "impl".len()..brace];
+        if head.contains(" for ") {
+            continue;
+        }
+        let mut rest = head.trim_start();
+        if rest.starts_with('<') {
+            let generics = bracketed(rest, 0, '<', '>').len();
+            rest = rest[generics + 2..].trim_start();
+        }
+        let path: String = rest.chars().take_while(|c| is_identifier_char(*c) || *c == ':').collect();
+        let name = path.rsplit("::").next().unwrap_or_default().to_string();
+        let end = brace + 1 + bracketed(code, brace, '{', '}').len();
+        blocks.push((brace, end, name));
+    }
+    blocks
+}
+
+/// `rest` after the qualifiers a public function may carry before `fn`.
+fn without_fn_qualifiers(mut rest: &str) -> &str {
+    loop {
+        let before = rest;
+        for qualifier in ["const ", "unsafe ", "async ", "extern "] {
+            if let Some(after) = rest.strip_prefix(qualifier) {
+                rest = after.trim_start();
+            }
+        }
+        if rest == before {
+            return rest;
+        }
+    }
+}
+
+/// The public face of the files of one crate, each as its path and its code.
+fn public_face(files: &[(String, String)]) -> PublicFace {
+    let mut face = PublicFace::default();
+    for (path, code) in files {
+        let impls = inherent_impls(code);
+        let mut offset = 0;
+        for (number, line) in code.split('\n').enumerate() {
+            let at = offset;
+            offset += line.len() + 1;
+            let trimmed = line.trim_start();
+            let start = at + (line.len() - trimmed.len());
+            let Some(rest) = trimmed.strip_prefix("pub ") else {
+                continue;
+            };
+            let place = format!("{path}:{}", number + 1);
+            let rest = without_fn_qualifiers(rest.trim_start());
+            if let Some(after) = rest.strip_prefix("fn ") {
+                let name = leading_identifier(after.trim_start());
+                let parameters = code[start..].find('(').map(|i| bracketed(code, start + i, '(', ')')).unwrap_or_default();
+                let owner = impls.iter().find(|(from, to, _)| *from < start && start < *to).map(|(_, _, ty)| ty.clone());
+                let receiver = parameters.trim_start().trim_start_matches('&');
+                // A borrow may name its lifetime: `&'a self`.
+                let receiver = if receiver.starts_with('\'') { receiver.split_once(' ').map_or("", |(_, r)| r) } else { receiver };
+                let receiver = receiver.trim_start_matches("mut ").trim_start();
+                let parameters = if receiver.starts_with("self") {
+                    if let Some(ty) = &owner {
+                        face.with_methods.insert(ty.clone());
+                    }
+                    receiver.trim_start_matches("self").trim_start_matches(',').to_string()
+                } else {
+                    parameters.to_string()
+                };
+                face.parameters.push(parameters);
+                face.functions.push((owner, name, place));
+            } else if let Some(after) = rest.strip_prefix("struct ") {
+                let name = leading_identifier(after.trim_start());
+                let Some(open) = code[start..].find(['{', '(', ';']).map(|i| start + i) else {
+                    continue;
+                };
+                let held = match &code[open..open + 1] {
+                    "{" => bracketed(code, open, '{', '}'),
+                    "(" => bracketed(code, open, '(', ')'),
+                    _ => continue,
+                };
+                let writable = held.split([',', '\n']).any(|field| {
+                    let field = field.trim_start();
+                    field.starts_with("pub ") || field.starts_with("pub\t")
+                });
+                if writable {
+                    face.open.insert(name, (held.to_string(), place));
+                }
+            } else if let Some(after) = rest.strip_prefix("enum ") {
+                let name = leading_identifier(after.trim_start());
+                let Some(open) = code[start..].find('{').map(|i| start + i) else {
+                    continue;
+                };
+                let held: String = bracketed(code, open, '{', '}')
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("#["))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if held.contains(['(', '{']) {
+                    face.open.insert(name, (held, place));
+                }
+            }
+        }
+    }
+    face
+}
+
+/// The open types a public function of the crate takes - by a parameter, through `self`, or inside
+/// another type it takes.
+fn taken_open_types(face: &PublicFace) -> BTreeSet<String> {
+    let mut taken: BTreeSet<String> = face
+        .open
+        .keys()
+        .filter(|ty| face.with_methods.contains(*ty) || face.parameters.iter().any(|p| contains_word(p, ty)))
+        .cloned()
+        .collect();
+    loop {
+        let more: Vec<String> = face
+            .open
+            .keys()
+            .filter(|ty| !taken.contains(*ty) && taken.iter().any(|holder| contains_word(&face.open[holder].0, ty)))
+            .cloned()
+            .collect();
+        if more.is_empty() {
+            return taken;
+        }
+        taken.extend(more);
+    }
+}
+
+/// What the date library's property test leaves out: a public function it does not call - a method
+/// counts only with its type named there too - and a type a public function takes, with fields a
+/// caller writes, that it does not build with values of its own.
+fn library_gaps(face: &PublicFace, test_code: &str) -> Vec<String> {
+    let mut gaps = Vec::new();
+    for (owner, name, place) in &face.functions {
+        let called = match owner {
+            None => calls(test_code, name),
+            Some(ty) => {
+                (test_code.contains(&format!(".{name}(")) || test_code.contains(&format!("::{name}(")))
+                    && contains_word(test_code, ty)
+            }
+        };
+        if !called {
+            let what = owner.as_ref().map_or_else(|| name.clone(), |ty| format!("{ty}::{name}"));
+            gaps.push(format!("{place}: `{what}` is called nowhere in {LIBRARY_PROPERTY_TEST}"));
+        }
+    }
+    for ty in taken_open_types(face) {
+        if !builds(test_code, &ty) {
+            gaps.push(format!(
+                "{}: `{ty}` is taken by a public function and its caller writes its fields, and \
+                 {LIBRARY_PROPERTY_TEST} does not build it",
+                face.open[&ty].1
+            ));
+        }
+    }
+    gaps
+}
+
+/// Whether `code` builds a value of `ty` from what it holds - a struct written out (`Type {`), a tuple
+/// (`Type(`) or a variant (`Type::`) - rather than only naming the type, which a function that reads one
+/// built by the library also does.
+fn builds(code: &str, ty: &str) -> bool {
+    code.match_indices(ty).any(|(at, _)| {
+        let before = code[..at].chars().next_back();
+        let after = &code[at + ty.len()..];
+        !before.is_some_and(is_identifier_char) && (after.starts_with(" {") || after.starts_with('(') || after.starts_with("::"))
+    })
+}
+
+/// What a program crate takes without a word on why every value is answered, and what the list says
+/// that is no longer so.
+fn program_gaps(krate: &str, face: &PublicFace, listed: &[(&str, &str, &str)]) -> Vec<String> {
+    let taken = taken_open_types(face);
+    let mut gaps = Vec::new();
+    for ty in &taken {
+        if !listed.iter().any(|(c, t, _)| *c == krate && t == ty) {
+            gaps.push(format!(
+                "{}: `{ty}` is taken by a public function of crates/{krate} and its caller writes its fields",
+                face.open[ty].1
+            ));
+        }
+    }
+    for (_, ty, _) in listed.iter().filter(|(c, _, _)| *c == krate) {
+        if !taken.contains(*ty) {
+            gaps.push(format!("OPEN_TYPES_TAKEN lists `{ty}` in crates/{krate}, which no public function there takes open"));
+        }
+    }
+    gaps
+}
+
+/// The shipped code of a crate: each file under `src` that is not compiled for tests alone, without its
+/// test items, its comments and literals blanked.
+fn crate_code(krate: &str) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    let mut stack = vec![repo_root().join("crates").join(krate).join("src")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+            let path = entry.expect("directory entry").path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if has_extension(&path, &["rs"]) {
+                let text = std::fs::read_to_string(&path).expect("source is readable");
+                files.push((rel(&path), text));
+            }
+        }
+    }
+    let test_only: BTreeSet<String> = files.iter().flat_map(|(path, text)| test_only_files(path, text)).collect();
+    files
+        .into_iter()
+        .filter(|(path, _)| !test_only.contains(path))
+        .map(|(path, text)| {
+            let code = rust_code_mask(&without_test_items(&path, &text));
+            (path, code)
+        })
+        .collect()
+}
+
+/// A public function panicking on a value its caller wrote is how the date library shipped toward
+/// publication: fourteen functions panicked on a date nobody had checked, a hand-built calendar
+/// overflowed the business-day walk, and a rewritten answer indexed past its steps (measured
+/// 2026-11-30). The cure is a type that holds an invariant keeping its fields private behind a checked
+/// constructor, and this holds it in place.
+///
+/// For the date library, which anyone calls, the proof is drawn: every public function is called in
+/// its property test, and every type a public function takes whose fields a caller writes is drawn
+/// there with any value. For the program's own crates, which only this program calls, each such type
+/// carries the reason every value is answered.
+#[test]
+fn no_public_function_trusts_a_value_its_caller_wrote() {
+    let test_path = repo_root().join(LIBRARY_PROPERTY_TEST);
+    let test_code = rust_code_mask(&std::fs::read_to_string(&test_path).unwrap_or_else(|e| panic!("{LIBRARY_PROPERTY_TEST}: {e}")));
+    let mut gaps = Vec::new();
+    let mut functions = 0;
+    let mut taken = 0;
+    for krate in LIBRARY_CRATES.iter().copied() {
+        let face = public_face(&crate_code(krate));
+        if krate == "dates" {
+            functions = face.functions.len();
+            taken = taken_open_types(&face).len();
+            gaps.extend(library_gaps(&face, &test_code));
+        } else {
+            gaps.extend(program_gaps(krate, &face, OPEN_TYPES_TAKEN));
+        }
+    }
+    // Canaries with literals: the library had 101 public functions and 18 open types its functions take
+    // when this was written. Far fewer means the scan stopped reading where they are.
+    assert!(functions >= 60, "H11 found only {functions} public functions in the date library - fix the scan rather than this number");
+    assert!(taken >= 10, "H11 found only {taken} open types the date library takes - fix the scan rather than this number");
+    assert!(
+        gaps.is_empty(),
+        "a public function could be handed a value its caller wrote, and nothing shows it answers every one. \
+         Make the fields private behind a checked constructor, or - for the date library - call the function and \
+         draw the type in {LIBRARY_PROPERTY_TEST}, or - for a program crate - list the type in OPEN_TYPES_TAKEN \
+         with why every value is answered:\n  {}",
+        gaps.join("\n  ")
+    );
+    println!("H11: {functions} public functions of the date library called, {taken} open types it takes drawn");
+}
+
+/// The canary of H11: a function the test does not call, a method whose type it does not name, an open
+/// type taken through a parameter, through `self` and through another type, one only handed out, one
+/// whose fields are private, and a stale entry - each read as it is.
+#[test]
+fn the_public_face_scan_finds_what_a_caller_could_write() {
+    let lib = "pub struct Open { pub n: u32 }\n\
+               pub struct Out { pub n: u32 }\n\
+               pub struct Inner(pub i64);\n\
+               pub struct Holder { pub inner: Inner }\n\
+               pub enum Payload { A(u32), B }\n\
+               pub enum Plain {\n    #[serde(rename = \"a\")]\n    A,\n    B,\n}\n\
+               pub struct Sealed { n: u32 }\n\
+               impl Sealed {\n    pub fn n(&self) -> u32 { self.n }\n}\n\
+               impl Payload {\n    pub fn size(&self) -> u32 { 0 }\n}\n\
+               impl std::fmt::Display for Open {\n    fn fmt(&self) {}\n}\n\
+               pub fn take(o: &Open, h: Holder) -> Out { todo() }\n\
+               pub(crate) fn hidden(o: Out) {}\n\
+               pub const fn free() {}\n";
+    let face = public_face(&[("crates/x/src/lib.rs".to_string(), lib.to_string())]);
+    let names: Vec<String> =
+        face.functions.iter().map(|(owner, name, _)| owner.as_ref().map_or(name.clone(), |ty| format!("{ty}::{name}"))).collect();
+    assert_eq!(names, ["Sealed::n", "Payload::size", "take", "free"], "the public functions were misread");
+    assert_eq!(
+        taken_open_types(&face).into_iter().collect::<Vec<_>>(),
+        ["Holder", "Inner", "Open", "Payload"],
+        "an open type taken through a parameter, `self` or another type was missed, or one handed out was taken"
+    );
+    // `Inner` is named here and not built, which is what a test that only reads one looks like.
+    let test = "fn t() { take(Open { n: 1 }, Holder { inner: i }); free(); let _: Inner; }";
+    let gaps = library_gaps(&face, test);
+    for expected in ["`Sealed::n` is called nowhere", "`Payload::size` is called nowhere", "`Inner` is taken", "`Payload` is taken"] {
+        assert!(gaps.iter().any(|gap| gap.contains(expected)), "missed {expected:?} in {gaps:?}");
+    }
+    assert_eq!(gaps.len(), 4, "more was reported than is there: {gaps:?}");
+    let listed = [("x", "Open", "r"), ("x", "Holder", "r"), ("x", "Inner", "r"), ("x", "Payload", "r"), ("x", "Out", "r")];
+    assert_eq!(
+        program_gaps("x", &face, &listed),
+        ["OPEN_TYPES_TAKEN lists `Out` in crates/x, which no public function there takes open"],
+        "a stale entry was not reported"
+    );
+    assert_eq!(program_gaps("x", &face, &listed[..3]).len(), 1, "an unlisted type was not reported");
+}
