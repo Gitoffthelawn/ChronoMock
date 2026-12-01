@@ -26,7 +26,9 @@ FILE_NAMES = {"win32": "chronomock_ffi.dll", "darwin": "libchronomock_ffi.dylib"
 def library_path():
     """The native build of the crate under test."""
     default = Path(__file__).resolve().parents[3] / "target" / "debug"
-    folder = Path(os.environ.get("CHRONOMOCK_LIB_DIR") or default)
+    # Resolved, so a folder named relative to the current one is loaded from there and not looked up
+    # elsewhere by the system's library search.
+    folder = Path(os.environ.get("CHRONOMOCK_LIB_DIR") or default).resolve()
     return folder / FILE_NAMES.get(sys.platform, "libchronomock_ffi.so")
 
 

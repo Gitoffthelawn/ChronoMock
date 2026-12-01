@@ -2844,13 +2844,19 @@ fn inherent_impls(code: &str) -> Vec<(usize, usize, String)> {
     blocks
 }
 
-/// `rest` after the qualifiers a public function may carry before `fn`.
+/// `rest` after the qualifiers a public function may carry before `fn`, the ABI of an `extern` among them
+/// (`extern "C"`). A crate's masked code holds the ABI as blanks, and a canary writes it out.
 fn without_fn_qualifiers(mut rest: &str) -> &str {
     loop {
         let before = rest;
         for qualifier in ["const ", "unsafe ", "async ", "extern "] {
             if let Some(after) = rest.strip_prefix(qualifier) {
                 rest = after.trim_start();
+                if qualifier == "extern "
+                    && let Some((_, after_abi)) = rest.strip_prefix('"').and_then(|abi| abi.split_once('"'))
+                {
+                    rest = after_abi.trim_start();
+                }
             }
         }
         if rest == before {
@@ -3153,6 +3159,7 @@ fn no_public_function_trusts_a_value_its_caller_wrote() {
     let mut gaps = Vec::new();
     let mut functions = 0;
     let mut taken = 0;
+    let mut exports = 0;
     for krate in LIBRARY_CRATES.iter().copied() {
         let face = public_face(&crate_code(krate));
         if krate == "dates" {
@@ -3160,9 +3167,12 @@ fn no_public_function_trusts_a_value_its_caller_wrote() {
             taken = taken_open_types(&face).len();
             gaps.extend(library_gaps(&face, &test_code));
         } else {
+            exports += if krate == "dates-ffi" { face.functions.len() } else { 0 };
             gaps.extend(program_gaps(krate, &face, OPEN_TYPES_TAKEN));
         }
     }
+    // The C interface's four functions are `extern "C"`: a scan that cannot read past the ABI reads none.
+    assert!(exports >= 4, "H11 found only {exports} public functions in the date library's C interface - fix the scan rather than this number");
     // Canaries with literals: the library had 101 public functions and 18 open types its functions take
     // when this was written. Far fewer means the scan stopped reading where they are.
     assert!(functions >= 60, "H11 found only {functions} public functions in the date library - fix the scan rather than this number");
@@ -3201,6 +3211,13 @@ fn the_public_face_scan_finds_what_a_caller_could_write() {
     let names: Vec<String> =
         face.functions.iter().map(|(owner, name, _)| owner.as_ref().map_or(name.clone(), |ty| format!("{ty}::{name}"))).collect();
     assert_eq!(names, ["Sealed::n", "Sealed::size", "Payload::size", "take", "free"], "the public functions were misread");
+    // A C export, with its ABI written out as here and blanked as in a crate's masked code.
+    let export = "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn exported(p: *const u8) {}\n";
+    for code in [export.to_string(), rust_code_mask(export)] {
+        let face = public_face(&[("crates/x/src/lib.rs".to_string(), code.clone())]);
+        let found: Vec<&str> = face.functions.iter().map(|(_, name, _)| name.as_str()).collect();
+        assert_eq!(found, ["exported"], "a C export was missed in {code:?}");
+    }
     assert_eq!(
         taken_open_types(&face).into_iter().collect::<Vec<_>>(),
         ["Holder", "Inner", "Open", "Payload"],

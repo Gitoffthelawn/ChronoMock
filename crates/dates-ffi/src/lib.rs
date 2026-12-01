@@ -12,8 +12,8 @@
 //!
 //! * [`chronomock_call`] reads `len` bytes of UTF-8 JSON at `request` and returns the answer, a JSON
 //!   document ended by a zero byte. JSON never holds a raw zero byte (serde writes a control character as
-//!   an escape), so the first zero is the end. The answer belongs to the caller until it hands it to
-//!   [`chronomock_free`], once.
+//!   an escape), so the first zero is the end. The caller reads the answer, writes nothing into it, and
+//!   hands it to [`chronomock_free`], once.
 //! * [`chronomock_free`] takes the answer back. It needs no length, so a binding cannot hand it a wrong
 //!   one - a length counted in UTF-16 units instead of bytes is an easy mistake in JavaScript.
 //! * [`chronomock_alloc`] and [`chronomock_dealloc`] give and take back room for a request. Only
@@ -46,7 +46,9 @@ use std::ptr::{null_mut, NonNull};
 /// # Safety
 ///
 /// `request` is null or points at `len` bytes the caller may read, which nothing changes until this
-/// returns. A non-null answer is freed with [`chronomock_free`], once, and with nothing else.
+/// returns. A non-null answer is read and not written: its one zero byte is its end, and
+/// [`chronomock_free`] finds its length by it. It is freed with [`chronomock_free`], once, and with nothing
+/// else.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn chronomock_call(request: *const u8, len: usize) -> *mut c_char {
     let bytes: &[u8] = if len == 0 {
@@ -76,12 +78,15 @@ fn answer(bytes: &[u8], call: fn(&str) -> String) -> Option<CString> {
 ///
 /// # Safety
 ///
-/// `answer` is null or a pointer [`chronomock_call`] returned that nothing has freed yet.
+/// `answer` is null or a pointer [`chronomock_call`] returned that nothing has freed yet, with nothing
+/// written into it since. The length of the memory given back is found again by the answer's zero byte,
+/// so a zero written earlier in it, or its last one overwritten, would give back memory of another size.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn chronomock_free(answer: *mut c_char) {
     if !answer.is_null() {
         // SAFETY: a non-null answer came from `CString::into_raw` in `chronomock_call`, and the caller
-        // frees it once. Its length is found again by its zero byte, the only one in it.
+        // frees it once. Its length is found again by its zero byte, the only one in it, because the
+        // caller writes nothing into it.
         drop(unsafe { CString::from_raw(answer) });
     }
 }
