@@ -125,7 +125,7 @@ impl CalcRefusal {
                 format!("zone {} is past the widest offset, 14:59 either side of UTC", crate::bias_label(*bias))
             }
             CalcRefusal::Now => format!(
-                "now cannot be read in the zone of this calculation - it lies outside the years this build computes on ({}..={})",
+                "now, read in the zone of this calculation, lies outside the years this build computes on ({}..={}) - give a present moment inside them",
                 crate::CIVIL_YEAR_MIN,
                 crate::CIVIL_YEAR_MAX
             ),

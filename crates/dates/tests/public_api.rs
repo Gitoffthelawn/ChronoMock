@@ -11,9 +11,11 @@
 //! into the fields the library leaves public. While the fields of a date and of a calendar were public,
 //! fourteen functions panicked on a value nobody had checked (measured 2026-11-30).
 //!
-//! `every_public_function_of_the_library_is_called_here` in `crates/cli/tests/hygiene.rs` holds this
+//! `no_public_function_trusts_a_value_its_caller_wrote` in `crates/cli/tests/hygiene.rs` holds this
 //! file to the library: a public function nobody calls here is red there, so a new one cannot ship
-//! unexamined.
+//! unexamined. A method counts there only when it is called with its type named
+//! (`Calendar::id(calendar)`), because `key`, `message`, `label` and `id` are each a method of several
+//! types, and a call through a value does not say which one it reached.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -38,8 +40,8 @@ use chronomock::calendar_file::{calendar_from_text, read_calendar};
 use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id, CatalogueError};
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap, parse_zone_to_bias};
 use chronomock::preset::{
-    calendar_for_market, duration_value, parameter_provenance, parse_preset, read_preset, ParamKind, ParamValue, Preset,
-    PresetError, PresetStage, Surface,
+    calendar_for_market, duration_value, parameter_provenance, parse_preset, read_preset, ParamKind, ParamValue, Parameter,
+    Preset, PresetError, PresetStage, Surface,
 };
 use chronomock::preset_catalogue::{
     preset_entry, BaseJson, CatalogueJson, ChoiceJson, MomentJson, ParameterJson, PresetEntryJson, StepJson, TimeModeJson,
@@ -335,32 +337,32 @@ fn a_preset_refusal() -> impl Strategy<Value = preset_catalogue::RefusedJson> {
 
 /// Everything an answer tells, read through its methods.
 fn read_answer(outcome: &EvalOutcome) {
-    let _ = (outcome.result(), outcome.base(), outcome.after_each(), outcome.result_bias());
-    let _ = (outcome.clamped(), outcome.calendar_reach());
+    let _ = (EvalOutcome::result(outcome), EvalOutcome::base(outcome), EvalOutcome::after_each(outcome));
+    let _ = (EvalOutcome::result_bias(outcome), EvalOutcome::clamped(outcome), EvalOutcome::calendar_reach(outcome));
 }
 
 /// The words of what a date lands on.
 fn read_marks(marks: Vec<Significance>) {
     for mark in marks {
-        let _ = (mark.key(), mark.label());
+        let _ = (Significance::key(&mark), Significance::label(&mark));
     }
 }
 
 /// Everything a holiday tells, its rule checked.
 fn read_holiday(holiday: &Holiday) {
-    let _ = (holiday.id(), holiday.name_en(), holiday.name_local(), holiday.valid_from(), holiday.valid_to(), holiday.source());
-    let _ = holiday.rule().check();
+    let _ = (Holiday::id(holiday), Holiday::name_en(holiday), Holiday::name_local(holiday), Holiday::valid_from(holiday));
+    let _ = (Holiday::valid_to(holiday), Holiday::source(holiday), HolidayRule::check(Holiday::rule(holiday)));
 }
 
 /// A calendar refusal says what kind of fault it is, and why.
 fn read_catalogue_refusal(e: &CatalogueError) {
-    assert!(!e.message().is_empty(), "a refusal with no sentence");
-    let _ = e.kind();
+    assert!(!CatalogueError::message(e).is_empty(), "a refusal with no sentence");
+    let _ = CatalogueError::kind(e);
 }
 
 /// A preset refusal says why, and the code a command ends with for it.
 fn read_preset_refusal(e: &PresetError) {
-    let _ = (e.exit_code(), e.message());
+    let _ = (PresetError::exit_code(e), PresetError::message(e));
 }
 
 /// A preset refusal, with any sentence - `PresetError` is a public enum, so a caller builds it whole.
@@ -374,22 +376,25 @@ fn a_preset_refusal_of_any_words() -> impl Strategy<Value = PresetError> {
 
 /// A refusal of the calculator says which failure it is, and why, whatever words it carries.
 fn read_calc_refusal(refusal: &CalcRefusal) {
-    assert!(refusal.key().starts_with("calc."), "{refusal:?} is keyed {}", refusal.key());
-    let _ = (refusal.message("pass --calendar"), refusal.message(""));
+    let key = CalcRefusal::key(refusal);
+    assert!(key.starts_with("calc."), "{refusal:?} is keyed {key}");
+    let _ = (CalcRefusal::message(refusal, "pass --calendar"), CalcRefusal::message(refusal, ""));
 }
 
 /// Everything a computed moment tells, read through its methods, and its document written.
 fn read_moment_answer(moment: &MomentAnswer) {
-    let _ = (moment.moment(), moment.today(), moment.calendar(), moment.calendar_from_market(), moment.preset(), moment.format());
-    read_answer(moment.outcome());
-    let document = moment.document();
+    let _ = (MomentAnswer::moment(moment), MomentAnswer::today(moment), MomentAnswer::calendar(moment));
+    let _ = (MomentAnswer::calendar_from_market(moment), MomentAnswer::preset(moment), MomentAnswer::format(moment));
+    read_answer(MomentAnswer::outcome(moment));
+    let document = MomentAnswer::document(moment);
     assert!(document.starts_with(r#"{"schema":"chronomock.calc/1""#), "{document}");
 }
 
 /// Everything the readings of a date tell, and their document written.
 fn read_analysis_answer(analysis: &AnalysisAnswer) {
-    let _ = (analysis.analysis().is_ambiguous(), analysis.date(), analysis.now(), analysis.zone_bias_min(), analysis.calendar());
-    let document = analysis.document();
+    let _ = (DateAnalysis::is_ambiguous(AnalysisAnswer::analysis(analysis)), AnalysisAnswer::date(analysis));
+    let _ = (AnalysisAnswer::now(analysis), AnalysisAnswer::zone_bias_min(analysis), AnalysisAnswer::calendar(analysis));
+    let document = AnalysisAnswer::document(analysis);
     assert!(document.starts_with(r#"{"schema":"chronomock.calc/1""#), "{document}");
 }
 
@@ -650,13 +655,12 @@ proptest! {
     ) {
         match CivilDateTime::new(year, month, day, hour, minute, second) {
             Ok(date) => {
-                prop_assert_eq!(
-                    (date.year(), date.month(), date.day(), date.hour(), date.minute(), date.second()),
-                    (year, month, day, hour, minute, second)
-                );
-                prop_assert_eq!(parse_civil_datetime(&date.to_iso()), Ok(date));
+                let fields = (CivilDateTime::year(&date), CivilDateTime::month(&date), CivilDateTime::day(&date));
+                let time = (CivilDateTime::hour(&date), CivilDateTime::minute(&date), CivilDateTime::second(&date));
+                prop_assert_eq!((fields, time), ((year, month, day), (hour, minute, second)));
+                prop_assert_eq!(parse_civil_datetime(&CivilDateTime::to_iso(&date)), Ok(date));
             }
-            Err(refusal) => prop_assert!(!refusal.is_empty()),
+            Err(refusal) => prop_assert!(!refusal.to_string().is_empty()),
         }
     }
 
@@ -666,7 +670,7 @@ proptest! {
         date in a_date(), today in a_date(), bias in any_bias(), calendar in a_calendar(),
         mask in any_text(), count in any_count(), year in any_year(), instant in any::<i64>(),
     ) {
-        let _ = (date.to_iso(), date.to_filetime_utc(bias), date.at_midnight(), formats(&date, bias));
+        let _ = (CivilDateTime::to_filetime_utc(&date, bias), CivilDateTime::at_midnight(&date), formats(&date, bias));
         let _ = format_with_mask(&date, &mask);
         let _ = (metadata(&date, &today), date_text(&date));
         read_marks(significance(&date, bias, calendar.as_ref()));
@@ -674,10 +678,15 @@ proptest! {
         let _ = (filetime_utc_to_wall(instant, bias), bias_label(bias), zone_bias_in_range(bias), civil_year_in_band(year));
         if let Some(calendar) = &calendar {
             let _ = (holiday_on(&date, calendar), is_business_day(&date, calendar), outdated(calendar, &today, &date));
-            let _ = (nearest_business_day(&date, true, calendar), nearest_business_day(&date, false, calendar));
-            let _ = (add_business_days(&date, count, calendar), calendar.judges_year(year));
-            let _ = (calendar.id(), calendar.country(), calendar.weekend(), calendar.observed(), calendar.valid_from(), calendar.law_as_of());
-            calendar.holidays().iter().for_each(read_holiday);
+            let walks = [nearest_business_day(&date, true, calendar), nearest_business_day(&date, false, calendar)];
+            for day in walks.into_iter().chain([add_business_days(&date, count, calendar)]).flatten() {
+                // A date the library hands back is one it can take: a walk does not leave the year band.
+                prop_assert!(civil_year_in_band(CivilDateTime::year(&day)), "a walk from {:?} reached {:?}", date, day);
+            }
+            let _ = Calendar::judges_year(calendar, year);
+            let _ = (Calendar::id(calendar), Calendar::country(calendar), Calendar::weekend(calendar), Calendar::observed(calendar));
+            let _ = (Calendar::valid_from(calendar), Calendar::law_as_of(calendar));
+            Calendar::holidays(calendar).iter().for_each(read_holiday);
         }
     }
 
@@ -690,9 +699,9 @@ proptest! {
         for step in &steps {
             let _ = (fixed_shift_ticks(step), step_instant(instant, bias, step));
             let _ = match step {
-                Step::Shift { unit, .. } => unit.name(),
-                Step::Snap(target) => target.label(),
-                Step::Nearest(target) => target.label(),
+                Step::Shift { unit, .. } => Unit::name(unit),
+                Step::Snap(target) => SnapTarget::label(target),
+                Step::Nearest(target) => NearestTarget::label(target),
                 Step::SetTime { .. } | Step::Zone(_) => "",
             };
         }
@@ -717,7 +726,8 @@ proptest! {
         now in a_date(), zone in prop::option::of(any_bias()), calendar in a_calendar(), written in any::<bool>(),
     ) {
         for (reading, _) in &readings {
-            let _ = (reading_shows_time(*reading, written), reading.key(), reading.label(), reading.is_instant());
+            let _ = (reading_shows_time(*reading, written), DateReading::key(reading), DateReading::label(reading));
+            let _ = DateReading::is_instant(reading);
         }
         let analysis = DateAnalysis { readings };
         let _ = (analysis.is_ambiguous(), calc_analysis_json(&analysis, &input, &now, zone, calendar.as_ref()));
@@ -734,7 +744,7 @@ proptest! {
         let _ = (parse_zone_to_bias(&text), is_valid_catalogue_id(&text), calendar_for_market(Some(&text)));
         let _ = (calendar_from_text(&text), read_calendar(&text, &other, &other), check_declared_id("calendar", &other, &text, &other));
         let _ = (parse_preset(&text), read_preset(&text, &other, &other), duration_value(&other, amount, &text));
-        let _ = (Surface::Calculator.takes(&text), Surface::Substitution.takes(&text));
+        let _ = (Surface::takes(Surface::Calculator, &text), Surface::takes(Surface::Substitution, &text));
         let calendar = calendar_entry(other.clone(), &other, || Ok(text.clone()));
         let preset = preset_entry(other.clone(), &other, || Ok(text.clone()));
         let _ = CalendarCatalogueJson::new(other.clone(), calendar.ok().into_iter().collect(), Vec::new());
@@ -769,12 +779,13 @@ proptest! {
         now in a_date(), bias in any_bias(), calendar in a_calendar(), substitution in any::<bool>(),
         drawn in prop::collection::vec(a_param_value(), 3),
     ) {
-        let _ = (preset.id(), preset.name_en(), preset.explains_en(), preset.names(), preset.explanations(), preset.applies_to());
-        let _ = (preset.time_mode(), preset.market(), calendar_for_market(preset.market()));
+        let _ = (Preset::id(&preset), Preset::name_en(&preset), Preset::explains_en(&preset), Preset::names(&preset));
+        let _ = (Preset::explanations(&preset), Preset::applies_to(&preset), Preset::time_mode(&preset));
+        let _ = (Preset::market(&preset), calendar_for_market(preset.market()));
         let mut given = HashMap::new();
         let mut any_values = HashMap::new();
-        for ((parameter, (date, duration, variant, text, odd)), drawn) in preset.parameters().iter().zip(values).zip(drawn) {
-            let _ = (parameter.id(), parameter.kind().name(), parameter.labels());
+        for ((parameter, (date, duration, variant, text, odd)), drawn) in Preset::parameters(&preset).iter().zip(values).zip(drawn) {
+            let _ = (Parameter::id(parameter), ParamKind::name(Parameter::kind(parameter)), Parameter::labels(parameter));
             // One in eight is left out, so the default or the hint fills it, and one in eight is any text.
             let value = match (odd, parameter.kind()) {
                 (0, _) => continue,
@@ -788,8 +799,8 @@ proptest! {
         }
         let _ = parameter_provenance(preset.parameters(), &given, &any_values);
         let surface = if substitution { Surface::Substitution } else { Surface::Calculator };
-        let Ok(preset) = preset.for_surface(surface) else { return Ok(()) };
-        match preset.fill(&given, target) {
+        let Ok(preset) = Preset::for_surface(preset, surface) else { return Ok(()) };
+        match Preset::fill(&preset, &given, target) {
             Ok((filled, expr)) => {
                 let _ = parameter_provenance(preset.parameters(), &given, &filled);
                 let _ = eval(&expr, &EvalContext { now, zone_bias_min: bias, calendar: calendar.as_ref() });
@@ -823,8 +834,8 @@ proptest! {
     #[test]
     fn a_refusal_of_any_words_is_said(refusal in a_calc_refusal(), e in an_eval_error(), hint in any_text()) {
         read_calc_refusal(&refusal);
-        prop_assert!(e.key().starts_with("calc."));
-        let _ = e.message(&hint);
+        prop_assert!(EvalError::key(&e).starts_with("calc."));
+        let _ = EvalError::message(&e, &hint);
     }
 
     /// A request with any value in each field is answered or refused, through the built-in catalogue and

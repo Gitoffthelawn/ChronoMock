@@ -6637,9 +6637,9 @@
     "name": "r4-18 d5 market ignored",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
-        "from": "    let Some(loaded) = load_market_calendar(preset.id(), preset.market()) else {",
-        "to": "    let Some(loaded) = load_market_calendar(preset.id(), None) else {"
+        "file": "crates/dates/src/calc_request.rs",
+        "from": "    let Some(id) = calendar_for_market(preset.market()) else {",
+        "to": "    let Some(id) = calendar_for_market(None) else {"
       }
     ],
     "runner": "rust",
@@ -6657,9 +6657,9 @@
     "name": "r4-18 d5 market wins over the flag",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
-        "from": "    if calendar.is_some() {\n        return Ok(String::new());\n    }\n",
-        "to": ""
+        "file": "crates/dates/src/calc_request.rs",
+        "from": "let from_market = calendar.is_none() && adopt_market_calendar(&preset, &mut calendar, catalogue)?;",
+        "to": "let from_market = adopt_market_calendar(&preset, &mut calendar, catalogue)?;"
       }
     ],
     "runner": "rust",
@@ -6678,8 +6678,8 @@
     "edits": [
       {
         "file": "crates/cli/src/calc.rs",
-        "from": "    Ok(line)\n}",
-        "to": "    let _ = line;\n    Ok(String::new())\n}"
+        "from": "let implied = match m.calendar().filter(|_| m.calendar_from_market()) {",
+        "to": "let implied = match m.calendar().filter(|_| false) {"
       }
     ],
     "runner": "rust",
@@ -8745,9 +8745,9 @@
     "name": "r4-4a N31 today in the result zone",
     "edits": [
       {
-        "file": "crates/cli/src/calc.rs",
-        "from": "let today = match civil_at(now_utc, outcome.result_bias()) {",
-        "to": "let today = match civil_at(now_utc, zone_bias) {"
+        "file": "crates/dates/src/calc_request.rs",
+        "from": "let today = request.now_utc.rezoned(0, outcome.result_bias()).ok_or(CalcRefusal::Now)?;",
+        "to": "let today = request.now_utc.rezoned(0, request.zone_bias_min).ok_or(CalcRefusal::Now)?;"
       }
     ],
     "runner": "rust",
@@ -16571,8 +16571,8 @@
     "edits": [
       {
         "file": "crates/cli/src/calc.rs",
-        "from": "format!(\"chrono calc: {e} (calc.calendar_not_found)\")",
-        "to": "format!(\"chrono calc: {e}\")"
+        "from": "(format!(\"chrono calc: {m} (calc.calendar_not_found)\"), 1)",
+        "to": "(format!(\"chrono calc: {m}\"), 1)"
       }
     ],
     "runner": "rust",

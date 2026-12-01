@@ -532,9 +532,13 @@ pub fn nearest_business_day(
     let step = if forward { 1 } else { -1 };
     let mut d = days(from.year, from.month, from.day);
     let first = cal.first_day();
+    let band = year_band_days();
     // One cache for the whole roll, as in `add_business_days`: it was rebuilt for every day looked at.
     let mut off = OffDays::new(cal);
     for _ in 0..DEGENERATE_GAP_DAYS {
+        if !band.contains(&d) {
+            return Err(BusinessDayLimit::OutsideYearBand);
+        }
         // Before the weekend test, because the weekend is one of the rules this calendar has no source
         // for before its first year.
         if first.is_some_and(|f| d < f) {
@@ -572,6 +576,15 @@ pub enum BusinessDayLimit {
     /// rules for. Counting on with today's rules there is the wrong answer the calendar was limited to
     /// stop (R4-S20).
     BeforeCalendar,
+    /// The walk would step past the first or the last day of the years this library computes on
+    /// ([`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`]). It used to hand back a date a year past
+    /// the band, which every other way of building one refuses.
+    OutsideYearBand,
+}
+
+/// The first and the last day of the year band, as day counts: no walk steps past either.
+fn year_band_days() -> std::ops::RangeInclusive<i64> {
+    days(crate::CIVIL_YEAR_MIN, 1, 1)..=days(crate::CIVIL_YEAR_MAX, 12, 31)
 }
 
 /// How many days `law_as_of` may lie behind today before a date after it is treated as possibly
@@ -624,11 +637,15 @@ pub fn add_business_days(
     // the calendar's first year: `+1bd` from the last day before it is a question the calendar can
     // answer, `-1bd` from its first working day is not. One comparison of two integers per step.
     let first = cal.first_day();
+    let band = year_band_days();
     // One cache for the whole walk: it is rebuilt when the walk crosses into another year, so the
     // holiday rules are evaluated about once per 365 steps instead of once per step.
     let mut off = OffDays::new(cal);
     while remaining > 0 {
         d += step;
+        if !band.contains(&d) {
+            return Err(BusinessDayLimit::OutsideYearBand);
+        }
         if first.is_some_and(|f| d < f) {
             return Err(BusinessDayLimit::BeforeCalendar);
         }
@@ -1292,6 +1309,26 @@ mod tests {
         assert_eq!(add_business_days(&dt(2026, 1, 5), -1, &cal), Ok(dt(2026, 1, 2)));
     }
 
+    /// A walk never leaves the years this library computes on: a step past the last day of the band or
+    /// before its first is refused, where it used to hand back a date in a year no other way of building
+    /// one lets in. 262143-12-31 is a Tuesday and -262143-01-01 a Thursday (the calendar repeats every
+    /// 400 years, so they fall as 2143-12-31 and 2257-01-01 do).
+    #[test]
+    fn a_walk_out_of_the_year_band_is_refused() {
+        let cal = us(Observed::SunToMon);
+        let (last, first) = (dt(crate::CIVIL_YEAR_MAX, 12, 31), dt(crate::CIVIL_YEAR_MIN, 1, 1));
+        assert_eq!(add_business_days(&last, 1, &cal), Err(BusinessDayLimit::OutsideYearBand));
+        assert_eq!(add_business_days(&first, -1, &cal), Err(BusinessDayLimit::OutsideYearBand));
+        // Inside the band the walks answer as before.
+        assert_eq!(add_business_days(&last, -1, &cal), Ok(dt(crate::CIVIL_YEAR_MAX, 12, 30)));
+        assert_eq!(add_business_days(&first, 1, &cal), Ok(dt(crate::CIVIL_YEAR_MIN, 1, 2)));
+        let tuesday_off = Calendar { weekend: vec![0, 2, 6], ..us(Observed::SunToMon) };
+        assert_eq!(nearest_business_day(&last, true, &tuesday_off), Err(BusinessDayLimit::OutsideYearBand));
+        assert_eq!(nearest_business_day(&last, false, &tuesday_off), Ok(dt(crate::CIVIL_YEAR_MAX, 12, 30)));
+        let thursday_off = Calendar { weekend: vec![0, 4, 6], ..us(Observed::SunToMon) };
+        assert_eq!(nearest_business_day(&first, false, &thursday_off), Err(BusinessDayLimit::OutsideYearBand));
+    }
+
     /// A roll judges the day it starts on, so a date before the range is refused even on a weekday, and
     /// rolling back from the first day of the range is refused when it has to step out of it.
     #[test]
@@ -1398,6 +1435,8 @@ mod tests {
                     Err(BusinessDayLimit::BeforeCalendar) => {
                         prop_assert!(!too_many && n != 0 && cal.valid_from.is_some());
                     }
+                    // A start in 1850..=2250 is thousands of years from either end of the band.
+                    Err(BusinessDayLimit::OutsideYearBand) => prop_assert!(false, "{:?} + {}bd left the year band", from, n),
                     Ok(day) => {
                         prop_assert!(!too_many);
                         prop_assert!(

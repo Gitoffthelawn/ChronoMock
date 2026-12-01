@@ -2339,56 +2339,12 @@ fn prose_uses_a_flat_hyphen_and_no_semicolons() {
         if is_this_file(path) {
             continue;
         }
-        let markdown = has_extension(path, &["md"]);
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        let mut in_fence = false;
-        for (number, line) in text.lines().enumerate() {
-            if markdown && line.trim_start().starts_with("```") {
-                in_fence = !in_fence;
-                continue;
-            }
-            // A code example in a Rust doc comment is code, not prose - rule 13 leaves code blocks out.
-            let doc = line.trim_start().strip_prefix("///").or_else(|| line.trim_start().strip_prefix("//!"));
-            if !markdown && let Some(doc) = doc {
-                if doc.trim_start().starts_with("```") {
-                    in_fence = !in_fence;
-                    continue;
-                }
-                if in_fence {
-                    continue;
-                }
-            }
-            let prose = if markdown {
-                !in_fence && !line.starts_with("    ")
-            } else {
-                is_comment(line)
-            };
-            if !prose {
-                continue;
-            }
-            for (bad, what) in [('\u{2014}', "an em dash"), ('\u{2013}', "an en dash")] {
-                if line.contains(bad) {
-                    offenders.push(format!("{}:{} has {what}", rel(path), number + 1));
-                }
-            }
-            // A semicolon inside inline code, a URL or an XML entity is not prose.
-            let mut outside_code = String::new();
-            let mut inside = false;
-            for c in line.chars() {
-                if c == '`' {
-                    inside = !inside;
-                } else if !inside {
-                    outside_code.push(c);
-                }
-            }
-            let entities = outside_code.matches('&').count();
-            let semicolons = outside_code.matches(';').count();
-            if semicolons > entities && !outside_code.contains("http") {
-                semicolons_in_prose += 1;
-                offenders.push(format!("{}:{} has a semicolon in prose", rel(path), number + 1));
-            }
+        for (number, what) in prose_faults(&text, has_extension(path, &["md"])) {
+            semicolons_in_prose += usize::from(what == SEMICOLON_IN_PROSE);
+            offenders.push(format!("{}:{number} {what}", rel(path)));
         }
     }
     assert!(files.len() >= 60, "the punctuation scan read only {} files", files.len());
@@ -2412,6 +2368,79 @@ fn prose_uses_a_flat_hyphen_and_no_semicolons() {
          {offenders:?}"
     );
     println!("punctuation scan: {} files, {semicolons_in_prose} semicolons in prose", files.len());
+}
+
+const SEMICOLON_IN_PROSE: &str = "has a semicolon in prose";
+
+/// The lines of one file that break rule 13, numbered from 1, each with what it has. Prose is Markdown
+/// outside its code (fenced and indented), and in any other file the comments, without a code example
+/// in a Rust doc comment. Such an example ends with its doc block, closed or not: a fence left open on
+/// one item used to hide the comments of every item after it.
+fn prose_faults(text: &str, markdown: bool) -> Vec<(usize, &'static str)> {
+    let mut faults = Vec::new();
+    let mut in_fence = false;
+    for (number, line) in text.lines().enumerate() {
+        if markdown && line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        // A code example in a Rust doc comment is code, not prose - rule 13 leaves code blocks out.
+        let doc = line.trim_start().strip_prefix("///").or_else(|| line.trim_start().strip_prefix("//!"));
+        // The doc block ends at the first line that is not one, and an example left open ends with it.
+        if !markdown && doc.is_none() {
+            in_fence = false;
+        }
+        if !markdown && let Some(doc) = doc {
+            if doc.trim_start().starts_with("```") {
+                in_fence = !in_fence;
+                continue;
+            }
+            if in_fence {
+                continue;
+            }
+        }
+        let prose = if markdown {
+            !in_fence && !line.starts_with("    ")
+        } else {
+            is_comment(line)
+        };
+        if !prose {
+            continue;
+        }
+        for (bad, what) in [('\u{2014}', "has an em dash"), ('\u{2013}', "has an en dash")] {
+            if line.contains(bad) {
+                faults.push((number + 1, what));
+            }
+        }
+        // A semicolon inside inline code, a URL or an XML entity is not prose.
+        let mut outside_code = String::new();
+        let mut inside = false;
+        for c in line.chars() {
+            if c == '`' {
+                inside = !inside;
+            } else if !inside {
+                outside_code.push(c);
+            }
+        }
+        let entities = outside_code.matches('&').count();
+        let semicolons = outside_code.matches(';').count();
+        if semicolons > entities && !outside_code.contains("http") {
+            faults.push((number + 1, SEMICOLON_IN_PROSE));
+        }
+    }
+    faults
+}
+
+/// The canary of rule 13's scan: a fence left open in one doc block does not hide the next block, a
+/// closed fence keeps its code out, and Markdown fences hold across lines.
+#[test]
+fn a_code_fence_left_open_in_a_doc_comment_ends_with_its_block() {
+    let open = "/// ```\n/// let a = 1;\nfn first() {}\n/// Bad; prose.\nfn second() {}\n";
+    assert_eq!(prose_faults(open, false), [(4, SEMICOLON_IN_PROSE)], "the second item's comment went unread");
+    let closed = "/// ```\n/// let a = 1;\n/// ```\n/// Prose.\nfn f() {}\n";
+    assert_eq!(prose_faults(closed, false), [], "code in a doc example was read as prose");
+    let markdown = "```\na; b\n\nc; d\n```\nprose; here\n";
+    assert_eq!(prose_faults(markdown, true), [(6, SEMICOLON_IN_PROSE)], "a Markdown fence was misread");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2890,17 +2919,14 @@ fn taken_open_types(face: &PublicFace) -> BTreeSet<String> {
 }
 
 /// What the date library's property test leaves out: a public function it does not call - a method
-/// counts only with its type named there too - and a type a public function takes, with fields a
-/// caller writes, that it does not build with values of its own.
+/// counts only when called with its type named (`Type::name(`), see [`calls_method`] - and a type a
+/// public function takes, with fields a caller writes, that it does not build with values of its own.
 fn library_gaps(face: &PublicFace, test_code: &str) -> Vec<String> {
     let mut gaps = Vec::new();
     for (owner, name, place) in &face.functions {
         let called = match owner {
             None => calls(test_code, name),
-            Some(ty) => {
-                (test_code.contains(&format!(".{name}(")) || test_code.contains(&format!("::{name}(")))
-                    && contains_word(test_code, ty)
-            }
+            Some(ty) => calls_method(test_code, ty, name),
         };
         if !called {
             let what = owner.as_ref().map_or_else(|| name.clone(), |ty| format!("{ty}::{name}"));
@@ -2919,15 +2945,113 @@ fn library_gaps(face: &PublicFace, test_code: &str) -> Vec<String> {
     gaps
 }
 
+/// Whether `code` calls the method `name` of `ty` written as `Type::name(` - the one way a call names the
+/// type it is on. A call through a value (`x.name(`) does not count: `key`, `message`, `label` and `id`
+/// are each a method of several types in the library, so `x.key()` beside the type's name somewhere in
+/// the file proved nothing about which one was called (the first version of H11 took it).
+fn calls_method(code: &str, ty: &str, name: &str) -> bool {
+    let call = format!("{ty}::{name}(");
+    code.match_indices(&call).any(|(at, _)| !code[..at].chars().next_back().is_some_and(is_identifier_char))
+}
+
 /// Whether `code` builds a value of `ty` from what it holds - a struct written out (`Type {`), a tuple
-/// (`Type(`) or a variant (`Type::`) - rather than only naming the type, which a function that reads one
-/// built by the library also does.
+/// (`Type(`) or a variant (`Type::Variant`) - rather than only naming the type, which a function that
+/// reads one built by the library also does. A pattern names a variant and builds nothing, and neither
+/// does a return type (`-> Type {`) or a method called with its type named (`Type::name(`), so the
+/// patterns go first ([`without_patterns`]) and a variant has to start with a capital.
 fn builds(code: &str, ty: &str) -> bool {
+    let code = without_patterns(code);
     code.match_indices(ty).any(|(at, _)| {
-        let before = code[..at].chars().next_back();
+        let before = &code[..at];
         let after = &code[at + ty.len()..];
-        !before.is_some_and(is_identifier_char) && (after.starts_with(" {") || after.starts_with('(') || after.starts_with("::"))
+        let variant = after.strip_prefix("::").and_then(|rest| rest.chars().next()).is_some_and(|c| c.is_ascii_uppercase());
+        !before.chars().next_back().is_some_and(is_identifier_char)
+            && !before.trim_end().ends_with("->")
+            && (after.starts_with(" {") || after.starts_with('(') || variant)
     })
+}
+
+/// `code` with each pattern blanked to spaces, as far as text shows one: an arm of a `match` up to its
+/// `=>`, what a `let` binds up to its `=` (or the `;` of a bare declaration), and what `matches!` tests.
+/// Lines stay where they were. Read for formatted code: an arm starts after a `,`, a `{` or a block that
+/// closed on an earlier line. A weight in `prop_oneof!` (`4 => strategy`) reads as an arm, which blanks
+/// only the weight.
+fn without_patterns(code: &str) -> String {
+    let mut chars: Vec<char> = code.chars().collect();
+    let mut blank = Vec::new();
+    for at in 0..chars.len().saturating_sub(1) {
+        if chars[at] == '=' && chars[at + 1] == '>' {
+            blank.push((arm_start(&chars, at), at));
+        }
+        let word_starts = at == 0 || !is_identifier_char(chars[at - 1]);
+        if word_starts && chars[at..].starts_with(&['l', 'e', 't', ' ']) {
+            blank.push((at + 4, let_pattern_end(&chars, at + 4)));
+        }
+        if word_starts && chars[at..].starts_with(&['m', 'a', 't', 'c', 'h', 'e', 's', '!', '(']) {
+            blank.push(matches_pattern(&chars, at + 9));
+        }
+    }
+    for (from, to) in blank {
+        chars[from..to].iter_mut().filter(|c| **c != '\n').for_each(|c| *c = ' ');
+    }
+    chars.into_iter().collect()
+}
+
+/// Where the arm whose `=>` stands at `arrow` begins: walking back over its pattern, past brackets it
+/// opened and closed itself, to the `,` or `{` before it, or to a line that ended the arm before.
+fn arm_start(chars: &[char], arrow: usize) -> usize {
+    let mut depth = 0usize;
+    let mut at = arrow;
+    while at > 0 {
+        match chars[at - 1] {
+            ')' | ']' | '}' => depth += 1,
+            '(' | '[' | '{' if depth == 0 => break,
+            '(' | '[' | '{' => depth -= 1,
+            ',' if depth == 0 => break,
+            '\n' if depth == 0 => {
+                let before = chars[..at - 1].iter().rev().find(|c| !c.is_whitespace());
+                if before.is_none_or(|c| matches!(c, ',' | '{' | '}' | ';')) {
+                    break;
+                }
+            }
+            _ => {}
+        }
+        at -= 1;
+    }
+    at
+}
+
+/// Where the pattern of a `let` that starts at `from` ends: its `=` (not `==`, `=>`, `<=`, `>=`, `!=`
+/// or the `..=` of a range), or the `;` of a declaration without a value, outside any bracket.
+fn let_pattern_end(chars: &[char], from: usize) -> usize {
+    let mut depth = 0usize;
+    for at in from..chars.len() {
+        let (before, after) = (chars[at - 1], chars.get(at + 1).copied().unwrap_or(' '));
+        match chars[at] {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ';' if depth == 0 => return at,
+            '=' if depth == 0 && !matches!(before, '=' | '<' | '>' | '!' | '.') && !matches!(after, '=' | '>') => return at,
+            _ => {}
+        }
+    }
+    chars.len()
+}
+
+/// The pattern of a `matches!` whose arguments start at `from`: after its first comma, to its `)`.
+fn matches_pattern(chars: &[char], from: usize) -> (usize, usize) {
+    let mut depth = 0usize;
+    let mut comma = None;
+    for (at, c) in chars.iter().enumerate().skip(from) {
+        match *c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' if depth == 0 => return (comma.unwrap_or(at), at),
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 && comma.is_none() => comma = Some(at + 1),
+            _ => {}
+        }
+    }
+    (chars.len(), chars.len())
 }
 
 /// What a program crate takes without a word on why every value is answered, and what the list says
@@ -3020,9 +3144,10 @@ fn no_public_function_trusts_a_value_its_caller_wrote() {
     println!("H11: {functions} public functions of the date library called, {taken} open types it takes drawn");
 }
 
-/// The canary of H11: a function the test does not call, a method whose type it does not name, an open
-/// type taken through a parameter, through `self` and through another type, one only handed out, one
-/// whose fields are private, and a stale entry - each read as it is.
+/// The canary of H11: a function the test does not call, a method called only through a value while
+/// another type's method of the same name is called with its type, an open type taken through a
+/// parameter, through `self` and through another type, one only handed out, one whose fields are
+/// private, one the test only matches or returns, and a stale entry - each read as it is.
 #[test]
 fn the_public_face_scan_finds_what_a_caller_could_write() {
     let lib = "pub struct Open { pub n: u32 }\n\
@@ -3032,7 +3157,7 @@ fn the_public_face_scan_finds_what_a_caller_could_write() {
                pub enum Payload { A(u32), B }\n\
                pub enum Plain {\n    #[serde(rename = \"a\")]\n    A,\n    B,\n}\n\
                pub struct Sealed { n: u32 }\n\
-               impl Sealed {\n    pub fn n(&self) -> u32 { self.n }\n}\n\
+               impl Sealed {\n    pub fn n(&self) -> u32 { self.n }\n    pub fn size(&self) -> u32 { 0 }\n}\n\
                impl Payload {\n    pub fn size(&self) -> u32 { 0 }\n}\n\
                impl std::fmt::Display for Open {\n    fn fmt(&self) {}\n}\n\
                pub fn take(o: &Open, h: Holder) -> Out { todo() }\n\
@@ -3041,19 +3166,26 @@ fn the_public_face_scan_finds_what_a_caller_could_write() {
     let face = public_face(&[("crates/x/src/lib.rs".to_string(), lib.to_string())]);
     let names: Vec<String> =
         face.functions.iter().map(|(owner, name, _)| owner.as_ref().map_or(name.clone(), |ty| format!("{ty}::{name}"))).collect();
-    assert_eq!(names, ["Sealed::n", "Payload::size", "take", "free"], "the public functions were misread");
+    assert_eq!(names, ["Sealed::n", "Sealed::size", "Payload::size", "take", "free"], "the public functions were misread");
     assert_eq!(
         taken_open_types(&face).into_iter().collect::<Vec<_>>(),
         ["Holder", "Inner", "Open", "Payload"],
         "an open type taken through a parameter, `self` or another type was missed, or one handed out was taken"
     );
-    // `Inner` is named here and not built, which is what a test that only reads one looks like.
-    let test = "fn t() { take(Open { n: 1 }, Holder { inner: i }); free(); let _: Inner; }";
+    // `Inner` is named and returned, not built, which is what a test that only reads one looks like.
+    // `Payload` is only matched, and its `size` only called through a value, beside `Sealed::size`.
+    let test = "fn t() {\n    take(Open { n: 1 }, Holder { inner: i });\n    free();\n    let _: Inner;\n    \
+                Sealed::size(&s);\n    let n = p.size() + s.n();\n    match p {\n        Payload::A(_) => 0,\n        \
+                Payload::B => 1,\n    };\n    if let Payload::A(n) = p {}\n    let _ = matches!(p, Payload::B);\n}\n\
+                fn i() -> Inner { todo() }\n";
     let gaps = library_gaps(&face, test);
     for expected in ["`Sealed::n` is called nowhere", "`Payload::size` is called nowhere", "`Inner` is taken", "`Payload` is taken"] {
         assert!(gaps.iter().any(|gap| gap.contains(expected)), "missed {expected:?} in {gaps:?}");
     }
     assert_eq!(gaps.len(), 4, "more was reported than is there: {gaps:?}");
+    let built = format!("{test}fn u() {{ let p = Payload::A(1); Payload::size(&p); Sealed::n(&s); }}");
+    let gaps = library_gaps(&face, &built);
+    assert!(gaps.len() == 1 && gaps[0].contains("`Inner` is taken"), "a value built or a method called with its type was missed: {gaps:?}");
     let listed = [("x", "Open", "r"), ("x", "Holder", "r"), ("x", "Inner", "r"), ("x", "Payload", "r"), ("x", "Out", "r")];
     assert_eq!(
         program_gaps("x", &face, &listed),
@@ -3061,6 +3193,36 @@ fn the_public_face_scan_finds_what_a_caller_could_write() {
         "a stale entry was not reported"
     );
     assert_eq!(program_gaps("x", &face, &listed[..3]).len(), 1, "an unlisted type was not reported");
+}
+
+/// The canary of what H11 counts as building a value: a variant, a struct and a tuple built anywhere an
+/// expression goes - after a `=>` too - and none of them where a pattern, a return type or a method
+/// call only names them.
+#[test]
+fn a_pattern_names_a_type_and_builds_nothing() {
+    for built in [
+        "let p = Payload::A(1);",
+        "match k {\n    0 => Payload::B,\n    _ => q,\n}",
+        "prop_oneof![\n    4 => any().prop_map(Payload::A),\n]",
+        "v.push(Payload { n: 1 })",
+        "if let Some(x) = f(Payload(2)) {}",
+    ] {
+        assert!(builds(built, "Payload"), "a value built was missed: {built}");
+    }
+    for matched in [
+        "match p {\n    Payload::A(_) => 0,\n    Payload::B if ok(Payload::size(&p)) => 1,\n}",
+        "match p {\n    Payload::A { n, .. } => {\n        n\n    }\n    Payload::B => 1,\n}",
+        "match p {\n    Payload::A(n)\n    | Payload::C(n) => n,\n}",
+        "if let Payload::A(n) = p {}",
+        "let Payload { n, .. } = p else { return };",
+        "while let Some(Payload::A(n)) = it.next() {}",
+        "let _ = matches!(p, Payload::B | Payload::A(_));",
+        "fn f() -> Payload {\n    todo()\n}",
+        "let n = Payload::size(&p);",
+        "let _: Payload;",
+    ] {
+        assert!(!builds(matched, "Payload"), "a pattern counted as building a value: {matched}");
+    }
 }
 
 // --- H12: the date library carries its licence in every file, and the program in none ---------------

@@ -35,6 +35,14 @@ pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 /// version does not know. A value the calculator cannot use is one of the `calc.*` keys instead.
 const REQUEST_INVALID: &str = "request.invalid";
 
+/// The key of an answer the library failed to write. Every document is plain strings and numbers, which
+/// serde always writes, so this is a bug in the library, and its sentence says so.
+const UNANSWERED: &str = "request.unanswered";
+
+/// The sentence of [`UNANSWERED`].
+const A_BUG: &str = "the answer could not be written - this is a bug in chronomock, please report it at \
+                     https://github.com/donislawdev/ChronoMock/issues";
+
 /// The key of a value the calculator cannot use - the one `chrono calc` gives a flag it refuses.
 const BAD_ARGUMENT: &str = "calc.bad_argument";
 
@@ -84,7 +92,11 @@ fn answer_request(request: &str) -> Result<String, (&'static str, String)> {
             format!("the request is {} bytes - the most one request may be is {MAX_REQUEST_BYTES}", request.len()),
         ));
     }
-    let parsed: RequestDto = serde_json::from_str(request).map_err(|e| (REQUEST_INVALID, e.to_string()))?;
+    let parsed: RequestDto = serde_json::from_str(request).map_err(|e| {
+        // serde names the field, the value it expected and the place: kept, with what a request is.
+        let what = "send one JSON object whose \"op\" is calc, analyze, calendars or presets, with the fields that question takes";
+        (REQUEST_INVALID, format!("the request cannot be read: {e} - {what}"))
+    })?;
     let request = match parsed {
         RequestDto::Calendars(NoFields {}) => return Ok(to_line(&calendar_catalogue())),
         RequestDto::Presets(NoFields {}) => return Ok(to_line(&preset_catalogue())),
@@ -113,7 +125,7 @@ fn refusal_of(refusal: &CalcRefusal) -> (&'static str, String) {
 /// the fallback is a refusal said in the document's own shape rather than a panic.
 fn to_line(document: &impl Serialize) -> String {
     serde_json::to_string(document)
-        .unwrap_or_else(|e| error_document("request.unanswered", &format!("the answer could not be written: {e}")))
+        .unwrap_or_else(|e| error_document(UNANSWERED, &format!("{A_BUG} ({e})")))
 }
 
 #[derive(Serialize)]
@@ -127,7 +139,7 @@ struct ErrorJson<'a> {
 /// sent - comes out as valid JSON.
 fn error_document(key: &str, message: &str) -> String {
     serde_json::to_string(&ErrorJson { schema: ERROR_SCHEMA, key, message })
-        .unwrap_or_else(|_| format!(r#"{{"schema":"{ERROR_SCHEMA}","key":"{REQUEST_INVALID}","message":""}}"#))
+        .unwrap_or_else(|_| format!(r#"{{"schema":"{ERROR_SCHEMA}","key":"{UNANSWERED}","message":"{A_BUG}"}}"#))
 }
 
 /// A request, by its `op`.

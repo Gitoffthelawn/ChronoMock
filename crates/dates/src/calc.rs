@@ -66,29 +66,68 @@ fn format_year(year: i64) -> String {
     if year < 0 { format!("-{:04}", -year) } else { format!("{year:04}") }
 }
 
+/// Why [`CivilDateTime::new`] refused its fields - the field, so a caller can tell the cases apart
+/// without reading the sentence, which is its [`std::fmt::Display`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CivilDateError {
+    /// A year outside [`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`].
+    Year(i64),
+    /// A month outside 1..=12.
+    Month(u32),
+    /// A day the month does not have that year.
+    Day { year: i64, month: u32, day: u32 },
+    /// A time of day outside 00:00:00..=23:59:59.
+    Time { hour: u32, minute: u32, second: u32 },
+}
+
+impl std::fmt::Display for CivilDateError {
+    /// Says the fields as given and computes nothing from them: a caller can write any value here.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CivilDateError::Year(year) => {
+                write!(f, "year {year} is outside the range this build computes on ({CIVIL_YEAR_MIN}..={CIVIL_YEAR_MAX})")
+            }
+            CivilDateError::Month(month) => write!(f, "month {month} is not a month - a month is 1 to 12"),
+            CivilDateError::Day { year, month, day } => write!(f, "month {month} of year {year} has no day {day}"),
+            CivilDateError::Time { hour, minute, second } => write!(
+                f,
+                "{hour:02}:{minute:02}:{second:02} is not a time of day - one runs from 00:00:00 to 23:59:59"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CivilDateError {}
+
 impl CivilDateTime {
-    /// A date and time from its fields, or the sentence refusing them: a year outside
+    /// A date and time from its fields, or which field refuses them: a year outside
     /// [`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`], a month outside 1..=12, a day that month
     /// does not have, a time of day outside 00:00:00..=23:59:59.
     ///
-    /// The fields are judged by the parser every date read from text goes through, so a value built
-    /// here and one read from `2026-01-31T00:00:00` obey one rule.
+    /// The rule is the one a date read from text obeys ([`parse_civil_datetime`]), and a test holds the
+    /// two to the same answer.
     ///
     /// ```
-    /// use chronomock::calc::CivilDateTime;
+    /// use chronomock::calc::{CivilDateError, CivilDateTime};
     /// let date = CivilDateTime::new(2026, 2, 28, 23, 59, 59).unwrap();
     /// assert_eq!((date.year(), date.month(), date.day()), (2026, 2, 28));
-    /// assert!(CivilDateTime::new(2026, 2, 29, 0, 0, 0).is_err(), "2026 is not a leap year");
+    /// // 2026 is not a leap year.
+    /// assert_eq!(CivilDateTime::new(2026, 2, 29, 0, 0, 0), Err(CivilDateError::Day { year: 2026, month: 2, day: 29 }));
     /// ```
-    pub fn new(year: i64, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> Result<Self, String> {
-        // The year first, and in words of its own: the parser below reads the year off text, and text for
-        // a year outside the band is text this build should not have to write.
+    pub fn new(year: i64, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> Result<Self, CivilDateError> {
         if !crate::civil_year_in_band(year) {
-            return Err(format!(
-                "year {year} is outside the range this build computes on ({CIVIL_YEAR_MIN}..={CIVIL_YEAR_MAX})"
-            ));
+            return Err(CivilDateError::Year(year));
         }
-        parse_civil_datetime(&format!("{}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}", format_year(year)))
+        if !(1..=12).contains(&month) {
+            return Err(CivilDateError::Month(month));
+        }
+        if day == 0 || day > last_day_of_month(year, i64::from(month)) {
+            return Err(CivilDateError::Day { year, month, day });
+        }
+        if !is_time_of_day(hour, minute, second) {
+            return Err(CivilDateError::Time { hour, minute, second });
+        }
+        Ok(Self { year, month, day, hour, minute, second })
     }
 
     /// The year, counted as ISO 8601 counts it: the year before 1 CE is 0, and the one before that -1.
@@ -497,7 +536,7 @@ impl EvalError {
             EvalError::Overflow { index } => format!("step {} overflows the representable range", step_number(*index)),
             EvalError::BadSetTime { index } => format!("step {} has an out-of-range time", step_number(*index)),
             EvalError::BaseYearOutOfRange => format!(
-                "the base year is outside the range this build computes on ({}..={})",
+                "the base year is outside the range this build computes on ({}..={}) - pick a base inside it",
                 crate::CIVIL_YEAR_MIN,
                 crate::CIVIL_YEAR_MAX
             ),
@@ -511,7 +550,7 @@ impl EvalError {
             // year that this build does not compute calendars on, and naming it that way is the whole
             // reason it is a separate variant.
             EvalError::YearOutOfRange { index } => format!(
-                "step {} lands on a year outside the range this build computes on ({}..={})",
+                "step {} lands on a year outside the range this build computes on ({}..={}) - shorten the step or move the base",
                 step_number(*index),
                 crate::CIVIL_YEAR_MIN,
                 crate::CIVIL_YEAR_MAX
@@ -787,6 +826,8 @@ fn business_day_error(
         crate::calendar::BusinessDayLimit::BeforeCalendar => {
             EvalError::BeforeCalendar { index, first_year: cal.valid_from.unwrap_or_default() }
         }
+        // The same refusal as a step that computes a year past the band - here the walk stopped first.
+        crate::calendar::BusinessDayLimit::OutsideYearBand => EvalError::YearOutOfRange { index },
     }
 }
 
@@ -1873,6 +1914,28 @@ mod tests {
 
     fn dt(y: i64, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> CivilDateTime {
         CivilDateTime { year: y, month: mo, day: d, hour: h, minute: mi, second: s }
+    }
+
+    /// A date built from its fields and one read from text obey one rule: in the year band, `new` builds
+    /// what the parser reads from the same fields, and refuses what it refuses, at every edge.
+    #[test]
+    fn a_date_from_fields_and_from_text_agree() {
+        let cases = [
+            (2026, 2, 28, 23, 59, 59), (2026, 2, 29, 0, 0, 0), (2024, 2, 29, 0, 0, 0), (1900, 2, 29, 0, 0, 0),
+            (2000, 2, 29, 0, 0, 0), (2026, 4, 30, 0, 0, 0), (2026, 4, 31, 0, 0, 0), (2026, 13, 1, 0, 0, 0),
+            (2026, 0, 1, 0, 0, 0), (2026, 1, 0, 0, 0, 0), (2026, 1, 32, 0, 0, 0), (2026, 1, 1, 24, 0, 0),
+            (2026, 1, 1, 0, 60, 0), (2026, 1, 1, 0, 0, 60), (-9, 5, 5, 0, 0, 0), (0, 2, 29, 0, 0, 0),
+            (CIVIL_YEAR_MAX, 12, 31, 23, 59, 59), (CIVIL_YEAR_MIN, 1, 1, 0, 0, 0),
+        ];
+        for (y, mo, d, h, mi, s) in cases {
+            let text = format!("{}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}", format_year(y));
+            assert_eq!(CivilDateTime::new(y, mo, d, h, mi, s).ok(), parse_civil_datetime(&text).ok(), "{text}");
+        }
+        assert_eq!(CivilDateTime::new(CIVIL_YEAR_MAX + 1, 1, 1, 0, 0, 0), Err(CivilDateError::Year(CIVIL_YEAR_MAX + 1)));
+        assert_eq!(CivilDateTime::new(2026, 2, 29, 0, 0, 0), Err(CivilDateError::Day { year: 2026, month: 2, day: 29 }));
+        // The sentence says the fields as given, whatever they are.
+        let any = CivilDateError::Day { year: i64::MIN, month: u32::MAX, day: 0 };
+        assert!(any.to_string().contains(&i64::MIN.to_string()), "{any}");
     }
 
     /// Just the rendered text, for the assertions that are about formatting. The unknown-token half

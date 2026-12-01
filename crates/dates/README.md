@@ -68,7 +68,9 @@ assert!(refusal.contains(r#""key":"calc.needs_calendar""#));
 
 - `now`: the present moment in UTC, like `2026-12-01T09:30:00Z`. A fraction of a second is dropped,
   so `new Date().toISOString()` from JavaScript can be passed as it is.
-- `zone`: the offset from UTC, like `+01:00` or `-05:00`. A base and every result are read in it.
+- `zone`: the offset from UTC the calculation starts in, like `+01:00` or `-05:00`. The base is read
+  in it, and so is the result, unless a `to_zone` step moves the moment to another zone - every step
+  after it, and the result, are then read there.
 - `base`: `today`, `now` or a date and time like `2026-01-31T00:00:00`. Without it, the base is today.
   `base_utc` takes a date and time in UTC instead, for a moment that is the same instant everywhere,
   like `1970-01-01T00:00:00Z`.
@@ -93,7 +95,8 @@ field on [JSON output](https://chronomock.donislawdev.com/docs/json/): `chronomo
 calculation or a pasted date, `chronomock.calendars/1` and `chronomock.presets/1` for the catalogues.
 A refusal is `{"schema": "chronomock.error/1", "key": "...", "message": "..."}`. The key is
 `request.invalid` when the request cannot be read, and a `calc.*` key when a value in it cannot be
-used, such as `calc.needs_calendar` or `calc.calendar_not_found`.
+used, such as `calc.needs_calendar` or `calc.calendar_not_found`. `request.unanswered` would mean the
+library failed to write its answer: a bug to report.
 
 ## From Rust
 
