@@ -214,6 +214,16 @@ cargo build --release --target x86_64-pc-windows-msvc
 cargo build --release --target i686-pc-windows-msvc
 ```
 
+The date library in `crates/dates` also goes out to other systems, so CI tests it on
+Linux and macOS with the same property seed as on Windows, and on Linux builds it for
+WebAssembly:
+
+```bash
+PROPTEST_RNG_SEED=20261017 cargo test -p chronomock
+rustup target add wasm32-unknown-unknown
+cargo build -p chronomock --target wasm32-unknown-unknown
+```
+
 There is also an end-to-end harness that injects into live processes and needs a
 JDK, the .NET Framework and hand-built probe programs. It does not run in CI and it
 is not something a contributor is expected to set up.
@@ -234,6 +244,10 @@ before anyone reviews it:
   fails, and so does a dependency that could speak to a network.
 - **The crate dependency direction is fixed** and checked, so a new dependency
   edge fails the suite until it is declared.
+- **The date library asks the machine nothing.** The caller hands it the present
+  moment and the zone, so it gives the same answer on every system. Its shipped code
+  names no clock, file, environment variable, process, network or thread of the
+  standard library, and it forbids unsafe code.
 
 ### Mutation testing
 

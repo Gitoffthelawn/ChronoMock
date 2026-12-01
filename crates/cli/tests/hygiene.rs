@@ -869,17 +869,22 @@ fn production_rust(text: &str) -> &str {
 /// its name happened to be an ordinary word somewhere else (`near`, `year` survived, `edge_i64` did
 /// not). A source file that is neither `lib.rs`, `main.rs` nor `mod.rs` keeps its children in a
 /// directory of its own name, so `run.rs` declaring `mod plan;` means `run/plan.rs`.
+///
+/// The declaration is read off the code alone ([`rust_code_mask`]): one in a comment would otherwise
+/// take a file that ships out of every scan of shipped code, and a comment between the attribute and
+/// `mod` would hide a test file.
 fn test_only_files(rel_path: &str, text: &str) -> Vec<String> {
     let (dir, file) = rel_path.rsplit_once('/').unwrap_or(("", rel_path));
     let children = match file {
         "lib.rs" | "main.rs" | "mod.rs" => dir.to_string(),
         other => format!("{dir}/{}", other.trim_end_matches(".rs")),
     };
+    let code = rust_code_mask(text);
     let mut out = Vec::new();
     let mut from = 0;
-    while let Some(hit) = text[from..].find("#[cfg(test)]") {
+    while let Some(hit) = code[from..].find("#[cfg(test)]") {
         from += hit + "#[cfg(test)]".len();
-        let Some(rest) = after_test_attribute(&text[from..]).strip_prefix("mod ") else {
+        let Some(rest) = after_test_attribute(&code[from..]).strip_prefix("mod ") else {
             continue;
         };
         let name: String = rest.chars().take_while(|c| is_identifier_char(*c)).collect();
@@ -1280,6 +1285,15 @@ fn a_file_compiled_only_for_tests_is_found_from_its_declaration() {
     assert!(
         test_only_files("crates/x/src/lib.rs", "#[cfg(test)]\nmod tests {\n}\n").is_empty(),
         "an inline test module is not a file"
+    );
+    assert!(
+        test_only_files("crates/x/src/lib.rs", "// #[cfg(test)]\nmod live;\n/* #[cfg(test)] mod kept; */\nmod kept;\n").is_empty(),
+        "a declaration in a comment took a file that ships for a test file"
+    );
+    assert_eq!(
+        test_only_files("crates/x/src/lib.rs", "#[cfg(test)] // the search helpers\nmod search;\n"),
+        ["crates/x/src/search.rs", "crates/x/src/search/mod.rs"],
+        "a comment after the attribute hid a test file"
     );
 
     let found: std::collections::BTreeSet<String> =
@@ -3298,51 +3312,75 @@ const MACHINE_MODULES: &[&str] = &["fs", "env", "process", "net", "thread"];
 /// The standard library's two clocks.
 const MACHINE_CLOCKS: &[&str] = &["SystemTime", "Instant"];
 
+/// What [`machine_names`] says of `std` written anywhere but at the head of a `std::` path.
+const STD_ITSELF: &str = "names `std` itself, not a path from it";
+
 /// Where a Rust source with its comments and literals blanked ([`rust_code_mask`]) names the machine, as
-/// (line, name): a path from `std` that reaches a module of [`MACHINE_MODULES`], straight on
+/// (line, what): a path from `std` that reaches a module of [`MACHINE_MODULES`], straight on
 /// (`std::fs::read`, `use std::fs as files`) or anywhere in a group, across lines too
-/// (`use std::{env, fs}`), and a clock of [`MACHINE_CLOCKS`] as a whole word.
+/// (`use std::{env, fs}`), a clock of [`MACHINE_CLOCKS`] as a whole word, and `std` itself under
+/// another name (`use std as platform`, `use std::{self as platform}`), after which `platform::env`
+/// reaches a module with no path from `std` left to read.
 ///
 /// Reading the paths from `std` reads every way in, because no module of the standard library is in
-/// scope until a path from `std` names it. A path counts from the line it starts on.
-fn machine_names(code: &str) -> Vec<(usize, &'static str)> {
+/// scope until a path from `std` names it, and `std` anywhere else is reported itself. A path counts
+/// from the line it starts on.
+fn machine_names(code: &str) -> Vec<(usize, String)> {
     let line_of = |at: usize| code[..at].matches('\n').count() + 1;
     let mut found = Vec::new();
-    for (at, prefix) in code.match_indices("std::") {
-        if code[..at].ends_with(is_identifier_char) {
+    for (at, word) in code.match_indices("std") {
+        let rest = &code[at + word.len()..];
+        if code[..at].ends_with(is_identifier_char) || rest.starts_with(is_identifier_char) {
             continue;
         }
-        let rest = &code[at + prefix.len()..];
-        let reach = match rest.strip_prefix('{') {
-            Some(group) => {
-                let mut depth = 0usize;
-                let end = group.char_indices().find_map(|(i, c)| match c {
-                    '{' => {
-                        depth += 1;
-                        None
-                    }
-                    '}' if depth == 0 => Some(i),
-                    '}' => {
-                        depth -= 1;
-                        None
-                    }
-                    _ => None,
-                });
-                &group[..end.unwrap_or(group.len())]
-            }
-            None => &rest[..rest.find(|c: char| !is_identifier_char(c)).unwrap_or(rest.len())],
+        let Some(path) = rest.strip_prefix("::") else {
+            found.push((line_of(at), STD_ITSELF.to_string()));
+            continue;
         };
-        for word in reach.split(|c: char| !is_identifier_char(c)) {
-            if let Some(module) = MACHINE_MODULES.iter().find(|module| **module == word) {
-                found.push((line_of(at), *module));
-            }
+        let (reach, takes_itself) = match path.strip_prefix('{') {
+            Some(group) => std_group(group),
+            None => (&path[..path.find(|c: char| !is_identifier_char(c)).unwrap_or(path.len())], false),
+        };
+        if takes_itself {
+            found.push((line_of(at), STD_ITSELF.to_string()));
         }
+        found.extend(
+            reach
+                .split(|c: char| !is_identifier_char(c))
+                .filter(|word| MACHINE_MODULES.contains(word))
+                .map(|module| (line_of(at), format!("names `{module}`"))),
+        );
     }
     for (number, line) in code.lines().enumerate() {
-        found.extend(MACHINE_CLOCKS.iter().filter(|clock| contains_word(line, clock)).map(|clock| (number + 1, *clock)));
+        found.extend(
+            MACHINE_CLOCKS
+                .iter()
+                .filter(|clock| contains_word(line, clock))
+                .map(|clock| (number + 1, format!("names `{clock}`"))),
+        );
     }
     found.sort_unstable();
     found
+}
+
+/// The text of a `std::{...}` group (`group` starts after its `{`) up to the brace that closes it, and
+/// whether its top level names `self`, which is `std` itself (`use std::{self as platform}`). A `self`
+/// in a nested group (`std::{io::{self, Read}}`) is that module, not `std`.
+fn std_group(group: &str) -> (&str, bool) {
+    let mut depth = 0usize;
+    let mut top = String::new();
+    let end = group.char_indices().find_map(|(i, c)| {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some(i),
+            '}' => depth -= 1,
+            _ if depth == 0 => top.push(c),
+            _ => {}
+        }
+        None
+    });
+    let takes_itself = top.split(|c: char| !is_identifier_char(c)).any(|word| word == "self");
+    (&group[..end.unwrap_or(group.len())], takes_itself)
 }
 
 /// The places the shipped code of one crate's sources (`(path, text)`) names the machine, and how many
@@ -3354,18 +3392,24 @@ fn machine_questions(sources: &[(String, String)]) -> (usize, Vec<String>) {
         .flat_map(|(path, text)| {
             machine_names(&rust_code_mask(text))
                 .into_iter()
-                .map(move |(line, name)| format!("{path}:{line} names `{name}`"))
+                .map(move |(line, what)| format!("{path}:{line} {what}"))
         })
         .collect();
     (production.len(), found)
+}
+
+/// Whether a crate root forbids unsafe code by the attribute in its code. A line in a comment or in a
+/// string forbids nothing, so the attribute is read off the code alone ([`rust_code_mask`]).
+fn forbids_unsafe_code(lib: &str) -> bool {
+    rust_code_mask(lib).lines().any(|line| line.trim() == "#![forbid(unsafe_code)]")
 }
 
 /// The date library gives every machine the same answer, because the caller hands it the present
 /// moment and the zone, and a calendar or a preset comes as the text of its file or compiled in. It is
 /// also built for WebAssembly (the library job in ci.yml), where a call to a clock, a file, the
 /// environment, a process, the network or a thread compiles and fails only when it is made, so no build
-/// can catch one. So its shipped code names none of them, and `#![forbid(unsafe_code)]` closes the way
-/// past the standard library.
+/// can catch one. So its shipped code names none of them, nor `std` under another name, and
+/// `#![forbid(unsafe_code)]` closes the way past the standard library.
 #[test]
 fn the_date_library_asks_the_machine_nothing() {
     let (files, found) = machine_questions(&rust_sources_under("crates/dates/src"));
@@ -3374,15 +3418,15 @@ fn the_date_library_asks_the_machine_nothing() {
     assert!(found.is_empty(), "the date library names the machine it runs on: {found:#?}");
     let lib = std::fs::read_to_string(repo_root().join("crates/dates/src/lib.rs")).expect("the library's lib.rs");
     assert!(
-        lib.lines().any(|line| line.trim() == "#![forbid(unsafe_code)]"),
+        forbids_unsafe_code(&lib),
         "crates/dates/src/lib.rs no longer forbids unsafe code, so a call past the standard library would \
          reach the system without naming any module this scan reads"
     );
 }
 
-/// The canary of the scan above: each way of reaching a module or a clock is found on the line its path
-/// starts on, and a name in a comment, in a string, inside a longer word, behind a path that is not
-/// `std`, in a test module or in a file compiled for the tests only is not.
+/// The canary of the scan above: each way of reaching a module, a clock or `std` itself is found on the
+/// line it starts on, and a name in a comment, in a string, inside a longer word, behind a path that is
+/// not `std`, in a nested `self`, in a test module or in a file compiled for the tests only is not.
 #[test]
 fn the_machine_scan_finds_every_way_of_naming_the_machine() {
     let lib = "#[cfg(test)]\nmod testutil;\n\
@@ -3390,9 +3434,13 @@ fn the_machine_scan_finds_every_way_of_naming_the_machine() {
                use std::{\n    collections::BTreeMap,\n    process as proc,\n};\n\
                pub fn a() -> u64 {\n    std::time::SystemTime::now().elapsed().map_or(0, |d| d.as_secs())\n}\n\
                pub fn b() {\n    let _t = std::time::Instant::now();\n    std::thread::yield_now();\n}\n\
-               // std::net in a comment\n\
-               pub fn c() -> &'static str {\n    \"std::net\"\n}\n\
+               // std::fs::read in a comment\n\
+               pub fn c() -> &'static str {\n    \"std::env::var\"\n}\n\
                pub fn step_instant(refs: u8, thread_count: u8) -> u8 {\n    mystd::fs::size(refs + thread_count)\n}\n\
+               use std as platform;\n\
+               use std::{self as host};\n\
+               use std::{io::{self, Read}, fmt};\n\
+               pub fn stdout_lines(no_std: u8) -> u8 { no_std }\n\
                #[cfg(test)]\nmod tests {\n    fn t() { std::fs::read(\"y\").unwrap(); }\n}\n";
     let testutil = "pub(crate) fn read() -> String {\n    std::fs::read_to_string(\"z\").unwrap()\n}\n";
     let sources = [
@@ -3410,7 +3458,23 @@ fn the_machine_scan_finds_every_way_of_naming_the_machine() {
             "crates/x/src/lib.rs:9 names `SystemTime`",
             "crates/x/src/lib.rs:12 names `Instant`",
             "crates/x/src/lib.rs:13 names `thread`",
+            "crates/x/src/lib.rs:22 names `std` itself, not a path from it",
+            "crates/x/src/lib.rs:23 names `std` itself, not a path from it",
         ],
         "a way of naming the machine was missed, or a name the code does not reach was taken for one"
     );
+}
+
+/// The canary of the attribute check: the attribute counts in the code, and the same line in a comment
+/// or in a string does not.
+#[test]
+fn only_the_attribute_in_the_code_forbids_unsafe_code() {
+    assert!(forbids_unsafe_code("//! The crate.\n#![doc = \"text\"]\n#![forbid(unsafe_code)]\n"));
+    for text in [
+        "// #![forbid(unsafe_code)]\n",
+        "/*\n#![forbid(unsafe_code)]\n*/\n",
+        "const NOTE: &str = \"\n#![forbid(unsafe_code)]\n\";\n",
+    ] {
+        assert!(!forbids_unsafe_code(text), "an attribute outside the code was taken for one: {text:?}");
+    }
 }
