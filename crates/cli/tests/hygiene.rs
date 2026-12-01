@@ -473,20 +473,7 @@ fn the_logical_core_never_discards_an_error() {
     // Each root with the fewest files it has today, so a move that empties one is seen rather than
     // passed over as clean.
     for (root, least) in [("crates/core/src", 1), ("crates/dates/src", 11)] {
-        let mut sources = Vec::new();
-        let mut stack = vec![repo_root().join(root)];
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("cannot read {root}: {e}")) {
-                let path = entry.expect("directory entry").path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if has_extension(&path, &["rs"]) {
-                    let text = std::fs::read_to_string(&path).expect("core source is readable");
-                    sources.push((rel(&path), text));
-                }
-            }
-        }
-        let (files, found) = discarded_errors(&sources);
+        let (files, found) = discarded_errors(&rust_sources_under(root));
         offenders.extend(found);
         assert!(files >= least, "the scan of {root} read only {files} production files");
     }
@@ -498,19 +485,45 @@ fn the_logical_core_never_discards_an_error() {
     );
 }
 
-/// The discarded errors in the production code of one crate's sources (`(path, text)`), and how many
-/// production files were read.
-///
-/// Tests may discard freely - they are asserting, not handling. So a file compiled for the tests only
-/// (`#[cfg(test)] mod search;`) is skipped whole, and in every other source each `#[cfg(test)]` item
-/// is skipped ([`without_test_items`]) and everything else is read, wherever it stands in the file.
-fn discarded_errors(sources: &[(String, String)]) -> (usize, Vec<String>) {
+/// Every Rust source under `root` (a directory from the repository root), as `(path, text)`.
+fn rust_sources_under(root: &str) -> Vec<(String, String)> {
+    let mut sources = Vec::new();
+    let mut stack = vec![repo_root().join(root)];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("cannot read {root}: {e}")) {
+            let path = entry.expect("directory entry").path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if has_extension(&path, &["rs"]) {
+                let text = std::fs::read_to_string(&path).expect("a Rust source is readable");
+                sources.push((rel(&path), text));
+            }
+        }
+    }
+    sources
+}
+
+/// The code that ships, out of one crate's sources (`(path, text)`): a file compiled for the tests
+/// only (`#[cfg(test)] mod search;`) is left out whole, and in every other source each `#[cfg(test)]`
+/// item is blanked ([`without_test_items`]) and everything else is kept, wherever it stands in the
+/// file, with its line numbers.
+fn production_sources(sources: &[(String, String)]) -> Vec<(String, String)> {
     let test_only: Vec<String> = sources.iter().flat_map(|(r, text)| test_only_files(r, text)).collect();
-    let mut files = 0;
+    sources
+        .iter()
+        .filter(|(r, _)| !test_only.contains(r))
+        .map(|(path, text)| (path.clone(), without_test_items(path, text)))
+        .collect()
+}
+
+/// The discarded errors in the production code of one crate's sources (`(path, text)`), and how many
+/// production files were read. Tests may discard freely - they are asserting, not handling - so only
+/// [`production_sources`] is read.
+fn discarded_errors(sources: &[(String, String)]) -> (usize, Vec<String>) {
+    let production = production_sources(sources);
     let mut found = Vec::new();
-    for (path, text) in sources.iter().filter(|(r, _)| !test_only.contains(r)) {
-        files += 1;
-        for (number, line) in without_test_items(path, text).lines().enumerate() {
+    for (path, text) in &production {
+        for (number, line) in text.lines().enumerate() {
             let code = code_only(line);
             for bad in ["let _ = ", ".ok();", "if let Err(_)"] {
                 if code.contains(bad) {
@@ -519,7 +532,7 @@ fn discarded_errors(sources: &[(String, String)]) -> (usize, Vec<String>) {
             }
         }
     }
-    (files, found)
+    (production.len(), found)
 }
 
 /// The canary of the scan above: a discard after a test file declared at the top of `lib.rs` is
@@ -3274,4 +3287,130 @@ fn every_file_of_the_date_library_carries_its_licence_and_no_other_does() {
     // The licence itself ships beside the sources, because crates.io packs the crate's directory alone.
     let licence = std::fs::read_to_string(repo_root().join(MPL_CRATE).join("LICENSE")).expect("crates/dates/LICENSE");
     assert!(licence.starts_with("Mozilla Public License Version 2.0"), "crates/dates/LICENSE is not the MPL-2.0 text");
+}
+
+// --- H13: the date library asks the machine nothing --------------------------------------------------
+
+/// The modules of the standard library through which code asks the machine it runs on: its files, its
+/// environment, its processes, its network and its threads.
+const MACHINE_MODULES: &[&str] = &["fs", "env", "process", "net", "thread"];
+
+/// The standard library's two clocks.
+const MACHINE_CLOCKS: &[&str] = &["SystemTime", "Instant"];
+
+/// Where a Rust source with its comments and literals blanked ([`rust_code_mask`]) names the machine, as
+/// (line, name): a path from `std` that reaches a module of [`MACHINE_MODULES`], straight on
+/// (`std::fs::read`, `use std::fs as files`) or anywhere in a group, across lines too
+/// (`use std::{env, fs}`), and a clock of [`MACHINE_CLOCKS`] as a whole word.
+///
+/// Reading the paths from `std` reads every way in, because no module of the standard library is in
+/// scope until a path from `std` names it. A path counts from the line it starts on.
+fn machine_names(code: &str) -> Vec<(usize, &'static str)> {
+    let line_of = |at: usize| code[..at].matches('\n').count() + 1;
+    let mut found = Vec::new();
+    for (at, prefix) in code.match_indices("std::") {
+        if code[..at].ends_with(is_identifier_char) {
+            continue;
+        }
+        let rest = &code[at + prefix.len()..];
+        let reach = match rest.strip_prefix('{') {
+            Some(group) => {
+                let mut depth = 0usize;
+                let end = group.char_indices().find_map(|(i, c)| match c {
+                    '{' => {
+                        depth += 1;
+                        None
+                    }
+                    '}' if depth == 0 => Some(i),
+                    '}' => {
+                        depth -= 1;
+                        None
+                    }
+                    _ => None,
+                });
+                &group[..end.unwrap_or(group.len())]
+            }
+            None => &rest[..rest.find(|c: char| !is_identifier_char(c)).unwrap_or(rest.len())],
+        };
+        for word in reach.split(|c: char| !is_identifier_char(c)) {
+            if let Some(module) = MACHINE_MODULES.iter().find(|module| **module == word) {
+                found.push((line_of(at), *module));
+            }
+        }
+    }
+    for (number, line) in code.lines().enumerate() {
+        found.extend(MACHINE_CLOCKS.iter().filter(|clock| contains_word(line, clock)).map(|clock| (number + 1, *clock)));
+    }
+    found.sort_unstable();
+    found
+}
+
+/// The places the shipped code of one crate's sources (`(path, text)`) names the machine, and how many
+/// production files were read. Tests may: they read the shipped catalogue from disk.
+fn machine_questions(sources: &[(String, String)]) -> (usize, Vec<String>) {
+    let production = production_sources(sources);
+    let found = production
+        .iter()
+        .flat_map(|(path, text)| {
+            machine_names(&rust_code_mask(text))
+                .into_iter()
+                .map(move |(line, name)| format!("{path}:{line} names `{name}`"))
+        })
+        .collect();
+    (production.len(), found)
+}
+
+/// The date library gives every machine the same answer, because the caller hands it the present
+/// moment and the zone, and a calendar or a preset comes as the text of its file or compiled in. It is
+/// also built for WebAssembly (the library job in ci.yml), where a call to a clock, a file, the
+/// environment, a process, the network or a thread compiles and fails only when it is made, so no build
+/// can catch one. So its shipped code names none of them, and `#![forbid(unsafe_code)]` closes the way
+/// past the standard library.
+#[test]
+fn the_date_library_asks_the_machine_nothing() {
+    let (files, found) = machine_questions(&rust_sources_under("crates/dates/src"));
+    // Fourteen production files on 2026-12-01, of sixteen sources: a scan that read none would pass.
+    assert!(files >= 14, "the machine scan read only {files} production files of crates/dates/src");
+    assert!(found.is_empty(), "the date library names the machine it runs on: {found:#?}");
+    let lib = std::fs::read_to_string(repo_root().join("crates/dates/src/lib.rs")).expect("the library's lib.rs");
+    assert!(
+        lib.lines().any(|line| line.trim() == "#![forbid(unsafe_code)]"),
+        "crates/dates/src/lib.rs no longer forbids unsafe code, so a call past the standard library would \
+         reach the system without naming any module this scan reads"
+    );
+}
+
+/// The canary of the scan above: each way of reaching a module or a clock is found on the line its path
+/// starts on, and a name in a comment, in a string, inside a longer word, behind a path that is not
+/// `std`, in a test module or in a file compiled for the tests only is not.
+#[test]
+fn the_machine_scan_finds_every_way_of_naming_the_machine() {
+    let lib = "#[cfg(test)]\nmod testutil;\n\
+               use std::{env, fs};\n\
+               use std::{\n    collections::BTreeMap,\n    process as proc,\n};\n\
+               pub fn a() -> u64 {\n    std::time::SystemTime::now().elapsed().map_or(0, |d| d.as_secs())\n}\n\
+               pub fn b() {\n    let _t = std::time::Instant::now();\n    std::thread::yield_now();\n}\n\
+               // std::net in a comment\n\
+               pub fn c() -> &'static str {\n    \"std::net\"\n}\n\
+               pub fn step_instant(refs: u8, thread_count: u8) -> u8 {\n    mystd::fs::size(refs + thread_count)\n}\n\
+               #[cfg(test)]\nmod tests {\n    fn t() { std::fs::read(\"y\").unwrap(); }\n}\n";
+    let testutil = "pub(crate) fn read() -> String {\n    std::fs::read_to_string(\"z\").unwrap()\n}\n";
+    let sources = [
+        ("crates/x/src/lib.rs".to_string(), lib.to_string()),
+        ("crates/x/src/testutil.rs".to_string(), testutil.to_string()),
+    ];
+    let (files, found) = machine_questions(&sources);
+    assert_eq!(files, 1, "the file compiled for the tests only was read as shipped code");
+    assert_eq!(
+        found,
+        [
+            "crates/x/src/lib.rs:3 names `env`",
+            "crates/x/src/lib.rs:3 names `fs`",
+            "crates/x/src/lib.rs:4 names `process`",
+            "crates/x/src/lib.rs:9 names `SystemTime`",
+            "crates/x/src/lib.rs:12 names `Instant`",
+            "crates/x/src/lib.rs:13 names `thread`",
+        ],
+        "a way of naming the machine was missed, or a name the code does not reach was taken for one"
+    );
 }

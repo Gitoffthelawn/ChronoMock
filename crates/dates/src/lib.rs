@@ -4,6 +4,9 @@
 // The crate's page on crates.io and its documentation are one text, the README, so the two cannot
 // tell a reader different things, and its examples run as tests.
 #![doc = include_str!("../README.md")]
+// The library asks the machine nothing (below), and without unsafe code it has no way to the system
+// past the standard library, whose ways in guard H13 in `crates/cli/tests/hygiene.rs` reads.
+#![forbid(unsafe_code)]
 
 // Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
 //
