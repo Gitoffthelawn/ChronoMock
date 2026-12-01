@@ -1,10 +1,17 @@
-//! Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
-//!
-//! Pure: plain data in, plain values out. No clock, no zone of the host, no file and no I/O - the
-//! caller hands over "now" and the zone as data, and a calendar or a preset as the text of its file.
-//! That is what lets one engine serve the Chrono Mock program on Windows and run as a library on any
-//! system. It depends on serde alone, to read those files, and the dependency guard in
-//! `crates/cli/tests/hygiene.rs` keeps it that way.
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The crate's page on crates.io and its documentation are one text, the README, so the two cannot
+// tell a reader different things, and its examples run as tests.
+#![doc = include_str!("../README.md")]
+
+// Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
+//
+// Pure: plain data in, plain values out. No clock, no zone of the host, no file and no I/O - the
+// caller hands over "now" and the zone as data, and a calendar or a preset as the text of its file.
+// That is what lets one engine serve the Chrono Mock program on Windows and run as a library on any
+// system. It depends on serde alone, to read those files, and the dependency guard in
+// `crates/cli/tests/hygiene.rs` keeps it that way.
 
 /// Date-arithmetic engine: the canonical step model shared by the calculator and the substitution
 /// moment grammar. A child module, so it may reuse the crate-private civil-date primitives below

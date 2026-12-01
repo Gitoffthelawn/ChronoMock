@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! One question to the calculator and its answer: a moment built from steps or from a preset, or a
 //! pasted date read every way it can be read, with the calendar to count in and "now" given as data.
 //!

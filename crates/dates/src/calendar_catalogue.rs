@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The calendar catalogue, `chronomock.calendars/1`: every calendar of a folder, in the one shape every
 //! surface reads (R5-D50, the pattern of ADR-22).
 //!

@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The calendar file, `chronomock.calendar/1`: its schema, read strictly, and the checks that turn it
 //! into the engine's [`Calendar`](crate::calendar::Calendar).
 //!

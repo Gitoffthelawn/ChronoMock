@@ -2,11 +2,22 @@
 name = "chronomock"
 version.workspace = true
 edition.workspace = true
+description = "Date arithmetic, a date calculator and holiday calendars for Poland and the USA, for testing software that depends on dates - the engine of Chrono Mock"
+# crates.io and lib.rs link this field without nofollow, so it points at the project, and the README
+# and the crate's documentation link the site (owner's decision 2026-11-30, docs/plan-paczki.md).
+homepage = "https://github.com/donislawdev/ChronoMock"
+repository = "https://github.com/donislawdev/ChronoMock"
+documentation = "https://docs.rs/chronomock"
+readme = "README.md"
+keywords = ["date", "calendar", "holidays", "business-days", "testing"]
+categories = ["date-and-time", "development-tools::testing"]
 # The date library is the one part of Chrono Mock that people also use from their own code, on any
 # system, so it carries a file-level licence of its own rather than the program's GPL-3.0-only. The
 # program links it like any other MPL-2.0 library.
 license = "MPL-2.0"
-publish.workspace = true
+# The one crate of the workspace that goes to crates.io - see `publish` in the workspace manifest. Only
+# from a stable release, and the owner publishes it.
+publish = true
 
 # Shape ceilings - see [workspace.lints.clippy] and clippy.toml in the repository root.
 [lints]
@@ -15,11 +26,11 @@ workspace = true
 [lib]
 name = "chronomock"
 
-# No clock, no file, no system call. The caller hands over "now" and the zone as data, and the
-# calendars and presets as text. serde reads that text: the calendar and preset files are JSON, read
-# strictly and refused in their authors' words. The program already ships both crates, so the
-# licences it carries do not change. The dependency guard in crates/cli/tests/hygiene.rs holds this
-# list to these two.
+# No clock, no file, no system call. The caller hands over "now" and the zone as data, and a calendar
+# or a preset as the text of its file, or takes one compiled in from catalogue/. serde reads that text:
+# the calendar and preset files are JSON, read strictly and refused in their authors' words. The
+# program already ships both crates, so the licences it carries do not change. The dependency guard in
+# crates/cli/tests/hygiene.rs holds this list to these two.
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }

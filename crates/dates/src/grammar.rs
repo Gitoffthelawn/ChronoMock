@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The step grammar: one parser for `--shift`, `--snap`, `--nearest`, `--set-time`, `--base` and `--zone`.
 //!
 //! Shared on purpose between the calculator flags and the preset reader, and the code said so long

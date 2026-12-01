@@ -3062,3 +3062,54 @@ fn the_public_face_scan_finds_what_a_caller_could_write() {
     );
     assert_eq!(program_gaps("x", &face, &listed[..3]).len(), 1, "an unlisted type was not reported");
 }
+
+// --- H12: the date library carries its licence in every file, and the program in none ---------------
+
+/// The notice MPL-2.0 asks a source file to carry (its Exhibit A), as every Rust source of the date
+/// library opens.
+const MPL_NOTICE: &str = "// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the\n\
+                          // MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.\n";
+
+/// The date library's directory. Its files are MPL-2.0 (crates/dates/Cargo.toml), every other crate's
+/// are the program's GPL-3.0-only.
+const MPL_CRATE: &str = "crates/dates/";
+
+/// What is wrong with the licence notice of one Rust source: missing from a file of the date library,
+/// or carried by a file of the program, which would tell its reader a licence the file does not have.
+fn licence_fault(rel_path: &str, text: &str) -> Option<String> {
+    let text = text.replace("\r\n", "\n");
+    match (rel_path.starts_with(MPL_CRATE), text.starts_with(MPL_NOTICE), text.contains("Mozilla Public License")) {
+        (true, false, _) => Some(format!("{rel_path}: the date library is MPL-2.0, and this file does not open with its notice")),
+        (false, _, true) => Some(format!("{rel_path}: the program is GPL-3.0-only, and this file carries the MPL-2.0 notice")),
+        _ => None,
+    }
+}
+
+/// MPL-2.0 is a licence per file: a file without the notice is a file whose licence a reader has to
+/// guess, and the crate goes out to crates.io on its own, where the program's LICENSE is not beside it.
+#[test]
+fn every_file_of_the_date_library_carries_its_licence_and_no_other_does() {
+    // The canary: a file of the library without the notice, and a file of the program with it.
+    assert!(licence_fault("crates/dates/src/x.rs", "//! A module.\n").is_some(), "a missing notice passed");
+    assert!(licence_fault("crates/core/src/x.rs", &format!("{MPL_NOTICE}\nfn f() {{}}\n")).is_some(), "a stray notice passed");
+    assert!(licence_fault("crates/dates/src/x.rs", &format!("{MPL_NOTICE}\n//! A module.\n")).is_none(), "the notice was refused");
+
+    let mut library_files = 0;
+    let mut faults = Vec::new();
+    for path in tracked_files(&["rs"]) {
+        // This file spells the notice out to look for it.
+        if is_this_file(&path) {
+            continue;
+        }
+        let r = rel(&path);
+        library_files += usize::from(r.starts_with(MPL_CRATE));
+        let text = std::fs::read_to_string(&path).expect("a Rust source");
+        faults.extend(licence_fault(&r, &text));
+    }
+    // Sixteen sources on 2026-12-01: a scan that found none of them would pass on nothing.
+    assert!(library_files >= 16, "the licence scan found {library_files} files of the date library");
+    assert!(faults.is_empty(), "{faults:#?}");
+    // The licence itself ships beside the sources, because crates.io packs the crate's directory alone.
+    let licence = std::fs::read_to_string(repo_root().join(MPL_CRATE).join("LICENSE")).expect("crates/dates/LICENSE");
+    assert!(licence.starts_with("Mozilla Public License Version 2.0"), "crates/dates/LICENSE is not the MPL-2.0 text");
+}

@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Business-day and holiday calendar engine - pure, data-driven (docs/02, docs/04 section 5).
 //!
 //! The rules (fixed date, n-th weekday of a month, Easter offset) and the weekend-observance

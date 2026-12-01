@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The preset catalogue, `chronomock.presets/1`: every preset of a folder, in the one shape every surface
 //! reads (R4/18, ADR-22).
 //!
@@ -372,7 +375,13 @@ mod tests {
     #[test]
     fn the_canonical_form_says_what_the_engine_resolves() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        for (dir, least) in [(root.join("catalogue/presets"), 14), (root.join("../cli/tests/data/preset-catalogue"), 16)] {
+        // The CLI's test catalogue lives beside this crate in the repository, not in the package that goes
+        // to crates.io, so it is read wherever the CLI crate is - and required there.
+        let mut folders = vec![(root.join("catalogue/presets"), 14)];
+        if root.join("../cli/Cargo.toml").is_file() {
+            folders.push((root.join("../cli/tests/data/preset-catalogue"), 16));
+        }
+        for (dir, least) in folders {
             let mut listed = 0;
             for path in std::fs::read_dir(&dir).expect("a preset folder").map(|e| e.expect("an entry").path()) {
                 if path.extension().is_none_or(|x| x != "json") {

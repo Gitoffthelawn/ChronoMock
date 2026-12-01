@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Characters that do not show as themselves.
 //!
 //! Text this tool did not write reaches a terminal and an evidence file: the names in a calendar or a

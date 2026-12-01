@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Presets: a named moment with parameters, read from the text of a preset file (docs/04 section 4).
 //!
 //! Two layers, deliberately: the `*Dto` types are the file's schema `chronomock.preset/1`, and the

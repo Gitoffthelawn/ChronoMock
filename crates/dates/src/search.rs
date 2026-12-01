@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+// MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! What the random properties of this crate share: numbers drawn from their edges as well as from
 //! anywhere, a calendar shaped like any a data file may write, a preset as its author may write one -
 //! with one flaw by name or without - a deadline for a case that could loop, and the canary of the

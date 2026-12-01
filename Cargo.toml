@@ -91,6 +91,12 @@ too_many_lines = "warn"
 cognitive_complexity = "warn"
 excessive_nesting = "warn"
 
+# The one published crate, chronomock, names GitHub as both its homepage and its repository on purpose:
+# crates.io and lib.rs link the homepage without nofollow, and that link is meant for the project
+# (owner's decision 2026-11-30, docs/plan-paczki.md). Cargo calls the pair redundant.
+[workspace.lints.cargo]
+redundant_homepage = "allow"
+
 # Catch integer overflow in the release build too, not only in dev (RELEASE-008). For a tool whose whole
 # job is exact time arithmetic (rules 2, 3), a silent wrap in an unaudited path would produce the WRONG
 # TIME instead of a loud failure (against rule 6). The critical paths are already `checked_`; this turns a
