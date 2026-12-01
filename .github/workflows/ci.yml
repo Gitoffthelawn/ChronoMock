@@ -7,8 +7,9 @@
 # between jobs as artifacts would work, but a dependent job waits for the same build anyway, so it would
 # only add a transfer. The argument is the dependency, not the minutes: it holds whether or not runner
 # time is free. If faster feedback is ever wanted, the split worth making is a SECOND job running only the
-# checks that need no cargo output (dotnet format), in parallel - not a re-split of these. The one second job
-# that exists, the installer's at the bottom, is not a re-split either: it shares nothing with these checks.
+# checks that need no cargo output (dotnet format), in parallel - not a re-split of these. The two other jobs
+# at the bottom are not a re-split either: the installer's shares nothing with these checks, and the date
+# library's runs on other systems.
 #
 # What is deliberately NOT here: the environment harness (tools/probes/run-targets.ps1). It injects a DLL
 # into live processes and needs JDK, .NET Framework and the hand-built probes - and `tools/` is outside git,
@@ -285,3 +286,41 @@ jobs:
           name: installer-logs
           path: ${{ runner.temp }}/installer/logs
           if-no-files-found: warn
+
+  # The date library (crates/dates, `chronomock` on crates.io) on the systems besides Windows it is
+  # published for. It is the one part of Chrono Mock meant to run anywhere, and the Gates job tests it on
+  # Windows alone. Linux on x64 and macOS on arm64 add two systems and a second processor family, which is
+  # where a file name spelled in the wrong case or a test that assumes Windows would first show.
+  #
+  # Only this crate, because the rest of the workspace is the Windows program and builds nowhere else. Both
+  # images carry Rust, so no action installs a toolchain. The same fixed seed as the Gates job, for the
+  # reason given there.
+  library:
+    name: Date library on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      # A failure on one system says nothing about the other, so both finish.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Library tests
+        env:
+          PROPTEST_RNG_SEED: '20261017'
+        run: cargo test -p chronomock
+
+      # The form the npm package carries the library in. The build proves that the library and its
+      # dependencies compile for WebAssembly. A call to the clock, a file or the environment compiles there
+      # too and fails only when it is made, which is why guard H13 in crates/cli/tests/hygiene.rs holds the
+      # library's code to naming none of them. Once, on Linux, because the result does not depend on the
+      # system that builds it.
+      - name: WebAssembly build
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build -p chronomock --target wasm32-unknown-unknown
