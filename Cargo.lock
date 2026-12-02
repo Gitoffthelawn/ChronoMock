@@ -119,6 +119,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "chronomock-ffi"
+version = "0.6.0-rc.1"
+dependencies = [
+ "chronomock",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

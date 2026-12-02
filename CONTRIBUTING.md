@@ -215,13 +215,17 @@ cargo build --release --target i686-pc-windows-msvc
 ```
 
 The date library in `crates/dates` also goes out to other systems, so CI tests it on
-Linux and macOS with the same property seed as on Windows, and on Linux builds it for
-WebAssembly:
+Linux and macOS with the same property seed as on Windows. Its C interface in
+`crates/dates-ffi`, which the JavaScript and Python packages load, is called from Python
+on all three systems and, built for WebAssembly on Linux, from Node:
 
 ```bash
-PROPTEST_RNG_SEED=20261017 cargo test -p chronomock
+PROPTEST_RNG_SEED=20261017 cargo test -p chronomock -p chronomock-ffi
+cargo build -p chronomock-ffi
+python3 crates/dates-ffi/tests/boundary.py
 rustup target add wasm32-unknown-unknown
-cargo build -p chronomock --target wasm32-unknown-unknown
+cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+node --test crates/dates-ffi/tests/boundary.mjs
 ```
 
 There is also an end-to-end harness that injects into live processes and needs a

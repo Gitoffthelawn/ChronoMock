@@ -187,6 +187,13 @@ jobs:
           PROPTEST_RNG_SEED: '20261017'
         run: cargo test --workspace
 
+      # The date library's C interface (crates/dates-ffi) the way the PyPI package loads it on Windows:
+      # the DLL the debug build above made, through ctypes. Its Rust tests call the same functions from
+      # inside, and this asks what only the other side sees - the exported names and the C types. The
+      # image's Python, so no action installs one.
+      - name: The date library's C interface from Python
+        run: python crates/dates-ffi/tests/boundary.py
+
       # The website, built the way the publishing workflow builds it. --strict turns a dead
       # internal link into a failure here rather than a 404 on a published page - GitHub Pages
       # cannot issue redirects, so a wrong address stays wrong until somebody notices by hand.
@@ -312,15 +319,24 @@ jobs:
       - name: Library tests
         env:
           PROPTEST_RNG_SEED: '20261017'
-        run: cargo test -p chronomock
+        run: cargo test -p chronomock -p chronomock-ffi
 
-      # The form the npm package carries the library in. The build proves that the library and its
-      # dependencies compile for WebAssembly. A call to the clock, a file or the environment compiles there
-      # too and fails only when it is made, which is why guard H13 in crates/cli/tests/hygiene.rs holds the
-      # library's code to naming none of them. Once, on Linux, because the result does not depend on the
-      # system that builds it.
+      # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
+      # through ctypes, with the image's Python.
+      - name: The C interface from Python
+        run: |
+          cargo build -p chronomock-ffi
+          python3 crates/dates-ffi/tests/boundary.py
+
+      # The form the npm package carries the library in: its C interface built for WebAssembly, which
+      # proves that the library and its dependencies compile there. A call to the clock, a file or the
+      # environment compiles there too and fails only when it is made, which is why guard H13 in
+      # crates/cli/tests/hygiene.rs holds the library's code to naming none of them. Then the module is
+      # loaded in Node the way the npm package loads it, with nothing to import. Once, on Linux, because
+      # the module is the same whichever system builds it. The image's Node, so no action installs one.
       - name: WebAssembly build
         if: runner.os == 'Linux'
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo build -p chronomock --target wasm32-unknown-unknown
+          cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+          node --test crates/dates-ffi/tests/boundary.mjs
