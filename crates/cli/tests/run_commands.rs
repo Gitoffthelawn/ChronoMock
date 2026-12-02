@@ -50,6 +50,8 @@ fn probe_waits_until_the_test_lets_it_go() {
         let _ = std::time::SystemTime::now();
         std::thread::sleep(Duration::from_millis(50));
     }
+    // The probe takes the file away itself: the test that wrote it cannot tell when the probe has seen it.
+    let _ = std::fs::remove_file(&stop);
 }
 
 /// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
@@ -143,9 +145,20 @@ impl Steered {
             assert!(Instant::now() < deadline, "the tool did not exit after `ended`:\n{}", self.seen.join("\n"));
             std::thread::sleep(Duration::from_millis(50));
         };
-        self.seen.extend(self.lines.try_iter());
-        let _ = std::fs::remove_file(&self.stop);
-        (code, self.seen)
+        let mut seen = std::mem::take(&mut self.seen);
+        seen.extend(self.lines.try_iter());
+        (code, seen)
+    }
+}
+
+impl Drop for Steered {
+    /// A test that failed part-way still lets the probe go and stops the tool, so neither outlives it.
+    fn drop(&mut self) {
+        if !matches!(self.tool.try_wait(), Ok(Some(_))) {
+            let _ = std::fs::write(&self.stop, b"");
+            let _ = self.tool.kill();
+            let _ = self.tool.wait();
+        }
     }
 }
 

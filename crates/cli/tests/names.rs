@@ -44,7 +44,7 @@ use std::path::{Path, PathBuf};
 /// in anyone's checkout.
 const TRACKED_TREES: &[&str] = &["crates", "gui", "site", "packaging", "assets", ".github", "tests", "npm", "python", ".cargo"];
 
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".vs", ".git"];
+const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".venv", ".vs", ".git"];
 
 /// Committed files in the root. The README is here because that is where the rule was broken most
 /// publicly.

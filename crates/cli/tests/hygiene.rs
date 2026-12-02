@@ -82,8 +82,8 @@ const ROOT_FILES: &[&str] = &[
     "global.json",
 ];
 
-/// Build output and editor state, which are in no checkout either.
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".vs", ".git"];
+/// Build output, editor state and a Python virtual environment, which are in no checkout either.
+const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".venv", ".vs", ".git"];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -27,8 +27,9 @@ wheel = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(wheel)
 
 
-def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2) -> bytes:
-    """A small ELF library that loads the files of `needs`, asking each for its symbol versions."""
+def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2, damage=None) -> bytes:
+    """A small ELF library that loads the files of `needs`, asking each for its symbol versions.
+    `damage` is given the list of symbol versions to change before it is written in."""
     strings = bytearray(b"\0")
 
     def string(text: str) -> int:
@@ -45,6 +46,8 @@ def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2) ->
         for number, version in enumerate(versions):
             after = 0 if number == len(versions) - 1 else 16
             verneed += struct.pack("<IHHII", 0, 0, 2 + number, string(version), after)
+    if damage:
+        damage(verneed)
     data_at = 64
     bodies = [bytes(strings), dynamic, bytes(verneed)]
     offsets = []
@@ -67,8 +70,9 @@ def macho(cputype: int, commands: list[bytes]) -> bytes:
     return struct.pack("<IIIIIIII", 0xFEEDFACF, cputype, 0, 6, len(commands), len(body), 0, 0) + body
 
 
-def build_version(major: int, minor: int) -> bytes:
-    return struct.pack("<IIIIII", 0x32, 24, 1, (major << 16) | (minor << 8), 0, 0)
+def build_version(major: int, minor: int, target: int = 1) -> bytes:
+    """LC_BUILD_VERSION for the Apple platform `target`, 1 being macOS."""
+    return struct.pack("<IIIIII", 0x32, 24, target, (major << 16) | (minor << 8), 0, 0)
 
 
 def pe(machine: int, characteristics: int = 0x2022) -> bytes:
@@ -100,6 +104,30 @@ class Tags(unittest.TestCase):
         self.refused(elf({"libc.so.6": ["GLIBC_2.17"]}, elf_class=1), "64-bit")
         self.refused(elf({}), "names no library")
 
+    def test_a_damaged_list_of_symbol_versions_is_refused_rather_than_read_past(self):
+        two = {"libc.so.6": ["GLIBC_2.17", "GLIBC_2.34"], "libgcc_s.so.1": ["GCC_3.0"]}
+        # The records of the list: libc at 0, its versions at 16 and 32, libgcc_s at 48, its version at 64.
+        self.assertEqual(wheel.platform_tag(elf(two))[1], "manylinux_2_34_x86_64")
+
+        def field(at: int, value: int):
+            return lambda verneed: struct.pack_into("<I", verneed, at, value)
+
+        self.refused(elf(two, damage=field(12, 0x1000)), "runs past its section")  # the next file, far away
+        self.refused(elf(two, damage=field(8, 0x1000)), "runs past its section")  # the first version, far away
+        self.refused(elf(two, damage=field(12, 0)), "stops before its last entry")  # a file that does not move on
+        self.refused(elf(two, damage=field(16 + 12, 0)), "stops before its last entry")  # nor a version
+        self.refused(elf(two, damage=field(8, 0)), "stops before its last entry")  # versions on the file itself
+
+        def overlapping(verneed: bytearray):
+            """Ten versions 8 bytes apart, each record overlapping the next, all inside the section."""
+            file_name, = struct.unpack_from("<I", verneed, 4)
+            version, = struct.unpack_from("<I", verneed, 16 + 8)
+            records = struct.pack("<HHIII", 1, 10, file_name, 16, 0) + bytes(8)
+            records += b"".join(struct.pack("<II", version, 8 if k < 9 else 0) for k in range(10)) + bytes(8)
+            verneed[:] = records
+
+        self.refused(elf({"libc.so.6": ["GLIBC_2.17"]}, damage=overlapping), "more entries than its section")
+
     def test_a_macos_library_is_tagged_with_the_oldest_macos_an_installer_takes_for_it(self):
         self.assertEqual(wheel.platform_tag(macho(0x0100000C, [build_version(11, 0)])), ("macho", "macosx_11_0_arm64"))
         self.assertEqual(wheel.platform_tag(macho(0x0100000C, [build_version(11, 3)]))[1], "macosx_12_0_arm64")
@@ -108,6 +136,9 @@ class Tags(unittest.TestCase):
         self.assertEqual(wheel.platform_tag(macho(0x01000007, [older]))[1], "macosx_10_9_x86_64")
         self.refused(macho(0x01000007, []), "oldest macOS")
         self.refused(macho(0x12, [build_version(11, 0)]), "CPU type")
+        # iOS 17 and Mac Catalyst 17 are no macOS 17.
+        self.refused(macho(0x0100000C, [build_version(17, 0, target=2)]), "Apple platform 2")
+        self.refused(macho(0x0100000C, [build_version(17, 0, target=6)]), "Apple platform 6")
 
     def test_a_windows_library_is_tagged_only_as_a_dll_for_x64(self):
         self.assertEqual(wheel.platform_tag(pe(0x8664)), ("pe", "win_amd64"))

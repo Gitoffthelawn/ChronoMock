@@ -74,15 +74,19 @@ fn named_id(line: &str) -> Option<u64> {
 /// `core` as one line, and every refusal to `answer`, until `input` ends - and `core` is dropped then,
 /// which closes the core's input. A line it cannot use is refused and the next one read whole, so one
 /// bad line costs the caller that line and not the session. Stops early when the core's input is gone,
-/// since nothing written after that reaches a session. The error is the one that stopped the read of
-/// `input`, which ends the session as the end of the input does.
+/// since nothing written after that reaches a session. A read of `input` that fails ends the session as
+/// the end of the input does, and is answered first, as the core answers a failed read of its own input,
+/// so a caller reading the events learns why the session ended. The error is handed back for its words.
 fn forward(mut input: impl BufRead, mut core: impl Write, answer: impl Fn(&Event)) -> std::io::Result<()> {
     let mut raw = Vec::new();
     loop {
         let read = match read_line_bytes(&mut input, &mut raw) {
             Ok(LineRead::Eof) => return Ok(()),
             Ok(read) => read,
-            Err(e) => return Err(e),
+            Err(e) => {
+                answer(&error_event(None, 1, "protocol.stream_unreadable", ORIGIN));
+                return Err(e);
+            }
         };
         match read_line(&read, &raw) {
             Line::Blank => {}
@@ -219,8 +223,9 @@ mod tests {
     }
 
     /// A read of the caller's input that fails ends the session like the end of the input - the core's
-    /// input is closed - and the failure goes back to the caller of `forward`, which says it on
-    /// standard error.
+    /// input is closed - but not in silence: the events say the input could not be read, under the key
+    /// the core uses for its own, and the failure goes back to the caller of `forward`, which says its
+    /// words on standard error.
     #[test]
     fn an_input_that_cannot_be_read_ends_the_session_and_says_why() {
         struct Broken;
@@ -230,8 +235,17 @@ mod tests {
             }
         }
         let core = CoreInput::default();
-        let err = forward(std::io::BufReader::new(Broken), core.clone(), |_| panic!("nothing to refuse"))
-            .expect_err("the failed read is handed back");
+        let answered = RefCell::new(Vec::new());
+        let err = forward(std::io::BufReader::new(Broken), core.clone(), |event| match event {
+            Event::Error { id, key, origin, .. } => answered.borrow_mut().push((*id, key.clone(), origin.clone())),
+            other => panic!("the forwarder answered with {other:?}"),
+        })
+        .expect_err("the failed read is handed back");
+        assert_eq!(
+            answered.into_inner(),
+            [(None, "protocol.stream_unreadable".to_string(), ORIGIN.to_string())],
+            "the events must say why the session ended"
+        );
         assert!(err.to_string().contains("the handle is gone"), "{err}");
         assert!(core.closed.get(), "a failed read left the core's input open");
     }

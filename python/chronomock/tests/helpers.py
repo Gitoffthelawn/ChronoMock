@@ -4,7 +4,7 @@
 """What the tests of the package share: the package from its sources, and the date library they run on.
 
     cargo build -p chronomock-ffi
-    python -m unittest discover -s python/chronomock/tests -t python/chronomock
+    python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
 
 CHRONOMOCK_LIB_DIR names another folder holding the build (target/debug by default), as it does for
 crates/dates-ffi/tests/boundary.py.

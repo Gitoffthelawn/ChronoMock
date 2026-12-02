@@ -134,18 +134,49 @@ def elf_needs(data: bytes) -> tuple[list[str], list[str]]:
                 if tag == 1:
                     needed.append(text(link, value))
         elif kind == 0x6FFFFFFE:  # SHT_GNU_verneed: `info` files, each with its versions
-            at = offset
-            for _ in range(info):
-                _, count, _, aux, following = struct.unpack_from("<HHIII", data, at)
-                entry = at + aux
-                for _ in range(count):
-                    _, _, _, name, after = struct.unpack_from("<IHHII", data, entry)
-                    versions.append(text(link, name))
-                    entry += after
-                at += following
+            versions += [text(link, name) for name in verneed_names(data, offset, size, info)]
     if not needed:
         fail("the Linux library names no library it loads, so its ELF file was not read right")
     return needed, versions
+
+
+def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[int]:
+    """Where the names of the symbol versions start in the string table, read from a .gnu.version_r
+    section of `size` bytes at `offset` that lists `files` files (Elf64_Verneed), each with a chain of
+    versions (Elf64_Vernaux). Both records are 16 bytes. Every record is read inside the section, no
+    more of them than the section holds, and a chain that does not move on before its last record is
+    refused - a damaged file fails here rather than giving a tag read from elsewhere in it."""
+    end, read, names = offset + size, 0, []
+
+    def record(at: int, form: str) -> tuple:
+        nonlocal read
+        read += 1
+        if read > size // 16:
+            fail("the Linux library's list of symbol versions has more entries than its section has room for, so "
+                 "its ELF file was not read right")
+        if not offset <= at <= end - 16:
+            fail("the Linux library's list of symbol versions runs past its section, so its ELF file was not "
+                 "read right")
+        return struct.unpack_from(form, data, at)
+
+    def moves_on(step: int, number: int, last: int) -> None:
+        if step == 0 and number < last:
+            fail("the Linux library's list of symbol versions stops before its last entry, so its ELF file was "
+                 "not read right")
+
+    at = offset
+    for file in range(files):
+        _, count, _, aux, following = record(at, "<HHIII")
+        moves_on(aux, 0, count)
+        entry = at + aux
+        for number in range(count):
+            _, _, _, name, after = record(entry, "<IHHII")
+            names.append(name)
+            moves_on(after, number, count - 1)
+            entry += after
+        moves_on(following, file, files - 1)
+        at += following
+    return names
 
 
 def macho_tag(data: bytes) -> str:
@@ -162,7 +193,11 @@ def macho_tag(data: bytes) -> str:
     for _ in range(commands):
         command, size = struct.unpack_from("<II", data, at)
         if command == 0x32:
-            minimum, = struct.unpack_from("<I", data, at + 12)
+            target, minimum = struct.unpack_from("<II", data, at + 8)
+            # PLATFORM_MACOS. A library built for iOS, Mac Catalyst or a simulator names the oldest version
+            # of that system here, which is no macOS version at all.
+            if target != 1:
+                fail(f"the macOS library is built for Apple platform {target}, not for macOS")
         elif command == 0x24:
             minimum, = struct.unpack_from("<I", data, at + 8)
         at += size
