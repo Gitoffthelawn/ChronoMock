@@ -65,6 +65,10 @@ pub(crate) struct RunArgs {
     /// to someone, so without the flag it says only how many there were.
     pub(super) report_args: bool,
     pub(super) json: bool,
+    /// Take the session's commands from this command's standard input (`--commands`): each line one
+    /// command of the protocol, handed to the core, and the end of the input the end of the session.
+    /// Needs `--json`, and replaces `--ticks`, `--set-after` and `--jump-after`.
+    pub(super) commands: bool,
     /// A named preset id (docs/04 4.3): the moment AND the time mode come from `presets/<id>.json`
     /// instead of --at/--mode. None = build them from the flags. Exclusive of --at/--mode/--scale-duration.
     pub(super) preset: Option<String>,
@@ -204,6 +208,13 @@ fn parse_set_after(raw: &str) -> Result<(u64, i64), String> {
     Ok((tick, mult))
 }
 
+/// The value of `--jump-after`: `<tick>:<moment>`. The moment is read later, in the session's zone, by
+/// the check every in-flight change goes through before the start (`moment.rs`).
+fn parse_jump_after(raw: &str) -> Result<(u64, String), String> {
+    let (t, moment) = raw.split_once(':').ok_or("--jump-after must be <tick>:<moment>")?;
+    Ok((digits_only(t, format!("bad tick in '{raw}'"))?, moment.to_string()))
+}
+
 /// The flags about the web engines a session reaches. A type of their own so `parse_run_args`, whose
 /// length is the workspace's ceiling, takes them in one line however many there are.
 #[derive(Debug, Clone, Copy)]
@@ -237,6 +248,7 @@ struct Switches {
     dry_run: bool,
     json: bool,
     report_args: bool,
+    commands: bool,
 }
 
 impl Switches {
@@ -251,6 +263,7 @@ impl Switches {
             "--dry-run" => &mut self.dry_run,
             "--json" => &mut self.json,
             "--report-args" => &mut self.report_args,
+            "--commands" => &mut self.commands,
             _ => return false,
         };
         *slot = true;
@@ -286,6 +299,31 @@ fn check_combinations(
     // The arguments go into the evidence file, and without --report there is no file to put them in.
     if report_args_without_report {
         return Err("--report-args needs --report (it says what goes into the evidence file)".into());
+    }
+    Ok(())
+}
+
+/// What `--commands` cannot stand with. The answers to the commands are events, so the stream of events
+/// has to be on. And the session takes its course from one place: the commands on standard input, or the
+/// heartbeat flags - two would race for the same clock, and `--ticks` would end a session the caller
+/// still talks to.
+fn check_commands(switches: Switches, ticks: u64, set_after: bool, jump_after: bool) -> Result<(), String> {
+    if !switches.commands {
+        return Ok(());
+    }
+    if !switches.json {
+        return Err("--commands needs --json - the answers to the commands are events on standard output".into());
+    }
+    if ticks > 0 {
+        return Err("--ticks cannot be combined with --commands - the session then ends on an end command, \
+                    or when standard input closes"
+            .into());
+    }
+    if set_after {
+        return Err("--set-after cannot be combined with --commands - send a set_multiplier command instead".into());
+    }
+    if jump_after {
+        return Err("--jump-after cannot be combined with --commands - send a jump command instead".into());
     }
     Ok(())
 }
@@ -398,10 +436,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             "--jump-after" => {
                 i += 1;
                 let raw = flag_value(argv, i, "--jump-after", "<tick>:<moment>")?;
-                let (t, mom) = raw
-                    .split_once(':')
-                    .ok_or("--jump-after must be <tick>:<moment>")?;
-                jump_after = Some((digits_only(t, format!("bad tick in '{raw}'"))?, mom.to_string()));
+                jump_after = Some(parse_jump_after(raw)?);
             }
             "--report" => {
                 i += 1;
@@ -422,6 +457,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
     }
 
     check_combinations(preset.is_some(), saw_time_flag, !params.is_empty(), engine, switches.report_args && report.is_none())?;
+    check_commands(switches, ticks, set_after.is_some(), jump_after.is_some())?;
 
     Ok(RunArgs {
         target: target.ok_or("missing <target>")?,
@@ -446,6 +482,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
         report,
         report_args: switches.report_args,
         json: switches.json,
+        commands: switches.commands,
         preset,
         params,
     })
@@ -490,12 +527,30 @@ mod tests {
         assert!(!parse_run_args(&argv(&["t", "--report", "e.txt"])).unwrap().report_args, "on without being asked");
     }
 
+    /// `--commands` answers through the stream of events, so it needs `--json`, and it is the one way
+    /// the session is steered, so it stands with no heartbeat flag. What it leaves alone (`--timeout`,
+    /// `--report`) still goes with it.
+    #[test]
+    fn commands_need_json_and_replace_the_heartbeat_flags() {
+        let err = refusal(&["t", "--commands"]);
+        assert!(err.contains("--commands needs --json"), "{err}");
+        for (flag, value) in [("--ticks", "3"), ("--set-after", "2:60"), ("--jump-after", "2:+1d")] {
+            let err = refusal(&["t", "--json", "--commands", flag, value]);
+            assert!(err.starts_with(&format!("{flag} cannot be combined with --commands")), "{err}");
+        }
+        // `--ticks 0` is the default spelled out, which steers nothing.
+        assert!(parse_run_args(&words(&["t", "--json", "--commands", "--ticks", "0"])).unwrap().commands);
+        let ra = parse_run_args(&words(&["t", "--json", "--commands", "--timeout", "30", "--report", "e.txt"])).unwrap();
+        assert!(ra.commands && ra.json && ra.timeout_secs == Some(30) && ra.report.is_some());
+        assert!(!parse_run_args(&words(&["t", "--json"])).unwrap().commands, "on without being asked");
+    }
+
     /// Each switch moved into `Switches` still lands in its own field, and none of them sets another.
     #[test]
     fn every_switch_sets_its_own_field_and_no_other() {
         let argv = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         let none = parse_run_args(&argv(&["t"])).unwrap();
-        assert!(!(none.scale_qpc || none.force || none.dry_run || none.json || none.report_args));
+        assert!(!(none.scale_qpc || none.force || none.dry_run || none.json || none.report_args || none.commands));
         let fields = |ra: &RunArgs| [ra.scale_qpc, ra.force, ra.dry_run, ra.json];
         for (i, flag) in ["--scale-qpc", "--force", "--dry-run", "--json"].into_iter().enumerate() {
             let set = fields(&parse_run_args(&argv(&["t", flag])).unwrap());
@@ -809,7 +864,7 @@ mod tests {
             let max = chrono_core::MULTIPLIER_MAX;
             let switches = prop::sample::select(vec![
                 "--scale-duration", "--no-embedded", "--elevated-embedded", "--keep-background-timers", "--scale-qpc",
-                "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox",
+                "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands",
             ])
             .prop_map(|flag| Part { words: vec![flag.to_string()], sets: Some(Sets::Switch(flag)) });
             let unknown = prop::sample::select(vec!["--AT", "--at=2026-01-01T00:00:00", "--unknown", "--"])
@@ -911,8 +966,9 @@ mod tests {
             report: Option<String>,
             preset: Option<String>,
             params: Vec<(String, String)>,
-            /// scale-duration, embedded, elevated, background timers, scale-qpc, force, dry run, json, report args.
-            switches: [bool; 10],
+            /// scale-duration, embedded, elevated, background timers, scale-qpc, force, dry run, json, report args,
+            /// gecko sandbox, commands.
+            switches: [bool; 11],
         }
 
         fn seen(ra: &RunArgs) -> Seen {
@@ -935,7 +991,7 @@ mod tests {
                 params,
                 switches: [
                     ra.scale_duration, ra.embedded, ra.elevated_embedded, ra.keep_background_timers, ra.scale_qpc, ra.force,
-                    ra.dry_run, ra.json, ra.report_args, ra.gecko_sandbox,
+                    ra.dry_run, ra.json, ra.report_args, ra.gecko_sandbox, ra.commands,
                 ],
             }
         }
@@ -947,7 +1003,7 @@ mod tests {
             let mut owed = Seen {
                 target: String::new(), args: Vec::new(), cwd: None, at: None, zone: None, mode: TimeModeKind::Flow, multiplier: None,
                 ticks: 0, timeout: None, set_after: None, jump_after: None, report: None, preset: None, params: Vec::new(),
-                switches: [false, true, false, false, false, false, false, false, false, true],
+                switches: [false, true, false, false, false, false, false, false, false, true, false],
             };
             let (mut targets, mut flags_once, mut time_flag) = (0, Vec::new(), false);
             for part in parts {
@@ -980,7 +1036,7 @@ mod tests {
                     }
                     Sets::Switch(flag) => {
                         let at = ["--scale-duration", "--no-embedded", "--elevated-embedded", "--keep-background-timers",
-                            "--scale-qpc", "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox"]
+                            "--scale-qpc", "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands"]
                             .iter()
                             .position(|f| *f == flag)?;
                         // A `--no-` switch turns off what is on by default.
@@ -990,11 +1046,13 @@ mod tests {
                 }
             }
             owed.params.sort();
-            let [_, embedded, elevated, _, _, _, _, _, report_args, _] = owed.switches;
+            let [_, embedded, elevated, _, _, _, _, json, report_args, _, commands] = owed.switches;
+            let steered_twice = owed.ticks > 0 || owed.set_after.is_some() || owed.jump_after.is_some();
             let contradiction = (owed.preset.is_some() && time_flag)
                 || (!owed.params.is_empty() && owed.preset.is_none())
                 || (elevated && !embedded)
-                || (report_args && owed.report.is_none());
+                || (report_args && owed.report.is_none())
+                || (commands && (!json || steered_twice));
             (targets == 1 && !contradiction).then_some(owed)
         }
 

@@ -385,6 +385,16 @@ fn session_block(p: &Plan) -> String {
     out.push_str(&line(
         "session",
         &match p.ra.ticks {
+            // The caller steers the session and ends it, but cannot keep it past the application:
+            // the same two ends as below still close it.
+            _ if p.ra.commands => format!(
+                "takes its commands from standard input and runs until an end command, the end of that input, or {}",
+                if p.chromium {
+                    "the application closing"
+                } else {
+                    "the target, and whatever it started on the session clock, exiting"
+                }
+            ),
             // A Chromium session lives on its debugging connection, so it ends when the browser does,
             // and a launcher that hands the application over and exits does not end it (R4-S18). The
             // ADR-16 line below is the native rule, which the Chromium path does not follow.
@@ -558,6 +568,9 @@ struct SessionJson<'a> {
     /// `i64::MAX` as a negative number (R4-N22).
     set_after: Option<(u64, i64)>,
     jump_after: Option<(u64, &'a str)>,
+    /// Whether `--commands` was given: the session would take its commands from standard input and end
+    /// with that input.
+    commands: bool,
     force: bool,
     /// Whether the session is asked to reach the web pages inside the application through its
     /// embedded web engine (docs/09) - a setting, like `force` beside it, not an outcome: whether an
@@ -630,6 +643,7 @@ fn render_json(p: &Plan) -> String {
             timeout_secs: p.ra.timeout_secs,
             set_after: p.ra.set_after,
             jump_after: p.ra.jump_after.as_ref().map(|(tick, moment)| (*tick, moment.as_str())),
+            commands: p.ra.commands,
             force: p.ra.force,
             embedded: p.ra.embedded && !p.chromium,
             elevated_embedded: p.ra.elevated_embedded && !p.chromium,
@@ -737,6 +751,25 @@ mod tests {
             let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
             assert_eq!(json["session"]["set_after"], serde_json::json!([u64::MAX, 60]));
             assert!(render_plan(plan).contains(&format!("at heartbeat {tick},")), "{}", render_plan(plan));
+        });
+    }
+
+    /// A session steered from standard input is described as one: how it takes its commands and every
+    /// way it can end, in both renderings - and a session without the flag says nothing of the kind.
+    #[test]
+    fn a_session_steered_from_standard_input_says_how_it_ends() {
+        plan_for(&["app.exe", "--json", "--commands", "--timeout", "30"], |plan| {
+            let text = render_plan(plan);
+            assert!(text.contains("takes its commands from standard input"), "{text}");
+            assert!(text.contains("an end command, the end of that input, or the target"), "{text}");
+            assert!(text.contains("gives up after 30s"), "{text}");
+            let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+            assert_eq!(json["session"]["commands"], true);
+        });
+        plan_for(&["app.exe"], |plan| {
+            assert!(!render_plan(plan).contains("standard input"), "{}", render_plan(plan));
+            let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+            assert_eq!(json["session"]["commands"], false);
         });
     }
 

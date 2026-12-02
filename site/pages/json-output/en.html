@@ -308,7 +308,7 @@
             "mode": "flow", "multiplier": null, "scale_duration": false, "scale_qpc": false },
   "origin": { "kind": "at", "at": "2038-01-19T03:14:07", "preset": null, "parameters": [] },
   "session": { "ticks": 0, "timeout_secs": null, "set_after": null, "jump_after": null,
-               "force": false, "embedded": true, "elevated_embedded": false,
+               "commands": false, "force": false, "embedded": true, "elevated_embedded": false,
                "elevated_embedded_value": null, "keep_background_timers": false,
                "gecko_sandbox": true, "report": null },
   "warnings": []
@@ -361,6 +361,8 @@
   <code>[tick, speed]</code>, or null.</td></tr>
 <tr><td><code>session.jump_after</code></td><td><code>--jump-after</code> as
   <code>[tick, moment]</code>, or null.</td></tr>
+<tr><td><code>session.commands</code>{{next_release}}</td><td>Whether <code>--commands</code> was
+  given: the session would take its commands from standard input.</td></tr>
 <tr><td><code>session.force</code></td><td>Whether <code>--force</code> was given.</td></tr>
 <tr><td><code>session.embedded</code></td><td>Whether the session would try to reach the web
   pages inside the application, which <code>--no-embedded</code> turns off.</td></tr>
@@ -411,7 +413,9 @@
   <code>verdict</code>, <code>refuse_start</code>, <code>reason_key</code>,
   <code>left_running</code>, <code>family_search_incomplete</code></td></tr>
 <tr data-event="ack"><td><code>ack</code></td><td>A change of speed or a jump from
-  <code>--set-after</code> or <code>--jump-after</code> was made.</td><td class="keys"><code>id</code></td></tr>
+  <code>--set-after</code> or <code>--jump-after</code> was made, or a command from standard input
+  under <code>--commands</code> was carried out{{next_release}}. <code>id</code> is the command's
+  own.</td><td class="keys"><code>id</code></td></tr>
 <tr data-event="state"><td><code>state</code></td><td>About once a second: the session's clock
   and the real one side by side.</td><td class="keys"><code>fake</code>, <code>real</code>,
   <code>multiplier</code>, <code>elapsed_fake_ms</code>, <code>elapsed_real_ms</code></td></tr>
