@@ -1,0 +1,273 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+# MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Writes the wheel of one system: the package's code and that system's build of the date library.
+
+    python release/wheel.py <library> <out> [<version>]
+
+<library> is the native build of crates/dates-ffi (chronomock_ffi.dll, libchronomock_ffi.so or
+libchronomock_ffi.dylib), <out> the folder the wheel goes to, <version> the version of a release tag
+without its v (the version in pyproject.toml without one). The path of the wheel is printed.
+
+The wheel's platform tag is read from the library itself rather than from the machine that runs this,
+so a library built elsewhere gets the tag of the system it runs on, and a Linux library gets the
+oldest glibc it can load with - the version its own symbols ask for. Written with zipfile rather than a
+build backend, because a backend for Python code does not place a native library, and nothing else is
+needed (the same reason as the wheels of Testing Files Generator).
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import re
+import stat
+import struct
+import sys
+import tomllib
+import zipfile
+from pathlib import Path
+
+PACKAGE = Path(__file__).resolve().parents[1]
+SOURCE = PACKAGE / "src" / "chronomock"
+
+# What the C interface is called on each system, as cargo names its build (and _library.FILE_NAMES).
+LIBRARY_NAMES = {"pe": "chronomock_ffi.dll", "elf": "libchronomock_ffi.so", "macho": "libchronomock_ffi.dylib"}
+
+# The libraries a Linux build may load beside itself: those of glibc and the unwinder of GCC, which
+# every Linux with glibc has (the manylinux policy, PEP 600). Any other one may be missing where the
+# wheel is installed.
+LINUX_LIBRARIES = {
+    "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "libgcc_s.so.1",
+    "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
+}
+
+# glibc of every system the manylinux tags start from: 2.17 (manylinux2014, PEP 599). A library that
+# asks for less is still tagged 2.17, the oldest any installer looks for on these processors.
+GLIBC_FLOOR = 17
+
+VERSION_SHAPE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
+PRERELEASE = {"alpha": "a", "a": "a", "beta": "b", "b": "b", "rc": "rc"}
+
+# Every entry of the wheel carries this date, so the same library and code give the same bytes. The
+# zip format starts in 1980.
+STAMP = (1980, 1, 1, 0, 0, 0)
+
+
+def fail(message: str) -> None:
+    raise SystemExit(f"wheel: {message}")
+
+
+# --- The platform tag, read from the library -------------------------------------------------------
+
+
+def platform_tag(data: bytes) -> tuple[str, str]:
+    """The format of a native library ("pe", "elf" or "macho") and the wheel tag of the system it runs
+    on. Only the five systems the package is published for are tagged: Windows on x64, Linux on x64 and
+    arm64, macOS on arm64 and x64."""
+    if data[:2] == b"MZ":
+        return "pe", pe_tag(data)
+    if data[:4] == b"\x7fELF":
+        return "elf", elf_tag(data)
+    if data[:4] == b"\xcf\xfa\xed\xfe":
+        return "macho", macho_tag(data)
+    fail("the library is neither a Windows DLL, a Linux ELF library nor a 64-bit macOS library")
+    raise AssertionError
+
+
+def pe_tag(data: bytes) -> str:
+    (at,) = struct.unpack_from("<I", data, 0x3C)
+    if data[at:at + 4] != b"PE\0\0":
+        fail("the Windows library has no PE header")
+    machine, = struct.unpack_from("<H", data, at + 4)
+    characteristics, = struct.unpack_from("<H", data, at + 22)
+    if not characteristics & 0x2000:
+        fail("the Windows file is a program, not a DLL")
+    if machine != 0x8664:
+        fail(f"the Windows library is built for machine 0x{machine:04x}, and the package is published for x64 alone")
+    return "win_amd64"
+
+
+def elf_tag(data: bytes) -> str:
+    """manylinux_2_N_<arch>, where 2.N is the newest glibc version the library's symbols ask for."""
+    if data[4] != 2 or data[5] != 1:
+        fail("the Linux library is not a 64-bit little-endian ELF file")
+    machine, = struct.unpack_from("<H", data, 18)
+    arch = {0x3E: "x86_64", 0xB7: "aarch64"}.get(machine)
+    if arch is None:
+        fail(f"the Linux library is built for ELF machine {machine}, and the package is published for x64 and arm64 alone")
+    needed, versions = elf_needs(data)
+    foreign = sorted(set(needed) - LINUX_LIBRARIES)
+    if foreign:
+        fail(f"the Linux library loads {', '.join(foreign)}, which a Linux system may not have. It may load only "
+             f"{', '.join(sorted(LINUX_LIBRARIES))}.")
+    glibc = []
+    for version in versions:
+        found = re.fullmatch(r"GLIBC_2\.(\d+)(?:\.\d+)?", version)
+        if found:
+            glibc.append(int(found.group(1)))
+        # The unwinder of libgcc_s: Rust asks it for GCC_3.0 to GCC_4.2.0 (measured 2026-12-02), older than
+        # every glibc a manylinux tag names, so these do not move the tag.
+        elif not re.fullmatch(r"GCC_\d+(\.\d+)*", version):
+            fail(f"the Linux library asks for the symbol version {version}, which no manylinux tag allows")
+    return f"manylinux_2_{max([GLIBC_FLOOR, *glibc])}_{arch}"
+
+
+def elf_needs(data: bytes) -> tuple[list[str], list[str]]:
+    """The libraries an ELF library loads (DT_NEEDED) and the symbol versions it asks of them
+    (.gnu.version_r)."""
+    shoff, = struct.unpack_from("<Q", data, 0x28)
+    shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
+
+    def text(section: int, at: int) -> str:
+        start = sections[section][4] + at
+        return data[start:data.index(b"\0", start)].decode("ascii")
+
+    needed, versions = [], []
+    for _, kind, _, _, offset, size, link, info, _, _ in sections:
+        if kind == 6:  # SHT_DYNAMIC: (tag, value) pairs, DT_NEEDED is 1, DT_NULL 0 ends them
+            for at in range(offset, offset + size, 16):
+                tag, value = struct.unpack_from("<qQ", data, at)
+                if tag == 0:
+                    break
+                if tag == 1:
+                    needed.append(text(link, value))
+        elif kind == 0x6FFFFFFE:  # SHT_GNU_verneed: `info` files, each with its versions
+            at = offset
+            for _ in range(info):
+                _, count, _, aux, following = struct.unpack_from("<HHIII", data, at)
+                entry = at + aux
+                for _ in range(count):
+                    _, _, _, name, after = struct.unpack_from("<IHHII", data, entry)
+                    versions.append(text(link, name))
+                    entry += after
+                at += following
+    if not needed:
+        fail("the Linux library names no library it loads, so its ELF file was not read right")
+    return needed, versions
+
+
+def macho_tag(data: bytes) -> str:
+    """macosx_<major>_<minor>_<arch> of the oldest macOS the library runs on (LC_BUILD_VERSION, or
+    LC_VERSION_MIN_MACOSX from older linkers). From macOS 11 on, installers look for a tag of a major
+    version alone, so 11.3 is tagged 12.0 rather than given a tag no installer takes."""
+    cputype, = struct.unpack_from("<I", data, 4)
+    arch = {0x01000007: "x86_64", 0x0100000C: "arm64"}.get(cputype)
+    if arch is None:
+        fail(f"the macOS library is built for CPU type 0x{cputype:08x}, and the package is published for arm64 and x64 alone")
+    commands, = struct.unpack_from("<I", data, 16)
+    at = 32
+    minimum = None
+    for _ in range(commands):
+        command, size = struct.unpack_from("<II", data, at)
+        if command == 0x32:
+            minimum, = struct.unpack_from("<I", data, at + 12)
+        elif command == 0x24:
+            minimum, = struct.unpack_from("<I", data, at + 8)
+        at += size
+    if minimum is None:
+        fail("the macOS library says nothing of the oldest macOS it runs on")
+    major, minor = minimum >> 16, (minimum >> 8) & 0xFF
+    if major >= 11 and minor > 0:
+        major, minor = major + 1, 0
+    return f"macosx_{major}_{minor}_{arch}"
+
+
+# --- The wheel -------------------------------------------------------------------------------------
+
+
+def pep440(version: str) -> str:
+    """The version as PyPI takes it: 0.6.0-rc.1 is 0.6.0rc1, which pip installs only when asked with --pre."""
+    if not VERSION_SHAPE.match(version):
+        fail(f"{version!r} is not a release version. Give the version of a release tag without its v, for "
+             "example 0.6.0 or 0.6.0-rc.1.")
+    core, _, pre = version.partition("-")
+    if not pre:
+        return core
+    found = re.fullmatch(r"([a-z]+)\.?(\d+)", pre)
+    if not found or found.group(1) not in PRERELEASE:
+        fail(f"the prerelease {pre} of {version} has no form PyPI takes. Tag it -alpha.N, -beta.N or -rc.N.")
+    return f"{core}{PRERELEASE[found.group(1)]}{int(found.group(2))}"
+
+
+def metadata(project: dict, version: str) -> bytes:
+    lines = [
+        "Metadata-Version: 2.4",
+        f"Name: {project['name']}",
+        f"Version: {version}",
+        f"Summary: {project['description']}",
+        f"Author: {', '.join(author['name'] for author in project['authors'])}",
+        f"License-Expression: {project['license']}",
+        *(f"License-File: {name}" for name in project["license-files"]),
+        f"Keywords: {','.join(project['keywords'])}",
+        *(f"Classifier: {classifier}" for classifier in project["classifiers"]),
+        *(f"Project-URL: {label}, {url}" for label, url in project["urls"].items()),
+        f"Requires-Python: {project['requires-python']}",
+    ]
+    readme = ""
+    if "readme" in project:
+        lines.append("Description-Content-Type: text/markdown")
+        readme = "\n" + (PACKAGE / project["readme"]).read_text(encoding="utf-8")
+    for line in lines:
+        if "\n" in line or "\r" in line:
+            fail(f"a metadata field holds a line break: {line!r}")
+    return ("\n".join(lines) + "\n" + readme).encode("utf-8")
+
+
+def record_hash(data: bytes) -> str:
+    return "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+
+
+def code() -> list[tuple[str, bytes]]:
+    files = [(f"chronomock/{path.name}", path.read_bytes()) for path in sorted(SOURCE.iterdir())
+             if path.is_file() and (path.suffix == ".py" or path.name == "py.typed")]
+    if "chronomock/__init__.py" not in dict(files):
+        fail(f"{SOURCE} holds no __init__.py")
+    return files
+
+
+def build(library: Path, out: Path, release: str | None = None) -> Path:
+    """Writes the wheel of the system `library` is built for into `out` and gives its path."""
+    with open(PACKAGE / "pyproject.toml", "rb") as f:
+        project = tomllib.load(f)["project"]
+    version = pep440(release) if release else project["version"]
+    data = library.read_bytes()
+    form, tag = platform_tag(data)
+    if library.name != LIBRARY_NAMES[form]:
+        fail(f"{library.name} is not the name the package loads the library by on that system ({LIBRARY_NAMES[form]})")
+    stem = f"{project['name']}-{version}"
+    info = f"{stem}.dist-info"
+    wheel = f"Wheel-Version: 1.0\nGenerator: chronomock release/wheel.py\nRoot-Is-Purelib: false\nTag: py3-none-{tag}\n"
+    entries = [*code(), (f"chronomock/{library.name}", data), (f"{info}/METADATA", metadata(project, version)),
+               (f"{info}/WHEEL", wheel.encode()),
+               *((f"{info}/licenses/{name}", (PACKAGE / name).read_bytes()) for name in project["license-files"])]
+    record = "".join(f"{name},{record_hash(body)},{len(body)}\n" for name, body in entries) + f"{info}/RECORD,,\n"
+    entries.append((f"{info}/RECORD", record.encode()))
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{stem}-py3-none-{tag}.whl"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, body in entries:
+            entry = zipfile.ZipInfo(name, date_time=STAMP)
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            # Marked as made on Unix whatever system writes it, with the library executable as cargo
+            # leaves it: an entry marked as made on MS-DOS is installed by uv without its mode
+            # (measured on the wheels of Testing Files Generator, 2026-11-09).
+            entry.create_system = 3
+            executable = name == f"chronomock/{library.name}"
+            entry.external_attr = ((0o755 if executable else 0o644) | stat.S_IFREG) << 16
+            archive.writestr(entry, body)
+    return path
+
+
+def main(argv: list[str]) -> None:
+    if len(argv) not in (2, 3):
+        fail("usage: wheel.py <library> <out> [<version>]")
+    library = Path(argv[0])
+    if not library.is_file():
+        fail(f"{library} is not a file. Build the library first: cargo build --release -p chronomock-ffi")
+    print(build(library.resolve(), Path(argv[1]).resolve(), argv[2] if len(argv) == 3 else None))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

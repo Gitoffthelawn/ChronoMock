@@ -32,6 +32,7 @@ const TRACKED_TREES: &[&str] = &[
     ".github",
     "tests",
     "npm",
+    "python",
     ".cargo",
 ];
 
@@ -82,7 +83,7 @@ const ROOT_FILES: &[&str] = &[
 ];
 
 /// Build output and editor state, which are in no checkout either.
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", ".vs", ".git"];
+const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".vs", ".git"];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -3407,10 +3408,10 @@ fn a_pattern_names_a_type_and_builds_nothing() {
 const MPL_NOTICE: &str = "// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the\n\
                           // MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.\n";
 
-/// The directories of the date library, of its C interface and of its npm package. Their files are
-/// MPL-2.0 (crates/dates/Cargo.toml, crates/dates-ffi/Cargo.toml, npm/chronomock/package.json), every
-/// other one's are the program's GPL-3.0-only.
-const MPL_TREES: &[&str] = &["crates/dates/", "crates/dates-ffi/", "npm/chronomock/"];
+/// The directories of the date library, of its C interface and of its npm and PyPI packages. Their
+/// files are MPL-2.0 (crates/dates/Cargo.toml, crates/dates-ffi/Cargo.toml, npm/chronomock/package.json,
+/// python/chronomock/pyproject.toml), every other one's are the program's GPL-3.0-only.
+const MPL_TREES: &[&str] = &["crates/dates/", "crates/dates-ffi/", "npm/chronomock/", "python/chronomock/"];
 
 /// The kinds of source the licence scan reads: the Rust of the crates and the JavaScript, TypeScript
 /// and Python of the packages and of the C interface's tests.

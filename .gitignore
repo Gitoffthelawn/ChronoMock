@@ -20,6 +20,8 @@
 /npm/chronomock/chronomock.wasm
 node_modules/
 /npm/chronomock/test/types/documents.generated.ts
+# Python: the bytecode an interpreter caches beside the modules it imports (the PyPI package and its tests).
+__pycache__/
 # .NET
 [Bb]in/
 [Oo]bj/
