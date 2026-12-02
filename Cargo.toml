@@ -99,7 +99,7 @@ redundant_homepage = "allow"
 
 # Catch integer overflow in the release build too, not only in dev (RELEASE-008). For a tool whose whole
 # job is exact time arithmetic (rules 2, 3), a silent wrap in an unaudited path would produce the WRONG
-# TIME instead of a loud failure (against rule 6). The critical paths are already `checked_`; this turns a
+# TIME instead of a loud failure (against rule 6). The critical paths are already `checked_` - this turns a
 # panic on any OTHER overflow into an honest crash rather than a quiet wrong answer.
 [profile.release]
 overflow-checks = true

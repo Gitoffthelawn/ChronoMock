@@ -12,20 +12,20 @@
 
     In order, and what it refuses at each step:
 
-      1. downloads the unsigned build phase A produced for this tag;
+      1. downloads the unsigned build phase A produced for this tag.
       2. VERIFIES that build's provenance attestation before touching it - signing something you
-         did not check is how a supply chain gets a signature on it;
+         did not check is how a supply chain gets a signature on it.
       3. signs OUR binaries, and only ours, with an RFC 3161 timestamp. Without a timestamp the
-         signature dies when the certificate expires, and this one is valid for a year;
+         signature dies when the certificate expires, and this one is valid for a year.
       4. reads the certificate back OUT of each signed file and refuses to go on unless it hashes
          to the pin in packaging/codesign.json. A second code-signing certificate on the same
-         machine - a renewal, a test one, one from another project - is exactly this accident;
+         machine - a renewal, a test one, one from another project - is exactly this accident.
       5. repacks both archives, builds the Windows installer from the signed window package and signs
          it the same way (from 0.4.0 on, never for a release candidate - see Test-Installer), regenerates the bills of
          materials over the SIGNED bytes, and writes SHA256SUMS over what will actually ship. Whether
          the installer CAN be built here is asked before anything else, so a machine without WiX stops
-         before the card has signed anything;
-      6. uploads everything to the DRAFT release and asks phase C to attest the signed bytes;
+         before the card has signed anything.
+      6. uploads everything to the DRAFT release and asks phase C to attest the signed bytes.
       7. waits for that and confirms the draft is COMPLETE - a draft missing one file looks almost
          exactly like a finished one.
 
@@ -511,7 +511,7 @@ while ($true) {
     # command's arguments on whitespace, so `--json assets, isDraft` reaches gh as two arguments,
     # `assets,` and `isDraft`. gh refuses the field list, `2>$null` swallows the complaint, and
     # $view comes back null - so this loop read an empty asset list off a release that was complete
-    # and reported every expected file as missing. Measured on v0.3.0: with the space, null; without
+    # and reported every expected file as missing. Measured on v0.3.0: with the space, null, and without
     # it, seven assets. tools/lint.ps1 knows this failure as its rule 3 and names it "silence that
     # looks like an answer", which is exactly what it was.
     $view = gh release view $Tag --repo $repo --json 'assets,isDraft' 2>$null | ConvertFrom-Json

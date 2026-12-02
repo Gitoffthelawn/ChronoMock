@@ -39,8 +39,10 @@
 
 use std::path::{Path, PathBuf};
 
-/// Committed trees, mirroring `hygiene.rs`. A file outside them is not in anyone's checkout.
-const TRACKED_TREES: &[&str] = &["crates", "gui", "site", "packaging", ".github", "tests"];
+/// Committed trees: the list of `hygiene.rs`, which a test there holds to every directory at the
+/// root, and [`the_trees_are_the_hygiene_scans_trees`] holds this one to. A file outside them is not
+/// in anyone's checkout.
+const TRACKED_TREES: &[&str] = &["crates", "gui", "site", "packaging", "assets", ".github", "tests", "npm", ".cargo"];
 
 const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", ".vs", ".git"];
 
@@ -55,8 +57,10 @@ const ROOT_FILES: &[&str] = &[
     "THIRD-PARTY-NOTICES.md",
 ];
 
-/// Text the rule applies to: everything a reader of the repository can see.
-const SCANNED_EXTENSIONS: &[&str] = &["rs", "cs", "md", "html", "json", "xaml", "ps1", "yml", "yaml", "toml"];
+/// Text the rule applies to: everything a reader of the repository can see, the sources of the
+/// packages included.
+const SCANNED_EXTENSIONS: &[&str] =
+    &["rs", "cs", "md", "html", "json", "xaml", "ps1", "yml", "yaml", "toml", "js", "mjs", "ts", "py"];
 
 /// FNV-1a of each forbidden name in lowercase, with what to write instead.
 ///
@@ -199,6 +203,29 @@ fn scanned_files() -> Vec<PathBuf> {
     }
     out.sort();
     out
+}
+
+/// The trees of `hygiene.rs`, read out of its source: `const TRACKED_TREES: &[&str] = &[ ... ];`.
+fn hygiene_trees() -> Vec<String> {
+    let source = include_str!("hygiene.rs");
+    let start = source.find("const TRACKED_TREES: &[&str] = &[").expect("hygiene.rs declares TRACKED_TREES");
+    let list = &source[start..];
+    let list = &list[list.find('[').map_or(0, |at| at + 1)..];
+    let list = &list[list.find('[').map_or(0, |at| at + 1)..list.find("];").expect("the list ends")];
+    list.split('"').skip(1).step_by(2).map(str::to_string).collect()
+}
+
+/// This scan reads the trees the hygiene scans read, which a test there holds to every directory at
+/// the root - so a tree added there and not here is caught, and rule 26 cannot fall out of reach of
+/// a new tree as `npm/` and `.cargo/` once did.
+#[test]
+fn the_trees_are_the_hygiene_scans_trees() {
+    let mut ours: Vec<String> = TRACKED_TREES.iter().map(|t| (*t).to_string()).collect();
+    let mut theirs = hygiene_trees();
+    assert!(theirs.len() >= 9, "read only {theirs:?} from hygiene.rs - fix the reading");
+    ours.sort();
+    theirs.sort();
+    assert_eq!(ours, theirs, "names.rs scans other trees than hygiene.rs");
 }
 
 fn has_scanned_extension(path: &Path) -> bool {

@@ -128,7 +128,7 @@ $x86core = Join-Path $root 'target/i686-pc-windows-msvc/release/chrono.exe'
 $x86hook = Join-Path $root 'target/i686-pc-windows-msvc/release/chrono_hook.dll'
 
 # --- 0. Gates: a broken build must never be packaged (P3, pre-release audit). The hermetic gates run
-#        here - license + advisory sieve, clippy, both test suites, and the format check; the
+#        here - license + advisory sieve, clippy, both test suites, and the format check - the
 #        environmental harness (tools/probes/run-targets.ps1, BOTH targets) is the separate manual
 #        pre-release step, since it needs a prepared host (Defender off, injection). -----------------
 if (-not $SkipGates) {
@@ -154,7 +154,7 @@ if (-not $SkipGates) {
         # `dotnet test` is NOT here: the protocol tests resolve the real cargo release outputs
         # (BitnessRouterTests routes a target's bitness to a core and checks the file exists), so it runs
         # after section 1 builds them. On a developer box the outputs are already on disk and this never
-        # showed; on a clean machine it failed with "missing build artifact" (measured on CI, 2026-09-04).
+        # showed - on a clean machine it failed with "missing build artifact" (measured on CI, 2026-09-04).
     }
     finally {
         Pop-Location

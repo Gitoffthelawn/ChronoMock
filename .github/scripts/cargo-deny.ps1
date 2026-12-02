@@ -47,7 +47,7 @@ $exe = Get-ChildItem -Path $work -Recurse -Filter 'cargo-deny.exe' | Select-Obje
 if (-not $exe) { throw "cargo-deny.exe not found in $asset" }
 
 if ($InstallOnly) {
-    # Put it where `cargo deny` will find it. On a runner GITHUB_PATH makes it stick for later steps; off
+    # Put it where `cargo deny` will find it. On a runner GITHUB_PATH makes it stick for later steps - off
     # a runner the process PATH is enough for whatever this shell runs next.
     $dir = $exe.Directory.FullName
     if ($env:GITHUB_PATH) { Add-Content -Path $env:GITHUB_PATH -Value $dir }

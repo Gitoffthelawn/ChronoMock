@@ -1,5 +1,5 @@
 # License gate for the product workspace (Rule 8, GPL-3.0-only).
-# The tool ships GPL-3.0-only; every dependency must be permissive and GPL-3 compatible.
+# The tool ships GPL-3.0-only - every dependency must be permissive and GPL-3 compatible.
 # Run: cargo deny check licenses
 [licenses]
 version = 2
@@ -22,7 +22,7 @@ exceptions = [
 # Vulnerability gate (P3, pre-release audit): fail on a known RustSec advisory in any dependency, so a
 # security fix in a crate we ship is not missed. Run: cargo deny check advisories (fetches the RustSec DB,
 # so it needs network - a pre-release gate, not every build). v2 defaults deny vulnerabilities and yanked
-# crates; `ignore` would list any advisory consciously accepted, with a reason.
+# crates - `ignore` would list any advisory consciously accepted, with a reason.
 [advisories]
 version = 2
 ignore = []
