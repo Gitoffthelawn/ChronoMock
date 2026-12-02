@@ -114,7 +114,8 @@ test('without now the machine\'s clock is read, once for each question', () => {
   assert.ok(epoch >= before && epoch <= Math.ceil(Date.now() / 1000), `${epoch} is not now`);
 });
 
-test('without zone the machine\'s offset at now is taken, in summer time for a summer moment', (t) => {
+// keepZone gives this machine's time zone back when the test t ends, so the test may change it.
+function keepZone(t) {
   const kept = process.env.TZ;
   t.after(() => {
     if (kept === undefined) {
@@ -123,6 +124,10 @@ test('without zone the machine\'s offset at now is taken, in summer time for a s
       process.env.TZ = kept;
     }
   });
+}
+
+test('without zone the machine\'s offset at now is taken, in summer time for a summer moment', (t) => {
+  keepZone(t);
   const cases = [
     ['Europe/Warsaw', '2026-12-01T09:30:00Z', -60, '2026-12-01T10:30:00'],
     ['Europe/Warsaw', '2026-07-01T09:30:00Z', -120, '2026-07-01T11:30:00'],
@@ -134,6 +139,28 @@ test('without zone the machine\'s offset at now is taken, in summer time for a s
     process.env.TZ = zone;
     const moment = calc({ now, base: 'now' }).moment;
     assert.deepEqual([moment.zone_bias_min, moment.iso], [bias, iso], `${zone} at ${now}`);
+  }
+});
+
+test('without zone the offset is taken at the moment the library reads, however now is written', (t) => {
+  keepZone(t);
+  process.env.TZ = 'Europe/Warsaw';
+  // The clock stands in winter, so an offset taken at the clock's moment instead of at now's shows.
+  const winter = new Date('2026-12-01T00:00:00Z');
+  const { calc: stopped } = ask(() => winter);
+  // A moment the library wrote, in the form of the standard that holds any year: a sign and six digits.
+  const standard = (iso) => {
+    const [, sign, year, rest] = /^(-?)(\d+)(-.*)$/.exec(iso);
+    return `${sign || '+'}${year.padStart(6, '0')}${rest}Z`;
+  };
+  // Text the library reads and the Date parser does not: one-digit fields, a year of five digits, a
+  // signed year of four. And a space before the time, which both read.
+  for (const now of ['2026-7-1T9:30:0Z', '02026-07-01T09:30:00Z', '10000-07-01T00:00:00Z', '-0009-07-01T00:00:00Z',
+    '2026-07-01 09:30:00Z']) {
+    const read = stopped({ now, zone: '+00:00', base: 'now' }).moment.iso;
+    const offset = Math.round(new Date(standard(read)).getTimezoneOffset());
+    assert.notEqual(offset, winter.getTimezoneOffset(), `${now} cannot tell its own moment from the clock's`);
+    assert.equal(stopped({ now, base: 'now' }).moment.zone_bias_min, offset, now);
   }
 });
 

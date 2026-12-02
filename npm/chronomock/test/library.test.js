@@ -36,8 +36,8 @@ test('a library that stops part way is a bug to report, and the next call starts
   assert.throws(() => lib.call(PRESETS), (err) => {
     assert.ok(err instanceof ChronomockError);
     assert.equal(err.key, 'request.unanswered');
-    assert.match(err.message, /^chronomock stopped on this request \(RuntimeError: unreachable\) - this is a bug/);
-    assert.ok(err.cause instanceof WebAssembly.RuntimeError);
+    assert.match(err.message, /^chronomock stopped on this request - this is a bug/);
+    assert.ok(err.cause instanceof WebAssembly.RuntimeError && err.cause.message === 'unreachable');
     return true;
   });
   assert.equal(lib.memoryBytes, 0, 'the instance that stopped is still in use');
@@ -71,10 +71,10 @@ test('no answer is a bug to report, and the instance is not used again', () => {
   assert.equal(counts.started, 2);
 });
 
-test('no room for a request is said with its size', () => {
+test('no room for a request is said with its size and the way out', () => {
   const { lib } = faulty(() => ({ chronomock_alloc: () => 0 }));
   assert.throws(() => lib.call(PRESETS), (err) => err.key === 'request.invalid' &&
-    err.message === `the request is ${PRESETS.length} bytes, and there is no room for it in the library's memory`);
+    err.message === `the request is ${PRESETS.length} bytes, more than the library has room for - send a smaller request`);
 });
 
 test('neither the request nor the answer stays behind in the library\'s memory', () => {
@@ -114,7 +114,9 @@ test('the module is read on the first call, and a missing one is named with the 
   const lib = Library.fromFile(missing);
   assert.throws(() => lib.call(PRESETS), (err) => {
     assert.ok(!(err instanceof ChronomockError), 'a missing module is not a refused request');
-    assert.ok(err.message.includes(missing) && err.message.includes('install the package again'), err.message);
+    assert.equal(err.message,
+      `chronomock cannot read ${missing}, the date library that comes with the package. Install the package again.`);
+    assert.equal(err.cause?.code, 'ENOENT', 'the system\'s own error is not kept as the cause');
     return true;
   });
 });
@@ -123,12 +125,17 @@ test('a damaged module and a module of something else are each named', (t) => {
   const dir = tempDir(t);
   const damaged = path.join(dir, 'damaged.wasm');
   fs.writeFileSync(damaged, fs.readFileSync(wasmFile()).subarray(0, 1000));
-  assert.throws(() => Library.fromFile(damaged).call(PRESETS), /module at .*damaged\.wasm is damaged/);
+  assert.throws(() => Library.fromFile(damaged).call(PRESETS), (err) => {
+    assert.equal(err.message,
+      `${damaged}, the date library that comes with chronomock, is damaged. Install the package again.`);
+    assert.ok(err.cause instanceof WebAssembly.CompileError, 'the compiler\'s own error is not kept as the cause');
+    return true;
+  });
   // The smallest valid module: the magic number and the version, and nothing in it.
   const empty = path.join(dir, 'empty.wasm');
   fs.writeFileSync(empty, Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]));
   assert.throws(() => Library.fromFile(empty).call(PRESETS),
-    new RegExp(`is not the module this version of chronomock was built with - it has no ${[...FUNCTIONS, 'memory'].join(', ')}\\.`));
+    new RegExp(`is not the date library this version of chronomock was built with - it has no ${[...FUNCTIONS, 'memory'].join(', ')}\\.`));
 });
 
 test('the module under test exports the functions the package calls and imports nothing', () => {

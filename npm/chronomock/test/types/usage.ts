@@ -30,7 +30,6 @@ try {
   if (err instanceof ChronomockError) {
     const key: ErrorKey = err.key;
     const message: string = err.message;
-    console.log(key, message);
   }
 }
 
@@ -52,5 +51,3 @@ calc({ stepz: [] });
 analyze({ calendar: 'pl' });
 // @ts-expect-error a FILETIME is a BigInt
 const rounded: number | null = moment.formats.filetime;
-
-console.log(iso, filetime, holiday, marks, first, ids, kinds, rounded);

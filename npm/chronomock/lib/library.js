@@ -51,7 +51,7 @@ class Library {
       answer = exchange(library, encoder.encode(request));
     } catch (err) {
       this.#exports = null;
-      throw err instanceof ChronomockError ? err : unanswered(`stopped on this request (${err})`, err);
+      throw err instanceof ChronomockError ? err : unanswered('stopped on this request', err);
     }
     if (library.memory.buffer.byteLength > KEPT_MEMORY) {
       this.#exports = null;
@@ -76,7 +76,7 @@ function exchange(library, bytes) {
   const room = library.chronomock_alloc(bytes.length) >>> 0;
   if (room === 0) {
     throw new ChronomockError('request.invalid',
-      `the request is ${bytes.length} bytes, and there is no room for it in the library's memory`);
+      `the request is ${bytes.length} bytes, more than the library has room for - send a smaller request`);
   }
   new Uint8Array(library.memory.buffer, room, bytes.length).set(bytes);
   const answer = library.chronomock_call(room, bytes.length) >>> 0;
@@ -94,18 +94,21 @@ function exchange(library, bytes) {
   }
 }
 
+// compile is the date library in file. A file that cannot be read or is damaged is said in words with
+// the way out, and the error of the system or of WebAssembly is kept as the cause, which Node prints
+// with the error.
 function compile(file) {
   let bytes;
   try {
     bytes = fs.readFileSync(file);
   } catch (err) {
-    throw new Error(`chronomock cannot read its WebAssembly module at ${file} (${err.code ?? err.message}). ` +
-      'The module comes with the package - install the package again.', { cause: err });
+    throw new Error(`chronomock cannot read ${file}, the date library that comes with the package. ` +
+      'Install the package again.', { cause: err });
   }
   try {
     return new WebAssembly.Module(bytes);
   } catch (err) {
-    throw new Error(`chronomock's WebAssembly module at ${file} is damaged (${err.message}). ` +
+    throw new Error(`${file}, the date library that comes with chronomock, is damaged. ` +
       'Install the package again.', { cause: err });
   }
 }
@@ -119,7 +122,7 @@ function exportsOf(instance, file) {
     missing.push('memory');
   }
   if (missing.length > 0) {
-    throw new Error(`${file} is not the module this version of chronomock was built with - it has no ` +
+    throw new Error(`${file} is not the date library this version of chronomock was built with - it has no ` +
       `${missing.join(', ')}. Install the package again.`);
   }
   return library;
