@@ -217,7 +217,9 @@ cargo build --release --target i686-pc-windows-msvc
 The date library in `crates/dates` also goes out to other systems, so CI tests it on
 Linux and macOS with the same property seed as on Windows. Its C interface in
 `crates/dates-ffi`, which the JavaScript and Python packages load, is called from Python
-on all three systems and, built for WebAssembly on Linux, from Node:
+and, built for WebAssembly, from Node on all three systems. The npm package in
+`npm/chronomock` runs its tests on that WebAssembly build with Node 22, the oldest it
+supports, and its TypeScript types are compiled against real answers once, on Linux:
 
 ```bash
 PROPTEST_RNG_SEED=20261017 cargo test -p chronomock -p chronomock-ffi
@@ -226,6 +228,8 @@ python3 crates/dates-ffi/tests/boundary.py
 rustup target add wasm32-unknown-unknown
 cargo build -p chronomock-ffi --target wasm32-unknown-unknown
 node --test crates/dates-ffi/tests/boundary.mjs
+(cd npm/chronomock && node --test "test/*.test.js")
+(cd npm/chronomock/test/types && npm ci && node documents.js && npx tsc -p .)
 ```
 
 There is also an end-to-end harness that injects into live processes and needs a
