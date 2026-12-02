@@ -174,6 +174,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          None reaches past this machine",
     ),
     (
+        "crates/cli/tests/run_commands.rs",
+        "spawn",
+        "runs the built binary on a session steered from its standard input, with the test binary \
+         itself as the target: it waits for a file in the temporary folder and reads the clock. The \
+         commands and their answers go through pipes, and nothing reaches past this machine",
+    ),
+    (
         "crates/cli/tests/batch_script.rs",
         "spawn",
         "runs the built binary on a batch script in a scratch folder, to see the arguments reach the \

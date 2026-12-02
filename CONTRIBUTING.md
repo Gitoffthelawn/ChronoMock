@@ -219,12 +219,18 @@ Linux and macOS with the same property seed as on Windows. Its C interface in
 `crates/dates-ffi`, which the JavaScript and Python packages load, is called from Python
 and, built for WebAssembly, from Node on all three systems. The npm package in
 `npm/chronomock` runs its tests on that WebAssembly build with Node 22, the oldest it
-supports, and its TypeScript types are compiled against real answers once, on Linux:
+supports, and its TypeScript types are compiled against real answers once, on Linux.
+The PyPI package in `python/chronomock` runs its tests on the native build, with Python
+3.11 on Linux, and writes the wheel of the system it runs on with `release/wheel.py`,
+installs it into a fresh environment and asks it a question. CI does that on Windows,
+on Linux for x64 and arm64 and on macOS for arm64 and x64, the five systems the package
+has a wheel for:
 
 ```bash
 PROPTEST_RNG_SEED=20261017 cargo test -p chronomock -p chronomock-ffi
 cargo build -p chronomock-ffi
 python3 crates/dates-ffi/tests/boundary.py
+python3 -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
 rustup target add wasm32-unknown-unknown
 cargo build -p chronomock-ffi --target wasm32-unknown-unknown
 node --test crates/dates-ffi/tests/boundary.mjs

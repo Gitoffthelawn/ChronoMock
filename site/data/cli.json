@@ -69,6 +69,11 @@
               "pl": "Po T sekundach przestawia zegar na ten moment: pełny albo krok, np. `+1d`, w strefie sesji."
             },
             {
+              "flag": "--commands", "unreleased": true,
+              "en": "Takes the session's commands from standard input, one JSON line each - `jump`, `set_multiplier`, `query` and `end` - and answers each one in the `--json` output, under the `id` it was sent with. This is how a test script steers a session while it runs. The session ends on `end` or when standard input closes, unless the application closes first, and the application then runs on the real clock again. Needs `--json`, and takes the place of `--ticks`, `--set-after` and `--jump-after`.",
+              "pl": "Bierze polecenia sesji ze standardowego wejścia, każde jako jedną linię JSON - `jump`, `set_multiplier`, `query` i `end` - i odpowiada na każde w wyjściu `--json`, pod `id`, z którym przyszło. Tak skrypt testowy steruje sesją w jej trakcie. Sesja kończy się na `end` albo gdy standardowe wejście się zamknie, chyba że program zamknie się wcześniej, a program wraca wtedy na prawdziwy zegar. Wymaga `--json` i zastępuje `--ticks`, `--set-after` oraz `--jump-after`."
+            },
+            {
               "flag": "--ticks", "value": "N",
               "en": "Ends the session after N seconds and writes the report. The application is not closed, and from then on it runs on the real clock again. Without it the session lasts until the application, and every program it started on the session's clock, has closed. A launcher that ends at once leaves the session to the application it started.",
               "pl": "Kończy sesję po N sekundach i wypisuje raport. Program nie jest zamykany i od tej chwili znowu chodzi na prawdziwym zegarze. Bez tej opcji sesja trwa, dopóki program i każdy program przez niego uruchomiony na zegarze sesji się nie zamkną. Program startowy, który od razu się kończy, oddaje sesję programowi, który uruchomił."

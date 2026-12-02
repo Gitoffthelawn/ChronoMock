@@ -42,9 +42,9 @@ use std::path::{Path, PathBuf};
 /// Committed trees: the list of `hygiene.rs`, which a test there holds to every directory at the
 /// root, and [`the_trees_are_the_hygiene_scans_trees`] holds this one to. A file outside them is not
 /// in anyone's checkout.
-const TRACKED_TREES: &[&str] = &["crates", "gui", "site", "packaging", "assets", ".github", "tests", "npm", ".cargo"];
+const TRACKED_TREES: &[&str] = &["crates", "gui", "site", "packaging", "assets", ".github", "tests", "npm", "python", ".cargo"];
 
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", ".vs", ".git"];
+const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".venv", ".vs", ".git"];
 
 /// Committed files in the root. The README is here because that is where the rule was broken most
 /// publicly.

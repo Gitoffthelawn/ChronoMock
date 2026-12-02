@@ -97,6 +97,11 @@
 # Measured 2026-11-16: `hook::install` went to 144 when remembering the core and the program's main
 # thread moved to `remember_core_and_main_thread`. The holders are `cdp_embedded_probe`,
 # `report::describe_warning` and `run::args::parse_run_args` at 147 (measured by `tools/margin.ps1 -Rust`).
+#
+# Measured 2026-12-02: `--commands` took `parse_run_args` over the ceiling, and rather than raise it the
+# reading of `--jump-after` moved to `parse_jump_after`, beside `parse_set_after`. The holders are
+# `cdp_embedded_probe` and `report::describe_warning` at 147, then `parse_run_args` at 146 and
+# `hook::install` at 144 (measured by `tools/margin.ps1 -Rust`). The ceiling did not move.
 too-many-lines-threshold = 147
 
 # A tie at 25: `run::driver_run` and `report::render_report`. This happens to be clippy's own

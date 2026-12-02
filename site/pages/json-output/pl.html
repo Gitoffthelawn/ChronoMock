@@ -307,7 +307,7 @@
             "mode": "flow", "multiplier": null, "scale_duration": false, "scale_qpc": false },
   "origin": { "kind": "at", "at": "2038-01-19T03:14:07", "preset": null, "parameters": [] },
   "session": { "ticks": 0, "timeout_secs": null, "set_after": null, "jump_after": null,
-               "force": false, "embedded": true, "elevated_embedded": false,
+               "commands": false, "force": false, "embedded": true, "elevated_embedded": false,
                "elevated_embedded_value": null, "keep_background_timers": false,
                "gecko_sandbox": true, "report": null },
   "warnings": []
@@ -358,6 +358,8 @@
   <code>[takt, tempo]</code> albo null.</td></tr>
 <tr><td><code>session.jump_after</code></td><td><code>--jump-after</code> jako
   <code>[takt, chwila]</code> albo null.</td></tr>
+<tr><td><code>session.commands</code>{{next_release}}</td><td>Czy podano <code>--commands</code>:
+  sesja brałaby polecenia ze standardowego wejścia.</td></tr>
 <tr><td><code>session.force</code></td><td>Czy podano <code>--force</code>.</td></tr>
 <tr><td><code>session.embedded</code></td><td>Czy sesja spróbuje dosięgnąć stron WWW wewnątrz
   programu, co wyłącza <code>--no-embedded</code>.</td></tr>
@@ -407,7 +409,9 @@
   <code>refuse_start</code>, <code>reason_key</code>, <code>left_running</code>,
   <code>family_search_incomplete</code></td></tr>
 <tr data-event="ack"><td><code>ack</code></td><td>Zmiana tempa albo skok z
-  <code>--set-after</code> lub <code>--jump-after</code> zostały wykonane.</td><td class="keys"><code>id</code></td></tr>
+  <code>--set-after</code> lub <code>--jump-after</code> zostały wykonane albo polecenie ze
+  standardowego wejścia przy <code>--commands</code> zostało wykonane{{next_release}}.
+  <code>id</code> to id tego polecenia.</td><td class="keys"><code>id</code></td></tr>
 <tr data-event="state"><td><code>state</code></td><td>Mniej więcej co sekundę: zegar sesji i
   prawdziwy obok siebie.</td><td class="keys"><code>fake</code>, <code>real</code>,
   <code>multiplier</code>, <code>elapsed_fake_ms</code>, <code>elapsed_real_ms</code></td></tr>

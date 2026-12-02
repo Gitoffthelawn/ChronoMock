@@ -225,7 +225,7 @@ pub(crate) fn print_license(argv: &[String]) -> i32 {
 /// The whole tool's usage, on standard output when it was asked for and on standard error beside a
 /// refusal (`Stream`).
 pub(crate) fn print_usage(to: Stream) {
-    say!(to, "usage: chrono run <target> [--at <local-moment>] [--preset <id>] [--param id=value]... [--zone <+HH:MM>] [--mode <flow|frozen|xN>] [--scale-duration] [--scale-qpc] [--ticks N] [--timeout <s>] [--set-after T:M] [--jump-after T:moment] [--args \"...\"] [--cwd <dir>] [--report <path> [--report-args]] [--force] [--no-embedded] [--elevated-embedded] [--keep-background-timers] [--no-gecko-sandbox] [--dry-run] [--json]");
+    say!(to, "usage: chrono run <target> [--at <local-moment>] [--preset <id>] [--param id=value]... [--zone <+HH:MM>] [--mode <flow|frozen|xN>] [--scale-duration] [--scale-qpc] [--ticks N] [--timeout <s>] [--set-after T:M] [--jump-after T:moment] [--args \"...\"] [--cwd <dir>] [--report <path> [--report-args]] [--force] [--no-embedded] [--elevated-embedded] [--keep-background-timers] [--no-gecko-sandbox] [--dry-run] [--json [--commands]]");
     say!(to, "       --dry-run prints what the session would be and starts nothing - the resolved moment and zone, what a preset filled its parameters with, and which mechanism the target would take");
     say!(to, "       without --at (or --preset) the session clock starts at the real current time, so `--mode xN` alone just runs the target faster");
     say!(to, "       --scale-qpc also scales the high-resolution counter, which is where Python 3.13+ monotonic, .NET Stopwatch and Java nanoTime read elapsed time");
@@ -235,6 +235,7 @@ pub(crate) fn print_usage(to: Stream) {
     say!(to, "       --keep-background-timers starts the web engine - the browser of a Chromium or Electron app, or the engine inside an app - with its slowdown of timers in hidden windows switched off, so a minimised window keeps the session speed. The app then also works at full pace while it is hidden");
     say!(to, "       --no-gecko-sandbox starts a Gecko application (one on Mozilla's Gecko engine) with the Gecko sandbox switched off, so the processes its pages and scripts run in can join the session and follow its clock. Without it they run inside that sandbox, which the session cannot enter, on the real clock. The application then runs without that protection until it closes, so open only pages you trust in it");
     say!(to, "       --timeout gives up after N seconds and exits 6, for a pipeline that must not hang; a core that stops answering for 15 s exits 6 on its own");
+    say!(to, "       --commands takes the session's commands from standard input, one JSON line each (jump, set_multiplier, query, end), and answers them among the --json events. The session ends on an end command or when standard input closes, if the application has not closed first. Not with --ticks, --set-after or --jump-after");
     say!(to, "       --cwd starts the target in that directory; without it the target inherits ours, and a directory that does not exist stops the session rather than looking like a broken target");
     say!(to, "       (--preset supplies the moment and mode from presets/<id>.json, exclusive of --at/--mode/--scale-duration; --param fills its parameters, a trial start_date defaults to the target's file date)");
     print_calc_usage(to);

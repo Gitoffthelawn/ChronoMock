@@ -1,0 +1,64 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
+# MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""What the package is made of: Python and its own files alone, the library's licence, and exactly the
+fields the library reads."""
+
+from __future__ import annotations
+
+import ast
+import inspect
+import re
+import sys
+import unittest
+
+from helpers import PACKAGE, REPO
+
+import chronomock
+from chronomock._questions import Questions
+
+SOURCE = PACKAGE / "src" / "chronomock"
+
+
+class Package(unittest.TestCase):
+    def test_the_package_needs_nothing_but_python_and_reads_no_environment(self):
+        imported = 0
+        for path in sorted(SOURCE.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.level > 0:
+                    imported += 1
+                    continue
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
+                    [node.module] if isinstance(node, ast.ImportFrom) else [])
+                for name in names:
+                    imported += 1
+                    top = name.split(".")[0]
+                    self.assertTrue(top in sys.stdlib_module_names or top == "__future__", f"{path.name} imports {name}")
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"os\.environ|getenv|urllib|socket|subprocess",
+                                f"{path.name} reaches past the package")
+        self.assertGreaterEqual(imported, 15, f"only {imported} imports were read")
+
+    def test_the_package_carries_the_licence_of_the_library_it_is_built_from(self):
+        self.assertEqual((PACKAGE / "LICENSE").read_bytes(), (REPO / "crates" / "dates" / "LICENSE").read_bytes())
+        self.assertIn('license = "MPL-2.0"', (PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))
+
+    def test_each_question_takes_exactly_the_fields_the_library_reads(self):
+        request = (REPO / "crates" / "dates" / "src" / "request.rs").read_text(encoding="utf-8")
+        for question, dto in [(Questions.calc, "CalcDto"), (Questions.analyze, "AnalyzeDto")]:
+            body = re.search(r"struct " + dto + r" \{(.*?)\n\}", request, re.S)
+            self.assertIsNotNone(body, f"request.rs has no struct {dto}")
+            fields = sorted(re.findall(r"^\s+(\w+): ", body.group(1), re.M))
+            self.assertGreaterEqual(len(fields), 4, f"only {fields} were read from {dto}")
+            parameters = sorted(p.name for p in inspect.signature(question).parameters.values()
+                                if p.kind is inspect.Parameter.KEYWORD_ONLY)
+            self.assertEqual(parameters, fields, question.__name__)
+
+    def test_the_package_exports_the_four_questions_and_the_error(self):
+        self.assertEqual(sorted(chronomock.__all__), ["ChronomockError", "analyze", "calc", "calendars", "presets"])
+        for name in chronomock.__all__:
+            self.assertTrue(hasattr(chronomock, name), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

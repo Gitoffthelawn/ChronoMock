@@ -194,6 +194,12 @@ jobs:
       - name: The date library's C interface from Python
         run: python crates/dates-ffi/tests/boundary.py
 
+      # The PyPI package (python/chronomock) on Windows, on the DLL the debug build above made, and its
+      # wheel for Windows on x64 written by release/wheel.py, installed into a fresh environment and asked
+      # a question. The Date library job runs the same tests on Linux and macOS.
+      - name: The PyPI package
+        run: python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
+
       # The npm package (npm/chronomock) on Windows, on the oldest Node it declares, with the date library
       # built for WebAssembly as the package carries it. The Date library job runs the same tests on
       # Linux and macOS. Each command is checked on its own, because a pwsh step otherwise answers only
@@ -313,8 +319,12 @@ jobs:
 
   # The date library (crates/dates, `chronomock` on crates.io) on the systems besides Windows it is
   # published for. It is the one part of Chrono Mock meant to run anywhere, and the Gates job tests it on
-  # Windows alone. Linux on x64 and macOS on arm64 add two systems and a second processor family, which is
-  # where a file name spelled in the wrong case or a test that assumes Windows would first show.
+  # Windows alone. Linux and macOS add two systems and a second processor family, which is where a file
+  # name spelled in the wrong case or a test that assumes Windows would first show. Each processor of
+  # each system has its runner, because the PyPI package ships a native build of the library for each
+  # of them: Linux on x64 and arm64, macOS on arm64 and x64 - with Windows on x64 in Gates, the five
+  # wheels of python/chronomock/release/wheel.py. macos-15-intel is the last macOS on x64 GitHub offers,
+  # until August 2027 (docs.github.com, read 2026-12-02).
   #
   # Only this crate and the packages built on it, because the rest of the workspace is the Windows program
   # and builds nowhere else. Both images carry Rust, so no action installs a toolchain. The same fixed seed
@@ -327,11 +337,18 @@ jobs:
       # A failure on one system says nothing about the other, so both finish.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The oldest Python the PyPI package declares (python/chronomock/pyproject.toml), on Linux. The
+      # macOS images carry a newer one, which the package's tests run on there.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os == 'Linux'
+        with:
+          python-version: '3.11'
 
       - name: Library tests
         env:
@@ -344,6 +361,12 @@ jobs:
         run: |
           cargo build -p chronomock-ffi
           python3 crates/dates-ffi/tests/boundary.py
+
+      # The PyPI package (python/chronomock) on the library built above, and this system's wheel written
+      # by release/wheel.py, installed into a fresh environment and asked a question. On Linux its tag is
+      # read a second way, by readelf of the image's binutils.
+      - name: The PyPI package
+        run: python3 -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
 
       # The oldest Node the npm package declares (its engines), which is the one whose JSON.parse a
       # FILETIME depends on (npm/chronomock/lib/document.js).
@@ -371,9 +394,9 @@ jobs:
       # The package's TypeScript types (index.d.ts), compiled against uses of the package and against
       # real answers of the module above, so a field the types lack or a null they do not allow fails
       # here. TypeScript comes pinned in that directory's package-lock.json and goes no further than this
-      # runner. Once, on Linux, because the types are the same on every system.
+      # runner. Once, on Linux on x64, because the types are the same on every system.
       - name: The npm package's types
-        if: runner.os == 'Linux'
+        if: matrix.os == 'ubuntu-latest'
         working-directory: npm/chronomock/test/types
         run: |
           npm ci --no-audit --no-fund

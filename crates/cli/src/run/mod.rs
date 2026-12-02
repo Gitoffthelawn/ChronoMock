@@ -12,6 +12,8 @@
 mod args;
 /// Gathering what the session said, event by event.
 mod collect;
+/// `--commands`: the session steered from standard input.
+mod commands;
 /// `--report`: where the evidence file may go, and writing it whole.
 mod evidence_file;
 /// Deciding what time the session runs with, before anything is spawned.
@@ -70,11 +72,16 @@ pub(crate) fn send_jump(stdin: &mut std::process::ChildStdin, moment: &str, tz_b
 /// One command as one write: `writeln!` on the unbuffered child stdin wrote the line and its newline
 /// as two, and a reader sharing the pipe took the first without the second (measured, R4-W1).
 pub(crate) fn send_command(stdin: &mut std::process::ChildStdin, cmd: &Command) {
-    if let Ok(mut line) = serde_json::to_string(cmd) {
-        line.push('\n');
-        let _ = stdin.write_all(line.as_bytes());
-        let _ = stdin.flush();
-    }
+    let _ = write_command(stdin, cmd);
+}
+
+/// [`send_command`], saying whether the line went: the forwarder of `--commands` stops once the core's
+/// input is gone, since nothing it hands on after that reaches a session.
+fn write_command(sink: &mut impl Write, cmd: &Command) -> std::io::Result<()> {
+    let mut line = serde_json::to_string(cmd).map_err(std::io::Error::other)?;
+    line.push('\n');
+    sink.write_all(line.as_bytes())?;
+    sink.flush()
 }
 
 /// What the evidence file says beside the report: the time the session ran at, and the run itself -
@@ -135,6 +142,7 @@ fn evidence_flags(ra: &RunArgs) -> String {
         (ra.keep_background_timers, "--keep-background-timers"),
         (!ra.gecko_sandbox, "--no-gecko-sandbox"),
         (ra.json, "--json"),
+        (ra.commands, "--commands"),
         (ra.report_args, "--report-args"),
     ];
     out.extend(switches.into_iter().filter(|(on, _)| *on).map(|(_, flag)| flag.to_string()));
@@ -250,10 +258,21 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
         let _ = stdin.flush();
     }
 
+    // From here one writer has the core's input: the heartbeat flags, or under `--commands` the caller,
+    // through a thread of its own so this loop never waits on a write to the core.
+    let mut flags_input = if ra.commands {
+        commands::forward_from_stdin(stdin);
+        None
+    } else {
+        Some(stdin)
+    };
+
     // Stream events. Send `end` after `--ticks` state heartbeats. With ticks 0 nothing is sent and the
-    // session ends by itself (ADR-16). Either way, read through to `ended`.
-    let Streamed { collected, timed_out, skipped, first_skipped } = stream_session(&mut child, &mut stdin, &ra, now_bias);
-    drop(stdin);
+    // session ends by itself (ADR-16), or as the caller's commands end it. Either way, read through to
+    // `ended`.
+    let Streamed { collected, timed_out, skipped, first_skipped } =
+        stream_session(&mut child, flags_input.as_mut(), &ra, now_bias);
+    drop(flags_input);
     if let Some(first) = first_skipped {
         // Nothing but the core writes on that stream (R4-W1), so a line that is not an event is a
         // fault somewhere, and one skipped in silence would be the fault hidden (rule 6).
@@ -436,7 +455,7 @@ fn skipped_notice(skipped: u64, first: &str) -> [String; 2] {
 /// with the code that set them rather than with the function that happened to hold it.
 fn stream_session(
     child: &mut std::process::Child,
-    stdin: &mut std::process::ChildStdin,
+    mut stdin: Option<&mut std::process::ChildStdin>,
     ra: &RunArgs,
     now_bias: i32,
 ) -> Streamed {
@@ -501,7 +520,7 @@ fn stream_session(
             outln!("{line}");
         }
         match event {
-            Event::State { .. } => beats.on_state(ra, stdin, now_bias),
+            Event::State { .. } => beats.on_state(ra, stdin.as_deref_mut(), now_bias),
             // Everything else is evidence rather than a cue to act, so the collector owns
             // it. Nothing happens on a verdict on purpose: with ticks == 0 the run stays
             // attached until the session ends by itself, when the target and everything it
@@ -643,7 +662,7 @@ impl ReadClock {
 }
 
 /// The heartbeats seen so far, and what the driver sends on them: `--set-after`, `--jump-after` and
-/// the `end` that `--ticks` asks for.
+/// the `end` that `--ticks` asks for. Nothing under `--commands`, where the caller has the core's input.
 #[derive(Default)]
 struct Heartbeats {
     seen: u64,
@@ -651,8 +670,11 @@ struct Heartbeats {
 }
 
 impl Heartbeats {
-    fn on_state(&mut self, ra: &RunArgs, stdin: &mut std::process::ChildStdin, now_bias: i32) {
+    fn on_state(&mut self, ra: &RunArgs, stdin: Option<&mut std::process::ChildStdin>, now_bias: i32) {
         self.seen += 1;
+        let Some(stdin) = stdin else {
+            return;
+        };
         if let Some((t, m)) = ra.set_after
             && self.seen == t {
                 send_set_multiplier(stdin, m);
@@ -813,6 +835,9 @@ mod tests {
         );
         let preset = parsed(&["app.exe", "--preset", "month-end", "--param", "b=2", "--param", "a=1"]);
         assert_eq!(evidence_flags(&preset), "--preset month-end --param a=1 --param b=2", "parameters in a stable order");
+        // The file of a session steered from standard input says so: its jumps and speeds came from there.
+        let steered = parsed(&["app.exe", "--commands", "--json", "--timeout", "60"]);
+        assert_eq!(evidence_flags(&steered), "--json --commands --timeout 60");
     }
 
     /// The driver's reader goes on past a line it cannot use (R4-W1). It used to stop at the first
