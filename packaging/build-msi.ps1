@@ -14,9 +14,9 @@
     What it lays down is the window package plus three things, all added here and nowhere else:
       * calendars/ and presets/ beside each core, so `chrono` on PATH reads the installed catalogue and
         never one from the folder it happens to be started in (the lookup takes the folder beside the
-        executable first, and a working directory second);
+        executable first, and a working directory second).
       * installed.txt beside ChronoMock.exe, the marker that tells the window the installer owns the
-        folder, so it keeps its history and logs in %LOCALAPPDATA%\ChronoMock (AppPaths.InstalledMarker);
+        folder, so it keeps its history and logs in %LOCALAPPDATA%\ChronoMock (AppPaths.InstalledMarker).
       * the installer's own README, because the package's one says "no installer".
 
     Every value comes from one place: the names and addresses from packaging/components.json, the version
@@ -25,7 +25,7 @@
     so a template that grew an extension is refused here and not found on somebody's machine.
 
     Modes:
-      -Payload <dir> -OutDir <dir>   build; the installer is written whole or not at all
+      -Payload <dir> -OutDir <dir>   build - the installer is written whole or not at all
       -Check                         whether this machine can build it (the template, the icon, WiX), so
                                      sign-release.ps1 can refuse before the card signs anything
       -SourceOnly                    print the rendered installer source and build nothing (the guards read it)

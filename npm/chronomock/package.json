@@ -1,0 +1,47 @@
+{
+  "name": "chronomock",
+  "version": "0.0.0-development",
+  "description": "Date arithmetic, a date calculator and holiday calendars for testing software that depends on dates: business days, month ends, leap days, dates that read two ways, ready test dates.",
+  "license": "MPL-2.0",
+  "author": "DonislawDev",
+  "homepage": "https://github.com/donislawdev/ChronoMock",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/donislawdev/ChronoMock.git",
+    "directory": "npm/chronomock"
+  },
+  "bugs": "https://github.com/donislawdev/ChronoMock/issues",
+  "keywords": [
+    "date",
+    "date calculator",
+    "business days",
+    "holidays",
+    "holiday calendar",
+    "test dates",
+    "testing",
+    "qa"
+  ],
+  "type": "commonjs",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "lib/",
+    "chronomock.wasm",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

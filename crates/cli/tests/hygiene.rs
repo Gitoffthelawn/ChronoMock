@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 
 /// Committed trees. Not `git ls-files`: shelling out to git would make the tests depend on a git
 /// checkout, and a written list is also documentation of what the scan believes the repository is.
+/// `names.rs` scans the same trees, held to this list by a test there.
 const TRACKED_TREES: &[&str] = &[
     "crates",
     "gui",
@@ -30,7 +31,41 @@ const TRACKED_TREES: &[&str] = &[
     "assets",
     ".github",
     "tests",
+    "npm",
+    ".cargo",
 ];
+
+/// The directories at the root that are in no checkout: the maintainer's material and tools outside
+/// git (`.gitignore`), build output, and the state of git and of editors.
+const OUTSIDE_GIT: &[&str] =
+    &[".git", ".claude", ".vs", ".vscode", ".idea", "docs", "tools", "target", "dist", "build", "node_modules"];
+
+/// Every directory at the root is a tree the scans read or one no checkout has. A committed tree
+/// missing from `TRACKED_TREES` is read by no scan here, and nothing else would say so: `npm/` arrived
+/// with the npm package and `.cargo/` had been committed for months, both outside every scan, until
+/// this test (2026-12-02).
+#[test]
+fn every_root_directory_is_scanned_or_outside_git() {
+    let mut unknown = Vec::new();
+    let mut seen = 0;
+    for entry in std::fs::read_dir(repo_root()).expect("the repository root") {
+        let path = entry.expect("directory entry").path();
+        if !path.is_dir() {
+            continue;
+        }
+        seen += 1;
+        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if !TRACKED_TREES.contains(&name.as_str()) && !OUTSIDE_GIT.contains(&name.as_str()) {
+            unknown.push(name);
+        }
+    }
+    assert!(seen >= TRACKED_TREES.len(), "only {seen} directories at the root");
+    assert!(
+        unknown.is_empty(),
+        "{unknown:?} at the root is in neither list - add it to TRACKED_TREES if git tracks it, or to OUTSIDE_GIT \
+         if no checkout has it"
+    );
+}
 
 /// Committed files in the root.
 const ROOT_FILES: &[&str] = &[
@@ -1596,7 +1631,60 @@ fn the_cs_known_unused_list_only_ever_shrinks() {
 /// The kinds of file whose comments start with `#`. The language scan read them for years with
 /// `comment_part`, which knows `//` and `<!--` and nothing else, so a Polish `# comment` in a build
 /// script or a workflow passed it untouched (found 2026-09-23, reversal probe in `CHANGELOG-DEV.md`).
-const HASH_COMMENTED: &[&str] = &["ps1", "yml", "toml"];
+const HASH_COMMENTED: &[&str] = &["ps1", "yml", "toml", "py"];
+
+/// The kinds of file that write comments as `//` and as `/* */` blocks, whose documentation lines start
+/// with `*` - the JavaScript and TypeScript of the npm package. `comment_part` alone reads only `//`,
+/// so a documentation comment of a type there would be read by no scan.
+const SLASH_STAR_COMMENTED: &[&str] = &["js", "mjs", "ts"];
+
+/// The comment part of a line of a [`SLASH_STAR_COMMENTED`] file: a line that opens or continues a
+/// block comment is all comment, and anything else is its `//` comment ([`js_comment_part`]). A line of
+/// code that starts with `*` - a product carried over from the line before - would read as comment too,
+/// which the packages' code does not do.
+fn slash_star_comment(line: &str) -> Option<&str> {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with("/*") || trimmed.starts_with('*') {
+        Some(line)
+    } else {
+        js_comment_part(line)
+    }
+}
+
+/// The `//` comment of a line of JavaScript or TypeScript, when it has one outside a string. One quote
+/// is open at a time - `'`, `"` or a backtick - and a backslash escapes the character after it, so the
+/// `//` of `'https://...'` is inside a string. [`comment_part`] counts only `"`, which JavaScript seldom
+/// uses, and read that `//` as a comment the first time it saw one (2026-12-02). A regular expression
+/// reads as code, which holds until one carries a quote - the rest of its line then reads as a string,
+/// and a comment after it goes unread.
+fn js_comment_part(line: &str) -> Option<&str> {
+    let mut quote = None;
+    let mut chars = line.char_indices();
+    while let Some((at, c)) = chars.next() {
+        match quote {
+            Some(_) if c == '\\' => {
+                chars.next();
+            }
+            Some(open) if c == open => quote = None,
+            Some(_) => {}
+            None if matches!(c, '\'' | '"' | '`') => quote = Some(c),
+            None if c == '/' && line[at + 1..].starts_with('/') => return Some(&line[at..]),
+            None => {}
+        }
+    }
+    None
+}
+
+/// The comment part of every line of `text`, read the way the kind of file at `path` writes comments.
+fn comments_of<'a>(path: &Path, text: &'a str) -> Vec<Option<&'a str>> {
+    if has_extension(path, HASH_COMMENTED) {
+        hash_comments(text, has_extension(path, &["ps1"]))
+    } else if has_extension(path, SLASH_STAR_COMMENTED) {
+        text.lines().map(slash_star_comment).collect()
+    } else {
+        text.lines().map(comment_part).collect()
+    }
+}
 
 /// The comment part of every line of a `#`-commented file, in order: from a `#` that stands outside
 /// any string and after whitespace or at the start of the line, and every line of a PowerShell block
@@ -1806,7 +1894,7 @@ const POLISH_WORDS_WITHOUT_DIACRITICS: &[&str] = &[
 /// before and after, 285 keys, deep-equal.
 #[test]
 fn every_comment_in_the_repository_is_english() {
-    let files = tracked_files(&["rs", "cs", "xaml", "wxs", "json", "ps1", "yml", "toml", "md"]);
+    let files = tracked_files(&["rs", "cs", "xaml", "wxs", "json", "ps1", "yml", "toml", "md", "js", "mjs", "ts", "py"]);
     let mut offenders = Vec::new();
     for path in &files {
         if is_this_file(path) {
@@ -1815,13 +1903,7 @@ fn every_comment_in_the_repository_is_english() {
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        let hashed = has_extension(path, HASH_COMMENTED)
-            .then(|| hash_comments(&text, has_extension(path, &["ps1"])));
-        for (number, line) in text.lines().enumerate() {
-            let comment = match &hashed {
-                Some(comments) => comments[number],
-                None => comment_part(line),
-            };
+        for (number, comment) in comments_of(path, &text).into_iter().enumerate() {
             let Some(comment) = comment else { continue };
             let by_letter = comment.chars().any(|c| POLISH_LETTERS.contains(&c));
             // Words too, because a Polish word with no diacritics in it looks exactly like English to
@@ -2336,7 +2418,8 @@ fn is_invisible(c: char) -> bool {
 /// charset error that does not say BOM. Reversal probe in `CHANGELOG-DEV.md`.
 #[test]
 fn no_file_carries_a_character_nobody_can_see() {
-    let files = tracked_files(&["rs", "cs", "xaml", "wxs", "ps1", "json", "md", "yml", "toml", "html", "css", "js"]);
+    let files =
+        tracked_files(&["rs", "cs", "xaml", "wxs", "ps1", "json", "md", "yml", "toml", "html", "css", "js", "mjs", "ts", "py"]);
     let mut offenders = Vec::new();
     for path in &files {
         let Ok(text) = std::fs::read_to_string(path) else { continue };
@@ -2363,7 +2446,7 @@ fn no_file_carries_a_character_nobody_can_see() {
 /// an en dash inside a string may be someone's data.
 #[test]
 fn prose_uses_a_flat_hyphen_and_no_semicolons() {
-    let files = tracked_files(&["rs", "cs", "xaml", "wxs", "ps1", "md"]);
+    let files = tracked_files(&["rs", "cs", "xaml", "wxs", "ps1", "md", "yml", "toml", "js", "mjs", "ts", "py"]);
     let mut offenders = Vec::new();
     let mut semicolons_in_prose = 0usize;
     for path in &files {
@@ -2373,7 +2456,12 @@ fn prose_uses_a_flat_hyphen_and_no_semicolons() {
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        for (number, what) in prose_faults(&text, has_extension(path, &["md"])) {
+        let faults = if has_extension(path, HASH_COMMENTED) || has_extension(path, SLASH_STAR_COMMENTED) {
+            comment_faults(path, &text)
+        } else {
+            prose_faults(&text, has_extension(path, &["md"]))
+        };
+        for (number, what) in faults {
             semicolons_in_prose += usize::from(what == SEMICOLON_IN_PROSE);
             offenders.push(format!("{}:{number} {what}", rel(path)));
         }
@@ -2435,31 +2523,67 @@ fn prose_faults(text: &str, markdown: bool) -> Vec<(usize, &'static str)> {
         } else {
             is_comment(line)
         };
-        if !prose {
-            continue;
-        }
-        for (bad, what) in [('\u{2014}', "has an em dash"), ('\u{2013}', "has an en dash")] {
-            if line.contains(bad) {
-                faults.push((number + 1, what));
-            }
-        }
-        // A semicolon inside inline code, a URL or an XML entity is not prose.
-        let mut outside_code = String::new();
-        let mut inside = false;
-        for c in line.chars() {
-            if c == '`' {
-                inside = !inside;
-            } else if !inside {
-                outside_code.push(c);
-            }
-        }
-        let entities = outside_code.matches('&').count();
-        let semicolons = outside_code.matches(';').count();
-        if semicolons > entities && !outside_code.contains("http") {
-            faults.push((number + 1, SEMICOLON_IN_PROSE));
+        if prose {
+            faults.extend(line_faults(line).into_iter().map(|what| (number + 1, what)));
         }
     }
     faults
+}
+
+/// The comments of a [`HASH_COMMENTED`] or [`SLASH_STAR_COMMENTED`] file that break rule 13, numbered
+/// from 1 - the comment part of each line, as [`comments_of`] reads it, so the code before a comment
+/// is not read as prose.
+fn comment_faults(path: &Path, text: &str) -> Vec<(usize, &'static str)> {
+    comments_of(path, text)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(number, comment)| comment.map(|c| (number + 1, c)))
+        .flat_map(|(number, comment)| line_faults(comment).into_iter().map(move |what| (number, what)))
+        .collect()
+}
+
+/// What in one line of prose breaks rule 13.
+fn line_faults(line: &str) -> Vec<&'static str> {
+    let mut faults = Vec::new();
+    for (bad, what) in [('\u{2014}', "has an em dash"), ('\u{2013}', "has an en dash")] {
+        if line.contains(bad) {
+            faults.push(what);
+        }
+    }
+    // A semicolon inside inline code, a URL or an XML entity is not prose.
+    let mut outside_code = String::new();
+    let mut inside = false;
+    for c in line.chars() {
+        if c == '`' {
+            inside = !inside;
+        } else if !inside {
+            outside_code.push(c);
+        }
+    }
+    let entities = outside_code.matches('&').count();
+    let semicolons = outside_code.matches(';').count();
+    if semicolons > entities && !outside_code.contains("http") {
+        faults.push(SEMICOLON_IN_PROSE);
+    }
+    faults
+}
+
+/// The canary of the comment readers the language and punctuation scans use on the packages and on
+/// `#`-commented files: a `//` in a string of any quote is not a comment and a trailing one is, every line
+/// of a documentation block is, and a `#` comment after code is read without the code. A Python
+/// docstring is a string and stays unread, which this pins rather than hides.
+#[test]
+fn the_comments_of_scripts_and_packages_are_read_where_they_are() {
+    assert_eq!(js_comment_part("const a = 'https://x';"), None);
+    assert_eq!(js_comment_part(r#"const a = "it's"; // note"#), Some("// note"));
+    assert_eq!(js_comment_part(r"const a = 'a\'b'; // c"), Some("// c"));
+    assert_eq!(js_comment_part("const a = `${b}//c`;"), None);
+    let block = "/**\n * One; two.\n */\nconst x = 1; // three; four\n";
+    assert_eq!(comment_faults(Path::new("index.d.ts"), block), [(2, SEMICOLON_IN_PROSE), (4, SEMICOLON_IN_PROSE)]);
+    let python = "x = 'a#b'  # one; two\n\"\"\"Doc; string.\"\"\"\n";
+    assert_eq!(comment_faults(Path::new("x.py"), python), [(1, SEMICOLON_IN_PROSE)]);
+    assert_eq!(comment_faults(Path::new("x.ps1"), "Write-Host 'a;b' # one; two\n"), [(1, SEMICOLON_IN_PROSE)]);
+    assert_eq!(comments_of(Path::new("x.mjs"), "// zażółć\n")[0], Some("// zażółć"));
 }
 
 /// The canary of rule 13's scan: a fence left open in one doc block does not hide the next block, a
@@ -3278,25 +3402,34 @@ fn a_pattern_names_a_type_and_builds_nothing() {
 
 // --- H12: the date library carries its licence in every file, and the program in none ---------------
 
-/// The notice MPL-2.0 asks a source file to carry (its Exhibit A), as every Rust source of the date
-/// library opens.
+/// The notice MPL-2.0 asks a source file to carry (its Exhibit A), as every source of the date library
+/// and of its packages opens - in `#` comments in Python ([`mpl_notice_of`]).
 const MPL_NOTICE: &str = "// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the\n\
                           // MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.\n";
 
-/// The directories of the date library and of its C interface. Their files are MPL-2.0
-/// (crates/dates/Cargo.toml, crates/dates-ffi/Cargo.toml), every other crate's are the program's
-/// GPL-3.0-only.
-const MPL_CRATES: &[&str] = &["crates/dates/", "crates/dates-ffi/"];
+/// The directories of the date library, of its C interface and of its npm package. Their files are
+/// MPL-2.0 (crates/dates/Cargo.toml, crates/dates-ffi/Cargo.toml, npm/chronomock/package.json), every
+/// other one's are the program's GPL-3.0-only.
+const MPL_TREES: &[&str] = &["crates/dates/", "crates/dates-ffi/", "npm/chronomock/"];
 
-fn in_mpl_crate(rel_path: &str) -> bool {
-    MPL_CRATES.iter().any(|dir| rel_path.starts_with(dir))
+/// The kinds of source the licence scan reads: the Rust of the crates and the JavaScript, TypeScript
+/// and Python of the packages and of the C interface's tests.
+const LICENSED_SOURCES: &[&str] = &["rs", "js", "mjs", "ts", "py"];
+
+fn in_mpl_tree(rel_path: &str) -> bool {
+    MPL_TREES.iter().any(|dir| rel_path.starts_with(dir))
 }
 
-/// What is wrong with the licence notice of one Rust source: missing from a file of the date library,
-/// or carried by a file of the program, which would tell its reader a licence the file does not have.
+/// The notice as a file at `rel_path` writes it: in `#` comments for Python, `//` for the rest.
+fn mpl_notice_of(rel_path: &str) -> String {
+    if rel_path.ends_with(".py") { MPL_NOTICE.replace("// ", "# ") } else { MPL_NOTICE.to_string() }
+}
+
+/// What is wrong with the licence notice of one source: missing from a file of the date library, or
+/// carried by a file of the program, which would tell its reader a licence the file does not have.
 fn licence_fault(rel_path: &str, text: &str) -> Option<String> {
     let text = text.replace("\r\n", "\n");
-    match (in_mpl_crate(rel_path), text.starts_with(MPL_NOTICE), text.contains("Mozilla Public License")) {
+    match (in_mpl_tree(rel_path), text.starts_with(&mpl_notice_of(rel_path)), text.contains("Mozilla Public License")) {
         (true, false, _) => Some(format!("{rel_path}: the date library is MPL-2.0, and this file does not open with its notice")),
         (false, _, true) => Some(format!("{rel_path}: the program is GPL-3.0-only, and this file carries the MPL-2.0 notice")),
         _ => None,
@@ -3312,22 +3445,29 @@ fn every_file_of_the_date_library_carries_its_licence_and_no_other_does() {
     assert!(licence_fault("crates/dates-ffi/src/x.rs", "//! A module.\n").is_some(), "a missing notice passed in the C interface");
     assert!(licence_fault("crates/core/src/x.rs", &format!("{MPL_NOTICE}\nfn f() {{}}\n")).is_some(), "a stray notice passed");
     assert!(licence_fault("crates/dates/src/x.rs", &format!("{MPL_NOTICE}\n//! A module.\n")).is_none(), "the notice was refused");
+    assert!(licence_fault("npm/chronomock/lib/x.js", "'use strict';\n").is_some(), "a missing notice passed in the npm package");
+    let python = mpl_notice_of("crates/dates-ffi/tests/x.py");
+    assert!(python.starts_with("# This Source") && python.contains("\n# MPL was not"), "{python}");
+    assert!(licence_fault("crates/dates-ffi/tests/x.py", &format!("{python}\nimport ctypes\n")).is_none(), "a Python notice was refused");
+    assert!(licence_fault("crates/dates-ffi/tests/x.py", &format!("{MPL_NOTICE}\nimport ctypes\n")).is_some(), "a notice Python cannot read passed");
+    assert!(licence_fault(".github/scripts/x.py", &format!("{python}\nimport json\n")).is_some(), "a stray notice passed in a script");
 
     let mut library_files = 0;
     let mut faults = Vec::new();
-    for path in tracked_files(&["rs"]) {
+    for path in tracked_files(LICENSED_SOURCES) {
         // This file spells the notice out to look for it.
         if is_this_file(&path) {
             continue;
         }
         let r = rel(&path);
-        library_files += usize::from(in_mpl_crate(&r));
-        let text = std::fs::read_to_string(&path).expect("a Rust source");
+        library_files += usize::from(in_mpl_tree(&r));
+        let text = std::fs::read_to_string(&path).expect("a source");
         faults.extend(licence_fault(&r, &text));
     }
-    // Sixteen sources of the library and one of its C interface on 2026-12-01: a scan that found none of
-    // them would pass on nothing.
-    assert!(library_files >= 17, "the licence scan found {library_files} files of the date library");
+    // On 2026-12-02: eighteen Rust sources of the library and its C interface, that interface's two tests
+    // in Python and JavaScript, and thirteen committed files of the npm package. A scan that found none
+    // of them would pass on nothing.
+    assert!(library_files >= 33, "the licence scan found {library_files} files of the date library and its packages");
     assert!(faults.is_empty(), "{faults:#?}");
     // The licence itself ships beside the sources, because crates.io packs the crate's directory alone.
     let licence = std::fs::read_to_string(repo_root().join("crates/dates/LICENSE")).expect("crates/dates/LICENSE");

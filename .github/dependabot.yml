@@ -94,6 +94,23 @@ updates:
         patterns:
           - "*"
 
+  # ---- The compiler behind the npm package's type check --------------------------------
+  # TypeScript, pinned in npm/chronomock/test/types/package-lock.json and installed only by the Date
+  # library job in ci.yml, to compile the package's types against real answers. The package itself
+  # depends on nothing, so this is the one npm manifest with anything to update. Nothing it pins
+  # reaches a user.
+  - package-ecosystem: "npm"
+    directory: "/npm/chronomock/test/types"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # The same week as every entry above, for the same reason.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "chore(ci)"
+
   # ---- The scanner behind the Semgrep merge gate ---------------------------------------
   # The one Python package anything here installs, pinned in .github/semgrep/requirements.txt
   # rather than in the workflow's install command - a version written into a `run:` step is one

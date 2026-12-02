@@ -108,7 +108,7 @@ jobs:
           exit 0
 
       # -D warnings makes clippy a gate rather than a suggestion. A newer stable Rust can add a lint and
-      # turn this red without a code change; that is the intended signal, not a false alarm.
+      # turn this red without a code change - that is the intended signal, not a false alarm.
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -193,6 +193,23 @@ jobs:
       # image's Python, so no action installs one.
       - name: The date library's C interface from Python
         run: python crates/dates-ffi/tests/boundary.py
+
+      # The npm package (npm/chronomock) on Windows, on the oldest Node it declares, with the date library
+      # built for WebAssembly as the package carries it. The Date library job runs the same tests on
+      # Linux and macOS. Each command is checked on its own, because a pwsh step otherwise answers only
+      # for its last one, and the tests would run on whatever module an earlier build left.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: The npm package
+        run: |
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location npm/chronomock
+          node --test 'test/*.test.js'
 
       # The website, built the way the publishing workflow builds it. --strict turns a dead
       # internal link into a failure here rather than a 404 on a published page - GitHub Pages
@@ -299,9 +316,9 @@ jobs:
   # Windows alone. Linux on x64 and macOS on arm64 add two systems and a second processor family, which is
   # where a file name spelled in the wrong case or a test that assumes Windows would first show.
   #
-  # Only this crate, because the rest of the workspace is the Windows program and builds nowhere else. Both
-  # images carry Rust, so no action installs a toolchain. The same fixed seed as the Gates job, for the
-  # reason given there.
+  # Only this crate and the packages built on it, because the rest of the workspace is the Windows program
+  # and builds nowhere else. Both images carry Rust, so no action installs a toolchain. The same fixed seed
+  # as the Gates job, for the reason given there.
   library:
     name: Date library on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -328,15 +345,37 @@ jobs:
           cargo build -p chronomock-ffi
           python3 crates/dates-ffi/tests/boundary.py
 
+      # The oldest Node the npm package declares (its engines), which is the one whose JSON.parse a
+      # FILETIME depends on (npm/chronomock/lib/document.js).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
       # The form the npm package carries the library in: its C interface built for WebAssembly, which
       # proves that the library and its dependencies compile there. A call to the clock, a file or the
       # environment compiles there too and fails only when it is made, which is why guard H13 in
       # crates/cli/tests/hygiene.rs holds the library's code to naming none of them. Then the module is
-      # loaded in Node the way the npm package loads it, with nothing to import. Once, on Linux, because
-      # the module is the same whichever system builds it. The image's Node, so no action installs one.
+      # loaded in Node with nothing to import. On both systems, because the npm package's tests below
+      # run on it, and the module is the same whichever system builds it.
       - name: WebAssembly build
-        if: runner.os == 'Linux'
         run: |
           rustup target add wasm32-unknown-unknown
           cargo build -p chronomock-ffi --target wasm32-unknown-unknown
           node --test crates/dates-ffi/tests/boundary.mjs
+
+      # The npm package (npm/chronomock) on this system. The Gates job runs it on Windows.
+      - name: The npm package
+        working-directory: npm/chronomock
+        run: node --test 'test/*.test.js'
+
+      # The package's TypeScript types (index.d.ts), compiled against uses of the package and against
+      # real answers of the module above, so a field the types lack or a null they do not allow fails
+      # here. TypeScript comes pinned in that directory's package-lock.json and goes no further than this
+      # runner. Once, on Linux, because the types are the same on every system.
+      - name: The npm package's types
+        if: runner.os == 'Linux'
+        working-directory: npm/chronomock/test/types
+        run: |
+          npm ci --no-audit --no-fund
+          node documents.js
+          npx tsc -p .

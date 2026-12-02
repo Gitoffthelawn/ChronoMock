@@ -15,6 +15,11 @@
 **/*.rs.bk
 # Assembled portable distribution (packaging/build-dist.ps1)
 /dist/
+# The npm package: the WebAssembly module a release places in it (built from crates/dates-ffi), and
+# what its type check installs and writes (npm/chronomock/test/types).
+/npm/chronomock/chronomock.wasm
+node_modules/
+/npm/chronomock/test/types/documents.generated.ts
 # .NET
 [Bb]in/
 [Oo]bj/

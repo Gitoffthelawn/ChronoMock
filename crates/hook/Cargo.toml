@@ -9,7 +9,7 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# The injected library. Built for both bitnesses; the mechanism picks the DLL that
+# The injected library. Built for both bitnesses - the mechanism picks the DLL that
 # matches the target. Rewrite of the throwaway spike hook as product code.
 [lib]
 name = "chrono_hook"
