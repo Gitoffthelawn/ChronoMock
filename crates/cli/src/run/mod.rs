@@ -126,8 +126,8 @@ fn evidence_params(ra: &RunArgs, launch: &TargetSpec, spec: &TimeSpec, now_bias:
 
 /// The build that ran the session, for the evidence file: the version and bitness the core stated in
 /// `ready`, since the core that ran may be the other bitness's beside this driver (`core_choice`), and
-/// the driver's own version beside them when it differs. A core that never stated them is named as the
-/// one started, and said to be that.
+/// the driver's own version beside them when it differs. A core that never stated them is named by the
+/// bitness it was started at, with its version unknown, since it may be a copy of another release.
 fn core_build(stated: Option<(&str, &str)>, started: Bitness) -> String {
     let driver = env!("CARGO_PKG_VERSION");
     let width = |label: &str| match label {
@@ -138,7 +138,7 @@ fn core_build(stated: Option<(&str, &str)>, started: Bitness) -> String {
     match stated {
         Some((version, bitness)) if version == driver => format!("{version}, {} core", width(bitness)),
         Some((version, bitness)) => format!("{version}, {} core, started by chrono {driver}", width(bitness)),
-        None => format!("{driver}, {} core as started - the core did not state its build", started.width()),
+        None => format!("unknown version, {} core, started by chrono {driver} - the core did not state its build", started.width()),
     }
 }
 
@@ -847,7 +847,7 @@ mod tests {
     /// The build line of the evidence file names the core that ran, as the core stated it, and not this
     /// driver: with a 32-bit target the session runs on the other core, and the driver's own width would
     /// name the wrong one. The driver's version joins only when it differs, and a core that stated
-    /// nothing is named as the one started, with that said.
+    /// nothing is named by the bitness it was started at, with no version, since none was stated.
     #[test]
     fn the_build_line_names_the_core_that_ran_as_it_stated_itself() {
         let ours = env!("CARGO_PKG_VERSION");
@@ -855,7 +855,7 @@ mod tests {
         assert_eq!(core_build(Some((ours, "x64")), Bitness::X86), format!("{ours}, 64-bit core"));
         assert_eq!(core_build(Some(("0.1.0", "x86")), Bitness::X86), format!("0.1.0, 32-bit core, started by chrono {ours}"));
         assert_eq!(core_build(Some((ours, "arm64")), Bitness::X64), format!("{ours}, arm64 core"));
-        assert_eq!(core_build(None, Bitness::X86), format!("{ours}, 32-bit core as started - the core did not state its build"));
+        assert_eq!(core_build(None, Bitness::X86), format!("unknown version, 32-bit core, started by chrono {ours} - the core did not state its build"));
     }
 
     /// The flags line of the evidence file names every switch the run was given, in one order, and

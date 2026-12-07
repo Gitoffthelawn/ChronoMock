@@ -100,7 +100,7 @@ copyright line, so their attribution below is taken from the crate's declared au
 | `memchr` | 2.8.3 | Copyright (c) 2015 Andrew Gallant |
 | `serde` | 1.0.229 | Erick Tryzelaar, David Tolnay |
 | `serde_core` | 1.0.229 | Erick Tryzelaar, David Tolnay |
-| `serde_json` | 1.0.154 | Erick Tryzelaar, David Tolnay |
+| `serde_json` | 1.0.157 | Erick Tryzelaar, David Tolnay |
 | `zmij` | 1.0.23 | David Tolnay |
 | `log` | 0.4.34 | Copyright (c) 2014 The Rust Project Developers |
 | `minhook` | 0.9.0 | Copyright (c) 2025 Jakobzs (Rust wrapper - MinHook C notice below) |

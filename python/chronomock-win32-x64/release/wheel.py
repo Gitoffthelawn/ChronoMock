@@ -51,13 +51,30 @@ CATALOGUES = ("calendars", "presets")
 AMD64 = 0x8664
 TAG = "win_amd64"
 
+# How much a zip may hold before its files are read into memory, by the sizes its entries declare, which
+# zipfile reads no further than. The command line of v0.5.0 holds 41 entries and 6.7 MB (2026-12-07), so
+# these are far above a release and far below a zip made to fill the memory.
+MAX_ENTRIES = 1000
+MAX_BYTES = 256 * 1024 * 1024
+
+# A name Windows does not keep as it is written: it drops a space or a period at the end, so "chrono.exe."
+# would become chrono.exe beside chrono.exe, it opens a device for CON, NUL and the others with any
+# extension, and it refuses these characters.
+WINDOWS_DEVICE = re.compile(r"(con|prn|aux|nul|conin\$|conout\$|com\d|lpt\d)(\..*)?", re.IGNORECASE)
+WINDOWS_REFUSES = re.compile(r'[<>"|?*\x00-\x1f]')
+
 
 def program_files(cli_zip: Path) -> list[tuple[str, bytes]]:
     """The program's files in `cli_zip`, by their paths in its folder, in order."""
     files: dict[str, bytes] = {}
     seen: set[str] = set()
     with zipfile.ZipFile(cli_zip) as archive:
-        for entry in archive.infolist():
+        entries = archive.infolist()
+        declared = sum(entry.file_size for entry in entries)
+        if len(entries) > MAX_ENTRIES or declared > MAX_BYTES:
+            fail(f"the zip holds {len(entries)} entries of {declared} bytes, more than the program of a release "
+                 f"({MAX_ENTRIES} entries and {MAX_BYTES} bytes at most). Give ChronoMock-cli-win.zip of a release.")
+        for entry in entries:
             if entry.is_dir():
                 continue
             inner = inner_name(entry.filename)
@@ -80,14 +97,18 @@ def program_files(cli_zip: Path) -> list[tuple[str, bytes]]:
 
 def inner_name(name: str) -> str:
     """The path of a zip entry inside the zip's folder. The entry must be a file of that folder, with a plain
-    path, as the files are written to disk by --tree and by every installer. A \\ separates folders, as the zip
-    tools of Windows write it and as zipfile reads it on Windows alone, so a zip gives the same files on every
-    system."""
+    path of names Windows keeps as written, as the files are written to disk by --tree and by every installer.
+    A \\ separates folders, as the zip tools of Windows write it and as zipfile reads it on Windows alone, so a
+    zip gives the same files on every system."""
     path = name.replace("\\", "/")
     parts = PurePosixPath(path).parts
     if ":" in path or path.startswith("/") or ".." in parts or len(parts) < 2 or parts[0] != ZIP_FOLDER:
         fail(f"the zip holds {name!r}, which is not a file of its folder {ZIP_FOLDER}/. Give ChronoMock-cli-win.zip "
              "of a release.")
+    for part in parts[1:]:
+        if part != part.strip() or part.endswith(".") or WINDOWS_REFUSES.search(part) or WINDOWS_DEVICE.fullmatch(part):
+            fail(f"the zip holds {name!r}, a name Windows does not keep as it is written. Give ChronoMock-cli-win.zip "
+                 "of a release.")
     return "/".join(parts[1:])
 
 

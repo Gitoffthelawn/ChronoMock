@@ -265,15 +265,26 @@ const CLI_ZIP: &str = "ChronoMock-cli-win.zip";
 /// workspace's version: between a candidate and its release the workspace carries the candidate's, which the
 /// script refuses before it reads a file, and the cases below would check nothing but that refusal.
 fn release_tag() -> String {
-    let log = read("CHANGELOG.md");
+    let version = dated_releases().into_iter().next().expect("CHANGELOG.md dates a release under `## [X.Y.Z] - date`");
+    format!("v{version}")
+}
+
+/// The releases CHANGELOG.md dates, newest first, as X.Y.Z.
+fn dated_releases() -> Vec<String> {
     let is_release = |v: &&str| v.split('.').count() == 3 && v.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    let version = log
+    read("CHANGELOG.md")
         .lines()
         .filter_map(|l| l.strip_prefix("## [")?.split_once("] - "))
         .map(|(version, _)| version)
-        .find(is_release)
-        .expect("CHANGELOG.md dates a release under `## [X.Y.Z] - date`");
-    format!("v{version}")
+        .filter(is_release)
+        .map(str::to_string)
+        .collect()
+}
+
+/// A version X.Y.Z, or a tag vX.Y.Z, as three numbers that order as versions do.
+fn version_of(text: &str) -> [u32; 3] {
+    let numbers: Vec<u32> = text.trim_start_matches('v').split('.').map(|n| n.parse().unwrap_or_else(|_| panic!("{text} is not X.Y.Z"))).collect();
+    numbers.try_into().unwrap_or_else(|_| panic!("{text} is not X.Y.Z"))
 }
 
 /// This build's chrono.exe as a program of the release `tag`: a copy whose version strings (ProductVersion and
@@ -320,6 +331,64 @@ fn signed_binaries() -> Vec<(String, Vec<String>)> {
     }
     assert!(archives.len() == 2 && archives.iter().all(|(_, b)| b.len() >= 2), "read {archives:?} out of the $OURS of sign-release.ps1");
     archives
+}
+
+/// The release each gated binary is first in, out of the `$SIGNED_SINCE` table of build-feeds.ps1: the
+/// quoted binary and its quoted version on each line. Enough PowerShell for that table, not a parser.
+fn signed_since() -> Vec<(String, String)> {
+    let script = active_powershell(&read("packaging/build-feeds.ps1"));
+    let start = script.find("$SIGNED_SINCE = @{").expect("build-feeds.ps1 assigns $SIGNED_SINCE");
+    let mut since = Vec::new();
+    for line in script[start..].lines().skip(1) {
+        if line.trim() == "}" {
+            break;
+        }
+        let quoted: Vec<&str> = line.split('\'').skip(1).step_by(2).collect();
+        assert!(quoted.len() == 2, "a line of $SIGNED_SINCE in build-feeds.ps1 is 'binary' = 'version', not {line:?}");
+        since.push((quoted[0].to_string(), quoted[1].to_string()));
+    }
+    since.sort();
+    since
+}
+
+/// The binaries build-feeds.ps1 asks of the release `tag`: what sign-release.ps1 signs, without a binary
+/// `$SIGNED_SINCE` dates after the tag.
+fn signed_in(tag: &str) -> Vec<(String, Vec<String>)> {
+    let since = signed_since();
+    let held = |binary: &String| since.iter().all(|(gated, first)| gated != binary || version_of(tag) >= version_of(first));
+    signed_binaries().into_iter().map(|(archive, binaries)| (archive, binaries.into_iter().filter(held).collect())).collect()
+}
+
+/// The binaries verify-release.yml asks only of a release from a version on: the version of each
+/// `if ($version -lt [version]'X')` whose next line takes a binary out of `$ours`, and that binary.
+fn verified_since() -> Vec<(String, String)> {
+    let workflow = active(&read(".github/workflows/verify-release.yml"), "#");
+    let lines: Vec<&str> = workflow.lines().collect();
+    let mut since = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        let Some(rest) = line.trim_start().strip_prefix("if ($version -lt [version]'") else { continue };
+        let Some(next) = lines.get(at + 1).filter(|next| next.contains("$ours[")) else { continue };
+        let version = rest.split('\'').next().expect("a closing quote");
+        let binary = next.split("$_ -ne '").nth(1).and_then(|tail| tail.split('\'').next());
+        since.push((binary.unwrap_or_else(|| panic!("verify-release.yml gates {version} on a line that names no binary: {next}")).to_string(), version.to_string()));
+    }
+    since.sort();
+    since
+}
+
+/// A binary that is new in a release is signed from that release on, and both the check of a published
+/// release and the packages ask it only of a release that held it. verify-release.yml and build-feeds.ps1
+/// each say from which release, in a language of their own, so the two have to say the same.
+#[test]
+fn a_binary_new_in_a_release_is_asked_of_that_release_on_by_the_check_and_the_packages_alike() {
+    let since = signed_since();
+    assert!(!since.is_empty(), "read nothing out of the $SIGNED_SINCE of build-feeds.ps1");
+    let signed: Vec<String> = signed_binaries().into_iter().flat_map(|(_, binaries)| binaries).collect();
+    for (binary, first) in &since {
+        assert!(signed.contains(binary), "$SIGNED_SINCE dates {binary}, which sign-release.ps1 does not sign");
+        version_of(first);
+    }
+    assert_eq!(verified_since(), since, "verify-release.yml asks another binary from another release than build-feeds.ps1 (left: checked, right: packages)");
 }
 
 /// The binaries verify-release.yml asks the signature of, per archive of a release from 0.3.0 on: the archive
@@ -485,7 +554,7 @@ fn the_packages_are_rendered_from_a_published_release_or_not_at_all() {
     assert!(run.code == 1 && run.said.contains("not signed by the certificate packaging/codesign.json pins"), "the fixture should stop at the signatures, exited {}:\n{}", run.code, run.said);
     assert!(run.said.contains(&format!("{MSI} (signed by a certificate with SHA-256 ")), "the installer, validly signed by somebody else, is refused for its signer:\n{}", run.said);
     let mut named = 0;
-    for (archive, binaries) in signed_binaries() {
+    for (archive, binaries) in signed_in(&tag) {
         for binary in binaries {
             assert!(run.said.contains(&format!("{binary} in {archive} (signature status ")), "the refusal names {binary} in {archive}:\n{}", run.said);
             named += 1;
@@ -529,6 +598,20 @@ fn the_packages_are_rendered_from_a_published_release_or_not_at_all() {
         assert!(run.code == 1 && run.said.contains(says), "{what}: exited {} and said:\n{}\nwant exit 1 and {says:?}", run.code, run.said);
         let left: Vec<String> = std::fs::read_dir(&dir).expect("the case folder").flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n != "release").collect();
         assert!(left.is_empty(), "{what}: a refused run left {left:?} beside the release folder");
+    }
+
+    // A release from before a binary was new is rendered without it: it gets as far as the signatures, and
+    // nothing asks it for that binary.
+    for (binary, first) in signed_since() {
+        let older = dated_releases().into_iter().find(|v| version_of(v) < version_of(&first));
+        let older = format!("v{}", older.unwrap_or_else(|| panic!("CHANGELOG.md dates no release before {first}, so {binary} needs no gate")));
+        let dir = temp_case("older");
+        let program = release_program(&older, &dir.join("program"));
+        release_folder(&dir.join("release"), &program, &format!("without:{binary}"));
+        let run = build_feeds(&older, &dir.join("release"), &dir.join("out"));
+        assert!(run.code == 1 && run.said.contains("not signed by the certificate packaging/codesign.json pins"), "{older} without {binary} should stop at the signatures, exited {}:\n{}", run.code, run.said);
+        assert!(!run.said.contains(binary.as_str()), "{older} is asked for {binary}, which is new in {first}:\n{}", run.said);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     for (asked, says) in [("v0.5.0-rc.1", "is a release candidate"), ("0.5.0", "is not a release tag")] {

@@ -21,7 +21,9 @@ publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# 1.0.157 is the first without RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The floor is in the manifest
+# and not only in Cargo.lock, because the date library is published and its users resolve their own.
+serde_json = "1.0.157"
 minhook = "0.9"
 # Test-only: the random properties (a `mod properties` beside the code they search, and the weekly
 # long run in .github/workflows/search.yml). Never linked into anything shipped - the components

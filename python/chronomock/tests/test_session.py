@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import gc
 import inspect
+import io
 import json
+import math
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -22,8 +25,8 @@ from pathlib import Path
 from helpers import REPO, program_path
 
 import chronomock
-from chronomock._session import (SWITCHES, VALUE_FLAGS, Stream, find_program, jump_target, not_started, program_said,
-                                 run_flags, runs)
+from chronomock._session import (MAX_LINE, NOT_EVENTS_KEPT, SWITCHES, VALUE_FLAGS, Session, Stream, command_line,
+                                 find_program, jump_target, not_started, program_said, run_flags, runs)
 
 # What the program writes to its standard error when it refuses a value: its sentence, then its usage, whose
 # lines after the first are indented.
@@ -41,6 +44,21 @@ NOT_SESSION_FLAGS = {"ticks", "set-after", "jump-after", "dry-run", "json", "com
 
 def lines(*events: dict) -> list[bytes]:
     return [json.dumps(event).encode() + b"\n" for event in events]
+
+
+def ended_by_itself(session: chronomock.Session, seconds: float = 30) -> None:
+    """Waits until the application has ended the session, after which the session answers no command. Ending it
+    first would end it while the application may still run, with no exit code yet."""
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        try:
+            session.state()
+        except chronomock.ChronomockError as err:
+            if err.key == "run.ended":
+                return
+            raise
+        time.sleep(0.1)
+    raise AssertionError(f"the application did not end the session in {seconds} s")
 
 
 def state(wall: str) -> dict:
@@ -135,7 +153,9 @@ class Output(unittest.TestCase):
 
     def read(self, *events: dict, extra: list[bytes] = ()) -> Stream:
         stream = Stream()
-        stream.read_events(iter([*lines(*events), *extra]))
+        output = io.BytesIO(b"".join([*lines(*events), *extra]))
+        stream.read_events(output)
+        self.assertTrue(output.closed, "the thread that read the output to its end closes it")
         return stream
 
     def test_each_answer_comes_with_the_clock_reported_last_before_it(self):
@@ -174,20 +194,61 @@ class Output(unittest.TestCase):
 
     def test_the_result_is_read_from_the_events_and_says_what_was_not_an_event(self):
         stream = self.read(
-            {"type": "coverage", "pid": 7}, {"type": "verdict", "id": 1, "verdict": "works"}, {"type": "coverage", "pid": 7},
+            {"type": "coverage", "pid": 7}, state("2030-01-01T00:00:00"), {"type": "verdict", "id": 1, "verdict": "works"},
+            state("2030-01-01T00:00:01"), {"type": "coverage", "pid": 7},
             {"type": "session_verdict", "verdict": "partial", "reason_key": "session.family_partial",
              "warning_keys": ["session.left_running"]},
             {"type": "ended", "target_exit_code": 3},
-            extra=[b"not json\n", b'["an array"]\n', b"\xff\xfe\n"],
+            extra=[*(f"not json {n}\n".encode() for n in range(NOT_EVENTS_KEPT)), b'["an array"]\n', b"\xff\xfe\n"],
         )
         result = stream.result(10)
         self.assertEqual((result.exit_code, result.verdict, result.reason_key, result.warning_keys, result.target_exit_code),
                          (10, "partial", "session.family_partial", ["session.left_running"], 3))
         self.assertEqual([e["type"] for e in result.coverage], ["coverage", "coverage"])
-        self.assertEqual(len(result.events), 5)
-        self.assertEqual(result.stderr.count("a line of standard output that is not an event"), 3, result.stderr)
+        # The clock the program reports each second is not kept event by event, so a long session does not grow.
+        self.assertEqual([e["type"] for e in result.events], ["coverage", "verdict", "coverage", "session_verdict", "ended"])
+        self.assertEqual(result.stderr.count("a line of standard output that is not an event"), NOT_EVENTS_KEPT, result.stderr)
+        self.assertIn(f"kept the first {NOT_EVENTS_KEPT} lines of standard output that are not events and left 2 more",
+                      result.stderr)
         empty = self.read().result(6)
         self.assertEqual((empty.verdict, empty.reason_key, empty.warning_keys, empty.target_exit_code), (None, None, [], None))
+
+
+class Commands(unittest.TestCase):
+    def test_a_command_is_the_line_the_program_reads_up_to_the_longest_line_it_reads(self):
+        wire = (REPO / "crates" / "cli" / "src" / "wire.rs").read_text(encoding="utf-8")
+        limit = re.search(r"const MAX_PROTOCOL_LINE: usize = ([\d_ *]+);", wire)
+        self.assertIsNotNone(limit, "crates/cli/src/wire.rs has no MAX_PROTOCOL_LINE")
+        self.assertEqual(MAX_LINE, math.prod(int(f.strip().replace("_", "")) for f in limit.group(1).split("*")))
+        bare = command_line({"type": "jump", "pad": ""})
+        self.assertEqual(bare, b'{"type": "jump", "pad": ""}\n')
+        fits = {"type": "jump", "pad": "x" * (MAX_LINE - len(bare))}
+        self.assertEqual(len(command_line(fits)), MAX_LINE)
+        with self.assertRaises(chronomock.ChronomockError) as caught:
+            command_line({**fits, "pad": fits["pad"] + "x"})
+        self.assertEqual(caught.exception.key, "protocol.line_too_long")
+        self.assertLess(len(str(caught.exception)), 200, "the refusal names the command, not its value")
+
+    def test_a_command_the_program_could_not_read_is_refused_before_it_waits_for_an_answer(self):
+        # A program that reads its input and answers nothing, as the real one answers a line it could not
+        # read: without its id, which it could not read either.
+        process = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.buffer.read()"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        running = Session(process)
+        self.addCleanup(running.end)
+        caught: list[chronomock.ChronomockError] = []
+
+        def jump() -> None:
+            try:
+                running.jump("+" + "1" * MAX_LINE)
+            except chronomock.ChronomockError as err:
+                caught.append(err)
+
+        thread = threading.Thread(target=jump, daemon=True)
+        thread.start()
+        thread.join(10)
+        self.assertFalse(thread.is_alive(), "the jump waits for an answer to a line the program could not read")
+        self.assertEqual([err.key for err in caught], ["protocol.line_too_long"])
 
 
 @unittest.skipUnless(sys.platform == "win32", "sessions run on Windows - Program tests the refusal elsewhere")
@@ -258,8 +319,11 @@ class RealSessions(unittest.TestCase):
             with chronomock.session(sys.executable, args='-c "raise SystemExit(3)"', program=self.program) as session:
                 raise Stopped
         self.assertIsNotNone(session.result, "the block that raised still ended the session")
-        result = chronomock.session(sys.executable, args='-c "raise SystemExit(3)"', program=self.program).end()
+        running = chronomock.session(sys.executable, args='-c "raise SystemExit(3)"', program=self.program)
+        ended_by_itself(running)
+        result = running.end()
         self.assertEqual(result.target_exit_code, 3, result)
+        self.assertTrue(running._process.stdout.closed, "the program's output, read to its end, is closed")
         self.assertIn(result.exit_code, VERDICTS, result)
 
     def test_a_session_nobody_ended_ends_when_python_lets_it_go(self):

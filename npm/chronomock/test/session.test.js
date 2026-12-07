@@ -17,8 +17,10 @@ const { test } = require('node:test');
 
 const { programFile, published, repo, tempDir } = require('./helpers.js');
 const { ChronomockError, session } = require('../index.js');
-const { OPTIONS, SWITCHES, VALUE_FLAGS, Session, findProgram, jumpTarget, notStarted, runFlags, runs } =
-  require('../lib/session.js');
+const {
+  MAX_LINE, NOT_EVENTS_KEPT, OPTIONS, SWITCHES, VALUE_FLAGS, Session, commandLine, findProgram, jumpTarget, notStarted, runFlags,
+  runs,
+} = require('../lib/session.js');
 
 const windows = process.platform === 'win32';
 // A session that never answers fails its test in a minute, rather than holding the run until the runner
@@ -147,19 +149,41 @@ test('each answer comes with the clock reported last before it, and a refusal or
   say({ type: 'error', id: 4, key: 'time.bad_multiplier', origin: 'core' });
   await assert.rejects(refused, (err) => err instanceof ChronomockError && err.key === 'time.bad_multiplier' && err.result === null);
 
+  // A command the program could not read is refused before it is sent, by its type and not its value,
+  // and the session goes on: the program would refuse the line without its id, and nothing would answer.
+  await assert.rejects(running.jump(`+${'1'.repeat(MAX_LINE)}`), (err) => err.key === 'protocol.line_too_long' &&
+    err.message.includes('a jump command of') && err.message.length < 200);
+  assert.equal(sent.length, 3, 'a command the program could not read was sent');
+
   const lost = running.state();
   await turn();
-  say('not json\n', '["an array"]\n', { type: 'session_verdict', verdict: 'partial', reason_key: 'session.family_partial',
-    warning_keys: ['session.left_running'] }, { type: 'ended', target_exit_code: 3 });
+  say(...Array.from({ length: NOT_EVENTS_KEPT + 1 }, (_, i) => `not json ${i}\n`), '["an array"]\n',
+    { type: 'session_verdict', verdict: 'partial', reason_key: 'session.family_partial', warning_keys: ['session.left_running'] },
+    { type: 'ended', target_exit_code: 3 });
   child.stdout.end();
   await assert.rejects(lost, { key: 'run.ended' });
   const result = await running.end();
   assert.deepEqual([result.exit_code, result.verdict, result.reason_key, result.warning_keys, result.target_exit_code],
     [10, 'partial', 'session.family_partial', ['session.left_running'], 3]);
-  assert.equal(result.events.at(-1).type, 'ended');
-  assert.equal(result.stderr.split('a line of standard output that is not an event').length - 1, 2, result.stderr);
+  // The clock the program reports each second is not kept event by event, so a long session does not grow.
+  assert.deepEqual(result.events.map((e) => e.type), ['ack', 'ack', 'error', 'session_verdict', 'ended']);
+  assert.equal(result.stderr.split('a line of standard output that is not an event').length - 1, NOT_EVENTS_KEPT, result.stderr);
+  assert.ok(result.stderr.includes(`kept the first ${NOT_EVENTS_KEPT} lines of standard output that are not events and left 2 more`), result.stderr);
   assert.equal(await running.end(), result, 'end gives the same result again');
   await assert.rejects(running.jump('+1d'), { key: 'run.ended' });
+});
+
+test('a command is the line the program reads, up to the longest line it reads', () => {
+  const wire = fs.readFileSync(path.join(repo, 'crates/cli/src/wire.rs'), 'utf8');
+  const limit = /const MAX_PROTOCOL_LINE: usize = ([\d_ *]+);/.exec(wire);
+  assert.ok(limit, 'crates/cli/src/wire.rs has no MAX_PROTOCOL_LINE');
+  assert.equal(MAX_LINE, limit[1].split('*').reduce((product, factor) => product * Number(factor.trim().replaceAll('_', '')), 1));
+  const bare = commandLine({ type: 'jump', pad: '' });
+  assert.equal(bare, '{"type":"jump","pad":""}\n');
+  const fits = { type: 'jump', pad: 'x'.repeat(MAX_LINE - Buffer.byteLength(bare)) };
+  assert.equal(Buffer.byteLength(commandLine(fits)), MAX_LINE);
+  // Counted in bytes, as the program reads it: one character more, of two bytes, is past it.
+  assert.throws(() => commandLine({ ...fits, pad: `${fits.pad.slice(1)}${String.fromCharCode(0xe9)}` }), { key: 'protocol.line_too_long' });
 });
 
 test('only an opening verdict that keeps the application opens the session', () => {
@@ -232,8 +256,25 @@ test('a session that does not start rejects with its key and the words of the pr
   }
 });
 
+// endedByItself waits until the application has ended the session, after which the session answers no
+// command. Ending it first would end it while the application may still run, with no exit code yet.
+async function endedByItself(running) {
+  for (const until = Date.now() + 30000; Date.now() < until; await new Promise((done) => setTimeout(done, 100))) {
+    try {
+      await running.state();
+    } catch (err) {
+      if (err.key === 'run.ended') {
+        return;
+      }
+      throw err;
+    }
+  }
+  assert.fail('the application did not end the session in 30 s');
+}
+
 test('an application that ends ends the session, and disposing of it gives the same end', onWindows, async () => {
   const running = await session(process.execPath, { args: '-e "process.exit(3)"', program: programFile() });
+  await endedByItself(running);
   await running[Symbol.asyncDispose]();
   const result = running.result;
   assert.equal(result.target_exit_code, 3, JSON.stringify(result));
@@ -253,9 +294,17 @@ test('a session given no program runs the one the program package carries', onWi
   for (const file of ['chrono.exe', 'chrono_hook.dll']) {
     fs.copyFileSync(path.join(path.dirname(programFile()), file), path.join(carrier, 'program', file));
   }
+  // The session is ended once the application has ended it, as endedByItself waits for above.
   const script = `const { session } = require(${JSON.stringify(library)});\n` +
-    `session(process.execPath, { args: '-e "process.exit(3)"' }).then((s) => s.end())` +
-    ".then((r) => console.log(r.target_exit_code, r.exit_code));\n";
+    'const pause = () => new Promise((done) => setTimeout(done, 100));\n' +
+    '(async () => {\n' +
+    `  const s = await session(process.execPath, { args: '-e "process.exit(3)"' });\n` +
+    '  for (const until = Date.now() + 20000; Date.now() < until; await pause()) {\n' +
+    "    try { await s.state(); } catch (err) { if (err.key === 'run.ended') break; throw err; }\n" +
+    '  }\n' +
+    '  const r = await s.end();\n' +
+    '  console.log(r.target_exit_code, r.exit_code);\n' +
+    '})().catch((err) => { console.error(err); process.exitCode = 1; });\n';
   const output = await new Promise((resolve, reject) => {
     execFile(process.execPath, ['-e', script], { cwd: modules, timeout: 30000 }, (err, stdout, stderr) =>
       (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout)));

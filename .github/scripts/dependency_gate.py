@@ -56,6 +56,11 @@ EXCEPTIONS = {
     # getrandom asks for it on UEFI targets only, which this project never
     # builds. Taken under MIT. Decided 2026-10-17, with the random properties.
     "r-efi": "a UEFI-only dependency of the test-only proptest tree, taken under MIT",
+    # This project's own program package (python/chronomock-win32-x64), which the Windows wheel of the
+    # PyPI package chronomock requires. GPL-3.0-only, the licence of the program it carries, decided by
+    # the owner with the packages on 2026-11-26. GitHub reads the licence from PyPI, where the package
+    # first appears with the release that publishes it, so until then it has none to report.
+    "chronomock-win32-x64": "this project's own program package, GPL-3.0-only",
 }
 
 

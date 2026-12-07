@@ -9,15 +9,17 @@ notices: THIRD-PARTY-NOTICES.md.
 
 - `chrono.exe` - the tool. Use it for every command, for 64-bit and 32-bit applications alike.
 - `x86\chrono.exe` - the 32-bit copy of the tool, which `run` uses for a 32-bit application. Keep
-  it in this folder.
+  it in this folder, with the calendars and presets beside it.
 - `calendars\`, `presets\` - data, read from beside `chrono.exe` or from the current directory.
 - `chronomock_ffi.dll` - the date calculator as a library, which the `chronomock` package for
   Python loads. `chrono.exe` does not need it.
 
-Bitness matters only for `run`, which injects a library of the application's own bitness into
-it. `chrono run` reads from the application's file whether it starts as a 32-bit or a 64-bit
-program and runs the session from the matching tool itself. `calc` is pure computation, so
-either tool gives the same answer.
+Bitness matters only for `run` on a native application, into which it injects a library of the
+application's own bitness. `chrono run` reads from the application's file whether it starts as a
+32-bit or a 64-bit program and runs the session from the matching copy itself. A Chromium or
+Electron application, which `run` reaches over its debugging protocol rather than by injecting,
+and a batch script run from the copy you started. `calc` is pure computation, so either copy
+gives the same answer.
 
 ## Examples
 

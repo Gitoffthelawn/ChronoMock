@@ -419,7 +419,7 @@ export interface SessionOptions {
   zone?: string;
   /** How the clock runs: `flow` at real speed, `frozen` standing still, `x60` sixty times as fast. */
   mode?: 'flow' | 'frozen' | `x${number}`;
-  /** The application's timers and waits run at the session's speed too, so a reminder set for an hour comes after a minute at `x60`. */
+  /** The application's sleeps and timers run at the session's speed too, so at `x60` a timer set for an hour fires after a minute. Waits on objects and multimedia timers keep their real length. */
   scale_duration?: boolean;
   /** The high-resolution counter runs at the session's speed too - where .NET Stopwatch, Java nanoTime and Python 3.13+ monotonic read elapsed time. */
   scale_qpc?: boolean;
@@ -483,8 +483,10 @@ export interface SessionResult {
   /**
    * The program's exit code, which is the session's verdict (0 works, 10 partial, 11 fails,
    * 4 undetermined, 12 the application left before the session covered it) or the reason there is none
-   * (1 a value the program refused, 2 the application did not start, 3 the core stopped, 6 a limit ran
-   * out, 7 another session runs). Null when the program itself could not be started.
+   * (1 a value the program refused, 2 the application did not start, 3 the core stopped, 5 a preset
+   * this release cannot work out, 6 a limit ran out, 7 another session runs). 8 is a session that
+   * reached its verdict but could not write the `report` file. Null when the program itself could not
+   * be started.
    */
   exit_code: number | null;
   /** The session's verdict, or null when it reached none. */
@@ -497,15 +499,16 @@ export interface SessionResult {
   target_exit_code: number | null;
   /** Every coverage event in order, so the last one of each process is its final word. */
   coverage: SessionEvent[];
-  /** Every event of the session, in order. */
+  /** Every event of the session in order, but `state`: the program reports the clock once a second while the session runs, and `state()` gives the latest. */
   events: SessionEvent[];
-  /** What the program wrote to its standard error: its messages, and the output of a console application. */
+  /** What the program wrote to its standard error by the end: its messages, and the output of a console application. A console application that outlives the session goes on writing there, and that is read and let go, so it never waits on a full pipe. */
   stderr: string;
 }
 
 /**
  * A running session. Each method waits for the program's answer. A command the session refused
- * rejects with a ChronomockError holding the session's key, and a command after the end with
+ * rejects with a ChronomockError holding the session's key, a command longer than the program reads
+ * (a line of 1 MiB) with `protocol.line_too_long` before it is sent, and a command after the end with
  * `run.ended`. A session nobody ended ends with the Node process that started it.
  */
 export interface Session extends AsyncDisposable {

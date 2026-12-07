@@ -20,6 +20,7 @@ import tomllib
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPO = PACKAGE.parents[1]
@@ -118,6 +119,13 @@ class Wheel(unittest.TestCase):
             ("a path out with Windows separators", {**folder(), "x86\\..\\..\\escape.txt": b""}, "chrono-cli/",
              "not a file of its folder"),
             ("a name twice", {**folder(), "Chrono.exe": b""}, "chrono-cli/", "twice"),
+            ("a name Windows trims to another", {**folder(), "chrono.exe.": b""}, "chrono-cli/", "Windows does not keep"),
+            ("a name ending in a space", {**folder(), "x86 /chrono.exe": b""}, "chrono-cli/", "Windows does not keep"),
+            ("a device name", {**folder(), "presets/nul.json": b"{}"}, "chrono-cli/", "Windows does not keep"),
+            ("a character Windows refuses", {**folder(), "presets/a?.json": b"{}"}, "chrono-cli/",
+             "Windows does not keep"),
+            ("more entries than a release", {**folder(), **{f"presets/{n}.json": b"{}" for n in range(1000)}},
+             "chrono-cli/", "1012 entries"),
             ("a 32-bit program", {**folder(), "chrono.exe": windows_program(0x14C)}, "chrono-cli/", "machine 0x014c"),
             ("no program", {**folder(), "chrono.exe": b"#!/bin/sh"}, "chrono-cli/", "no Windows program"),
         ]
@@ -129,6 +137,18 @@ class Wheel(unittest.TestCase):
         # is asked here and not through a zip.
         self.assertEqual(wheel.inner_name("chrono-cli\\x86\\chrono_hook.dll"), "x86/chrono_hook.dll")
         self.assertEqual(wheel.inner_name("chrono-cli/presets/month-end.json"), "presets/month-end.json")
+        # A name that only starts like a device is a file.
+        self.assertEqual(wheel.inner_name("chrono-cli/presets/console.json"), "presets/console.json")
+
+    def test_a_zip_is_read_only_up_to_the_size_its_entries_declare_together(self):
+        files = folder()
+        cli = write_zip(self.dir / "cli.zip", files)
+        declared = sum(len(body) for body in files.values())
+        with mock.patch.object(wheel, "MAX_BYTES", declared):
+            wheel.build(cli, self.dir / "fits")
+        with mock.patch.object(wheel, "MAX_BYTES", declared - 1), self.assertRaises(SystemExit) as caught:
+            wheel.build(cli, self.dir / "over")
+        self.assertIn(f"{len(files)} entries of {declared} bytes", str(caught.exception))
 
     def test_the_folder_for_npm_holds_the_program_of_the_wheel(self):
         cli = write_zip(self.dir / "cli.zip", folder())
@@ -193,10 +213,20 @@ class Installed(unittest.TestCase):
         # chronomock alone: pip takes the program package from its requirement, as it would from PyPI.
         run([str(python), "-m", "pip", "install", "--no-index", "--find-links", str(dist), "--disable-pip-version-check",
              "--quiet", "chronomock==0.6.0"])
-        # The application is this interpreter, not the environment's python.exe, which starts another one.
-        script = ("import sys, importlib.metadata as m, chronomock, chronomock_win32_x64 as p\n"
-                  f"with chronomock.session({str(Path(sys.executable))!r}, args='-c \"raise SystemExit(3)\"') as s:\n"
-                  "    pass\n"
+        # The application is this interpreter, not the environment's python.exe, which starts another one. The
+        # session is ended once the application has ended it, so its exit code is there to read.
+        script = ("import sys, time, importlib.metadata as m, chronomock, chronomock_win32_x64 as p\n"
+                  f"s = chronomock.session({str(Path(sys.executable))!r}, args='-c \"raise SystemExit(3)\"')\n"
+                  "until = time.monotonic() + 30\n"
+                  "while time.monotonic() < until:\n"
+                  "    try:\n"
+                  "        s.state()\n"
+                  "    except chronomock.ChronomockError as err:\n"
+                  "        if err.key != 'run.ended':\n"
+                  "            raise\n"
+                  "        break\n"
+                  "    time.sleep(0.1)\n"
+                  "s.end()\n"
                   "print(s.result.target_exit_code, s.result.exit_code, m.version('chronomock-win32-x64'), p.PROGRAM)\n")
         # Isolated and run from an empty folder, so both packages come from the environment.
         code, exit_code, version, program = run([str(python), "-I", "-c", script], cwd=self.dir).strip().split(" ", 3)

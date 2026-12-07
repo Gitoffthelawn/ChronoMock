@@ -1428,7 +1428,7 @@ pub(crate) fn map_prepare_error(e: chrono_mech::PrepareError) -> (i32, &'static 
             "target.bitness_mismatch",
             "mechanism",
             format!(
-                "the target runs as {target_bits} and this core is {core_bits} - a hook cannot cross bitness, so only the {target_bits} chrono.exe can run this session"
+                "the target runs as {target_bits} and this copy of chrono.exe is {core_bits} - a hook cannot cross bitness, so only the {target_bits} copy of chrono.exe can run this session"
             ),
         ),
         // pid 0 = the other core holds the session lock but has not published its pid yet (it is

@@ -47,10 +47,30 @@ class Package(unittest.TestCase):
         for path in sorted(SOURCE.glob("*.py")):
             text = path.read_text(encoding="utf-8")
             if path.name == "_session.py":
-                self.assertEqual(text.count("subprocess.Popen("), 1, "a session starts the program, once")
+                self.assertEqual(self.starts(text), 1, "a session starts the program, once")
                 self.assertEqual(re.findall(r"importlib\.import_module\(([^)]*)\)", text), ['"chronomock_win32_x64"'])
             else:
                 self.assertNotRegex(text, r"subprocess|importlib", f"{path.name} starts a process or imports by name")
+        # The count is read from the code, not its text, so a process started another way is counted too.
+        for other in ("subprocess.run(['x'])", "from subprocess import Popen", "import subprocess as sp",
+                      "subprocess.Popen(['x'])\nsubprocess.Popen(['y'])"):
+            with self.assertRaises(AssertionError, msg=other):
+                self.assertEqual(self.starts(f"import subprocess\nsubprocess.Popen(['p'])\n{other}\n"), 1)
+
+    def starts(self, code: str) -> int:
+        """How many processes the code starts: subprocess.Popen calls, after checking that subprocess is
+        imported whole and that nothing else of it is used but the pipes and the timeout to wait with."""
+        tree = ast.parse(code)
+        imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                   and any(a.name.split(".")[0] == "subprocess" for a in n.names) or
+                   isinstance(n, ast.ImportFrom) and n.module == "subprocess"]
+        self.assertTrue(all(isinstance(n, ast.Import) and [(a.name, a.asname) for a in n.names] == [("subprocess", None)]
+                            for n in imports), "subprocess is imported whole, under its own name")
+        used = {n.attr for n in ast.walk(tree)
+                if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "subprocess"}
+        self.assertLessEqual(used, {"Popen", "PIPE", "TimeoutExpired"}, "subprocess is used only to start the program")
+        return sum(1 for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                   and n.func.attr == "Popen" and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess")
 
     def test_the_package_carries_the_licence_of_the_library_it_is_built_from(self):
         self.assertEqual((PACKAGE / "LICENSE").read_bytes(), (REPO / "crates" / "dates" / "LICENSE").read_bytes())

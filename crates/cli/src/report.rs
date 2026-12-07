@@ -254,7 +254,7 @@ pub(crate) fn describe_error(key: &str) -> &'static str {
             "the target ended while Windows was still loading it - the code it ended with is on the chrono core line on stderr"
         }
         "target.bitness_mismatch" => {
-            "the target runs at a different bitness than the core that started it - chrono starts a target from the copy of chrono.exe of its bitness, which ships beside it, so check that both copies are in place, and if they are, the target runs at a different bitness than its file says"
+            "the target runs at a different bitness than the copy of chrono.exe that started it - chrono runs a target from the copy of its own bitness, which ships beside it, so check that both copies are in place (extract the whole download again if one is missing), and if they are, the target runs at a different bitness than its file says"
         }
         "target.attach_failed" => "the target could not be attached to (Chromium/Electron, CDP)",
         "moment.invalid" => "the requested moment is not a valid date and time",
@@ -1808,8 +1808,8 @@ mod tests {
         assert_eq!(key, "target.bitness_mismatch");
         assert_eq!(origin, "mechanism");
         assert!(detail.contains("runs as x86"), "got: {detail}");
-        assert!(detail.contains("this core is x64"), "got: {detail}");
-        assert!(detail.contains("only the x86 chrono.exe"), "got: {detail}");
+        assert!(detail.contains("this copy of chrono.exe is x64"), "got: {detail}");
+        assert!(detail.contains("only the x86 copy of chrono.exe"), "got: {detail}");
         // The driver already picks the core by the target's file, so the report sends the reader
         // to what can be wrong when it still says this, not to a command of its own to run.
         assert!(describe_error(key).contains("both copies are in place"), "got: {}", describe_error(key));

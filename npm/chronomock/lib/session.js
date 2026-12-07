@@ -37,6 +37,16 @@ const OPTIONS = [...VALUE_FLAGS, 'params', ...SWITCHES, 'program'];
 // output there, and an application that writes without end must not fill the memory of the test.
 const STDERR_KEPT = 1024 * 1024;
 
+// The lines of standard output that are not events a result keeps, and the characters it keeps of each.
+// A working program writes none.
+const NOT_EVENTS_KEPT = 100;
+const NOT_EVENT_CHARS = 1000;
+
+// The longest line the program reads as one command, its newline included (MAX_PROTOCOL_LINE in the
+// program's crates/cli/src/wire.rs). The program refuses a longer line without its id, as it cannot
+// read the id, so a command past it would wait for an answer that never comes. It is refused here.
+const MAX_LINE = 1024 * 1024;
+
 // How long the readers get, after the program has exited, to take what it wrote before it did - the
 // window the program gives its own core's output (docs/08 section 7). All of it is in the pipes by
 // then. The application may hold standard error open long after, and is not waited for.
@@ -85,6 +95,7 @@ class Session {
   #stderrKept = 0;
   #stderrDropped = 0;
   #notEvents = [];
+  #notEventsDropped = 0;
   #nextId = FIRST_ID;
   #result = null;
   #ending = null;
@@ -200,13 +211,15 @@ class Session {
     if (this.#ending !== null || this.#done) {
       throw ended(what);
     }
-    const id = this.#nextId++;
+    const id = this.#nextId;
     const { type, ...fields } = command;
+    const line = commandLine({ v: PROTOCOL, type, id, ...fields });
+    this.#nextId++;
     const answered = new Promise((resolve) => this.#waiting.set(id, resolve));
     this.#hold(true);
     let answer;
     try {
-      this.#child.stdin.write(`${JSON.stringify({ v: PROTOCOL, type, id, ...fields })}\n`);
+      this.#child.stdin.write(line);
       answer = await answered;
     } finally {
       this.#hold(false);
@@ -216,7 +229,7 @@ class Session {
     }
     if (answer.event.type === 'error') {
       const key = String(answer.event.key);
-      throw new ChronomockError(key, `the session refused ${what} (${key})`);
+      throw new ChronomockError(key, `the session refused ${what} (${key}) and goes on - check the value, then send the command again`);
     }
     return answer;
   }
@@ -227,14 +240,22 @@ class Session {
   #take(bytes) {
     const event = readEvent(bytes);
     if (event === null) {
-      this.#notEvents.push(bytes.toString('utf8').replace(/\r$/, ''));
+      if (this.#notEvents.length < NOT_EVENTS_KEPT) {
+        this.#notEvents.push(bytes.toString('utf8').replace(/\r$/, '').slice(0, NOT_EVENT_CHARS));
+      } else {
+        this.#notEventsDropped++;
+      }
+      return;
+    }
+    const { type, id } = event;
+    if (type === 'state') {
+      // The program reports the clock once a second for as long as the session runs, so the latest is
+      // kept rather than each one.
+      this.#lastState = event;
       return;
     }
     this.#events.push(event);
-    const { type, id } = event;
-    if (type === 'state') {
-      this.#lastState = event;
-    } else if (id === START_ID && (type === 'verdict' || type === 'error')) {
+    if (id === START_ID && (type === 'verdict' || type === 'error')) {
       this.#opening ??= event;
       this.#openingSeen.resolve();
     } else if ((type === 'ack' || type === 'error') && Number.isInteger(id)) {
@@ -264,6 +285,9 @@ class Session {
     }
     for (const line of this.#notEvents) {
       stderr += `\n[a line of standard output that is not an event: ${line}]`;
+    }
+    if (this.#notEventsDropped > 0) {
+      stderr += `\n[chronomock kept the first ${NOT_EVENTS_KEPT} lines of standard output that are not events and left ${this.#notEventsDropped} more]`;
     }
     const verdict = lastOf(events, 'session_verdict');
     const end = lastOf(events, 'ended');
@@ -400,8 +424,9 @@ function runs(opening) {
 // program said.
 function notStarted(opening, result, spawnError, program) {
   if (spawnError !== null) {
-    return new ChronomockError('run.not_started', `${program} could not be started: ${spawnError.message}`,
-      { cause: spawnError, result });
+    return new ChronomockError('run.not_started', `${program} could not be started (${spawnError.code ?? spawnError.message}). ` +
+      'Check that it is chrono.exe from a Chrono Mock download and that nothing blocks it, such as antivirus software.',
+    { cause: spawnError, result });
   }
   const said = programSaid(result.stderr);
   let key;
@@ -437,6 +462,18 @@ function programSaid(stderr) {
 
 function ended(what) {
   return new ChronomockError('run.ended', `the session ended before it answered ${what} - its result is in .result after end()`);
+}
+
+// commandLine is a command as the line the program reads, or a refusal when the program could not read
+// it. The refusal names the command's type and not its value, which is as long as the line.
+function commandLine(command) {
+  const line = `${JSON.stringify(command)}\n`;
+  const bytes = Buffer.byteLength(line, 'utf8');
+  if (bytes > MAX_LINE) {
+    throw new ChronomockError('protocol.line_too_long', `a ${command.type} command of ${bytes} bytes is longer than ` +
+      `the ${MAX_LINE} the program reads, so it was not sent and the session goes on`);
+  }
+  return line;
 }
 
 // readEvent is a line of the program's standard output as an event, or null when it is not one.
@@ -504,4 +541,7 @@ async function within(promise, ms) {
   }
 }
 
-module.exports = { OPTIONS, SWITCHES, VALUE_FLAGS, Session, findProgram, jumpTarget, lines, notStarted, runFlags, runs, session };
+module.exports = {
+  MAX_LINE, NOT_EVENTS_KEPT, OPTIONS, SWITCHES, VALUE_FLAGS, Session, commandLine, findProgram, jumpTarget, lines, notStarted,
+  runFlags, runs, session,
+};

@@ -45,6 +45,16 @@ SWITCHES = ("scale_duration", "scale_qpc", "report_args", "force", "no_embedded"
 # there, and an application that writes without end must not fill the memory of the test that runs it.
 STDERR_KEPT = 1024 * 1024
 
+# The lines of standard output that are not events a result keeps, and the characters it keeps of each.
+# A working program writes none.
+NOT_EVENTS_KEPT = 100
+NOT_EVENT_CHARS = 1000
+
+# The longest line the program reads as one command, its newline included (MAX_PROTOCOL_LINE in the
+# program's crates/cli/src/wire.rs). The program refuses a longer line without its id, as it cannot read
+# the id, so a command past it would wait for an answer that never comes. It is refused here.
+MAX_LINE = 1024 * 1024
+
 # How long the reading threads get, after the program has exited, to take what it wrote before it did -
 # the window the program gives its own core's output (docs/08 section 7). All of it is in the pipes by
 # then. The application may hold standard error open long after, and is not waited for.
@@ -64,13 +74,16 @@ class SessionResult:
 
     `exit_code` is the program's exit code, which is the session's verdict (0 works, 10 partial, 11 fails,
     4 undetermined, 12 the application left before the session covered it) or why there is none (1 a
-    value the program refused, 2 the application did not start, 3 the core stopped, 6 a limit ran out,
-    7 another session runs). `verdict`, `reason_key` and `warning_keys` are the session's verdict, None
-    and empty when it reached none. `target_exit_code` is the application's own exit code, None while it
-    still runs. `coverage` holds every coverage event in order, so the last one of each process is its
-    final word, and `events` every event of the session. `stderr` is what the program wrote to its
-    standard error - its messages and a console application's output - with a line for each line of its
-    standard output that was not an event, which a working program never writes.
+    value the program refused, 2 the application did not start, 3 the core stopped, 5 a preset this
+    release cannot work out, 6 a limit ran out, 7 another session runs). 8 is a session that reached its
+    verdict but could not write the `report` file. `verdict`, `reason_key` and `warning_keys` are the
+    session's verdict, None and empty when it reached none. `target_exit_code` is the application's own
+    exit code, None while it still runs. `coverage` holds every coverage event in order, so the last one
+    of each process is its final word, and `events` every event of the session but `state`: the program
+    reports the clock once a second while the session runs, and `state()` gives the latest. `stderr` is
+    what the program wrote to its standard error by the end - its messages and a console application's
+    output - with a line for each line of its standard output that was not an event, which a working
+    program never writes.
     """
 
     exit_code: int
@@ -127,7 +140,9 @@ def session(
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    creationflags=NO_WINDOW)
     except OSError as err:
-        raise ChronomockError("run.not_started", f"{path} could not be started: {err}") from err
+        raise ChronomockError("run.not_started", f"{path} could not be started ({err.strerror or err}). Check that it is "
+                              "chrono.exe from a Chrono Mock download and that nothing blocks it, such as antivirus "
+                              "software.") from err
     running = Session(process)
     running._open()
     return running
@@ -195,7 +210,11 @@ class Session:
 
     def end(self) -> SessionResult:
         """Ends the session, if the application has not ended it first, and gives its result. The
-        application is not closed: it goes on, on the real clock. Calling it again gives the same result."""
+        application is not closed: it goes on, on the real clock. Calling it again gives the same result.
+
+        A console application that outlives the session goes on writing to the program's standard error,
+        which it shares. That is read and let go, so the application never waits on a full pipe, and it
+        is not in the result."""
         with self._ending:
             if self._result is None:
                 with self._sending:
@@ -223,11 +242,11 @@ class Session:
             if self._result is not None:
                 raise ended(what)
             ident = self._next_id
+            line = command_line({"v": PROTOCOL, "type": command["type"], "id": ident,
+                                 **{k: v for k, v in command.items() if k != "type"}})
             self._next_id += 1
-            line = json.dumps({"v": PROTOCOL, "type": command["type"], "id": ident,
-                               **{k: v for k, v in command.items() if k != "type"}}) + "\n"
             try:
-                self._process.stdin.write(line.encode("utf-8"))
+                self._process.stdin.write(line)
                 self._process.stdin.flush()
             except (OSError, ValueError):
                 raise ended(what) from None
@@ -236,7 +255,8 @@ class Session:
             raise ended(what)
         if answer.get("type") == "error":
             key = str(answer.get("key"))
-            raise ChronomockError(key, f"the session refused {what} ({key})")
+            raise ChronomockError(key, f"the session refused {what} ({key}) and goes on - check the value, then send "
+                                  "the command again")
         return answer, state
 
 
@@ -254,21 +274,26 @@ class Stream:
         self._stderr = bytearray()
         self._stderr_dropped = 0
         self._not_events: list[str] = []
+        self._not_events_dropped = 0
 
     def read_events(self, stdout: IO[bytes]) -> None:
+        """Reads the program's standard output to its end and closes it. The thread is its only reader,
+        so it closes it when nothing more can come."""
         try:
             for raw in stdout:
                 self.take(raw)
         except (OSError, ValueError):
             pass
         finally:
+            close_quietly(stdout)
             with self._changed:
                 self._done = True
                 self._changed.notify_all()
 
     def read_stderr(self, stderr: IO[bytes]) -> None:
         """Keeps the first STDERR_KEPT bytes and counts the rest. Reads to the end in any case, so the
-        program and the application never wait on a full pipe."""
+        program and the application never wait on a full pipe, and closes it there. A console application
+        that outlives the session holds that end for as long as it runs."""
         try:
             for chunk in iter(lambda: stderr.read1(65536), b""):
                 with self._changed:
@@ -277,6 +302,8 @@ class Stream:
                     self._stderr_dropped += len(chunk) - min(room, len(chunk))
         except (OSError, ValueError):
             pass
+        finally:
+            close_quietly(stderr)
 
     def take(self, raw: bytes) -> None:
         """One line of the program's standard output. The query's clock comes just before its `ack`, and
@@ -285,13 +312,19 @@ class Stream:
         event = read_event(raw)
         with self._changed:
             if event is None:
-                self._not_events.append(raw.decode("utf-8", "replace").rstrip("\r\n"))
+                if len(self._not_events) < NOT_EVENTS_KEPT:
+                    self._not_events.append(raw.decode("utf-8", "replace").rstrip("\r\n")[:NOT_EVENT_CHARS])
+                else:
+                    self._not_events_dropped += 1
                 return
-            self._events.append(event)
             kind, ident = event.get("type"), event.get("id")
             if kind == "state":
+                # The program reports the clock once a second for as long as the session runs, so the
+                # latest is kept rather than each one.
                 self._last_state = event
-            elif ident == START_ID and kind in ("verdict", "error"):
+                return
+            self._events.append(event)
+            if ident == START_ID and kind in ("verdict", "error"):
                 self._opening = self._opening or event
             elif kind in ("ack", "error") and isinstance(ident, int):
                 self._answers[ident] = (event, self._last_state)
@@ -319,6 +352,9 @@ class Stream:
                 stderr += f"\n[chronomock kept the first {STDERR_KEPT} bytes of standard error and left {self._stderr_dropped} more]"
             for line in self._not_events:
                 stderr += f"\n[a line of standard output that is not an event: {line}]"
+            if self._not_events_dropped:
+                stderr += (f"\n[chronomock kept the first {NOT_EVENTS_KEPT} lines of standard output that are not "
+                           f"events and left {self._not_events_dropped} more]")
         verdict = last_of(events, "session_verdict")
         end = last_of(events, "ended")
         return SessionResult(
@@ -397,6 +433,16 @@ def text(name: str, value: Any) -> str:
     raise TypeError(f"{name} is a text, and was given a {type(value).__name__}")
 
 
+def command_line(command: dict[str, Any]) -> bytes:
+    """A command as the line the program reads, or a refusal when the program could not read it. The refusal
+    names the command's type and not its value, which is as long as the line."""
+    line = (json.dumps(command) + "\n").encode("utf-8")
+    if len(line) > MAX_LINE:
+        raise ChronomockError("protocol.line_too_long", f"a {command['type']} command of {len(line)} bytes is longer than "
+                              f"the {MAX_LINE} the program reads, so it was not sent and the session goes on")
+    return line
+
+
 def jump_target(to: str) -> dict[str, str]:
     """Where a jump goes, as the program writes it for `--jump-after` (send_jump in its run/mod.rs): a
     step when it starts with + or -, a moment in the session's zone otherwise."""
@@ -432,7 +478,8 @@ def wait_for_exit(process: subprocess.Popen[bytes]) -> int:
 
 
 def close_quietly(stream: IO[bytes] | None) -> None:
-    """Closes the program's input, which ends the session. A program already gone has closed it."""
+    """Closes one of the program's pipes. Closing its input ends the session, and a program already gone
+    has closed that end."""
     try:
         if stream is not None:
             stream.close()

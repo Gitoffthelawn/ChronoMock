@@ -140,7 +140,7 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "kind": "rust-crate",
       "license_declared": "MIT OR Apache-2.0",
       "license_concluded": "MIT",

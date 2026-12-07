@@ -42,8 +42,8 @@ Notable changes to Chrono Mock, newest first. The format follows
   the copy you started. The `chrono:` line of the `--report` evidence file names the copy that ran the
   session, as it stated itself, such as `0.6.0, 32-bit core`. In the JSON of `--dry-run`,
   `core_bitness` now names the copy that would run the session rather than the one you started, and the
-  new `target_bitness` says what the application's file declares, `null` when the file does not say,
-  as for a batch script or an application built for ARM64.
+  new `target_bitness` says the bitness the application starts as, read from its file, `null` when the
+  file does not tell, as for a batch script or an application built for ARM64.
 
 ### Fixed
 

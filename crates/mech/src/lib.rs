@@ -1665,9 +1665,7 @@ fn machine_label(m: u16) -> &'static str {
 /// # Safety
 /// `hproc` must be a valid process handle with QUERY_LIMITED_INFORMATION rights.
 unsafe fn process_machine(hproc: HANDLE) -> Option<u16> { unsafe {
-    let mut process = IMAGE_FILE_MACHINE(0);
-    let mut native = IMAGE_FILE_MACHINE(0);
-    IsWow64Process2(hproc, &mut process, Some(&mut native)).ok()?;
+    let (process, native) = wow64_machines(hproc)?;
     Some(if process == IMAGE_FILE_MACHINE_UNKNOWN { native.0 } else { process.0 })
 }}
 
@@ -1675,12 +1673,22 @@ unsafe fn process_machine(hproc: HANDLE) -> Option<u16> { unsafe {
 /// built for any processor starts at, which `chrono run` needs to pick the core for one. `None` when
 /// Windows does not say.
 pub fn native_machine() -> Option<u16> {
-    let mut process = IMAGE_FILE_MACHINE(0);
-    let mut native = IMAGE_FILE_MACHINE(0);
     // SAFETY: the pseudo-handle of this process needs no closing and carries every right.
-    unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, Some(&mut native)) }.ok()?;
+    let (_, native) = unsafe { wow64_machines(GetCurrentProcess()) }?;
     Some(native.0)
 }
+
+/// What `IsWow64Process2` says of `hproc`: the machine it is emulated as (`IMAGE_FILE_MACHINE_UNKNOWN`
+/// when it is not emulated), and the machine of this computer. `None` when Windows does not say.
+///
+/// # Safety
+/// `hproc` must be a valid process handle with QUERY_LIMITED_INFORMATION rights.
+unsafe fn wow64_machines(hproc: HANDLE) -> Option<(IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE)> { unsafe {
+    let mut process = IMAGE_FILE_MACHINE(0);
+    let mut native = IMAGE_FILE_MACHINE(0);
+    IsWow64Process2(hproc, &mut process, Some(&mut native)).ok()?;
+    Some((process, native))
+}}
 
 /// Whether this core can reach `hproc` at all. `None` means "go ahead": either the bitness matches, or
 /// the query failed and we do not know - and a guess is not grounds for refusing a session (rule 6 cuts

@@ -106,7 +106,7 @@ fn a_32_bit_target_runs_on_the_32_bit_core_beside_the_64_bit_one() {
     assert_eq!((planned["core_bitness"].as_str(), planned["target_bitness"].as_str()), (Some("x86"), Some("x86")), "{planned}");
     let ran = said(&session(&dir, &evidence));
     assert_eq!(ran.bitness.as_deref(), Some("x86"), "the 32-bit core runs the session");
-    assert!(!ran.errors.iter().any(|key| key == "target.bitness_mismatch"), "{:?}", ran.errors);
+    assert!(ran.errors.is_empty(), "the 32-bit session runs without an error: {:?}", ran.errors);
     let written = std::fs::read_to_string(&evidence).expect("the evidence file");
     assert!(written.contains(&format!("{version}, 32-bit core\n")), "{written}");
 
