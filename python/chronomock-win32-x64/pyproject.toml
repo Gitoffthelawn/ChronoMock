@@ -1,0 +1,27 @@
+# The package's metadata. Its wheel is not built from this file by a build backend: release/wheel.py reads it
+# and writes the wheel with the program of a release inside. The version here is never raised by hand - the
+# release writes the version of its tag into the wheel.
+
+[project]
+name = "chronomock-win32-x64"
+version = "0.0.0.dev0"
+description = "The Chrono Mock program for Windows on x64, which the sessions of the chronomock package run."
+requires-python = ">=3.11"
+license = "GPL-3.0-only"
+# The program's licence and its third-party notices, which release/wheel.py takes from the release together
+# with the program they cover.
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
+authors = [{ name = "DonislawDev" }]
+keywords = ["chronomock", "time", "clock", "date", "testing", "qa"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/donislawdev/ChronoMock"
+Documentation = "https://chronomock.donislawdev.com/docs/run-an-app/"
+Issues = "https://github.com/donislawdev/ChronoMock/issues"

@@ -1,0 +1,44 @@
+{
+  "name": "@chronomock/win32-x64",
+  "version": "0.0.0-development",
+  "description": "The Chrono Mock program for Windows on x64, which the sessions of the chronomock package run.",
+  "license": "GPL-3.0-only",
+  "author": "DonislawDev",
+  "homepage": "https://github.com/donislawdev/ChronoMock",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/donislawdev/ChronoMock.git",
+    "directory": "npm/win32-x64"
+  },
+  "bugs": "https://github.com/donislawdev/ChronoMock/issues",
+  "keywords": [
+    "chronomock",
+    "time",
+    "clock",
+    "date",
+    "testing",
+    "qa"
+  ],
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "type": "commonjs",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "program/"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

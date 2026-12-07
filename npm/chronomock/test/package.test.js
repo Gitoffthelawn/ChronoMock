@@ -10,7 +10,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { pathToFileURL } = require('node:url');
 
-const { ask, repo, tempDir, wasmFile } = require('./helpers.js');
+const { ask, published, repo, tempDir } = require('./helpers.js');
 
 const root = path.resolve(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -18,24 +18,12 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'ut
 // The question every package is asked: a moment two business days out, by the Polish calendar.
 const QUESTION = "{ now: '2026-12-01T09:30:00Z', zone: '+01:00', base: '2026-12-23T00:00:00', steps: [{ shift: '+2bd' }], calendar: 'pl' }";
 
-// published lays the package out as npm would publish it: the paths of "files" and nothing else, with
-// the module under test where the release places it.
-function published(t) {
-  const dir = tempDir(t);
-  for (const entry of manifest.files) {
-    const from = entry === 'chronomock.wasm' ? wasmFile() : path.join(root, entry);
-    fs.cpSync(from, path.join(dir, entry), { recursive: true });
-  }
-  fs.copyFileSync(path.join(root, 'package.json'), path.join(dir, 'package.json'));
-  return dir;
-}
-
 function node(args) {
   return execFileSync(process.execPath, args, { encoding: 'utf8' }).trim();
 }
 
 test('the files the package publishes answer, from require and from import', (t) => {
-  const dir = published(t);
+  const dir = published(tempDir(t));
   const required = node(['-e', `console.log(require(${JSON.stringify(dir)}).calc(${QUESTION}).moment.iso)`]);
   assert.equal(required, '2026-12-29T00:00:00');
   const url = JSON.stringify(pathToFileURL(path.join(dir, 'index.js')).href);
@@ -44,21 +32,46 @@ test('the files the package publishes answer, from require and from import', (t)
   assert.equal(imported, '2026-12-29T00:00:00 function');
 });
 
-test('the package needs nothing but Node: no dependency, and only its own files and node: modules', () => {
-  for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundleDependencies']) {
+// The modules that reach past the package, each with the one file that may require it: sessions start
+// the Chrono Mock program, and nothing else in the package starts anything.
+const CONFINED = { 'node:child_process': 'lib/session.js', '@chronomock/win32-x64': 'lib/session.js' };
+
+test('the package needs nothing but Node and, for sessions, the program package: its own files, node: modules and that one', () => {
+  for (const field of ['dependencies', 'peerDependencies', 'bundleDependencies']) {
     assert.equal(manifest[field], undefined, `package.json has ${field}`);
   }
-  const sources = ['index.js', ...fs.readdirSync(path.join(root, 'lib')).map((f) => path.join('lib', f))];
+  // Optional: npm installs it where it fits, Windows on x64, and the date questions work without it.
+  // Its version is this package's, as the two are released together.
+  assert.deepEqual(manifest.optionalDependencies, { '@chronomock/win32-x64': manifest.version });
+  const sources = ['index.js', ...fs.readdirSync(path.join(root, 'lib')).map((f) => `lib/${f}`)];
   let required = 0;
+  const confinedSeen = new Set();
   for (const file of sources) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
     for (const [, name] of text.matchAll(/require\('([^']+)'\)/g)) {
       required += 1;
-      assert.ok(name.startsWith('node:') || name.startsWith('./'), `${file} requires ${name}`);
+      if (name in CONFINED) {
+        assert.equal(file, CONFINED[name], `${file} requires ${name}`);
+        confinedSeen.add(name);
+      } else {
+        assert.ok(name.startsWith('node:') || name.startsWith('./'), `${file} requires ${name}`);
+      }
     }
     assert.doesNotMatch(text, /\bimport\s*\(|process\.env|\bfetch\s*\(/, `${file} reaches past the package`);
   }
-  assert.ok(required >= 8, `only ${required} requires were read`);
+  assert.ok(required >= 10, `only ${required} requires were read`);
+  assert.deepEqual([...confinedSeen].sort(), Object.keys(CONFINED).sort(), 'a confined module the sessions no longer require');
+});
+
+test('the program package is the program under its own licence, for Windows on x64 alone, released with this one', () => {
+  const program = JSON.parse(fs.readFileSync(path.join(repo, 'npm', 'win32-x64', 'package.json'), 'utf8'));
+  assert.equal(program.name, Object.keys(manifest.optionalDependencies)[0]);
+  assert.equal(program.version, manifest.version);
+  assert.equal(program.license, 'GPL-3.0-only');
+  assert.deepEqual([program.os, program.cpu], [['win32'], ['x64']]);
+  assert.deepEqual(program.files, ['index.js', 'program/']);
+  assert.equal(program.engines.node, manifest.engines.node);
+  assert.equal(program.publishConfig.access, 'public', 'a package under a scope is published private otherwise');
 });
 
 test('the package carries the licence of the library it is built from', () => {

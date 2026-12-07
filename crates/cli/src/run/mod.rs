@@ -14,6 +14,8 @@ mod args;
 mod collect;
 /// `--commands`: the session steered from standard input.
 mod commands;
+/// Which core runs the session: this one, or the other bitness's beside it.
+mod core_choice;
 /// `--report`: where the evidence file may go, and writing it whole.
 mod evidence_file;
 /// Deciding what time the session runs with, before anything is spawned.
@@ -32,7 +34,7 @@ use args::{elevation_problem, parse_run_args, target_spec_for, RunArgs};
 use collect::Collector;
 use moment::resolve_time_spec;
 use crate::cdp;
-use crate::cli::print_usage;
+use crate::cli::{print_usage, Bitness};
 use crate::output::{diag, out, outln, Stream};
 use crate::report::{arguments_line, mode_label, render_evidence, render_report, CutShort, EvidenceParams, RunFacts};
 use crate::wire::{read_line_bytes, LineRead};
@@ -85,8 +87,8 @@ fn write_command(sink: &mut impl Write, cmd: &Command) -> std::io::Result<()> {
 }
 
 /// What the evidence file says beside the report: the time the session ran at, and the run itself -
-/// which build, when, what, where and with which switches (8.8, R5 D4-5).
-fn evidence_params(ra: &RunArgs, launch: &TargetSpec, spec: &TimeSpec, now_bias: i32, started_utc: String) -> EvidenceParams {
+/// which build (`core_build`), when, what, where and with which switches (8.8, R5 D4-5).
+fn evidence_params(ra: &RunArgs, launch: &TargetSpec, spec: &TimeSpec, now_bias: i32, build: String, started_utc: String) -> EvidenceParams {
     EvidenceParams {
         moment: spec.moment.local.clone().unwrap_or_else(|| "(default)".into()),
         // The zone the session ACTUALLY ran in, not the flag. This line used to read
@@ -98,7 +100,7 @@ fn evidence_params(ra: &RunArgs, launch: &TargetSpec, spec: &TimeSpec, now_bias:
         },
         mode: mode_label(spec.mode, spec.multiplier),
         run: RunFacts {
-            build: format!("{}, {}-bit core", env!("CARGO_PKG_VERSION"), usize::BITS),
+            build,
             started_utc,
             // The target as given, and the program the session started in its place when it is an
             // installer's starter (ADR-29), since that program is what the session tested.
@@ -119,6 +121,24 @@ fn evidence_params(ra: &RunArgs, launch: &TargetSpec, spec: &TimeSpec, now_bias:
             arguments: arguments_line(&ra.args, ra.report_args),
             flags: evidence_flags(ra),
         },
+    }
+}
+
+/// The build that ran the session, for the evidence file: the version and bitness the core stated in
+/// `ready`, since the core that ran may be the other bitness's beside this driver (`core_choice`), and
+/// the driver's own version beside them when it differs. A core that never stated them is named by the
+/// bitness it was started at, with its version unknown, since it may be a copy of another release.
+fn core_build(stated: Option<(&str, &str)>, started: Bitness) -> String {
+    let driver = env!("CARGO_PKG_VERSION");
+    let width = |label: &str| match label {
+        "x86" => Bitness::X86.width().to_string(),
+        "x64" => Bitness::X64.width().to_string(),
+        other => other.to_string(),
+    };
+    match stated {
+        Some((version, bitness)) if version == driver => format!("{version}, {} core", width(bitness)),
+        Some((version, bitness)) => format!("{version}, {} core, started by chrono {driver}", width(bitness)),
+        None => format!("unknown version, {} core, started by chrono {driver} - the core did not state its build", started.width()),
     }
 }
 
@@ -222,9 +242,13 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
             return 3;
         }
     };
+    // A target of the other bitness runs on the core of that bitness when one ships beside this one, asked
+    // of the program the core starts (docs/08 section 9).
+    let chromium = cdp::is_chromium_target(&launch.path);
+    let core = core_choice::choose(&exe, &launch.path, chromium);
 
     let started_utc = format!("{}Z", chronomock::filetime_utc_to_wall(now_filetime_utc(), 0));
-    let mut child = match PCommand::new(exe)
+    let mut child = match PCommand::new(&core.exe)
         .arg("__core")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -285,12 +309,13 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // A core that stopped before `ended` left the session open, and nothing it sent before that is the
     // session's result (R4-W3). A run the driver cut short itself is said as that instead.
     let core_lost = timed_out.is_none() && collected.core_left_session_open();
+    let build = core_build(collected.core_said(), core.bitness);
 
     let report = collected.into_report(
         ra.target.clone(),
         // The core auto-detects a Chromium target and runs it over CDP - label the report's coverage
         // unit accordingly. Same pure functions, same path string the core sees, so the two never drift.
-        cdp::is_chromium_target(&launch.path),
+        chromium,
         // Whether the run was cut short, and by what. It has to travel INTO the report rather than be
         // printed beside it, because the report is also written to the evidence file, and that file is
         // the one a tester cites (untouchable rule 4).
@@ -299,7 +324,7 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     let evidence_written = match &ra.report {
         None => true,
         Some(path) => {
-            let params = evidence_params(&ra, &launch, &spec, now_bias, started_utc);
+            let params = evidence_params(&ra, &launch, &spec, now_bias, build, started_utc);
             let written = evidence_file::write(path, &render_evidence(&report, &params));
             match &written {
                 Ok(()) => diag!("chrono: evidence written to {path}"),
@@ -317,7 +342,7 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // waits for the end of a terminal.
     let caller_waits_on_target = target_gets_our_stderr(
         crate::pe::is_windowed_program(std::path::Path::new(&launch.path)),
-        cdp::is_chromium_target(&launch.path),
+        chromium,
     ) && !std::io::stderr().is_terminal();
 
     // A session that timed out has no verdict to report, and must not borrow one: the core was
@@ -818,6 +843,20 @@ pub(crate) fn driver_exit_code(core_code: Option<i32>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The build line of the evidence file names the core that ran, as the core stated it, and not this
+    /// driver: with a 32-bit target the session runs on the other core, and the driver's own width would
+    /// name the wrong one. The driver's version joins only when it differs, and a core that stated
+    /// nothing is named by the bitness it was started at, with no version, since none was stated.
+    #[test]
+    fn the_build_line_names_the_core_that_ran_as_it_stated_itself() {
+        let ours = env!("CARGO_PKG_VERSION");
+        assert_eq!(core_build(Some((ours, "x86")), Bitness::X64), format!("{ours}, 32-bit core"));
+        assert_eq!(core_build(Some((ours, "x64")), Bitness::X86), format!("{ours}, 64-bit core"));
+        assert_eq!(core_build(Some(("0.1.0", "x86")), Bitness::X86), format!("0.1.0, 32-bit core, started by chrono {ours}"));
+        assert_eq!(core_build(Some((ours, "arm64")), Bitness::X64), format!("{ours}, arm64 core"));
+        assert_eq!(core_build(None, Bitness::X86), format!("unknown version, 32-bit core, started by chrono {ours} - the core did not state its build"));
+    }
 
     /// The flags line of the evidence file names every switch the run was given, in one order, and
     /// never the target's arguments, which have a line of their own (R5, D4-5).

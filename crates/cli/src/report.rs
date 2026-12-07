@@ -254,7 +254,7 @@ pub(crate) fn describe_error(key: &str) -> &'static str {
             "the target ended while Windows was still loading it - the code it ended with is on the chrono core line on stderr"
         }
         "target.bitness_mismatch" => {
-            "the target and this chrono.exe are different bitness - run the chrono.exe that matches the target"
+            "the target runs at a different bitness than the copy of chrono.exe that started it - chrono runs a target from the copy of its own bitness, which ships beside it, so check that both copies are in place (extract the whole download again if one is missing), and if they are, the target runs at a different bitness than its file says"
         }
         "target.attach_failed" => "the target could not be attached to (Chromium/Electron, CDP)",
         "moment.invalid" => "the requested moment is not a valid date and time",
@@ -1800,16 +1800,19 @@ mod tests {
 
     #[test]
     fn a_bitness_mismatch_is_a_usage_error_and_names_both_sides() {
-        // R2-S1: exit 1, not 2. Nothing is wrong with the application - the wrong build of the tool
-        // was pointed at it, and the message has to say which one to run instead.
+        // R2-S1: exit 1, not 2. Nothing is wrong with the application - the copy of the tool of its
+        // bitness is missing or was not picked, and the message has to say which one the session needs.
         let (code, key, origin, detail) =
             map_prepare_error(chrono_mech::PrepareError::BitnessMismatch("x86", "x64"));
         assert_eq!(code, 1);
         assert_eq!(key, "target.bitness_mismatch");
         assert_eq!(origin, "mechanism");
         assert!(detail.contains("runs as x86"), "got: {detail}");
-        assert!(detail.contains("this core is x64"), "got: {detail}");
-        assert!(detail.contains("run the x86 chrono.exe"), "got: {detail}");
+        assert!(detail.contains("this copy of chrono.exe is x64"), "got: {detail}");
+        assert!(detail.contains("only the x86 copy of chrono.exe"), "got: {detail}");
+        // The driver already picks the core by the target's file, so the report sends the reader
+        // to what can be wrong when it still says this, not to a command of its own to run.
+        assert!(describe_error(key).contains("both copies are in place"), "got: {}", describe_error(key));
         // And it reads as its own thing in the report, not as an injection failure.
         assert_ne!(describe_error(key), describe_error("target.inject_failed"));
         assert!(!describe_error(key).is_empty());

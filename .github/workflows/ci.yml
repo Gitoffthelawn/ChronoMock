@@ -177,6 +177,12 @@ jobs:
       - name: Debug artifacts the tests drive
         run: cargo build --workspace
 
+      # The 32-bit core beside them, for the test that runs a 32-bit target and requires `chrono run` to
+      # start the 32-bit core for it (crates/cli/tests/core_choice.rs). No `cargo test` builds the other
+      # target, so without this step that test stops on a missing file.
+      - name: The 32-bit debug core the tests drive
+        run: cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook
+
       # The random properties (each in a `mod properties`) draw from one fixed seed on a pull
       # request: a gate answers for the change it was given, and a draw that lands on an old defect
       # elsewhere would turn one pull request red for another's sake. The searching is the weekly
@@ -199,6 +205,12 @@ jobs:
       # a question. The Date library job runs the same tests on Linux and macOS.
       - name: The PyPI package
         run: python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
+
+      # The PyPI package of the program (python/chronomock-win32-x64): its wheel written from a zip laid out
+      # as a release lays out its command line, from the debug builds of both bitnesses above, and installed
+      # with chronomock's to run a session that names no program. Windows alone, where the program runs.
+      - name: The PyPI program package
+        run: python -m unittest discover -s python/chronomock-win32-x64/tests -t python/chronomock-win32-x64/tests
 
       # The npm package (npm/chronomock) on Windows, on the oldest Node it declares, with the date library
       # built for WebAssembly as the package carries it. The Date library job runs the same tests on

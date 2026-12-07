@@ -7,7 +7,8 @@
     python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
 
 CHRONOMOCK_LIB_DIR names another folder holding the build (target/debug by default), as it does for
-crates/dates-ffi/tests/boundary.py.
+crates/dates-ffi/tests/boundary.py. The sessions run on Windows on the program's debug build
+(cargo build --workspace), or on the chrono.exe CHRONOMOCK_PROGRAM names.
 """
 
 from __future__ import annotations
@@ -36,6 +37,16 @@ def library_path() -> Path:
     if not path.is_file():
         raise RuntimeError(f"No date library at {path}. Build one from the repository root with "
                            "cargo build -p chronomock-ffi, or set CHRONOMOCK_LIB_DIR.")
+    return path
+
+
+def program_path() -> Path:
+    """The chrono.exe the sessions run, with the library it injects beside it. Its absence on Windows is
+    a failure, not a skip, for the same reason as the library's."""
+    path = Path(os.environ.get("CHRONOMOCK_PROGRAM") or REPO / "target" / "debug" / "chrono.exe").resolve()
+    if not path.is_file() or not (path.parent / "chrono_hook.dll").is_file():
+        raise RuntimeError(f"No program at {path}, or no chrono_hook.dll beside it. Build both from the repository "
+                           "root with cargo build --workspace, or set CHRONOMOCK_PROGRAM.")
     return path
 
 

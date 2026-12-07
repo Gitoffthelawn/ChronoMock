@@ -71,6 +71,14 @@ $chocoTemplates = Join-Path $PSScriptRoot 'chocolatey'
 # commits carried 1.28.0 and the other 5 carried 1.12.0, and 1.28.0 defines every field used here.
 $WingetSchema = '1.28.0'
 
+# The release a binary that sign-release.ps1 signs is first in, for one an earlier release does not hold.
+# sign-release.ps1 runs from the tag it signs, so its list is that release's, but this script renders any
+# published release from the list of this checkout, and asks a release only for what it held. The same gate
+# stands in .github/workflows/verify-release.yml, and crates/cli/tests/feeds.rs holds the two together.
+$SIGNED_SINCE = @{
+    'chrono-cli/chronomock_ffi.dll' = '0.6.0'
+}
+
 # A refusal is one plain line on stderr and exit 1, the way build-msi.ps1 refuses. `exit` still runs the
 # `finally` that removes the working folders.
 function Stop-Render([string] $message) {
@@ -372,6 +380,11 @@ $msiHash = Assert-Hashed $sums $releaseDir $msiName
 $appZipHash = Assert-Hashed $sums $releaseDir $appZipName
 $cliZipHash = Assert-Hashed $sums $releaseDir $cliZipName
 $signedBinaries = Get-SignedBinaries
+foreach ($zipName in @($signedBinaries.Keys)) {
+    $signedBinaries[$zipName] = @($signedBinaries[$zipName] | Where-Object {
+            -not $SIGNED_SINCE.ContainsKey($_) -or [version]$version -ge [version]$SIGNED_SINCE[$_]
+        })
+}
 foreach ($zipName in @($appZipName, $cliZipName)) {
     if (-not $signedBinaries.ContainsKey($zipName) -or -not @($signedBinaries[$zipName])) {
         Stop-Render "sign-release.ps1 signs nothing in $zipName, and each archive holds binaries this project builds"
@@ -445,7 +458,7 @@ try {
     $moment = 'as if it were another moment in time - a date in the past or the future, another time zone, a ' +
         'clock that stands still or runs faster - without touching the system clock'
     $tags = @('qa', 'testing', 'time', 'date', 'clock', 'time-zone', 'mock', 'calendar', 'holidays', 'test-dates')
-    $x86Note = 'The 32-bit chrono, for 32-bit applications, is in the x86 folder beside it.'
+    $x86Note = 'It runs a 32-bit application from the 32-bit copy in the x86 folder beside it by itself.'
 
     $packages = @(
         [ordered]@{

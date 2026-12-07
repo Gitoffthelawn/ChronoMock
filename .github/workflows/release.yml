@@ -163,6 +163,11 @@ jobs:
           # And a session resolved end to end against a real target, without starting anything.
           & dist/chrono-cli/chrono.exe run dist/ChronoMock/ChronoMock.exe --at 2038-01-19T03:14:07 --mode x60 --dry-run
           if ($LASTEXITCODE -ne 0) { throw 'the shipped tool could not resolve a session against the shipped launcher' }
+          # The date library's DLL, which the Windows wheel of the PyPI package takes from this archive, asked
+          # through its C interface the way that package asks it.
+          $env:CHRONOMOCK_LIB_DIR = 'dist/chrono-cli'
+          python crates/dates-ffi/tests/boundary.py
+          if ($LASTEXITCODE -ne 0) { throw 'the date library in the command line package does not answer' }
 
       # Provenance over the UNSIGNED build, which is what phase B verifies before it touches anything.
       # The archives change when the binaries inside them are signed, so this attestation describes

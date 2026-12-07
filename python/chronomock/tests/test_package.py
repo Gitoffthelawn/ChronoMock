@@ -24,7 +24,8 @@ class Package(unittest.TestCase):
     def test_the_package_needs_nothing_but_python_and_reads_no_environment(self):
         imported = 0
         for path in sorted(SOURCE.glob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            tree = ast.parse(text)
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and node.level > 0:
                     imported += 1
@@ -35,9 +36,41 @@ class Package(unittest.TestCase):
                     imported += 1
                     top = name.split(".")[0]
                     self.assertTrue(top in sys.stdlib_module_names or top == "__future__", f"{path.name} imports {name}")
-            self.assertNotRegex(path.read_text(encoding="utf-8"), r"os\.environ|getenv|urllib|socket|subprocess",
-                                f"{path.name} reaches past the package")
-        self.assertGreaterEqual(imported, 15, f"only {imported} imports were read")
+            reach = re.search(r"os\.environ|getenv|urllib|socket|http\.client|os\.system|os\.startfile|os\.spawn|"
+                              r"os\.exec|shell=True", text)
+            self.assertIsNone(reach, f"{path.name} reaches past the package: {reach and reach.group()}")
+        self.assertGreaterEqual(imported, 20, f"only {imported} imports were read")
+
+    def test_only_a_session_starts_a_program_and_only_the_one_it_runs(self):
+        # A session runs the Chrono Mock program, from the program package or the path it is given, and
+        # nothing else in the package starts a process or imports a module by name.
+        for path in sorted(SOURCE.glob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            if path.name == "_session.py":
+                self.assertEqual(self.starts(text), 1, "a session starts the program, once")
+                self.assertEqual(re.findall(r"importlib\.import_module\(([^)]*)\)", text), ['"chronomock_win32_x64"'])
+            else:
+                self.assertNotRegex(text, r"subprocess|importlib", f"{path.name} starts a process or imports by name")
+        # The count is read from the code, not its text, so a process started another way is counted too.
+        for other in ("subprocess.run(['x'])", "from subprocess import Popen", "import subprocess as sp",
+                      "subprocess.Popen(['x'])\nsubprocess.Popen(['y'])"):
+            with self.assertRaises(AssertionError, msg=other):
+                self.assertEqual(self.starts(f"import subprocess\nsubprocess.Popen(['p'])\n{other}\n"), 1)
+
+    def starts(self, code: str) -> int:
+        """How many processes the code starts: subprocess.Popen calls, after checking that subprocess is
+        imported whole and that nothing else of it is used but the pipes and the timeout to wait with."""
+        tree = ast.parse(code)
+        imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                   and any(a.name.split(".")[0] == "subprocess" for a in n.names) or
+                   isinstance(n, ast.ImportFrom) and n.module == "subprocess"]
+        self.assertTrue(all(isinstance(n, ast.Import) and [(a.name, a.asname) for a in n.names] == [("subprocess", None)]
+                            for n in imports), "subprocess is imported whole, under its own name")
+        used = {n.attr for n in ast.walk(tree)
+                if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "subprocess"}
+        self.assertLessEqual(used, {"Popen", "PIPE", "TimeoutExpired"}, "subprocess is used only to start the program")
+        return sum(1 for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                   and n.func.attr == "Popen" and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess")
 
     def test_the_package_carries_the_licence_of_the_library_it_is_built_from(self):
         self.assertEqual((PACKAGE / "LICENSE").read_bytes(), (REPO / "crates" / "dates" / "LICENSE").read_bytes())
@@ -54,8 +87,9 @@ class Package(unittest.TestCase):
                                 if p.kind is inspect.Parameter.KEYWORD_ONLY)
             self.assertEqual(parameters, fields, question.__name__)
 
-    def test_the_package_exports_the_four_questions_and_the_error(self):
-        self.assertEqual(sorted(chronomock.__all__), ["ChronomockError", "analyze", "calc", "calendars", "presets"])
+    def test_the_package_exports_the_four_questions_the_session_and_the_error(self):
+        self.assertEqual(sorted(chronomock.__all__), ["ChronomockError", "Session", "SessionResult", "analyze", "calc",
+                                                      "calendars", "presets", "session"])
         for name in chronomock.__all__:
             self.assertTrue(hasattr(chronomock, name), name)
 

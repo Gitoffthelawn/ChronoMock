@@ -41,6 +41,9 @@
   "engines": {
     "node": ">=22"
   },
+  "optionalDependencies": {
+    "@chronomock/win32-x64": "0.0.0-development"
+  },
   "scripts": {
     "test": "node --test \"test/*.test.js\""
   }

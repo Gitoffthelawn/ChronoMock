@@ -1,9 +1,12 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the
 // MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The requests and documents of chronomock. Field names are the library's own, the same in every
-// package and in the documents the Chrono Mock command line prints with --json:
+// The requests, documents and sessions of chronomock. Field names are the library's own, the same in
+// every package and in the documents the Chrono Mock command line prints with --json:
 // https://chronomock.donislawdev.com/docs/json/
+
+// A session is an AsyncDisposable, for `await using`.
+/// <reference lib="esnext.disposable" />
 
 /** The holiday calendars built into chronomock, by the id a request names them with. */
 export type CalendarId = 'pl' | 'us-federal' | 'us-banking';
@@ -398,9 +401,161 @@ export function presets(): PresetsDocument;
 /** The holiday calendars built into chronomock. */
 export function calendars(): CalendarsDocument;
 
-/** A request chronomock refused, with the key a program can match on. The message is chronomock's own sentence. */
+// ---- Sessions ---------------------------------------------------------------------------------
+
+/**
+ * The options of `session`, each the flag of `chrono run` of the same name with the value it takes
+ * there: `{ at: '2038-01-19T03:14:07', zone: '+02:00', mode: 'x60' }` is
+ * `--at 2038-01-19T03:14:07 --zone +02:00 --mode x60`, and a switch is written when it is true.
+ */
+export interface SessionOptions {
+  /** The moment the clock starts at, in the session's zone, like `2038-01-19T03:14:07`. The real present when left out. */
+  at?: string;
+  /** A ready test date the session starts at, like `month-end`. It sets the moment and the speed, so it goes without `at`, `mode` and `scale_duration`. */
+  preset?: string;
+  /** The values of the preset's parameters by id, like `{ days: '30bd' }`. */
+  params?: Record<string, string>;
+  /** The offset from UTC the application sees, like `+02:00`. This machine's zone when left out. */
+  zone?: string;
+  /** How the clock runs: `flow` at real speed, `frozen` standing still, `x60` sixty times as fast. */
+  mode?: 'flow' | 'frozen' | `x${number}`;
+  /** The application's sleeps and timers run at the session's speed too, so at `x60` a timer set for an hour fires after a minute. Waits on objects and multimedia timers keep their real length. */
+  scale_duration?: boolean;
+  /** The high-resolution counter runs at the session's speed too - where .NET Stopwatch, Java nanoTime and Python 3.13+ monotonic read elapsed time. */
+  scale_qpc?: boolean;
+  /** Seconds after which the session gives up and ends with exit code 6. */
+  timeout?: number;
+  /** The application's arguments, in one text as a command line writes them, like `--profile "C:/test profile"`. */
+  args?: string;
+  /** The folder the application starts in. The folder Node runs in when left out. */
+  cwd?: string;
+  /** A file the session's human report is written to, as evidence to keep. */
+  report?: string;
+  /** The report names the application's arguments word for word. Without it, it only counts them, as an argument may carry a password. */
+  report_args?: boolean;
+  /** The application keeps running even when the opening verdict says its clock was not replaced. */
+  force?: boolean;
+  /** The web pages inside the application stay on the real clock, and no debugging port is opened for them. */
+  no_embedded?: boolean;
+  /** Reaches the pages inside an application that runs as administrator, by writing one registry value for the session. The help of `chrono run` says what that opens. */
+  elevated_embedded?: boolean;
+  /** The web engine keeps its timers at full pace in hidden and minimised windows. */
+  keep_background_timers?: boolean;
+  /** A Gecko application runs with its sandbox switched off, so its pages follow the session's clock. Open only pages you trust in it. */
+  no_gecko_sandbox?: boolean;
+  /** The chrono.exe to run, by default the one the package @chronomock/win32-x64 carries. */
+  program?: string;
+}
+
+/** One event of a session, as the Chrono Mock program writes it with `--json`: `type` names it, and the rest of its fields are that event's. */
+export interface SessionEvent {
+  v: number;
+  type: string;
+  [field: string]: unknown;
+}
+
+/** A clock: the date and time on it, and its offset in minutes, west of UTC positive, so `+02:00` is `-120`. */
+export interface SessionClock {
+  wall: string;
+  zone_bias_min: number;
+}
+
+/** The session's clock at the moment it was asked for. */
+export interface SessionState extends SessionEvent {
+  type: 'state';
+  /** The clock the application sees. */
+  fake: SessionClock;
+  /** This machine's own clock. */
+  real: SessionClock;
+  /** How many times as fast as real time the application's clock runs: 0 while it stands still. */
+  multiplier: number;
+  /** Milliseconds on the application's clock since the session started. */
+  elapsed_fake_ms: number;
+  /** Milliseconds of real time since the session started. */
+  elapsed_real_ms: number;
+}
+
+/** A session's verdict: whether the application took the session's clock. */
+export type Verdict = 'works' | 'partial' | 'fails' | 'undetermined';
+
+/** What a session ended with. */
+export interface SessionResult {
+  /**
+   * The program's exit code, which is the session's verdict (0 works, 10 partial, 11 fails,
+   * 4 undetermined, 12 the application left before the session covered it) or the reason there is none
+   * (1 a value the program refused, 2 the application did not start, 3 the core stopped, 5 a preset
+   * this release cannot work out, 6 a limit ran out, 7 another session runs). 8 is a session that
+   * reached its verdict but could not write the `report` file. Null when the program itself could not
+   * be started.
+   */
+  exit_code: number | null;
+  /** The session's verdict, or null when it reached none. */
+  verdict: Verdict | null;
+  /** Why the verdict is what it is, like `session.family_covered`, or null. */
+  reason_key: string | null;
+  /** What the verdict warns of, like `inheritance.children_uncovered`. */
+  warning_keys: string[];
+  /** The application's own exit code, or null while it still runs. */
+  target_exit_code: number | null;
+  /** Every coverage event in order, so the last one of each process is its final word. */
+  coverage: SessionEvent[];
+  /** Every event of the session in order, but `state`: the program reports the clock once a second while the session runs, and `state()` gives the latest. */
+  events: SessionEvent[];
+  /** What the program wrote to its standard error by the end: its messages, and the output of a console application. A console application that outlives the session goes on writing there, and that is read and let go, so it never waits on a full pipe. */
+  stderr: string;
+}
+
+/**
+ * A running session. Each method waits for the program's answer. A command the session refused
+ * rejects with a ChronomockError holding the session's key, a command longer than the program reads
+ * (a line of 1 MiB) with `protocol.line_too_long` before it is sent, and a command after the end with
+ * `run.ended`. A session nobody ended ends with the Node process that started it.
+ */
+export interface Session extends AsyncDisposable {
+  /** Moves the clock: a step from where it is, like `+1d`, `-2h` or `+1mo`, or a moment in the session's zone, like `2031-06-15T12:00:00`. */
+  jump(to: string): Promise<void>;
+  /** Makes the clock run `multiplier` times as fast as real time from now on, like 60 or 1440. */
+  setSpeed(multiplier: number): Promise<void>;
+  /** The session's clock now. */
+  state(): Promise<SessionState>;
+  /**
+   * Ends the session, unless the application ended it first, and gives its result. The application
+   * is not closed: it goes on, on the real clock. Calling it again gives the same result.
+   */
+  end(): Promise<SessionResult>;
+  /** What the session ended with, once `end` has given it, and null before. */
+  readonly result: SessionResult | null;
+}
+
+/**
+ * Starts `target` on another clock and gives the running session. Windows only. The options are the
+ * flags of `chrono run`. A session that does not start rejects with a ChronomockError holding the key
+ * of the refusal, what the program said, and the session's `result`.
+ *
+ * ```ts
+ * await using s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00', mode: 'frozen' })
+ * await s.jump('+1d')
+ * const wall = (await s.state()).fake.wall // '2038-01-20T03:14:07'
+ * ```
+ */
+export function session(target: string, options?: SessionOptions): Promise<Session>;
+
+/**
+ * The keys a session rejects with: one of the package's own, or a key of the session's JSON output,
+ * like `target.launch_failed` or `session.already_active`.
+ */
+export type SessionErrorKey =
+  | 'run.unsupported_system'
+  | 'run.program_missing'
+  | 'run.not_started'
+  | 'run.ended'
+  | (string & {});
+
+/** A request chronomock refused, or a session that refused a command or did not start, with the key a program can match on. */
 export class ChronomockError extends Error {
   readonly name: 'ChronomockError';
-  readonly key: ErrorKey;
-  constructor(key: ErrorKey, message: string, options?: { cause?: unknown });
+  readonly key: ErrorKey | SessionErrorKey;
+  /** What a session that did not start ended with, and null for every other refusal. */
+  readonly result: SessionResult | null;
+  constructor(key: ErrorKey | SessionErrorKey, message: string, options?: { cause?: unknown; result?: SessionResult | null });
 }

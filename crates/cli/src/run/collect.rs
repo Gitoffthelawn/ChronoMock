@@ -59,6 +59,8 @@ pub(super) struct Collector {
     // which is the only answer a core gives without an `ended` after it (`core::read_start`).
     ended: bool,
     opened: bool,
+    // The version and bitness the core stated in `ready`, which name the core that ran the session.
+    core_stated: Option<(String, String)>,
 }
 
 impl Collector {
@@ -75,6 +77,9 @@ impl Collector {
             self.opened = true;
         }
         match event {
+            Event::Ready { core_version, bitness, .. } => {
+                self.core_stated = Some((core_version, bitness));
+            }
             Event::Verdict { verdict, reason_key, refuse_start, left_running, family_search_incomplete, .. } => {
                 self.verdict_line = Some((verdict, reason_key));
                 self.refused = refuse_start.then_some(left_running);
@@ -189,6 +194,11 @@ impl Collector {
             && !self.errors.is_empty()
             && self.errors.iter().all(|(key, _)| crate::core::REFUSALS_WITHOUT_ENDED.contains(&key.as_str()));
         !self.ended && !refused_to_start
+    }
+
+    /// The version and bitness the core stated in `ready`, when it did.
+    pub(super) fn core_said(&self) -> Option<(&str, &str)> {
+        self.core_stated.as_ref().map(|(version, bitness)| (version.as_str(), bitness.as_str()))
     }
 
     /// The finished report. `cdp` and `stopped_early` are the caller's, not ours: whether the target
@@ -605,5 +615,18 @@ mod tests {
                  CHRONO_BLESS=1, read the diff, and give the window a line for any section it adds"
             );
         }
+    }
+
+    /// The core's `ready` is what names the core that ran in the evidence file, so it is kept, and a
+    /// stream without one names none.
+    #[test]
+    fn the_core_is_named_as_it_stated_itself_in_ready() {
+        let mut c = Collector::default();
+        c.record(works());
+        assert_eq!(c.core_said(), None);
+        for event in golden_session() {
+            c.record(event);
+        }
+        assert_eq!(c.core_said(), Some(("0.4.0", "x64")));
     }
 }

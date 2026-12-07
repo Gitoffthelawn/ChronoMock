@@ -20,7 +20,7 @@
   "packages": {
     "cli": {
       "zip": "ChronoMock-cli-win.zip",
-      "description": "The command line tool: both native cores, both injected libraries, the calendars and the presets"
+      "description": "The command line tool: both native cores, both injected libraries, the calendars and the presets, and the date library the PyPI package loads"
     },
     "gui": {
       "zip": "ChronoMock-app-win-x64.zip",
@@ -140,7 +140,7 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "kind": "rust-crate",
       "license_declared": "MIT OR Apache-2.0",
       "license_concluded": "MIT",

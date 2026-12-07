@@ -1,6 +1,7 @@
 //! A bounded, read-only look inside the target's own executable, for the facts the file names around
 //! it cannot give: whether the Go toolchain linked it, whether it is a .NET executable that leaves
-//! no runtime file beside it to say so, and whether its header describes a program at all.
+//! no runtime file beside it to say so, whether its header describes a program at all, and the bitness
+//! it starts at.
 //!
 //! Every read is capped and every offset goes through `get`, so a truncated or hostile file answers
 //! "no" rather than panicking, and a half-gigabyte target costs a few kilobytes to ask. The one read
@@ -131,6 +132,25 @@ const CLR_DIRECTORY: usize = 14;
 /// The size of that header (`IMAGE_COR20_HEADER`), which its own first field, `cb`, repeats. Measured:
 /// 72 on every .NET Framework executable we have, x64 and x86.
 const CLR_HEADER: usize = 72;
+
+/// Where the CLR header keeps the minor version of the runtime it was built for, and its runtime flags
+/// (ECMA-335 II.25.3.3).
+const CLR_MINOR_RUNTIME_AT: usize = 6;
+const CLR_FLAGS_AT: usize = 16;
+
+/// The three runtime flags that decide the bitness a managed image starts at, `COMIMAGE_FLAGS_ILONLY`,
+/// `COMIMAGE_FLAGS_32BITREQUIRED` and `COMIMAGE_FLAGS_32BITPREFERRED` in the PE format, the flags
+/// `CorFlags` shows as ILONLY, 32BITREQ and 32BITPREF.
+const CLR_IL_ONLY: u32 = 0x1;
+const CLR_32BIT_REQUIRED: u32 = 0x2;
+const CLR_32BIT_PREFERRED: u32 = 0x2_0000;
+
+/// The machine numbers of the two processors the tool ships a core for, as the file header stores them
+/// (`IMAGE_FILE_MACHINE_I386` and `IMAGE_FILE_MACHINE_AMD64` in the PE format), and where that header
+/// keeps the number, counted from the PE signature.
+pub(crate) const MACHINE_I386: u16 = 0x014C;
+pub(crate) const MACHINE_AMD64: u16 = 0x8664;
+const MACHINE_AT: usize = 4;
 
 /// The signature of a NativeAOT module header, `ReadyToRunHeaderConstants::Signature` in dotnet/runtime
 /// (`src/coreclr/nativeaot/Runtime/inc/ModuleHeaders.h`): "RTR" and a zero byte, as the file holds it.
@@ -328,8 +348,49 @@ fn dotnet_marks_in<R: Read + Seek>(image: R) -> bool {
     };
     pe.exports_any(DOTNET_RUNTIME_EXPORTS) == Some(true)
         || pe.carries_apphost_signature() == Some(true)
-        || pe.has_clr_header() == Some(true)
+        || pe.has_clr_header()
         || pe.has_nativeaot_header() == Some(true)
+}
+
+/// The kind of process a program starts as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StartsAs {
+    /// A 32-bit process.
+    X86,
+    /// A 64-bit process.
+    X64,
+    /// A process of the system's own bitness: a .NET image built for any processor.
+    System,
+}
+
+/// The kind of process a program starts as, read from its header the way the loader decides it, so that
+/// `chrono run` can start the core of that bitness. `None` for a file this cannot read, one that is no PE
+/// image, or one built for another processor.
+///
+/// The header's machine field alone is not that answer. A .NET Framework image built for any processor
+/// carries the 32-bit machine and starts at the system's bitness, so a 32-bit header is read further: a
+/// whole CLR header (the one `has_clr_header` asks for) whose flags say IL only, neither 32-bit flag,
+/// and a minor runtime version other than 0 - Microsoft documents that an image whose minor version is 0
+/// always runs under WOW64. Mixed-mode code (no IL-only flag) and either 32-bit flag keep it 32-bit. It is
+/// the rule the window applies before it picks a core (`PeReader` in `ChronoMock.Protocol`, R2-X4), and
+/// the tests below are its cases.
+///
+/// Anything unreadable behind a 32-bit header leaves it 32-bit: the rule only ever widens a header on
+/// evidence. The core started for the answer asks the live process again (`IsWow64Process2`, R2-S1), so
+/// a file read wrong here costs the refusal a core of the wrong bitness gives, and nothing worse.
+pub(crate) fn starts_as(target_path: &Path) -> Option<StartsAs> {
+    File::open(target_path).ok().and_then(starts_as_in)
+}
+
+/// `starts_as` on an image read from any source.
+fn starts_as_in<R: Read + Seek>(image: R) -> Option<StartsAs> {
+    let mut pe = PeFile::from_reader(image)?;
+    match u16_at(&pe.head, MACHINE_AT)? {
+        MACHINE_AMD64 => Some(StartsAs::X64),
+        MACHINE_I386 if pe.built_for_any_processor() => Some(StartsAs::System),
+        MACHINE_I386 => Some(StartsAs::X86),
+        _ => None,
+    }
 }
 
 /// The walk `is_go_binary` wraps: a window at the start of `.data`.
@@ -589,17 +650,34 @@ impl<R: Read + Seek> PeFile<R> {
         Some(searched.windows(APPHOST_BUNDLE_SIGNATURE.len()).any(|w| w == APPHOST_BUNDLE_SIGNATURE))
     }
 
-    /// Whether data directory 14 points at a CLR header the file really holds: a directory declaring a
-    /// whole one, all of it inside one section on disk, and the header's own size field saying it is
-    /// at least as large as the format defines it. A stray entry pointing nowhere, declaring less, or
-    /// at bytes running out of their section, is not a managed image.
-    fn has_clr_header(&mut self) -> Option<bool> {
-        let Some((rva, _)) = self.directory(CLR_DIRECTORY).filter(|&(rva, size)| rva != 0 && size as usize >= CLR_HEADER) else {
-            return Some(false);
-        };
+    /// Whether data directory 14 points at a CLR header the file really holds (`clr_header`).
+    fn has_clr_header(&mut self) -> bool {
+        self.clr_header().is_some()
+    }
+
+    /// The CLR header data directory 14 points at, when the file really holds one: a directory declaring
+    /// a whole one, all of it inside one section on disk, and the header's own size field saying it is at
+    /// least as large as the format defines it. A stray entry pointing nowhere, declaring less, or at bytes
+    /// running out of their section, is not a managed image.
+    fn clr_header(&mut self) -> Option<Vec<u8>> {
+        let (rva, _) = self.directory(CLR_DIRECTORY).filter(|&(rva, size)| rva != 0 && size as usize >= CLR_HEADER)?;
         let at = self.offset_of(rva, CLR_HEADER as u32)?;
         let header = self.read_at(at, CLR_HEADER)?;
-        Some(header.len() == CLR_HEADER && u32_at(&header, 0)? as usize >= CLR_HEADER)
+        (header.len() == CLR_HEADER && u32_at(&header, 0)? as usize >= CLR_HEADER).then_some(header)
+    }
+
+    /// Whether a PE32 image is a .NET one built for any processor, which starts at the system's bitness
+    /// (`starts_as` gives the rule and its sources). A PE32+ image is never asked: it is 64-bit already.
+    fn built_for_any_processor(&mut self) -> bool {
+        if u16_at(&self.head, OPTIONAL_AT) != Some(0x10B) {
+            return false;
+        }
+        let Some(header) = self.clr_header() else {
+            return false;
+        };
+        let minor_runtime = u16_at(&header, CLR_MINOR_RUNTIME_AT).unwrap_or(0);
+        let flags = u32_at(&header, CLR_FLAGS_AT).unwrap_or(0);
+        flags & CLR_IL_ONLY != 0 && flags & (CLR_32BIT_REQUIRED | CLR_32BIT_PREFERRED) == 0 && minor_runtime != 0
     }
 
     /// Whether a section that is not code holds a NativeAOT module header, for the NativeAOT build the
@@ -1019,6 +1097,13 @@ pub(crate) mod tests {
         pe
     }
 
+    /// The same program built for `machine`, for the choice of a core by the bitness a program starts at.
+    pub(crate) fn program_for(machine: u16, magic: u16) -> Vec<u8> {
+        let mut pe = program(magic);
+        pe[0x80 + MACHINE_AT..0x80 + MACHINE_AT + 2].copy_from_slice(&machine.to_le_bytes());
+        pe
+    }
+
     /// The same image with its PE header moved to `to`, where the DOS header then points. The section
     /// table still names the section where it was, so only the header's place changes - the shape of
     /// an image Windows starts with its header 4 KiB, 32 KiB and 1 MiB in (measured).
@@ -1318,6 +1403,83 @@ pub(crate) mod tests {
                 let _ = std::fs::remove_file(p);
             }
         }
+    }
+
+    /// A program for `starts_as`: the synthetic image with `machine` in its file header and, for
+    /// `Some((flags, minor runtime version))`, a whole CLR header carrying them behind directory 14.
+    fn starting(machine: u16, magic: u16, clr: Option<(u32, u16)>) -> Vec<u8> {
+        let mut bytes = match clr {
+            Some((flags, minor_runtime)) => {
+                let mut header = vec![0u8; CLR_HEADER];
+                header[..4].copy_from_slice(&(CLR_HEADER as u32).to_le_bytes());
+                header[CLR_MINOR_RUNTIME_AT..CLR_MINOR_RUNTIME_AT + 2].copy_from_slice(&minor_runtime.to_le_bytes());
+                header[CLR_FLAGS_AT..CLR_FLAGS_AT + 4].copy_from_slice(&flags.to_le_bytes());
+                synthetic_pe(magic, b".text\0\0\0", &header, Some((CLR_DIRECTORY, RVA, CLR_HEADER as u32)))
+            }
+            None => synthetic_pe(magic, b".text\0\0\0", &[0x90u8; 16], None),
+        };
+        bytes[0x80 + MACHINE_AT..0x80 + MACHINE_AT + 2].copy_from_slice(&machine.to_le_bytes());
+        bytes
+    }
+
+    /// The cases of the window's `PeReader` (R2-X4) and the ones around them: a program starts at the
+    /// bitness the loader gives it, so a .NET image built for any processor starts at the system's, and
+    /// each flag that pins it to 32 bits keeps it there. Both directions are in the table, so a rule that
+    /// never widened a 32-bit header and one that widened every managed one both fail here.
+    #[test]
+    fn a_program_starts_at_the_bitness_the_loader_gives_it() {
+        let il = CLR_IL_ONLY;
+        let cases: [(&str, Vec<u8>, Option<StartsAs>); 12] = [
+            ("a native 64-bit program", starting(MACHINE_AMD64, 0x20B, None), Some(StartsAs::X64)),
+            ("a native 32-bit program", starting(MACHINE_I386, 0x10B, None), Some(StartsAs::X86)),
+            ("IL only, neither 32-bit flag", starting(MACHINE_I386, 0x10B, Some((il, 5))), Some(StartsAs::System)),
+            ("32-bit required", starting(MACHINE_I386, 0x10B, Some((il | CLR_32BIT_REQUIRED, 5))), Some(StartsAs::X86)),
+            (
+                "32-bit preferred, as the compiler writes it",
+                starting(MACHINE_I386, 0x10B, Some((il | CLR_32BIT_REQUIRED | CLR_32BIT_PREFERRED, 5))),
+                Some(StartsAs::X86),
+            ),
+            ("32-bit preferred alone", starting(MACHINE_I386, 0x10B, Some((il | CLR_32BIT_PREFERRED, 5))), Some(StartsAs::X86)),
+            ("mixed-mode code", starting(MACHINE_I386, 0x10B, Some((0, 5))), Some(StartsAs::X86)),
+            ("a legacy header, minor runtime 0", starting(MACHINE_I386, 0x10B, Some((il, 0))), Some(StartsAs::X86)),
+            ("a 64-bit .NET program", starting(MACHINE_AMD64, 0x20B, Some((il, 5))), Some(StartsAs::X64)),
+            ("a 32-bit machine on a PE32+ header", starting(MACHINE_I386, 0x20B, Some((il, 5))), Some(StartsAs::X86)),
+            ("another processor", starting(0xAA64, 0x20B, None), None),
+            ("no machine at all", starting(0, 0x10B, None), None),
+        ];
+        for (case, bytes, expected) in cases {
+            assert_eq!(starts_as_in(std::io::Cursor::new(&bytes)), expected, "{case}");
+        }
+    }
+
+    /// Behind a 32-bit header, a CLR header this cannot vouch for leaves the program 32-bit: the rule
+    /// widens on evidence and never on a guess. A file with no header to read answers nothing at all.
+    #[test]
+    fn a_program_whose_header_cannot_be_read_is_never_widened_or_guessed() {
+        let any = || starting(MACHINE_I386, 0x10B, Some((CLR_IL_ONLY, 5)));
+        let entry = 0x80 + 24 + 96 + CLR_DIRECTORY * DATA_DIRECTORY_ENTRY;
+        let mut nowhere = any();
+        nowhere[entry..entry + 4].copy_from_slice(&0x9000_0000u32.to_le_bytes());
+        let mut declared_short = any();
+        declared_short[entry + 4..entry + 8].copy_from_slice(&1u32.to_le_bytes());
+        let mut small = any();
+        small[RAW..RAW + 4].copy_from_slice(&40u32.to_le_bytes());
+        let whole = any();
+        let cut = whole[..whole.len() - 8].to_vec();
+        let unreadable = [
+            ("a directory no section holds", nowhere),
+            ("a directory declaring one byte", declared_short),
+            ("a header claiming 40 bytes", small),
+            ("a header the file does not hold in full", cut),
+        ];
+        for (case, bytes) in unreadable {
+            assert_eq!(starts_as_in(std::io::Cursor::new(&bytes)), Some(StartsAs::X86), "{case}");
+        }
+        let no_header = [("a file ending before the machine", whole[..0x80 + 5].to_vec()), ("a text file", b"not a program".to_vec())];
+        for (case, bytes) in no_header {
+            assert_eq!(starts_as_in(std::io::Cursor::new(&bytes)), None, "{case}");
+        }
+        assert_eq!(starts_as(std::path::Path::new(r"C:\no-such-folder-for-chrono\app.exe")), None, "a file that is not there");
     }
 
     /// The reversal probe for the NativeAOT module header, in both directions and both PE flavours, with

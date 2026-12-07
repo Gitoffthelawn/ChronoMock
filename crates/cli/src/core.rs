@@ -1418,8 +1418,9 @@ pub(crate) fn map_prepare_error(e: chrono_mech::PrepareError) -> (i32, &'static 
             format!("the target ended while Windows was loading it, with code 0x{code:08X}"),
         ),
         // A usage error, not a failure of the target (docs/08 section 8, exit 1): nothing is wrong
-        // with the application - the wrong build of the tool was pointed at it, and the fix is a
-        // different command. Injection cannot cross bitness, so this is a known impossibility
+        // with the application - the copy of the tool of its bitness is missing beside the driver, or
+        // the application runs at a different bitness than its file declares, which is what the
+        // driver picked the core by. Injection cannot cross bitness, so this is a known impossibility
         // declared before the attempt rather than reported as `target.inject_failed` afterwards,
         // where it was indistinguishable from an antivirus block (R2-S1).
         P::BitnessMismatch(target_bits, core_bits) => (
@@ -1427,7 +1428,7 @@ pub(crate) fn map_prepare_error(e: chrono_mech::PrepareError) -> (i32, &'static 
             "target.bitness_mismatch",
             "mechanism",
             format!(
-                "the target runs as {target_bits} and this core is {core_bits} - a hook cannot cross bitness; run the {target_bits} chrono.exe instead"
+                "the target runs as {target_bits} and this copy of chrono.exe is {core_bits} - a hook cannot cross bitness, so only the {target_bits} copy of chrono.exe can run this session"
             ),
         ),
         // pid 0 = the other core holds the session lock but has not published its pid yet (it is

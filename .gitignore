@@ -18,6 +18,8 @@
 # The npm package: the WebAssembly module a release places in it (built from crates/dates-ffi), and
 # what its type check installs and writes (npm/chronomock/test/types).
 /npm/chronomock/chronomock.wasm
+# The program package: the program a release lays out in it (python/chronomock-win32-x64/release/wheel.py --tree).
+/npm/win32-x64/program/
 node_modules/
 /npm/chronomock/test/types/documents.generated.ts
 # Python: the bytecode an interpreter caches beside the modules it imports (the PyPI package and its tests),

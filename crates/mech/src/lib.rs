@@ -1665,10 +1665,29 @@ fn machine_label(m: u16) -> &'static str {
 /// # Safety
 /// `hproc` must be a valid process handle with QUERY_LIMITED_INFORMATION rights.
 unsafe fn process_machine(hproc: HANDLE) -> Option<u16> { unsafe {
+    let (process, native) = wow64_machines(hproc)?;
+    Some(if process == IMAGE_FILE_MACHINE_UNKNOWN { native.0 } else { process.0 })
+}}
+
+/// The machine this computer runs natively, whatever this process runs as: the bitness a .NET program
+/// built for any processor starts at, which `chrono run` needs to pick the core for one. `None` when
+/// Windows does not say.
+pub fn native_machine() -> Option<u16> {
+    // SAFETY: the pseudo-handle of this process needs no closing and carries every right.
+    let (_, native) = unsafe { wow64_machines(GetCurrentProcess()) }?;
+    Some(native.0)
+}
+
+/// What `IsWow64Process2` says of `hproc`: the machine it is emulated as (`IMAGE_FILE_MACHINE_UNKNOWN`
+/// when it is not emulated), and the machine of this computer. `None` when Windows does not say.
+///
+/// # Safety
+/// `hproc` must be a valid process handle with QUERY_LIMITED_INFORMATION rights.
+unsafe fn wow64_machines(hproc: HANDLE) -> Option<(IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE)> { unsafe {
     let mut process = IMAGE_FILE_MACHINE(0);
     let mut native = IMAGE_FILE_MACHINE(0);
     IsWow64Process2(hproc, &mut process, Some(&mut native)).ok()?;
-    Some(if process == IMAGE_FILE_MACHINE_UNKNOWN { native.0 } else { process.0 })
+    Some((process, native))
 }}
 
 /// Whether this core can reach `hproc` at all. `None` means "go ahead": either the bitness matches, or
@@ -2776,6 +2795,19 @@ mod tests {
         let expected = if cfg!(target_pointer_width = "64") { "x64" } else { "x86" };
         assert_eq!(machine_label(me), expected);
         assert!(unsafe { bitness_mismatch(GetCurrentProcess()) }.is_none());
+    }
+
+    #[test]
+    fn the_native_machine_is_one_this_process_can_run_on() {
+        // A 64-bit process runs only on a 64-bit system, which an x86 machine number would deny, and a
+        // 32-bit one runs on any of the three.
+        let native = native_machine().expect("IsWow64Process2 must answer for our own process");
+        let possible: &[IMAGE_FILE_MACHINE] = if cfg!(target_pointer_width = "64") {
+            &[IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64]
+        } else {
+            &[IMAGE_FILE_MACHINE_I386, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64]
+        };
+        assert!(possible.iter().any(|m| m.0 == native), "machine {native:#06x}");
     }
 
     #[test]

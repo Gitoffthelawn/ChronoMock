@@ -226,7 +226,18 @@ def pep440(version: str) -> str:
     return f"{core}{PRERELEASE[found.group(1)]}{int(found.group(2))}"
 
 
-def metadata(project: dict, version: str) -> bytes:
+def requirement(dependency: str, version: str) -> str:
+    """A dependency of pyproject.toml as the wheel requires it. The only dependencies are packages of the same
+    release, such as `chronomock-win32-x64; sys_platform == "win32"`, so each is required at this release's
+    version: the program a session runs is the one released with the code that runs it."""
+    name, _, marker = (part.strip() for part in dependency.partition(";"))
+    if not re.fullmatch(r"chronomock-[a-z0-9-]+", name):
+        fail(f"the dependency {dependency!r} is not a package of this release. A dependency is written as its name "
+             "and, after a semicolon, where it is needed, and gets the version of the release.")
+    return f"{name}=={version}; {marker}" if marker else f"{name}=={version}"
+
+
+def metadata(project: dict, version: str, package: Path = PACKAGE) -> bytes:
     lines = [
         "Metadata-Version: 2.4",
         f"Name: {project['name']}",
@@ -239,11 +250,12 @@ def metadata(project: dict, version: str) -> bytes:
         *(f"Classifier: {classifier}" for classifier in project["classifiers"]),
         *(f"Project-URL: {label}, {url}" for label, url in project["urls"].items()),
         f"Requires-Python: {project['requires-python']}",
+        *(f"Requires-Dist: {requirement(dependency, version)}" for dependency in project.get("dependencies", [])),
     ]
     readme = ""
     if "readme" in project:
         lines.append("Description-Content-Type: text/markdown")
-        readme = "\n" + (PACKAGE / project["readme"]).read_text(encoding="utf-8")
+        readme = "\n" + (package / project["readme"]).read_text(encoding="utf-8")
     for line in lines:
         if "\n" in line or "\r" in line:
             fail(f"a metadata field holds a line break: {line!r}")
@@ -273,24 +285,32 @@ def build(library: Path, out: Path, release: str | None = None) -> Path:
         fail(f"{library.name} is not the name the package loads the library by on that system ({LIBRARY_NAMES[form]})")
     stem = f"{project['name']}-{version}"
     info = f"{stem}.dist-info"
-    wheel = f"Wheel-Version: 1.0\nGenerator: chronomock release/wheel.py\nRoot-Is-Purelib: false\nTag: py3-none-{tag}\n"
     entries = [*code(), (f"chronomock/{library.name}", data), (f"{info}/METADATA", metadata(project, version)),
-               (f"{info}/WHEEL", wheel.encode()),
                *((f"{info}/licenses/{name}", (PACKAGE / name).read_bytes()) for name in project["license-files"])]
+    return write(out / f"{stem}-py3-none-{tag}.whl", info, tag, entries, {f"chronomock/{library.name}"})
+
+
+def write(path: Path, info: str, tag: str, entries: list[tuple[str, bytes]], executables: set[str]) -> Path:
+    """Writes a wheel to `path` and gives `path`: `entries` - the code, the files beside it and the dist-info
+    folder `info` without its WHEEL and RECORD, which this adds - for the platform `tag`, with the files of
+    `executables` marked as programs."""
+    wheel = f"Wheel-Version: 1.0\nGenerator: chronomock release/wheel.py\nRoot-Is-Purelib: false\nTag: py3-none-{tag}\n"
+    entries = [*entries, (f"{info}/WHEEL", wheel.encode())]
+    names = [name for name, _ in entries]
+    if len(set(names)) != len(names):
+        fail(f"the wheel would hold a file twice: {sorted({n for n in names if names.count(n) > 1})}")
     record = "".join(f"{name},{record_hash(body)},{len(body)}\n" for name, body in entries) + f"{info}/RECORD,,\n"
     entries.append((f"{info}/RECORD", record.encode()))
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / f"{stem}-py3-none-{tag}.whl"
+    path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, body in entries:
             entry = zipfile.ZipInfo(name, date_time=STAMP)
             entry.compress_type = zipfile.ZIP_DEFLATED
-            # Marked as made on Unix whatever system writes it, with the library executable as cargo
-            # leaves it: an entry marked as made on MS-DOS is installed by uv without its mode
+            # Marked as made on Unix whatever system writes it, with the libraries and programs executable as
+            # cargo leaves them: an entry marked as made on MS-DOS is installed by uv without its mode
             # (measured on the wheels of Testing Files Generator, 2026-11-09).
             entry.create_system = 3
-            executable = name == f"chronomock/{library.name}"
-            entry.external_attr = ((0o755 if executable else 0o644) | stat.S_IFREG) << 16
+            entry.external_attr = ((0o755 if name in executables else 0o644) | stat.S_IFREG) << 16
             archive.writestr(entry, body)
     return path
 
