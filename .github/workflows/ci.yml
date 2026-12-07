@@ -206,6 +206,12 @@ jobs:
       - name: The PyPI package
         run: python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
 
+      # The PyPI package of the program (python/chronomock-win32-x64): its wheel written from a zip laid out
+      # as a release lays out its command line, from the debug builds of both bitnesses above, and installed
+      # with chronomock's to run a session that names no program. Windows alone, where the program runs.
+      - name: The PyPI program package
+        run: python -m unittest discover -s python/chronomock-win32-x64/tests -t python/chronomock-win32-x64/tests
+
       # The npm package (npm/chronomock) on Windows, on the oldest Node it declares, with the date library
       # built for WebAssembly as the package carries it. The Date library job runs the same tests on
       # Linux and macOS. Each command is checked on its own, because a pwsh step otherwise answers only

@@ -8,6 +8,7 @@ const path = require('node:path');
 const { ChronomockError } = require('./lib/error.js');
 const { Library } = require('./lib/library.js');
 const { questions } = require('./lib/questions.js');
+const { session } = require('./lib/session.js');
 
 // The date library, built for WebAssembly from crates/dates-ffi, which the release places beside this
 // file. It is read on the first question, not when the package loads.
@@ -19,4 +20,5 @@ exports.calc = ask.calc;
 exports.analyze = ask.analyze;
 exports.presets = ask.presets;
 exports.calendars = ask.calendars;
+exports.session = session;
 exports.ChronomockError = ChronomockError;

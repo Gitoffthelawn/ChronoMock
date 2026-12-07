@@ -22,6 +22,7 @@
         dist/chrono-cli/
             chrono.exe  chrono_hook.dll        the 64-bit tool (run + calc)
             x86/  chrono.exe  chrono_hook.dll  the 32-bit tool (for 32-bit targets)
+            chronomock_ffi.dll                 the date library the Windows wheel of the PyPI package loads
             calendars/*.json   presets/*.json
             LICENSE   THIRD-PARTY-NOTICES.md   README.md
         dist/ChronoMock-cli-win.zip       the same folder, zipped
@@ -357,6 +358,11 @@ Copy-Item -LiteralPath $x64core -Destination $cliStage
 Copy-Item -LiteralPath $x64hook -Destination $cliStage
 Copy-Item -LiteralPath $x86core -Destination $cliX86
 Copy-Item -LiteralPath $x86hook -Destination $cliX86
+# The date library's C interface, for the Windows wheel of the PyPI package chronomock, which takes it from
+# this zip once it is signed. chrono.exe does not load it.
+$ffi = Join-Path $root 'target/x86_64-pc-windows-msvc/release/chronomock_ffi.dll'
+Assert-Exists $ffi 'build the date library: cargo build --release --target x86_64-pc-windows-msvc'
+Copy-Item -LiteralPath $ffi -Destination $cliStage
 # Data beside the x64 exe, so chrono's next-to-exe lookup resolves with no working-directory trick.
 Copy-Item -Path (Join-Path $catalogue 'calendars') -Destination $cliStage -Recurse
 Copy-Item -Path (Join-Path $catalogue 'presets') -Destination $cliStage -Recurse

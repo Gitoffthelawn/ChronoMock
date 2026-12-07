@@ -5,8 +5,8 @@
 // line marked @ts-expect-error is one the library refuses, which the types refuse first. Nothing here
 // runs - the compiler only reads it.
 
-import { analyze, calc, calendars, ChronomockError, presets } from '../../index.js';
-import type { CalendarId, ErrorKey, Reading, Significance, Step } from '../../index.js';
+import { analyze, calc, calendars, ChronomockError, presets, session } from '../../index.js';
+import type { CalendarId, ErrorKey, Reading, SessionErrorKey, SessionResult, SessionState, Significance, Step, Verdict } from '../../index.js';
 
 const moment = calc({ base: '2026-12-23T00:00:00', steps: [{ shift: '+3bd' }], calendar: 'pl' }).moment;
 const iso: string = moment.iso;
@@ -28,9 +28,46 @@ try {
   calc({ steps: [{ shift: '+3bd' }] });
 } catch (err) {
   if (err instanceof ChronomockError) {
-    const key: ErrorKey = err.key;
+    const key: ErrorKey | SessionErrorKey = err.key;
     const message: string = err.message;
+    const ended: SessionResult | null = err.result;
   }
+}
+
+async function steer(): Promise<Verdict | null> {
+  await using s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00', mode: 'frozen' });
+  await s.jump('+1d');
+  await s.jump('2031-06-15T12:00:00');
+  await s.setSpeed(1440);
+  const state: SessionState = await s.state();
+  const wall: string = state.fake.wall;
+  const bias: number = state.real.zone_bias_min;
+  const result = await s.end();
+  const exit: number | null = result.exit_code;
+  const app: number | null = result.target_exit_code;
+  const kept: SessionResult | null = s.result;
+  return result.verdict;
+}
+
+async function options(): Promise<void> {
+  await session('C:/app/app.exe', { preset: 'month-end', params: { day: '31' }, mode: 'x60', scale_duration: true, timeout: 30 });
+  await session('C:/app/app.exe', { args: '--profile "C:/test profile"', cwd: 'C:/app', report: 'evidence.txt', report_args: true });
+  await session('C:/app/app.exe', { force: true, no_embedded: true, keep_background_timers: true, program: 'C:/chrono/chrono.exe' });
+  // @ts-expect-error a mode the program does not have
+  await session('C:/app/app.exe', { mode: 'fast' });
+  // @ts-expect-error an option that is no flag of chrono run
+  await session('C:/app/app.exe', { atx: '2038-01-19T03:14:07' });
+  // @ts-expect-error a timeout is a number of seconds
+  await session('C:/app/app.exe', { timeout: '30' });
+  // @ts-expect-error a switch is true or false
+  await session('C:/app/app.exe', { force: 'yes' });
+  const s = await session('C:/app/app.exe');
+  // @ts-expect-error a speed is a number
+  await s.setSpeed('60');
+  // @ts-expect-error a jump is text
+  await s.jump(86400);
+  // @ts-expect-error the result is the session's to give
+  s.result = null;
 }
 
 // @ts-expect-error a step has one key

@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 ///
 /// This list only ever shrinks. A crate added here is a claim that it never reaches a user's disk,
 /// and `no_excused_crate_is_in_what_ships` checks the claim against what `cargo tree -e
-/// normal,no-proc-macro` prints for `chrono-cli` and `chrono-hook`, which is how the register itself
+/// normal,no-proc-macro` prints for the [`SHIPPED_ROOTS`], which is how the register itself
 /// was derived. Until 2026-10-18 a person checked it, and the list excused by name alone.
 const BUILD_ONLY: &[(&str, &str)] = &[
     ("cc", "compiles the vendored MinHook C source at build time"),
@@ -144,9 +144,14 @@ fn the_test_only_list_names_no_crate_that_is_gone() {
     );
 }
 
-/// What the shipped binaries are built from: every package `chrono-cli` and `chrono-hook` reach over
-/// NORMAL edges on the two Windows targets, with proc-macro crates left out (they run inside the
-/// compiler and ship nothing) - the set `cargo tree -e normal,no-proc-macro` prints for the two.
+/// The crates whose builds go out: the program (`chrono.exe`), the library it injects, and the date
+/// library's C interface (`chronomock_ffi.dll`), which the command line's zip carries for the wheel of
+/// the PyPI package.
+const SHIPPED_ROOTS: [&str; 3] = ["chrono-cli", "chrono-hook", "chronomock-ffi"];
+
+/// What the shipped binaries are built from: every package the [`SHIPPED_ROOTS`] reach over NORMAL
+/// edges on the two Windows targets, with proc-macro crates left out (they run inside the compiler
+/// and ship nothing) - the set `cargo tree -e normal,no-proc-macro` prints for the three.
 /// Read from `cargo metadata`, because only it says which kind each edge is. `Cargo.lock` lists a
 /// dev-dependency exactly as it lists a linked one.
 fn shipped_packages() -> BTreeSet<String> {
@@ -180,10 +185,10 @@ fn shipped_packages() -> BTreeSet<String> {
     };
     let mut stack: Vec<String> = packages
         .iter()
-        .filter(|(_, p)| p["name"] == "chrono-cli" || p["name"] == "chrono-hook")
+        .filter(|(_, p)| p["name"].as_str().is_some_and(|name| SHIPPED_ROOTS.contains(&name)))
         .map(|(id, _)| id.clone())
         .collect();
-    assert_eq!(stack.len(), 2, "cargo metadata does not name both shipped crates");
+    assert_eq!(stack.len(), SHIPPED_ROOTS.len(), "cargo metadata does not name every shipped crate");
     let mut seen: BTreeSet<String> = stack.iter().cloned().collect();
     while let Some(id) = stack.pop() {
         for dep in nodes.get(&id).map(|n| items(&n["deps"])).unwrap_or_default() {
@@ -219,7 +224,7 @@ fn no_excused_crate_is_in_what_ships() {
         .collect();
     assert!(
         wrong.is_empty(),
-        "excused as build-time or test-only, but chrono-cli or chrono-hook ships them - declare them \
+        "excused as build-time or test-only, but a shipped crate reaches them - declare them \
          in packaging/components.json and THIRD-PARTY-NOTICES.md, and take them off the list: {wrong:?}"
     );
 }
@@ -375,7 +380,7 @@ fn every_third_party_crate_in_the_lockfile_is_declared_or_excused() {
         "a crate is in the build and in neither list. If it reaches a user's disk, declare it in \
          packaging/components.json AND in THIRD-PARTY-NOTICES.md. If it only runs at build time, add \
          it to BUILD_ONLY with the reason, and if only the tests build it, to TEST_ONLY - checked with \
-         `cargo tree -e normal,no-proc-macro -p chrono-cli` and `-p chrono-hook`: {undeclared:?}"
+         `cargo tree -e normal,no-proc-macro` for each of the shipped roots: {undeclared:?}"
     );
 }
 

@@ -25,6 +25,18 @@ function wasmFile() {
   return file;
 }
 
+// programFile is the chrono.exe the sessions run on Windows: CHRONOMOCK_PROGRAM, or the debug build
+// `cargo build --workspace` leaves in target, with the library it injects beside it. Its absence is a
+// failure, not a skip, for the same reason as the module's.
+function programFile() {
+  const file = process.env.CHRONOMOCK_PROGRAM || path.join(repo, 'target', 'debug', 'chrono.exe');
+  if (!fs.existsSync(file) || !fs.existsSync(path.join(path.dirname(file), 'chrono_hook.dll'))) {
+    throw new Error(`No program at ${file}, or no chrono_hook.dll beside it. Build both from the repository root ` +
+      'with cargo build --workspace, or set CHRONOMOCK_PROGRAM.');
+  }
+  return file;
+}
+
 // A present moment and zone given in full, so an answer is the same on every day and every machine.
 const NOW = { now: '2026-12-01T09:30:00Z', zone: '+01:00' };
 
@@ -48,4 +60,17 @@ function tempDir(t) {
   return dir;
 }
 
-module.exports = { NOW, ask, library, raw, repo, tempDir, wasmFile };
+// published lays the package out in dir as npm would publish it: the paths of "files" and nothing else,
+// with the module under test where the release places it.
+function published(dir) {
+  const root = path.join(repo, 'npm', 'chronomock');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  for (const entry of manifest.files) {
+    const from = entry === 'chronomock.wasm' ? wasmFile() : path.join(root, entry);
+    fs.cpSync(from, path.join(dir, entry), { recursive: true });
+  }
+  fs.copyFileSync(path.join(root, 'package.json'), path.join(dir, 'package.json'));
+  return dir;
+}
+
+module.exports = { NOW, ask, library, programFile, published, raw, repo, tempDir, wasmFile };

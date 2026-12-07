@@ -22,6 +22,12 @@ Notable changes to Chrono Mock, newest first. The format follows
   start command of the protocol has a new field for it, `target.gecko_sandbox`, on unless a client sets
   it to `false`.
 
+- **The command line download carries the date calculator as a library.** `chronomock_ffi.dll`, beside
+  `chrono.exe`, is the date calculator behind `chrono calc`, as a library with a C interface: a JSON
+  request in, a JSON document out, the same documents `--json` prints. The `chronomock` package for
+  Python loads it on Windows. `chrono.exe` does not need it, and it is signed like the programs beside
+  it.
+
 ### Changed
 
 - **`chrono run` starts a 32-bit application from the 32-bit copy of itself.** The command line

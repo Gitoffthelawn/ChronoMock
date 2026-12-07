@@ -11,6 +11,8 @@ notices: THIRD-PARTY-NOTICES.md.
 - `x86\chrono.exe` - the 32-bit copy of the tool, which `run` uses for a 32-bit application. Keep
   it in this folder.
 - `calendars\`, `presets\` - data, read from beside `chrono.exe` or from the current directory.
+- `chronomock_ffi.dll` - the date calculator as a library, which the `chronomock` package for
+  Python loads. `chrono.exe` does not need it.
 
 Bitness matters only for `run`, which injects a library of the application's own bitness into
 it. `chrono run` reads from the application's file whether it starts as a 32-bit or a 64-bit

@@ -10,6 +10,9 @@ description = "Date arithmetic, a date calculator and holiday calendars for test
 requires-python = ">=3.11"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
+# Sessions run the Chrono Mock program, which comes in a package of its own under the program's licence, on
+# Windows alone. release/wheel.py requires it at the version of the release.
+dependencies = ['chronomock-win32-x64; sys_platform == "win32"']
 authors = [{ name = "DonislawDev" }]
 keywords = ["date", "date calculator", "business days", "holidays", "holiday calendar", "test dates", "testing", "qa"]
 classifiers = [

@@ -24,7 +24,8 @@ class Package(unittest.TestCase):
     def test_the_package_needs_nothing_but_python_and_reads_no_environment(self):
         imported = 0
         for path in sorted(SOURCE.glob("*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            tree = ast.parse(text)
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and node.level > 0:
                     imported += 1
@@ -35,9 +36,21 @@ class Package(unittest.TestCase):
                     imported += 1
                     top = name.split(".")[0]
                     self.assertTrue(top in sys.stdlib_module_names or top == "__future__", f"{path.name} imports {name}")
-            self.assertNotRegex(path.read_text(encoding="utf-8"), r"os\.environ|getenv|urllib|socket|subprocess",
-                                f"{path.name} reaches past the package")
-        self.assertGreaterEqual(imported, 15, f"only {imported} imports were read")
+            reach = re.search(r"os\.environ|getenv|urllib|socket|http\.client|os\.system|os\.startfile|os\.spawn|"
+                              r"os\.exec|shell=True", text)
+            self.assertIsNone(reach, f"{path.name} reaches past the package: {reach and reach.group()}")
+        self.assertGreaterEqual(imported, 20, f"only {imported} imports were read")
+
+    def test_only_a_session_starts_a_program_and_only_the_one_it_runs(self):
+        # A session runs the Chrono Mock program, from the program package or the path it is given, and
+        # nothing else in the package starts a process or imports a module by name.
+        for path in sorted(SOURCE.glob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            if path.name == "_session.py":
+                self.assertEqual(text.count("subprocess.Popen("), 1, "a session starts the program, once")
+                self.assertEqual(re.findall(r"importlib\.import_module\(([^)]*)\)", text), ['"chronomock_win32_x64"'])
+            else:
+                self.assertNotRegex(text, r"subprocess|importlib", f"{path.name} starts a process or imports by name")
 
     def test_the_package_carries_the_licence_of_the_library_it_is_built_from(self):
         self.assertEqual((PACKAGE / "LICENSE").read_bytes(), (REPO / "crates" / "dates" / "LICENSE").read_bytes())
@@ -54,8 +67,9 @@ class Package(unittest.TestCase):
                                 if p.kind is inspect.Parameter.KEYWORD_ONLY)
             self.assertEqual(parameters, fields, question.__name__)
 
-    def test_the_package_exports_the_four_questions_and_the_error(self):
-        self.assertEqual(sorted(chronomock.__all__), ["ChronomockError", "analyze", "calc", "calendars", "presets"])
+    def test_the_package_exports_the_four_questions_the_session_and_the_error(self):
+        self.assertEqual(sorted(chronomock.__all__), ["ChronomockError", "Session", "SessionResult", "analyze", "calc",
+                                                      "calendars", "presets", "session"])
         for name in chronomock.__all__:
             self.assertTrue(hasattr(chronomock, name), name)
 

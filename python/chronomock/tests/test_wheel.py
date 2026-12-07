@@ -207,7 +207,9 @@ class Wheel(unittest.TestCase):
             for line in ["Name: chronomock", "Version: 0.6.0rc1", "License-Expression: MPL-2.0", "License-File: LICENSE",
                          "Requires-Python: >=3.11"]:
                 self.assertIn(line + "\n", metadata)
-            self.assertNotIn("Requires-Dist", metadata)
+            # The program sessions run, released with this package, and needed on Windows alone.
+            self.assertEqual(re.findall(r"^Requires-Dist: .*$", metadata, re.M),
+                             ['Requires-Dist: chronomock-win32-x64==0.6.0rc1; sys_platform == "win32"'])
             for line in archive.read(f"{info}/RECORD").decode().splitlines():
                 name, digest, size = line.split(",")
                 if name == f"{info}/RECORD":
@@ -220,6 +222,15 @@ class Wheel(unittest.TestCase):
         # The same library and code give the same bytes.
         again = wheel.build(library_path(), self.dir / "two", "0.6.0-rc.1")
         self.assertEqual(again.read_bytes(), path.read_bytes())
+
+    def test_a_dependency_is_a_package_of_the_release_at_its_version(self):
+        self.assertEqual(wheel.requirement('chronomock-win32-x64; sys_platform == "win32"', "0.6.0"),
+                         'chronomock-win32-x64==0.6.0; sys_platform == "win32"')
+        self.assertEqual(wheel.requirement("chronomock-win32-x64", "0.6.0"), "chronomock-win32-x64==0.6.0")
+        # A package of another project, or one with a version of its own, would not move with the release.
+        for dependency in ["requests", "chronomock-win32-x64>=0.5", "chronomock-win32-x64==0.5.0; sys_platform == 'win32'"]:
+            with self.subTest(dependency=dependency), self.assertRaises(SystemExit):
+                wheel.requirement(dependency, "0.6.0")
 
     def test_a_version_pypi_cannot_take_and_a_library_under_another_name_are_refused(self):
         for version in ["v0.6.0", "0.6", "0.6.0-preview.1"]:

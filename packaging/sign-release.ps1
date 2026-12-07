@@ -96,7 +96,8 @@ $OURS = @{
         'chrono-cli/chrono.exe',
         'chrono-cli/chrono_hook.dll',
         'chrono-cli/x86/chrono.exe',
-        'chrono-cli/x86/chrono_hook.dll'
+        'chrono-cli/x86/chrono_hook.dll',
+        'chrono-cli/chronomock_ffi.dll'
     )
 }
 
