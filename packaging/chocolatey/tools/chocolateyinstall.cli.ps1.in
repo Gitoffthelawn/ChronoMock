@@ -22,9 +22,9 @@ Install-ChocolateyZipPackage `
 # archive holds two named chrono.exe: the 64-bit one and the 32-bit one in x86.
 # Two shims of one name would fight over the command, so the 32-bit one gets
 # none - an empty file named after it with .ignore on the end tells Chocolatey
-# so - and is run by its path, as a refusal for a 32-bit target says.
+# so. chrono run starts it by its path for a 32-bit application.
 New-Item -ItemType File -Path (Join-Path $toolsDir '{{CLI_X86_EXE}}.ignore') -Force | Out-Null
 
 Write-Host ''
 Write-Host 'Type chrono --help to see the commands.'
-Write-Host "For a 32-bit application run $(Join-Path $toolsDir '{{CLI_X86_EXE}}')."
+Write-Host 'chrono run starts the 32-bit copy for a 32-bit application by itself.'

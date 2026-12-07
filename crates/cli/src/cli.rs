@@ -344,12 +344,45 @@ fn calendar_ids_line() -> String {
     }
 }
 
-pub(crate) fn this_bitness() -> &'static str {
-    if cfg!(target_pointer_width = "64") {
-        "x64"
-    } else {
-        "x86"
+/// The two bitnesses the tool ships a core for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bitness {
+    X86,
+    X64,
+}
+
+impl Bitness {
+    /// This executable's.
+    pub(crate) fn this() -> Self {
+        if cfg!(target_pointer_width = "64") { Self::X64 } else { Self::X86 }
     }
+
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::X86 => Self::X64,
+            Self::X64 => Self::X86,
+        }
+    }
+
+    /// The name the protocol, the plan and the version line give it.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::X86 => "x86",
+            Self::X64 => "x64",
+        }
+    }
+
+    /// How a person reads it, "32-bit" or "64-bit".
+    pub(crate) fn width(self) -> &'static str {
+        match self {
+            Self::X86 => "32-bit",
+            Self::X64 => "64-bit",
+        }
+    }
+}
+
+pub(crate) fn this_bitness() -> &'static str {
+    Bitness::this().label()
 }
 
 #[cfg(test)]

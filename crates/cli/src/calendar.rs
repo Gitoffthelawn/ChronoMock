@@ -49,9 +49,7 @@ fn installed_catalogue_dir(exe_dir: &std::path::Path, kind: &str) -> Option<std:
     if beside.is_dir() {
         return Some(beside);
     }
-    let named = |dir: &std::path::Path, names: &[&str]| {
-        dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| names.iter().any(|want| n.eq_ignore_ascii_case(want)))
-    };
+    let named = crate::own_path::folder_named;
     let core = exe_dir.parent().filter(|core| named(exe_dir, &["x64", "x86"]) && named(core, &["core"]))?;
     let root = core.parent()?.join(kind);
     root.is_dir().then_some(root)

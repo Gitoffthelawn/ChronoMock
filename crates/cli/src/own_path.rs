@@ -34,6 +34,15 @@ pub(crate) fn followed(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).map_or_else(|_| path.to_path_buf(), |real| plain(&real))
 }
 
+/// Whether the last part of `dir` is one of `names`, compared without regard to case, as Windows compares
+/// folder names. How the fixed layouts of the packages are recognised around an executable: the window's
+/// `core\x64\` and `core\x86\`, and the `x86\` folder of the command-line package.
+pub(crate) fn folder_named(dir: &Path, names: &[&str]) -> bool {
+    dir.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| names.iter().any(|want| name.eq_ignore_ascii_case(want)))
+}
+
 /// What `canonicalize` answers, `\\?\C:\x` or `\\?\UNC\server\share\x`, as `C:\x` or `\\server\share\x`
 /// when it fits in `MAX_PATH`: the form every other path in the program has, and the one a message shows.
 fn plain(real: &Path) -> PathBuf {

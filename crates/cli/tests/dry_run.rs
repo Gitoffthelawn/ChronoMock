@@ -155,12 +155,26 @@ fn the_same_command_line_without_the_flag_does_start_the_target() {
 /// The needle is the START of the line rather than the two words anywhere in it, because a bare
 /// `cargo build` is also in the comments that explain these steps and in two release-build steps.
 /// An assertion that prose about itself can satisfy is not an assertion.
+///
+/// The 32-bit debug core is the second build each runner needs: `tests/core_choice.rs` runs a 32-bit
+/// target and requires the 32-bit core to run it, and no `cargo test` builds the other target.
 #[test]
 fn every_committed_runner_builds_the_debug_artifacts_before_it_runs_the_tests() {
     // Both doors into the workspace tests. `tools/gates.ps1` is deliberately absent: it lives
     // outside the repository, so a clean clone could not read it and this would fail for the
     // wrong reason - which is its own kind of lie about what is guarded.
     const RUNNERS: [&str; 2] = [".github/workflows/ci.yml", "packaging/build-dist.ps1"];
+    // Each build the tests drive, and what fails on a clean machine without it.
+    const BUILDS: [(&str, &str); 2] = [
+        (
+            "cargo build --workspace",
+            "the probe that drives a real session fails with the product's message about an incomplete installation",
+        ),
+        (
+            "cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook",
+            "the test that runs a 32-bit target finds no 32-bit core to run it on",
+        ),
+    ];
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -169,42 +183,33 @@ fn every_committed_runner_builds_the_debug_artifacts_before_it_runs_the_tests() 
     for runner in RUNNERS {
         let text = std::fs::read_to_string(root.join(runner))
             .unwrap_or_else(|e| panic!("{runner} is readable: {e}"));
+        // A YAML step writes `- run: cargo ...` and a PowerShell script writes the command bare.
+        // Stripping only those two prefixes keeps a comment, which starts with `#`, out of reach
+        // of the match.
+        let first = |needle: &str| {
+            text.lines().position(|line| {
+                line.trim_start()
+                    .trim_start_matches("- ")
+                    .trim_start()
+                    .trim_start_matches("run: ")
+                    .trim_start()
+                    .starts_with(needle)
+            })
+        };
 
-        let mut build = None;
-        let mut test = None;
-        for (index, line) in text.lines().enumerate() {
-            // A YAML step writes `- run: cargo ...` and a PowerShell script writes the command
-            // bare. Stripping only those two prefixes keeps a comment, which starts with `#`,
-            // out of reach of the match.
-            let command = line
-                .trim_start()
-                .trim_start_matches("- ")
-                .trim_start()
-                .trim_start_matches("run: ")
-                .trim_start();
-            if build.is_none() && command.starts_with("cargo build --workspace") {
-                build = Some(index);
-            }
-            if test.is_none() && command.starts_with("cargo test --workspace") {
-                test = Some(index);
-            }
-        }
-
-        let Some(test) = test else {
+        let Some(test) = first("cargo test --workspace") else {
             panic!("{runner} no longer runs the workspace tests, so this guard is watching nothing")
         };
-        let Some(build) = build else {
-            panic!(
-                "{runner} runs the workspace tests without building the debug artifacts first, so \
-                 the probe that drives a real session fails on any clean machine with the \
-                 product's message about an incomplete installation"
-            )
-        };
-        assert!(
-            build < test,
-            "{runner} builds the debug artifacts AFTER running the tests, which is the same as \
-             not building them: the session probe reads the directory as it is when it runs"
-        );
+        for (needle, without) in BUILDS {
+            let Some(build) = first(needle) else {
+                panic!("{runner} runs the workspace tests without `{needle}` first, so on any clean machine {without}")
+            };
+            assert!(
+                build < test,
+                "{runner} runs `{needle}` AFTER the tests, which is the same as not running it: the \
+                 tests read the folder as it is when they run, so on a clean machine {without}"
+            );
+        }
     }
 }
 

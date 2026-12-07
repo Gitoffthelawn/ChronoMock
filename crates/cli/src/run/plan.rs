@@ -11,8 +11,8 @@
 //! because a second resolution is free to disagree with the one that would have run.
 //!
 //! What it refuses to claim is as much of the point as what it prints. A dry run has no verdict and
-//! says so, and it never guesses a target's bitness - a .NET AnyCPU image lies in its own header,
-//! which is why `chrono-mech` asks the running process instead.
+//! says so. It names the core that would run, chosen from the target's file the way the run chooses it
+//! (`core_choice`), and leaves the last word on bitness to that core, which asks the started process.
 //!
 //! Where it does answer, the answer is measured. The first draft of this file assumed Windows would
 //! resolve a bare target name through PATH and so declined to judge one. It does not: the target
@@ -24,9 +24,10 @@ use std::path::{Path, PathBuf};
 use chrono_proto::{TimeModeKind, TimeSpec};
 
 use super::args::RunArgs;
+use super::core_choice::CoreChoice;
 use super::moment::TimeOrigin;
 use crate::cdp;
-use crate::cli::this_bitness;
+use crate::cli::Bitness;
 use crate::output::{diag, out, outln};
 use crate::policy_session::value_name_for;
 use crate::report::{describe_warning, detect_runtime_warnings, mode_label};
@@ -151,6 +152,8 @@ struct Plan<'a> {
     /// Whether the core would take the Chromium path, from the same function the core calls (ADR-9),
     /// asked about the program the core would start.
     chromium: bool,
+    /// The core that would run the session, chosen as the run chooses it.
+    core: CoreChoice,
     /// The warning keys the core would emit for this target and these flags, from the same detector.
     warning_keys: Vec<String>,
     /// The zone the session would actually run in, whether or not `--zone` named it.
@@ -194,12 +197,16 @@ impl<'a> Plan<'a> {
         let program = crate::squirrel::program_behind(Path::new(&ra.target));
         let runs = started(&ra.target, program.as_deref());
         let chromium = cdp::is_chromium_target(runs);
+        // An executable that cannot be located has no other core beside it, and the run itself stops
+        // there (exit 3), so the plan just names this one.
+        let own_exe = crate::own_path::own_exe().unwrap_or_default();
         Plan {
             ra,
             spec,
             origin,
             target: inspect_target(runs, chromium),
             warning_keys: plan_warnings(ra, Path::new(runs), program.is_some(), chromium),
+            core: super::core_choice::choose(&own_exe, runs, chromium),
             program,
             chromium,
             zone_bias_min,
@@ -324,21 +331,29 @@ fn mechanism_text(p: &Plan) -> String {
     if p.chromium {
         return "Chromium or Electron over CDP - the folder carries the Chromium runtime".to_string();
     }
-    // The process started is the command interpreter from the system folder, whose bitness is this
+    let core = p.core.bitness.label();
+    // The process started is the command interpreter from the system folder, whose bitness is the
     // core's, and what the audit then reports is that interpreter and whatever the script starts.
     if chrono_mech::is_batch_script(Path::new(p.runs())) {
-        return format!(
-            "native injection into the command interpreter that runs the script, from the {} core",
-            this_bitness()
-        );
+        return format!("native injection into the command interpreter that runs the script, from the {core} core");
     }
-    // The bitness named here is THIS executable's, never the target's. The target's is read from the
-    // running process by chrono-mech, because a .NET AnyCPU image carries IMAGE_FILE_MACHINE_I386 in
-    // its header and runs 64-bit anyway - a plan that read the header would refuse targets that work.
-    format!(
-        "native injection, from the {} core - a 32-bit target needs the other build",
-        this_bitness()
-    )
+    // The target's bitness is read from its file as the run reads it (`core_choice`), and the core asks
+    // the started process again, so a target of the other bitness with no core of it here is said as the
+    // refusal it would get rather than as a plan that cannot start.
+    match p.core.target {
+        Some(target) if target != p.core.bitness => format!(
+            "native injection, from the {core} core - the target starts as a {} process and there is no {} core beside this one, so the core would refuse it once started, since a hook cannot cross bitness",
+            target.width(),
+            target.label()
+        ),
+        Some(target) if p.core.bitness != Bitness::this() => format!(
+            "native injection, from the {core} core beside this one, {} - the target starts as a {} process",
+            shown(&p.core.exe),
+            target.width()
+        ),
+        Some(target) => format!("native injection, from the {core} core - the target starts as a {} process", target.width()),
+        None => format!("native injection, from the {core} core - the target's file does not say which bitness it starts at, so the core checks the process it starts"),
+    }
 }
 
 /// What the plan says about time: the moment, the zone it is read in, where it came from, the mode.
@@ -503,8 +518,13 @@ struct PlanJson<'a> {
     started: bool,
     target: TargetJson<'a>,
     mechanism: &'static str,
-    /// The bitness of THIS core, not of the target - the target's is only knowable once it runs.
+    /// The bitness of the core that would run the session: the other bitness's beside this one when the
+    /// target needs it and it is there (`core_choice`), else this one's.
     core_bitness: &'static str,
+    /// The bitness the target starts at, as its file gives it, or null where that is not read: a
+    /// Chromium target, a batch script, a file whose bitness cannot be read. The core asks the started
+    /// process again, so this is what the choice was made by, not a measurement of the run.
+    target_bitness: Option<&'static str>,
     time: TimeJson<'a>,
     origin: OriginJson<'a>,
     session: SessionJson<'a>,
@@ -627,7 +647,8 @@ fn render_json(p: &Plan) -> String {
             cwd: p.ra.cwd.as_deref(),
         },
         mechanism: if p.chromium { "chromium-cdp" } else { "native" },
-        core_bitness: this_bitness(),
+        core_bitness: p.core.bitness.label(),
+        target_bitness: p.core.target.map(Bitness::label),
         time: TimeJson {
             moment: p.spec.moment.local.as_deref(),
             zone_bias_min: p.zone_bias_min,
@@ -871,20 +892,29 @@ mod tests {
         assert!(!path.exists(), "a dry run must not write the evidence file it names");
     }
 
-    /// The bitness in the plan is this core's, and the sentence has to keep saying so. A plan that
-    /// named the target's would be guessing: a .NET AnyCPU image carries IMAGE_FILE_MACHINE_I386 in
-    /// its header and runs 64-bit, which is why chrono-mech asks the running process instead.
+    /// The mechanism line names the core that would run and what it was chosen by: the bitness the
+    /// target starts at, read from its file. The test binary has no other core beside it, so a target
+    /// of the other bitness is said as the refusal it would get. The run with the other core beside it
+    /// is `tests/core_choice.rs`.
     #[test]
-    fn the_mechanism_line_names_this_cores_bitness_and_not_the_targets() {
-        // A target that is really there, so the line is the mechanism rather than "not decided".
-        let exe = std::env::current_exe().expect("this test has an executable");
-        let exe = exe.display().to_string();
-        plan_for(&[&exe], |plan| {
-            let text = mechanism_text(plan);
-            assert!(text.contains("native injection"), "{text}");
-            assert!(text.contains(this_bitness()), "the plan must name the core it is: {text}");
-            assert!(text.contains("32-bit target needs the other build"), "{text}");
-        });
+    fn the_mechanism_line_names_the_core_that_would_run_and_why() {
+        use crate::pe::{MACHINE_AMD64, MACHINE_I386};
+        let own = Bitness::this();
+        let dir = crate::testutil::unique_temp_dir("chrono-plan-bitness");
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        for (machine, magic, bitness) in [(MACHINE_AMD64, 0x20B, Bitness::X64), (MACHINE_I386, 0x10B, Bitness::X86)] {
+            let target = dir.join(format!("{}.exe", bitness.label()));
+            std::fs::write(&target, crate::pe::tests::program_for(machine, magic)).expect("a program");
+            plan_for(&[&target.display().to_string()], |plan| {
+                let text = mechanism_text(plan);
+                assert!(text.starts_with(&format!("native injection, from the {} core", own.label())), "{text}");
+                assert!(text.contains(&format!("the target starts as a {} process", bitness.width())), "{text}");
+                assert_eq!(text.contains("would refuse it once started"), bitness != own, "{text}");
+                let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+                assert_eq!((json["core_bitness"].as_str(), json["target_bitness"].as_str()), (Some(own.label()), Some(bitness.label())));
+            });
+        }
+        let _ = std::fs::remove_dir_all(&dir);
 
         // With no file to look at, the mechanism is not guessed either - it is chosen from what sits
         // beside the target, and there is nothing beside a target that is not there.
@@ -992,8 +1022,7 @@ mod tests {
     }
 
     /// A batch script is started through the command interpreter, so that is what the plan says the
-    /// hook goes into - and not that a 32-bit script needs the other build, which means nothing for
-    /// a script.
+    /// hook goes into, from this core - and no bitness is read from the script, which has none.
     #[test]
     fn a_batch_script_is_planned_as_the_command_interpreter_that_runs_it() {
         let dir = crate::testutil::unique_temp_dir("chrono-plan-batch");
@@ -1003,8 +1032,10 @@ mod tests {
         plan_for(&[&script.display().to_string(), "--at", "2030-01-01T00:00:00"], |plan| {
             let text = mechanism_text(plan);
             assert!(text.contains("command interpreter that runs the script"), "{text}");
-            assert!(text.contains(this_bitness()), "{text}");
-            assert!(!text.contains("32-bit target"), "{text}");
+            assert!(text.contains(Bitness::this().label()), "{text}");
+            assert!(!text.contains("starts as"), "{text}");
+            let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+            assert_eq!(json["target_bitness"], serde_json::Value::Null);
         });
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -16,11 +16,13 @@
 <h2 id="did-not-start">The session did not start</h2>
 <ul>
   <li><strong>The application and <code>chrono.exe</code> are different bitness</strong>
-    (<code>target.bitness_mismatch</code>). On the command line a 64-bit application needs
-    <code>chrono.exe</code> and a 32-bit one <code>x86\chrono.exe</code>: run the same command with
-    the other one. The window picks the right one by itself. When the window says it anyway, the
-    application runs at a different bitness than its file declares, as some .NET applications
-    built for any CPU do: copy the diagnostics and <a href="#report">report it</a>.</li>
+    (<code>target.bitness_mismatch</code>). The window and <code>chrono.exe</code> both read from
+    the application's file whether it starts as a 32-bit or a 64-bit program and start the session
+    from the matching copy of <code>chrono.exe</code>, which ships beside it: <code>x86\</code> in
+    the command line download, <code>core\x86\</code> where the window is installed. Check that the
+    copy is still there, or extract the whole package again. When it is there, the application runs
+    at a different bitness than its file declares, as some .NET applications built for any CPU do:
+    copy the diagnostics and <a href="#report">report it</a>.</li>
   <li><strong>The fake clock could not be attached to the application</strong>
     (<code>target.inject_failed</code>). An antivirus may have stopped it, or the application
     does not let other programs load code into it. When Windows Security reports a threat, the

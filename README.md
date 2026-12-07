@@ -116,7 +116,8 @@ writes nor removes them.
 
 The `.msi` is the other way in. It installs the window and the command line for every account on the
 machine, into `Program Files\Chrono Mock`: a Start menu entry for the window and the 64-bit `chrono` on
-the machine's PATH (the 32-bit one is `core\x86\chrono.exe` in the same folder). Installing needs
+the machine's PATH, which runs a 32-bit application from the 32-bit one, `core\x86\chrono.exe` in the
+same folder, by itself. Installing needs
 administrator rights, running does not. Besides the program it adds the Start menu entry, the PATH
 entry, an entry in Settings, Apps and the key `HKLM\SOFTWARE\DonislawDev\Chrono Mock`. Uninstalling
 removes all of that and leaves `%LOCALAPPDATA%\ChronoMock`, where the window keeps its session history

@@ -181,6 +181,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          commands and their answers go through pipes, and nothing reaches past this machine",
     ),
     (
+        "crates/cli/tests/core_choice.rs",
+        "spawn",
+        "runs copies of the built 64-bit and 32-bit binaries from a temporary folder, on the system's \
+         32-bit command interpreter told to exit at once, to see which core runs the session. Nothing \
+         reaches past this machine",
+    ),
+    (
         "crates/cli/tests/batch_script.rs",
         "spawn",
         "runs the built binary on a batch script in a scratch folder, to see the arguments reach the \

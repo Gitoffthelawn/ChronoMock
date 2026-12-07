@@ -1671,6 +1671,17 @@ unsafe fn process_machine(hproc: HANDLE) -> Option<u16> { unsafe {
     Some(if process == IMAGE_FILE_MACHINE_UNKNOWN { native.0 } else { process.0 })
 }}
 
+/// The machine this computer runs natively, whatever this process runs as: the bitness a .NET program
+/// built for any processor starts at, which `chrono run` needs to pick the core for one. `None` when
+/// Windows does not say.
+pub fn native_machine() -> Option<u16> {
+    let mut process = IMAGE_FILE_MACHINE(0);
+    let mut native = IMAGE_FILE_MACHINE(0);
+    // SAFETY: the pseudo-handle of this process needs no closing and carries every right.
+    unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, Some(&mut native)) }.ok()?;
+    Some(native.0)
+}
+
 /// Whether this core can reach `hproc` at all. `None` means "go ahead": either the bitness matches, or
 /// the query failed and we do not know - and a guess is not grounds for refusing a session (rule 6 cuts
 /// both ways, we only declare what we actually established).
@@ -2776,6 +2787,19 @@ mod tests {
         let expected = if cfg!(target_pointer_width = "64") { "x64" } else { "x86" };
         assert_eq!(machine_label(me), expected);
         assert!(unsafe { bitness_mismatch(GetCurrentProcess()) }.is_none());
+    }
+
+    #[test]
+    fn the_native_machine_is_one_this_process_can_run_on() {
+        // A 64-bit process runs only on a 64-bit system, which an x86 machine number would deny, and a
+        // 32-bit one runs on any of the three.
+        let native = native_machine().expect("IsWow64Process2 must answer for our own process");
+        let possible: &[IMAGE_FILE_MACHINE] = if cfg!(target_pointer_width = "64") {
+            &[IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64]
+        } else {
+            &[IMAGE_FILE_MACHINE_I386, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64]
+        };
+        assert!(possible.iter().any(|m| m.0 == native), "machine {native:#06x}");
     }
 
     #[test]

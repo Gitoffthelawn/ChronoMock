@@ -147,6 +147,10 @@ if (-not $SkipGates) {
         # Guarded by every_committed_runner_builds_the_debug_artifacts_before_it_runs_the_tests.
         cargo build --workspace
         if ($LASTEXITCODE -ne 0) { throw "cargo build (debug) failed with exit $LASTEXITCODE" }
+        # The 32-bit debug core too, for the test that requires `chrono run` to start it for a 32-bit
+        # target (crates/cli/tests/core_choice.rs). Guarded by the same test.
+        cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook
+        if ($LASTEXITCODE -ne 0) { throw "cargo build (debug, x86) failed with exit $LASTEXITCODE" }
         cargo test --workspace
         if ($LASTEXITCODE -ne 0) { throw "cargo test failed with exit $LASTEXITCODE" }
         dotnet format (Join-Path $root 'gui/ChronoMock.slnx') --verify-no-changes

@@ -24,8 +24,9 @@ business days, and more - and can send a date straight into a session.
 ## The command line
 
 The installer puts the 64-bit `chrono` on the machine's PATH, so a new terminal and a build
-agent find it by name: `chrono --help`. For a 32-bit application run the 32-bit tool by its
-path, `core\x86\chrono.exe` in this folder.
+agent find it by name: `chrono --help`. It runs a 32-bit application too: `chrono run` reads
+from the application's file whether it is 32-bit and then runs the session from the 32-bit tool,
+`core\x86\chrono.exe` in this folder, by itself.
 
 ## Where your files are
 

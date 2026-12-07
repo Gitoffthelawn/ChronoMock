@@ -303,6 +303,7 @@
               "program": null, "args": [], "cwd": null },
   "mechanism": "native",
   "core_bitness": "x64",
+  "target_bitness": "x64",
   "time": { "moment": "2038-01-19T03:14:07", "zone_bias_min": 0, "zone_from_flag": true,
             "mode": "flow", "multiplier": null, "scale_duration": false, "scale_qpc": false },
   "origin": { "kind": "at", "at": "2038-01-19T03:14:07", "preset": null, "parameters": [] },
@@ -331,8 +332,13 @@
 <tr><td><code>target.cwd</code></td><td>Folder z <code>--cwd</code> albo null.</td></tr>
 <tr><td><code>mechanism</code></td><td><code>native</code> albo <code>chromium-cdp</code> dla
   programu na Chromium albo Electronie.</td></tr>
-<tr><td><code>core_bitness</code></td><td><code>x64</code> albo <code>x86</code>: bitowość tego
-  <code>chrono.exe</code>, nie programu, którą znać dopiero, gdy program działa.</td></tr>
+<tr><td><code>core_bitness</code></td><td><code>x64</code> albo <code>x86</code>: bitowość kopii
+  <code>chrono.exe</code>, która poprowadziłaby sesję. Dla programu 32-bitowego to kopia 32-bitowa
+  obok tej, jeśli tam jest.</td></tr>
+<tr><td><code>target_bitness</code></td><td><code>x64</code> albo <code>x86</code>: bitowość, z
+  którą według swojego pliku program startuje, albo <code>null</code>, gdy plik tego nie mówi, jak
+  przy skrypcie wsadowym, programie na Chromium albo Electronie i programie dla ARM64. Gdy różni się
+  od <code>core_bitness</code>, obok nie ma kopii tej bitowości i sesja by nie ruszyła.</td></tr>
 <tr><td><code>time.moment</code></td><td>Data i godzina, od których ruszyłaby sesja.</td></tr>
 <tr><td><code>time.zone_bias_min</code></td><td>Strefa sesji.</td></tr>
 <tr><td><code>time.zone_from_flag</code></td><td><code>true</code>, gdy podało ją

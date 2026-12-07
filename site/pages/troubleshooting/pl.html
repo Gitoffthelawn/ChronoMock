@@ -17,11 +17,13 @@
 <h2 id="nie-startuje">Sesja nie ruszyła</h2>
 <ul>
   <li><strong>Program i <code>chrono.exe</code> mają różną bitowość</strong>
-    (<code>target.bitness_mismatch</code>). W wierszu poleceń program 64-bitowy potrzebuje
-    <code>chrono.exe</code>, a 32-bitowy <code>x86\chrono.exe</code>: uruchom to samo polecenie
-    drugim plikiem. Okno wybiera właściwy samo. Gdy mimo to okno o tym mówi, program działa z inną
-    bitowością, niż deklaruje jego plik, jak niektóre programy .NET zbudowane na dowolny procesor:
-    skopiuj diagnostykę i <a href="#zgloszenie">zgłoś to</a>.</li>
+    (<code>target.bitness_mismatch</code>). Okno i <code>chrono.exe</code> odczytują z pliku
+    programu, czy startuje on jako 32- czy 64-bitowy, i prowadzą sesję z właściwej kopii
+    <code>chrono.exe</code>, która leży obok: w <code>x86\</code> w paczce wiersza poleceń, w
+    <code>core\x86\</code> tam, gdzie zainstalowano okno. Sprawdź, czy ta kopia nadal tam jest, albo
+    rozpakuj całą paczkę jeszcze raz. Gdy jest, program działa z inną bitowością, niż deklaruje jego
+    plik, jak niektóre programy .NET zbudowane na dowolny procesor: skopiuj diagnostykę i
+    <a href="#zgloszenie">zgłoś to</a>.</li>
   <li><strong>Nie udało się podłączyć zegara sesji do programu</strong>
     (<code>target.inject_failed</code>). Mógł to zatrzymać antywirus albo program nie pozwala
     innym programom wczytywać do siebie kodu. Gdy Zabezpieczenia Windows zgłaszają zagrożenie,

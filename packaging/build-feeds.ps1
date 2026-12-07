@@ -445,7 +445,7 @@ try {
     $moment = 'as if it were another moment in time - a date in the past or the future, another time zone, a ' +
         'clock that stands still or runs faster - without touching the system clock'
     $tags = @('qa', 'testing', 'time', 'date', 'clock', 'time-zone', 'mock', 'calendar', 'holidays', 'test-dates')
-    $x86Note = 'The 32-bit chrono, for 32-bit applications, is in the x86 folder beside it.'
+    $x86Note = 'It runs a 32-bit application from the 32-bit copy in the x86 folder beside it by itself.'
 
     $packages = @(
         [ordered]@{

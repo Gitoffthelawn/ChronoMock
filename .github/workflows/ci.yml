@@ -177,6 +177,12 @@ jobs:
       - name: Debug artifacts the tests drive
         run: cargo build --workspace
 
+      # The 32-bit core beside them, for the test that runs a 32-bit target and requires `chrono run` to
+      # start the 32-bit core for it (crates/cli/tests/core_choice.rs). No `cargo test` builds the other
+      # target, so without this step that test stops on a missing file.
+      - name: The 32-bit debug core the tests drive
+        run: cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook
+
       # The random properties (each in a `mod properties`) draw from one fixed seed on a pull
       # request: a gate answers for the change it was given, and a draw that lands on an old defect
       # elsewhere would turn one pull request red for another's sake. The searching is the weekly

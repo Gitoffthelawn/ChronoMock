@@ -304,6 +304,7 @@
               "program": null, "args": [], "cwd": null },
   "mechanism": "native",
   "core_bitness": "x64",
+  "target_bitness": "x64",
   "time": { "moment": "2038-01-19T03:14:07", "zone_bias_min": 0, "zone_from_flag": true,
             "mode": "flow", "multiplier": null, "scale_duration": false, "scale_qpc": false },
   "origin": { "kind": "at", "at": "2038-01-19T03:14:07", "preset": null, "parameters": [] },
@@ -333,8 +334,13 @@
 <tr><td><code>mechanism</code></td><td><code>native</code>, or <code>chromium-cdp</code> for a
   Chromium or Electron application.</td></tr>
 <tr><td><code>core_bitness</code></td><td><code>x64</code> or <code>x86</code>: the bitness of
-  this <code>chrono.exe</code>, not of the application, which is only known once it
-  runs.</td></tr>
+  the copy of <code>chrono.exe</code> that would run the session. For a 32-bit application that is
+  the 32-bit copy beside this one, when it is there.</td></tr>
+<tr><td><code>target_bitness</code></td><td><code>x64</code> or <code>x86</code>: the bitness the
+  application's file says it starts at, or <code>null</code> when the file does not say, as for a
+  batch script, a Chromium or Electron application or an application built for ARM64. When it
+  differs from <code>core_bitness</code>, the copy of that bitness is missing beside this one and
+  the session would not start.</td></tr>
 <tr><td><code>time.moment</code></td><td>The date and time the session would start at.</td></tr>
 <tr><td><code>time.zone_bias_min</code></td><td>The session's zone.</td></tr>
 <tr><td><code>time.zone_from_flag</code></td><td><code>true</code> when <code>--zone</code> named

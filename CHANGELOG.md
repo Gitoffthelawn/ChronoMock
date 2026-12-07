@@ -22,6 +22,23 @@ Notable changes to Chrono Mock, newest first. The format follows
   start command of the protocol has a new field for it, `target.gecko_sandbox`, on unless a client sets
   it to `false`.
 
+### Changed
+
+- **`chrono run` starts a 32-bit application from the 32-bit copy of itself.** The command line
+  download and the installed program each carry two copies of `chrono.exe`: a 64-bit one and a 32-bit
+  one beside it, `x86\chrono.exe` in the download and `core\x86\chrono.exe` where the window is
+  installed. Until now a 32-bit application needed the 32-bit copy run by hand, and the 64-bit one
+  refused it with exit code 1 (`target.bitness_mismatch`). `chrono run` now reads from the
+  application's file whether it starts as a 32-bit or a 64-bit program, as the window does, and runs
+  the session from the copy of that bitness, so one command works for both. Without that copy beside
+  it, the session still ends with exit code 1 and `target.bitness_mismatch`, and the report now says to
+  check that both copies are in place. A Chromium or Electron application and a batch script run from
+  the copy you started. The `chrono:` line of the `--report` evidence file names the copy that ran the
+  session, as it stated itself, such as `0.6.0, 32-bit core`. In the JSON of `--dry-run`,
+  `core_bitness` now names the copy that would run the session rather than the one you started, and the
+  new `target_bitness` says what the application's file declares, `null` when the file does not say,
+  as for a batch script or an application built for ARM64.
+
 ### Fixed
 
 - **A Gecko browser that drops administrator rights is no longer reported as a single-instance
