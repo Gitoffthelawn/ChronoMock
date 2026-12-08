@@ -263,7 +263,10 @@ Notable changes to Chrono Mock, newest first. The format follows
   profile was then left behind until the next session removed it, and the report said so
   (`cleanup.chromium_profile_left`). The end of a session now waits for every process of the browser,
   and when one of them cannot be confirmed to have closed, the report says so in a new residue key,
-  `cleanup.chromium_process_left`, even if the profile was removed.
+  `cleanup.chromium_process_left`, even if the profile was removed. This holds for a browser started
+  in a job, as Windows normally allows. When it does not, `chrono` says so on standard error as the
+  session starts, and the end of the session then waits only for the program it started: a browser
+  that program handed over to is not waited for, and the report does not name it.
 - **A page that an application with an embedded web engine opens during the session no longer risks
   staying on the real clock.** Before the session gives a page its clock, it asks the page which clock
   it already reads, so that a page the session already covers through the application itself does not
@@ -281,6 +284,9 @@ Notable changes to Chrono Mock, newest first. The format follows
   keeps on the session's time, and was left on the real clock. A page already on the session's time in
   a session that runs fast could be taken for one on the real clock, and got the session's time a
   second time. The answer is now compared with the whole stretch between the question and the answer.
+  When the session's time stands so close to the real time that the two clocks' stretches overlap,
+  there is no telling which clock the page read. The page then gets the session's clock, so a page
+  that already read the session's time reads it shifted twice.
 - **`chrono` started through a symbolic link finds its own files.** Started through a link in another
   folder - one made with `mklink`, or the one WinGet makes for a portable package when its manifest lets
   it - `chrono` looked for the hook, the calendars, the presets and the licence files beside the link and

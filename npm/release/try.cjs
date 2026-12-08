@@ -100,7 +100,17 @@ function main(argv) {
       if (!inside(program, project)) fail(`the session ran the program ${program}, not the project's`);
     }
   } finally {
-    fs.rmSync(project, { recursive: true, force: true });
+    removeProject(project);
+  }
+}
+
+// The project folder goes also when a check failed. A folder that cannot be removed, such as one a process still
+// holds a file in on Windows, is said, and never takes the place of the reason the run stopped.
+function removeProject(project) {
+  try {
+    fs.rmSync(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (err) {
+    console.error(`try: the project folder ${project} could not be removed: ${err.message}`);
   }
 }
 
