@@ -8,11 +8,17 @@ You do not install this package yourself. `npm install chronomock` installs it o
 the version of chronomock, and nowhere else.
 
 ```js
+const test = require('node:test');
 const { session } = require('chronomock');
 
-const s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00' });
-await s.jump('+1d');
-await s.end();
+test('the application a day after 19 January 2038', async () => {
+  const s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00' });
+  try {
+    await s.jump('+1d');
+  } finally {
+    await s.end();
+  }
+});
 ```
 
 ## What it holds

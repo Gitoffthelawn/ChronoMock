@@ -83,8 +83,8 @@ export interface Present {
   now?: Date | string;
   /**
    * The offset from UTC the calculation starts in, like `+01:00` or `-05:00`. The base is read in it,
-   * and so is the result, unless a `to_zone` step moves the moment to another zone. This machine's
-   * offset at `now` when left out.
+   * and so is the result, unless a `to_zone` step moves the moment to another zone - every step after
+   * it, and the result, are then read there. This machine's offset at `now` when left out.
    */
   zone?: string;
 }

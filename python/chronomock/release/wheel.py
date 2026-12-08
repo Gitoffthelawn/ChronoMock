@@ -119,7 +119,7 @@ def elf_tag(data: bytes) -> str:
         fail(f"the Linux library loads {', '.join(foreign)}, which a Linux system may not have. It may load only "
              f"{', '.join(sorted(LINUX_LIBRARIES))}.")
     glibc = []
-    for version in versions:
+    for _, version in versions:
         found = re.fullmatch(r"GLIBC_2\.(\d+)(?:\.\d+)?", version)
         if found:
             glibc.append(int(found.group(1)))
@@ -130,7 +130,7 @@ def elf_tag(data: bytes) -> str:
     return f"manylinux_2_{max([GLIBC_FLOOR, *glibc])}_{arch}"
 
 
-def musl_tag(arch: str, needed: list[str], versions: list[str], paths: list[str]) -> str:
+def musl_tag(arch: str, needed: list[str], versions: list[tuple[str, str]], paths: list[str]) -> str:
     """musllinux_1_2_<arch>. musl has no symbol versions to read the oldest musl from, so the tag is the
     musl series the library is built on, which release/build-musl.sh checks before it builds."""
     allowed = {f"libc.musl-{arch}.so.1", RUNTIME}
@@ -138,10 +138,13 @@ def musl_tag(arch: str, needed: list[str], versions: list[str], paths: list[str]
     if foreign:
         fail(f"the musl library loads {', '.join(foreign)}, which a musl system may not have and the wheel does "
              f"not bring. It may load only {', '.join(sorted(allowed))}.")
-    for version in versions:
-        if not re.fullmatch(r"GCC_\d+(\.\d+)*", version):
-            fail(f"the musl library asks for the symbol version {version}, which musl does not have, so it was "
-                 "linked against another C library")
+    # Every version is asked of the file that defines it, and musl defines none, so only the unwinder the
+    # wheel brings is asked. By name alone a version says nothing: on arm64 the unwinder of Alpine defines
+    # GLIBC_2.0 for __register_frame_info, which crtbeginS.o asks for (measured 2026-12-08).
+    for file, version in versions:
+        if file != RUNTIME:
+            fail(f"the musl library asks {file} for the symbol version {version}, and musl has no symbol versions, "
+                 "so it was linked against another C library")
     if RUNTIME in needed and "$ORIGIN" not in paths:
         fail(f"the musl library loads {RUNTIME} without looking in its own folder, where the wheel puts it. Build "
              "it with release/build-musl.sh, which gives it the search path $ORIGIN.")
@@ -159,9 +162,10 @@ def elf_arch(data: bytes, what: str) -> str:
     return arch
 
 
-def elf_needs(data: bytes, what: str) -> tuple[list[str], list[str], list[str]]:
+def elf_needs(data: bytes, what: str) -> tuple[list[str], list[tuple[str, str]], list[str]]:
     """The libraries an ELF library loads (DT_NEEDED), the symbol versions it asks of them
-    (.gnu.version_r) and the folders it looks for them in (DT_RUNPATH and the older DT_RPATH)."""
+    (.gnu.version_r), each with the file it asks, and the folders it looks for them in (DT_RUNPATH and
+    the older DT_RPATH)."""
     shoff, = struct.unpack_from("<Q", data, 0x28)
     shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
     sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
@@ -182,18 +186,20 @@ def elf_needs(data: bytes, what: str) -> tuple[list[str], list[str], list[str]]:
                 elif tag in (15, 29):
                     paths += text(link, value).split(":")
         elif kind == 0x6FFFFFFE:  # SHT_GNU_verneed: `info` files, each with its versions
-            versions += [text(link, name) for name in verneed_names(data, offset, size, info)]
+            versions += [(text(link, file), text(link, name))
+                         for file, name in verneed_names(data, offset, size, info)]
     if not needed:
         fail(f"{what} names no library it loads, so its ELF file was not read right")
     return needed, versions, paths
 
 
-def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[int]:
-    """Where the names of the symbol versions start in the string table, read from a .gnu.version_r
-    section of `size` bytes at `offset` that lists `files` files (Elf64_Verneed), each with a chain of
-    versions (Elf64_Vernaux). Both records are 16 bytes. Every record is read inside the section, no
-    more of them than the section holds, and a chain that does not move on before its last record is
-    refused - a damaged file fails here rather than giving a tag read from elsewhere in it."""
+def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[tuple[int, int]]:
+    """Where the name of each symbol version, and of the file it is asked of, start in the string table,
+    read from a .gnu.version_r section of `size` bytes at `offset` that lists `files` files
+    (Elf64_Verneed), each with a chain of versions (Elf64_Vernaux). Both records are 16 bytes. Every
+    record is read inside the section, no more of them than the section holds, and a chain that does not
+    move on before its last record is refused - a damaged file fails here rather than giving a tag read
+    from elsewhere in it."""
     end, read, names = offset + size, 0, []
 
     def record(at: int, form: str) -> tuple:
@@ -214,12 +220,12 @@ def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[int]:
 
     at = offset
     for file in range(files):
-        _, count, _, aux, following = record(at, "<HHIII")
+        _, count, asked, aux, following = record(at, "<HHIII")
         moves_on(aux, 0, count)
         entry = at + aux
         for number in range(count):
             _, _, _, name, after = record(entry, "<IHHII")
-            names.append(name)
+            names.append((asked, name))
             moves_on(after, number, count - 1)
             entry += after
         moves_on(following, file, files - 1)

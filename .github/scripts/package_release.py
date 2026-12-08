@@ -137,7 +137,8 @@ def release_of(repo: str, tag: str) -> dict | None:
     if done.returncode != 0:
         if "not found" in done.stderr.lower():
             return None
-        raise Refused(f"the API did not say what {tag} is: {done.stderr.strip()}")
+        raise Refused(f"GitHub did not say what the release {tag} is ({done.stderr.strip()}). Once GitHub answers "
+                      "again, run this workflow by hand with the tag.")
     return json.loads(done.stdout)
 
 
@@ -146,7 +147,8 @@ def latest_of(repo: str) -> str | None:
     if done.returncode != 0:
         if "not found" in done.stderr.lower():
             return None
-        raise Refused(f"the API did not say which release is the latest: {done.stderr.strip()}")
+        raise Refused(f"GitHub did not say which release is the latest ({done.stderr.strip()}). Once GitHub answers "
+                      "again, run this workflow by hand with the tag.")
     return done.stdout.strip()
 
 
@@ -155,7 +157,8 @@ def verification_runs(repo: str, tag: str) -> list[dict]:
     done = gh("run", "list", "--repo", repo, "--workflow", "verify-release.yml", "--event", "release", "--branch", tag,
               "--limit", "5", "--json", "status,conclusion,url")
     if done.returncode != 0:
-        raise Refused(f"the API did not list the verification runs of {tag}: {done.stderr.strip()}")
+        raise Refused(f"GitHub did not list the runs of Verify the published release on {tag} "
+                      f"({done.stderr.strip()}). Once GitHub answers again, run this workflow by hand with the tag.")
     return json.loads(done.stdout)
 
 
@@ -163,7 +166,8 @@ def version_in(manifest: str) -> str:
     try:
         return tomllib.loads(manifest)["workspace"]["package"]["version"]
     except (tomllib.TOMLDecodeError, KeyError) as err:
-        raise Refused(f"the Cargo.toml read has no [workspace.package] version: {err}") from err
+        raise Refused(f"Cargo.toml has no version under [workspace.package] ({err}), and the packages take their "
+                      "version from there. Set it there in the commit the release is tagged on.") from err
 
 
 def tree_version(repo: str, tag: str) -> str:
@@ -173,7 +177,8 @@ def tree_version(repo: str, tag: str) -> str:
         return version_in((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
     done = gh("api", "-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/Cargo.toml?ref={tag}")
     if done.returncode != 0:
-        raise Refused(f"the Cargo.toml of {tag} cannot be read: {done.stderr.strip()}")
+        raise Refused(f"GitHub did not give the Cargo.toml of {tag} ({done.stderr.strip()}). Check that the tag is "
+                      "pushed, then run this workflow by hand with it.")
     return version_in(done.stdout)
 
 

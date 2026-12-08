@@ -63,7 +63,9 @@ library's answer as a dict, the same document the Chrono Mock command line print
   Without it, the present is this computer's clock. Give it, and a test gets the same answer on every
   day.
 - `zone` is the offset from UTC the calculation starts in, like `+01:00` or `-05:00`. The base is read
-  in it, and so is the result. Without it, the zone is this computer's offset at `now`.
+  in it, and so is the result, unless a `to_zone` step moves the moment to another zone - every step
+  after it, and the result, are then read there. Without it, the zone is this computer's offset at
+  `now`.
 - `base` is `today`, `now` or a date and time like `2026-01-31T00:00:00`, read in `zone`. `base_utc`
   takes a date and time in UTC instead.
 - `steps` are applied in order, each a dict with one key: `shift` (`+1month`, `-3bd`, `+18years`),

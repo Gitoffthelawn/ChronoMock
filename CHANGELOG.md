@@ -36,9 +36,9 @@ Notable changes to Chrono Mock, newest first. The format follows
   and arm64, and macOS on Apple silicon and Intel, for Python 3.11 or newer. The Node package runs the
   calculator as WebAssembly on Node 22 or newer, with TypeScript types. A request the calculator refuses
   raises `ChronomockError` in Python and Node, with the `key` of the refusal, and comes back as the
-  `chronomock.error/1` document in Rust. The packages are published by the release workflows once a
-  release is out. [Packages for Python, Node and Rust](https://chronomock.donislawdev.com/docs/packages/)
-  has the details.
+  `chronomock.error/1` document in Rust. PyPI and crates.io get each stable release as soon as it is
+  out. npm gets it a little later: the release waits on npm until the maintainer approves it there.
+  [Packages for Python, Node and Rust](https://chronomock.donislawdev.com/docs/packages/) has the details.
 - **A test in Python or Node can run a session, on Windows.** `chronomock.session(...)` starts an
   application on another clock, with the options of `chrono run`, and lets the test move the clock,
   change its speed and read it while the application runs. At the end it gives the session's verdict

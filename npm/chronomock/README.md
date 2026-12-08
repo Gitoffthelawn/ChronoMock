@@ -56,7 +56,9 @@ document the Chrono Mock command line prints with `--json`.
 - `now` is the present moment: a `Date`, or UTC text like `2026-12-01T09:30:00Z`. Without it, the
   present is this computer's clock. Give it, and a test gets the same answer on every day.
 - `zone` is the offset from UTC the calculation starts in, like `+01:00` or `-05:00`. The base is read
-  in it, and so is the result. Without it, the zone is this computer's offset at `now`.
+  in it, and so is the result, unless a `to_zone` step moves the moment to another zone - every step
+  after it, and the result, are then read there. Without it, the zone is this computer's offset at
+  `now`.
 - `base` is `today`, `now` or a date and time like `2026-01-31T00:00:00`, read in `zone`. `base_utc`
   takes a date and time in UTC instead.
 - `steps` are applied in order, each an object with one key: `shift` (`+1month`, `-3bd`, `+18years`),
@@ -79,29 +81,34 @@ try {
 
 A session starts an application as if it were another date and time, without changing the clock of
 the computer, and lets a test move that time while the application runs. On Windows on x64, npm also
-installs `@chronomock/win32-x64`, the Chrono Mock program the session runs.
+installs `@chronomock/win32-x64`, the Chrono Mock program the session runs. A test with a session,
+run with `node --test`:
 
 ```js
+const test = require('node:test');
+const assert = require('node:assert');
 const { session } = require('chronomock');
 
-const s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00', mode: 'frozen' });
-try {
-  await s.jump('+1d');
-  (await s.state()).fake.wall; // '2038-01-20T03:14:07'
-  await s.setSpeed(60);        // from now on a minute passes every second
-} finally {
-  const result = await s.end();
-  result.verdict;              // 'works'
-}
+test('the application a day after 19 January 2038', async () => {
+  const s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00', mode: 'frozen' });
+  try {
+    await s.jump('+1d');
+    assert.equal((await s.state()).fake.wall, '2038-01-20T03:14:07');
+    await s.setSpeed(60); // from now on a minute passes every second
+  } finally {
+    await s.end();
+  }
+  assert.equal(s.result.verdict, 'works');
+});
 ```
 
 - Each option of `session` is the option of `chrono run` with the same name, such as `at`, `zone`,
   `mode` (`flow`, `frozen` or `x60`), `preset`, `args` and `report`, with `_` where the option has `-`
   (`scale_duration` is `--scale-duration`). The
   [command-line reference](https://chronomock.donislawdev.com/cli-reference/) describes each one.
-- `end()` ends the session. The application is not closed: it goes on, on the real clock. A session is
-  also an `AsyncDisposable`, so where your Node supports `await using`, the session ends at the end of
-  the block.
+- `end()` ends the session and gives its result, which `result` keeps. The application is not closed:
+  it goes on, on the real clock. A session is also an `AsyncDisposable`, so where your Node supports
+  `await using`, the session ends at the end of the block.
 - `verdict` says whether the application took the session's clock: `works`, `partial`, `fails` or
   `undetermined`. `exit_code` is the program's exit code, described on
   [exit codes](https://chronomock.donislawdev.com/docs/exit-codes/).

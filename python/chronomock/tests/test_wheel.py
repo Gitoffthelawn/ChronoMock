@@ -115,7 +115,9 @@ class Tags(unittest.TestCase):
 
     def test_a_musl_library_is_tagged_musllinux_and_looks_for_its_unwinder_in_its_own_folder(self):
         self.assertEqual(wheel.platform_tag(elf(MUSL_X64, runpath="$ORIGIN")), ("elf", "musllinux_1_2_x86_64"))
-        arm = {"libc.musl-aarch64.so.1": [], "libgcc_s.so.1": ["GCC_3.0"]}
+        # As built on Alpine for arm64: its crtbeginS.o asks the unwinder for GLIBC_2.0, a version the
+        # unwinder defines itself, so the name of a version says nothing of the C library.
+        arm = {"libc.musl-aarch64.so.1": [], "libgcc_s.so.1": ["GCC_3.0", "GLIBC_2.0"]}
         self.assertEqual(wheel.platform_tag(elf(arm, machine=0xB7, runpath="$ORIGIN"))[1], "musllinux_1_2_aarch64")
         # A build that needs no unwinder needs no search path either.
         self.assertEqual(wheel.platform_tag(elf({"libc.musl-x86_64.so.1": []}))[1], "musllinux_1_2_x86_64")
@@ -227,17 +229,24 @@ class Wheel(unittest.TestCase):
         info = "chronomock-0.6.0rc1.dist-info"
         code = sorted(f"chronomock/{p.name}" for p in (PACKAGE / "src" / "chronomock").iterdir()
                       if p.suffix == ".py" or p.name == "py.typed")
+        # A build for musl that loads the unwinder of GCC brings it and its licence, on the condition
+        # wheel.py brings them on (release/build-musl.sh puts the file beside the library).
+        brings = tag.startswith("musllinux_") and wheel.RUNTIME in wheel.elf_needs(library_path().read_bytes(), "")[0]
+        runtime = [f"chronomock/{wheel.RUNTIME}", *(f"{info}/licenses/libgcc/{name}" for name in
+                                                    ["NOTICE.txt", "GPL-3.0.txt", "GCC-exception-3.1.txt"])]
+        licence = "MPL-2.0 AND GPL-3.0-or-later WITH GCC-exception-3.1" if brings else "MPL-2.0"
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
             self.assertEqual(sorted(names), sorted([*code, f"chronomock/{library_path().name}", f"{info}/METADATA",
-                                                    f"{info}/WHEEL", f"{info}/licenses/LICENSE", f"{info}/RECORD"]))
+                                                    f"{info}/WHEEL", f"{info}/licenses/LICENSE", f"{info}/RECORD",
+                                                    *(runtime if brings else [])]))
             self.assertEqual(archive.read(f"chronomock/{library_path().name}"), library_path().read_bytes())
             self.assertEqual(archive.getinfo(f"chronomock/{library_path().name}").external_attr >> 16 & 0o777, 0o755)
             self.assertEqual(archive.read(f"{info}/licenses/LICENSE"), (PACKAGE / "LICENSE").read_bytes())
             self.assertIn(f"Tag: py3-none-{tag}\n", archive.read(f"{info}/WHEEL").decode())
             metadata = archive.read(f"{info}/METADATA").decode()
-            for line in ["Name: chronomock", "Version: 0.6.0rc1", "License-Expression: MPL-2.0", "License-File: LICENSE",
-                         "Requires-Python: >=3.11"]:
+            for line in ["Name: chronomock", "Version: 0.6.0rc1", f"License-Expression: {licence}",
+                         "License-File: LICENSE", "Requires-Python: >=3.11"]:
                 self.assertIn(line + "\n", metadata)
             # The program sessions run, released with this package, and needed on Windows alone.
             self.assertEqual(re.findall(r"^Requires-Dist: .*$", metadata, re.M),

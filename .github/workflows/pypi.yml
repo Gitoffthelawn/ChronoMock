@@ -30,6 +30,7 @@ on:
       - .github/actions/cli-zip/**
       - .github/scripts/package_release.py
       - .github/scripts/test_package_release.py
+      - .github/containers/**
       - .github/workflows/pypi.yml
 
 permissions:
@@ -189,9 +190,12 @@ jobs:
           python-version: '3.13'
 
       # Built on Alpine by the script that checks the musl series and puts libgcc_s.so.1 beside the
-      # library. The build stays in the container, the library and that file come out.
+      # library. The build stays in the container, the library and that file come out. The image is
+      # pinned by digest in .github/containers/Dockerfile.
       - name: The date library for musl
-        run: docker run --rm -v "$PWD:/src" -w /src -e CARGO_TARGET_DIR=/tmp/target rust:alpine sh python/chronomock/release/build-musl.sh /src/musl
+        run: |
+          image="$(sh .github/containers/pinned.sh musl-build)"
+          docker run --rm -v "$PWD:/src" -w /src -e CARGO_TARGET_DIR=/tmp/target "$image" sh python/chronomock/release/build-musl.sh /src/musl
 
       - name: The wheel
         run: python python/chronomock/release/wheel.py musl/libchronomock_ffi.so dist/chronomock "$VERSION"
@@ -211,7 +215,8 @@ jobs:
       # Each installs chronomock with no index from every wheel made above, so pip picks the one of its
       # system by the tag, and asks it a question. Windows also runs a session with the program package.
       # The oldest systems the wheels promise run in containers: AlmaLinux 9 for glibc 2.34 with the
-      # oldest Python the package declares, and python:alpine, which has no libgcc_s of its own.
+      # oldest Python the package declares, and python:alpine, which has no libgcc_s of its own. Their
+      # images are pinned by digest in .github/containers/Dockerfile, under the stage the entry names.
       matrix:
         include:
           - { name: Windows x64, runner: windows-latest, python: '3.13', session: --session }
@@ -219,9 +224,9 @@ jobs:
           - { name: Linux arm64, runner: ubuntu-24.04-arm, python: '3.12' }
           - { name: macOS arm64, runner: macos-latest, python: '3.13' }
           - { name: macOS x64, runner: macos-15-intel, python: '3.11' }
-          - { name: AlmaLinux 9 x64 (glibc 2.34), runner: ubuntu-latest, image: 'almalinux:9', prepare: 'dnf install -y -q python3.11', interpreter: python3.11 }
-          - { name: Alpine x64, runner: ubuntu-latest, image: 'python:3.13-alpine' }
-          - { name: Alpine arm64, runner: ubuntu-24.04-arm, image: 'python:3.13-alpine' }
+          - { name: AlmaLinux 9 x64 (glibc 2.34), runner: ubuntu-latest, stage: glibc-floor, prepare: 'dnf install -y -q python3.11', interpreter: python3.11 }
+          - { name: Alpine x64, runner: ubuntu-latest, stage: musl-try }
+          - { name: Alpine arm64, runner: ubuntu-24.04-arm, stage: musl-try }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     env:
@@ -233,7 +238,7 @@ jobs:
           ref: ${{ needs.which.outputs.tag }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: matrix.image == ''
+        if: matrix.stage == ''
         with:
           python-version: ${{ matrix.python }}
 
@@ -244,19 +249,21 @@ jobs:
           merge-multiple: true
 
       - name: Installed and used
-        if: matrix.image == ''
+        if: matrix.stage == ''
         shell: bash
         env:
           SESSION: ${{ matrix.session }}
         run: python python/chronomock/release/try_wheels.py dist "$VERSION" ${SESSION:+"$SESSION"}
 
       - name: Installed and used in a container
-        if: matrix.image != ''
+        if: matrix.stage != ''
         env:
-          IMAGE: ${{ matrix.image }}
+          STAGE: ${{ matrix.stage }}
           PREPARE: ${{ matrix.prepare || 'true' }}
           INTERPRETER: ${{ matrix.interpreter || 'python' }}
-        run: docker run --rm -v "$PWD:/w:ro" -w /w -e VERSION -e PREPARE -e INTERPRETER "$IMAGE" sh -c 'eval "$PREPARE" && "$INTERPRETER" python/chronomock/release/try_wheels.py dist "$VERSION"'
+        run: |
+          image="$(sh .github/containers/pinned.sh "$STAGE")"
+          docker run --rm -v "$PWD:/w:ro" -w /w -e VERSION -e PREPARE -e INTERPRETER "$image" sh -c 'eval "$PREPARE" && "$INTERPRETER" python/chronomock/release/try_wheels.py dist "$VERSION"'
 
   # chronomock-win32-x64 first, because chronomock's Windows wheel requires it at the same version. Two
   # environments, one for each project, because each project's trusted publisher on PyPI names its own.
