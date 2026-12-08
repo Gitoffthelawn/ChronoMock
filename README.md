@@ -338,12 +338,12 @@ Any calculated date goes straight into a time-shift session with one click.
 
 ### In your own tests: Python, Node and Rust
 
-From the next release, the calculator also comes as a package for your own tests, on Windows, Linux and
-macOS, and in Python and Node on Windows the package can run a session from a test:
+The calculator also comes as a package for your own tests, on Windows, Linux and macOS, and in Python
+and Node on Windows the package can run a session from a test:
 
 | Language | Install | What it gives |
 |---|---|---|
-| Python 3.11 or newer | `pip install chronomock` | The calculator. Sessions on Windows x64 |
+| Python 3.11 or newer | `pip install chronomock` | The calculator, on Windows x64, Linux and macOS ([which systems](https://chronomock.donislawdev.com/docs/packages/#systems)). Sessions on Windows x64 |
 | Node 22 or newer | `npm install chronomock` | The calculator, as WebAssembly. Sessions on Windows x64 |
 | Rust | `cargo add chronomock` | The calculator |
 

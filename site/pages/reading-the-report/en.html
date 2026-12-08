@@ -88,11 +88,11 @@ Chrono Mock - session report
 <tbody>
 <tr><td><code>exited</code></td><td>The code the application ended with, when it closed itself. It
   is not the code <code>chrono</code> ends with, which is the verdict. A crash is said in words,
-  with the code Windows gives it.{{next_release}} Missing when the session ended first, as with
+  with the code Windows gives it. Missing when the session ended first, as with
   <code>--ticks</code>.</td></tr>
 <tr><td><code>followed</code></td><td>Programs the application started that were still running on
   the session's clock when it closed, so the session went on for them.</td></tr>
-<tr><td><code>copies</code>{{next_release}}</td><td>Copies of the application that ran outside the session, on the
+<tr><td><code>copies</code></td><td>Copies of the application that ran outside the session, on the
   real clock. A program that allows only one copy of itself most likely handed its work to one of
   them.</td></tr>
 </tbody>
@@ -164,7 +164,7 @@ Chrono Mock - session report
     one may hold a password. <code>--report-args</code> writes them out.</li>
 </ul>
 <pre class="term">  requested:  2038-01-19T03:14:07 (zone +00:00, mode flow)
-  chrono:     0.6.0-rc.1, 64-bit core
+  chrono:     0.6.0, 64-bit core
   started:    2026-11-24T14:06:09Z (real clock)
   target:     C:\apps\test.exe
   folder:     C:\work (inherited from this command)

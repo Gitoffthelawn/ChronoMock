@@ -69,7 +69,7 @@
               "pl": "Po T sekundach przestawia zegar na ten moment: pełny albo krok, np. `+1d`, w strefie sesji."
             },
             {
-              "flag": "--commands", "unreleased": true,
+              "flag": "--commands",
               "en": "Takes the session's commands from standard input, one JSON line each - `jump`, `set_multiplier`, `query` and `end` - and answers each one in the `--json` output, under the `id` it was sent with. This is how a test script steers a session while it runs. The session ends on `end` or when standard input closes, unless the application closes first, and the application then runs on the real clock again. Needs `--json`, and takes the place of `--ticks`, `--set-after` and `--jump-after`.",
               "pl": "Bierze polecenia sesji ze standardowego wejścia, każde jako jedną linię JSON - `jump`, `set_multiplier`, `query` i `end` - i odpowiada na każde w wyjściu `--json`, pod `id`, z którym przyszło. Tak skrypt testowy steruje sesją w jej trakcie. Sesja kończy się na `end` albo gdy standardowe wejście się zamknie, chyba że program zamknie się wcześniej, a program wraca wtedy na prawdziwy zegar. Wymaga `--json` i zastępuje `--ticks`, `--set-after` oraz `--jump-after`."
             },
@@ -126,7 +126,7 @@
               "pl": "Uruchamia silnik WWW - przeglądarkę programu na Chromium albo Electronie lub silnik wewnątrz programu - bez spowalniania timerów w ukrytych oknach, więc zminimalizowane okno trzyma tempo sesji. Program pracuje wtedy w ukryciu tak samo intensywnie jak na wierzchu. Program uruchomiony z `--elevated-embedded` tego nie dostaje."
             },
             {
-              "flag": "--no-gecko-sandbox", "unreleased": true,
+              "flag": "--no-gecko-sandbox",
               "en": "Starts an application on Mozilla's Gecko engine, such as Firefox, without the Gecko sandbox, so the processes its pages run in join the session and see its date. Without it they run in that sandbox on the real date. The application then runs without that protection until it closes, so open only pages you trust in it.",
               "pl": "Uruchamia program na silniku Gecko Mozilli, np. Firefoksa, bez piaskownicy Gecko, więc procesy, w których działają jego strony, dołączają do sesji i widzą jej datę. Bez tej opcji działają w tej piaskownicy na prawdziwej dacie. Program działa wtedy bez tej ochrony aż do zamknięcia, więc otwieraj w nim tylko zaufane strony."
             }
