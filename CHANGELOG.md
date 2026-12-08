@@ -6,6 +6,8 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
 ### Added
 
 - **The web pages of an application on Mozilla's Gecko engine can follow the session clock.** Gecko
@@ -75,62 +77,69 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Fixed
 
-- **A Gecko browser that drops administrator rights is no longer reported as a single-instance
-  application.** Some browsers on Mozilla's Gecko engine start through a launcher of their own, which,
-  started with administrator rights, has Windows start the browser again without them, where the
-  session cannot follow it. When Chrono Mock ran as administrator, the session ended with exit code 12
-  and the advice to close a copy that was not running. When Chrono Mock runs as administrator, finds
-  that launcher in the program and the application's arguments do not include `--no-deelevate`, it now
-  says this before the session starts (`session.gecko_restarts_without_admin`, also from `--dry-run`)
-  and gives it as the reason the application vanished (`target.restarted_without_admin`). Start Chrono
-  Mock without administrator rights, or add `--no-deelevate` to the application's arguments to keep the
-  browser in the session as administrator, and then open only pages you trust in it. Chrono Mock does
-  not add that option for you, because a browser that runs as administrator loses part of its
-  protection against the pages it opens.
-
-- **The web pages of an application that outlives the session go back to this machine's time zone
-  again.** Since 0.6.0-rc.1, the web engine inside such an application (WebView2) took the session's
-  time zone by the name of a real zone with the same offset, kept it, and gave it to its pages once the
-  session had let them go: a page of a session at +05:30 stayed on `Asia/Calcutta` until the application
-  closed, while the report said its pages were back on this machine's zone. When the session lets a
-  program go, Chrono Mock now tells its windows that the time changed, as Windows does when the clock
-  is set, so a program that worked its time zone out once works it out again, and the pages go back to
-  this machine's zone.
-- **An application installed with Squirrel.Windows runs under the session when you start it through
-  its starter.** Such an installer puts a starter beside `Update.exe` that only starts the newest
-  version of the application, kept in a folder named `app-<version>`, and closes. A session on the
-  starter reached only the starter: it is a 32-bit program, so a 64-bit application it started stayed
-  out of the session's reach, and an Electron application was started as a native program, so its
-  windows kept the real clock. The report said so, with a verdict of PARTIAL or exit code 12, but the
-  application could not be tested through the program its shortcut points to. The session now starts
-  the program the starter would start, in its place, with the same arguments and, unless you give a
-  working folder, in that program's folder, and the report says so (`session.squirrel_starter_skipped`).
-  The session runs at that program's bitness, the window picks its core by that program too, and an
-  Electron application takes the Chromium mode. `--dry-run` names the program it would start and checks
-  that Windows can start it, and its JSON carries it as `target.program`. The evidence file of
-  `--report` names that program and the folder it worked in. A version folder the installer has not
-  finished writing is passed over, as the starter passes it over.
-- **A window that a Chromium-based application opens after the session reached it now follows the
-  session clock.** Some browsers built on Chromium announce a new window to the session as content of
-  an unnamed kind while it is still being made a tab, and the session left such content alone. The
-  window then ran on the real clock: a window opened during the session went unmentioned in the report,
-  which still said the session covered the browser, and when the first window came only after the
-  session had reached the browser, on a slow start, the session ended with "no JS context could be
-  shimmed" (exit code 11). Such a window now gets the session clock before its own scripts run, and
-  the report counts it as a page. The DevTools window, announced the same way, keeps its own clock.
-- **A console program whose PE header lies past the first 4 KB of its file is no longer taken for a
-  hand-off.** A program that ends at once is told apart from a windowed application handing its work
-  to a copy that is already running by the kind of program its headers name, and the session read
-  only the first 4 KB of them. A console program whose header lies further in, which the format allows
-  and Windows runs, was reported as such a hand-off, with exit code 12 and
-  `target.single_instance_suspected`, though it had run under the session. The headers are now read as
-  far as Windows loaded them, so such a program gets the verdict of its session like any other, and the
-  report gives its own exit code beside it.
+- **An application whose libraries ask for the time while they load now shows the session's time
+  zone.** The C runtime reads the time zone the first time something asks for the local time and keeps
+  it, and the libraries an application loads start before the session reaches it. So a library that
+  asked for the time while it loaded left the application with your machine's zone and its daylight
+  saving rules for the session's date, while the report said `works`: a spreadsheet's `NOW()` under a
+  session at +05:00 in July showed +02:00. The session now has the shared C runtimes of Windows and
+  Visual C++ read the zone again before the application's own code runs, and the report says when it
+  could not (`session.c_runtime_zone_kept`). When the session ends while the application keeps running,
+  the runtimes read your
+  machine's zone again, so the application no longer shows the real time in the session's zone.
+- **Programs built on the ICU library now name a session time zone like +05:30.** Node.js, Deno, Bun
+  and many other programs look the system time zone up by its registry name, and the session zone's
+  own, "Chrono Session", is in no list they carry. At a whole-hour offset they name the zone
+  after the offset (`Etc/GMT-5`), but at an offset like +05:30, +05:45 or -09:30 they found nothing:
+  some showed the right time with no zone name, others showed the time in UTC, and the report did not
+  say so. At such an offset the session now gives the zone the registry name of a real Windows time
+  zone with that offset and no daylight saving time, India Standard Time for +05:30, which those
+  programs find (`Asia/Calcutta`). Only from the date that zone took the offset on, 15 October 1945
+  for India, because those programs read the zone's whole history and before that date would show the
+  offset it had then. At an offset no such zone has (-03:30, -13:00 and others) or before that date,
+  the zone keeps its own name and the report says those programs cannot name it, and which offset or
+  date to choose instead (`session.zone_unnamed`). The report also says when a jump takes the clock to
+  before that date (`session.jump_before_zone_name`). A .NET
+  program finds the borrowed name too, so at such an offset its `TimeZoneInfo.Local` is India Standard
+  Time and no longer "Chrono Session". When the session lets an application go while it keeps running,
+  Chrono Mock tells the application's windows that the time changed, as Windows does when the clock is
+  set, so a program that worked its time zone out once works it out again, and the pages of a web engine
+  inside it, such as WebView2, go back to this machine's zone.
+- **A `TZ` variable in your environment no longer replaces the session's time zone.** The programs that
+  read `TZ` (Python and other programs built on the C runtime, MSYS2, Node.js) take their time zone
+  from it before the one Windows gives, so with `TZ` set they showed its zone instead of the session's,
+  and the report did not say so. A session now leaves `TZ` out of the application's environment, and
+  the report says it did (`session.tz_variable_removed`, the value left out is on the error output).
+  Your own environment is
+  unchanged. A program built on the Rust `jiff` crate gets the session zone in `TZ`, as before.
+- **An application no longer crashes at start because Chrono Mock started it.** Chrono Mock starts the
+  application paused and adds its time library before the application's own code runs. Until now the
+  thread that added the library was the first thread to run, so Windows did the application's start-up
+  on that thread and not on the application's own main thread. Most programs do not notice, but a
+  program whose runtime keeps track of the thread that started it could crash right after it started,
+  in every session - measured with a Free Pascal application. Now the application's own main thread
+  does its start-up, waits before the first line of the program, and goes on once the time library is
+  in. Programs the application starts are started the same way, including one its caller asks for
+  paused and one started under a debugger. A debugger that asks for its program paused can resume it
+  at any time, and the program's own code still waits until the time library is in.
+- **An application that crashes during a session is said to have crashed.** A program stopped by an
+  error it did not handle ends with that error's code (an access violation ends with 0xC0000005). The
+  session then said `works` and that the application "closed itself" with that number, which read as a
+  session that went well. Now the report says the application crashed, and the new warning
+  `session.target_crashed` says so on the result screen of the window too, with the advice to start the
+  application once without Chrono Mock to see whether it crashes there as well. The verdict still speaks
+  of the clock the application read until it crashed. A windowed application that crashes right after
+  it starts is no longer reported as a suspected single-instance application: the reason is the new
+  `target.crashed`. The application's exit code is now on the report and on the result screen also when
+  it ended right after it started, and when it ended while a program it started kept the session going
+  until the session was stopped. The window now shows a crash's exit code with
+  its hexadecimal form, as the command line report does. Ctrl+C, a closed console and a negative number
+  a program returns itself (-1, -2) are not counted as a crash.
 - **A program can now end after returning from its entry point.** A program without a C runtime can
   end that way: returning ends the thread that returns, and Windows ends a process when its last
   thread ends. The session's own thread in the program kept such a process running, and the session
-  waited for it until it was stopped or ran out of `--timeout`: since 0.6.0-rc.1 for every such
-  program, and before that for one that had read the clock. The program now ends once all of its own
+  waited for it until it was stopped or ran out of `--timeout`, once such a
+  program had read the clock. The program now ends once all of its own
   threads are gone, with the code its main thread ended with, and the session ends as it always does,
   after the last process on its clock. Windows gives the code of the thread that ended last, so the two
   can differ for a program whose main thread ends before its other threads. When the session cannot
@@ -146,6 +155,113 @@ Notable changes to Chrono Mock, newest first. The format follows
   held thread may keep the program from loading anything or starting a thread. The error message now
   says that the program joined the session, that the thread did not end, and that the program was
   closed before it ran. Before, it said the session had not been loaded.
+- **A program the application starts no longer switches to the session's time halfway through its
+  run.** When Chrono Mock could not add its time library to such a program within 10 seconds, it let
+  the program run and reported it as running on the real time. The library could still arrive a moment
+  later and switch the program's clock to the session's while it ran. Now a library that arrives too
+  late steps back, and the program keeps the real time the report names.
+- **A windowed program that closes right after it starts is recognised even when Windows is slow to
+  finish closing it.** Chrono Mock watches the first 300 ms after it starts a windowed program. A
+  program gone by then is usually a second copy that passed its work to one already open, and the
+  session says so (exit code 12). On some machines Windows holds a closing program for up to a few
+  seconds after the program itself has finished - measured with a graphics driver - and such a program
+  was reported as one that ran. Now the time library notes when the program starts to close, and a
+  program that started to close inside those 300 ms counts as gone once it really is. Chrono Mock waits
+  up to 3 more seconds for that, and only for such a program.
+- **A console program whose PE header lies past the first 4 KB of its file is no longer taken for a
+  hand-off.** A program that ends at once is told apart from a windowed application handing its work
+  to a copy that is already running by the kind of program its headers name, and the session read
+  only the first 4 KB of them. A console program whose header lies further in, which the format allows
+  and Windows runs, was reported as such a hand-off, with exit code 12 and
+  `target.single_instance_suspected`, though it had run under the session. The headers are now read as
+  far as Windows loaded them, so such a program gets the verdict of its session like any other, and the
+  report gives its own exit code beside it.
+- **A program that passes its work to a copy already running is reported.** A program that allows only
+  one copy of itself, started in a session while another copy of it runs outside the session, can hand
+  its work to that copy and close. When it took more than a fraction of a second to do so, the session
+  ended with `works` and said nothing, while the work went on in the copy, on the real clock. Now, when
+  a windowed program closes on its own without ever showing a window and a copy of the same program file
+  runs outside the session, the session reports it: the verdict is `partial` (exit code 10) when anything
+  in the session read the fake clock, and `fails` (exit code 11) when nothing did, the reason is
+  `session.family_handed_to_copy`, the warning `session.handed_to_copy` says what to do, and the copies
+  are listed by name and process id - in the command line report under `copies:`, on the result screen
+  of the window, and in a new `session_verdict.copies_outside` field. A program that showed a window,
+  and a session you stopped yourself, are not reported this way. When the list of running programs
+  cannot be read, the new warning `session.copy_search_failed` says that the copies were not looked for.
+- **An application installed with Squirrel.Windows runs under the session when you start it through
+  its starter.** Such an installer puts a starter beside `Update.exe` that only starts the newest
+  version of the application, kept in a folder named `app-<version>`, and closes. A session on the
+  starter reached only the starter: it is a 32-bit program, so a 64-bit application it started stayed
+  out of the session's reach, and an Electron application was started as a native program, so its
+  windows kept the real clock. The report said so, with a verdict of PARTIAL or exit code 12, but the
+  application could not be tested through the program its shortcut points to. The session now starts
+  the program the starter would start, in its place, with the same arguments and, unless you give a
+  working folder, in that program's folder, and the report says so (`session.squirrel_starter_skipped`).
+  The session runs at that program's bitness, the window picks its core by that program too, and an
+  Electron application takes the Chromium mode. `--dry-run` names the program it would start and checks
+  that Windows can start it, and its JSON carries it as `target.program`. The evidence file of
+  `--report` names that program and the folder it worked in. A version folder the installer has not
+  finished writing is passed over, as the starter passes it over.
+- **A Gecko browser that drops administrator rights is no longer reported as a single-instance
+  application.** Some browsers on Mozilla's Gecko engine start through a launcher of their own, which,
+  started with administrator rights, has Windows start the browser again without them, where the
+  session cannot follow it. When Chrono Mock ran as administrator, the session ended with exit code 12
+  and the advice to close a copy that was not running. When Chrono Mock runs as administrator, finds
+  that launcher in the program and the application's arguments do not include `--no-deelevate`, it now
+  says this before the session starts (`session.gecko_restarts_without_admin`, also from `--dry-run`)
+  and gives it as the reason the application vanished (`target.restarted_without_admin`). Start Chrono
+  Mock without administrator rights, or add `--no-deelevate` to the application's arguments to keep the
+  browser in the session as administrator, and then open only pages you trust in it. Chrono Mock does
+  not add that option for you, because a browser that runs as administrator loses part of its
+  protection against the pages it opens.
+- **An installed Chromium browser runs in Chromium mode.** A browser built on Chromium and installed on
+  Windows keeps the engine in a folder named after its version, beside its program. Chrono Mock looked
+  for the engine only beside the program, so it started such a browser in a native session: the browser
+  left the session within seconds and went on on the real clock, while the report said `works`. The
+  command line and the window now also look in that folder and start the browser in Chromium mode,
+  without the first-run windows its fresh session profile would otherwise open in front of the page
+  every time (`--no-first-run`). An Electron application is not given that switch.
+- **An Electron application that keeps its engine in a folder beside its program runs in Chromium mode.**
+  Some Electron applications keep the engine and the application itself in a folder beside their
+  program, named after the build, and the program beside that folder is the engine. Chrono Mock looked
+  for the engine only beside the program and in a folder named after a version, so it started such an
+  application in a native session, which does not reach the application's windows: their pages ran on
+  the real clock. The command line and the window now recognise that layout and start such an
+  application in Chromium mode. As with every Electron application in that mode, its main process stays
+  on the real clock, and the report says so. A starter that keeps the application in a versioned folder
+  with a program of its own there is still started natively, and the session follows the application it
+  starts.
+- **A window that opens during a Chromium session before its first page loads is put on the session
+  clock.** The session
+  holds each new page for a moment, so the fake clock is in before the page's own scripts run. A window
+  that opened after the session had started, before its first page was loaded, could answer nothing while
+  it was held. The session waited ten seconds for an answer, then gave the page up: it ran on the real
+  clock, and an application whose only window opened that way ended with `fails` (exit code 11) and no
+  page reached. The session now lets such a page go on as soon as the fake clock is on its way to it,
+  and the page runs on the session clock from its first line.
+- **A new window of a Chromium-based browser, announced before it becomes a tab, now follows the
+  session clock.** Some browsers built on Chromium announce a new window to the session as content of
+  an unnamed kind while it is still being made a tab, and the session left such content alone. The
+  window then ran on the real clock: a window opened during the session went unmentioned in the report,
+  which still said the session covered the browser, and when the first window came only after the
+  session had reached the browser, on a slow start, the session ended with "no JS context could be
+  shimmed" (exit code 11). Such a window now gets the session clock before its own scripts run, and
+  the report counts it as a page. The DevTools window, announced the same way, keeps its own clock.
+- **A page that registers a service worker no longer holds a Chromium session for twenty seconds.** The
+  browser announces such a worker twice, once for itself and once for the page, and keeps it waiting
+  until both announcements are answered. The session answered the first and waited for the worker until
+  its time ran out, then did the same with the second: the session stood still for about twenty seconds,
+  the worker ran on the real clock, and the result was `partial`. The second announcement is now released
+  at once, and the worker runs on the session clock from its first line. The new tab page of an installed
+  Chromium browser registers such a worker, so sessions with one often ran into this.
+- **A Chromium session removes its browser profile after a handover too.** When the program the session
+  started handed the application to another process and ended - a launcher, or an installed Chromium
+  browser, which does that as it starts - the end of the session waited for the program it had started,
+  which had already ended, and removed the temporary profile while the browser was still closing. The
+  profile was then left behind until the next session removed it, and the report said so
+  (`cleanup.chromium_profile_left`). The end of a session now waits for every process of the browser,
+  and when one of them cannot be confirmed to have closed, the report says so in a new residue key,
+  `cleanup.chromium_process_left`, even if the profile was removed.
 - **A page that an application with an embedded web engine opens during the session no longer risks
   staying on the real clock.** Before the session gives a page its clock, it asks the page which clock
   it already reads, so that a page the session already covers through the application itself does not
@@ -163,92 +279,6 @@ Notable changes to Chrono Mock, newest first. The format follows
   keeps on the session's time, and was left on the real clock. A page already on the session's time in
   a session that runs fast could be taken for one on the real clock, and got the session's time a
   second time. The answer is now compared with the whole stretch between the question and the answer.
-
-## [0.6.0-rc.1] - 2026-11-13
-
-### Fixed
-
-- **An application whose libraries ask for the time while they load now shows the session's time
-  zone.** The C runtime reads the time zone the first time something asks for the local time and keeps
-  it, and the libraries an application loads start before the session reaches it. So a library that
-  asked for the time while it loaded left the application with your machine's zone and its daylight
-  saving rules for the session's date, while the report said `works`: a spreadsheet's `NOW()` under a
-  session at +05:00 in July showed +02:00. The session now has the shared C runtimes of Windows and
-  Visual C++ read the zone again before the application's own code runs, and the report says when it
-  could not. When the session ends while the application keeps running, the runtimes read your
-  machine's zone again, so the application no longer shows the real time in the session's zone.
-- **Programs built on the ICU library now name a session time zone like +05:30.** Node.js, Deno, Bun
-  and many other programs look the system time zone up by its registry name, and the session zone's
-  own, "Chrono Session", is in no list they carry. At a whole-hour offset they name the zone
-  after the offset (`Etc/GMT-5`), but at an offset like +05:30, +05:45 or -09:30 they found nothing:
-  some showed the right time with no zone name, others showed the time in UTC, and the report did not
-  say so. At such an offset the session now gives the zone the registry name of a real Windows time
-  zone with that offset and no daylight saving time, India Standard Time for +05:30, which those
-  programs find (`Asia/Calcutta`). Only from the date that zone took the offset on, 15 October 1945
-  for India, because those programs read the zone's whole history and before that date would show the
-  offset it had then. At an offset no such zone has (-03:30, -13:00 and others) or before that date,
-  the zone keeps its own name and the report says those programs cannot name it, and which offset or
-  date to choose instead. The report also says when a jump takes the clock to before that date. A .NET
-  program finds the borrowed name too, so at such an offset its `TimeZoneInfo.Local` is India Standard
-  Time and no longer "Chrono Session".
-- **A `TZ` variable in your environment no longer replaces the session's time zone.** The programs that
-  read `TZ` (Python and other programs built on the C runtime, MSYS2, Node.js) take their time zone
-  from it before the one Windows gives, so with `TZ` set they showed its zone instead of the session's,
-  and the report did not say so. A session now leaves `TZ` out of the application's environment, and
-  the report says it did (the value left out is on the error output). Your own environment is
-  unchanged. A program built on the Rust `jiff` crate gets the session zone in `TZ`, as before.
-- **An application no longer crashes at start because Chrono Mock started it.** Chrono Mock starts the
-  application paused and adds its time library before the application's own code runs. Until now the
-  thread that added the library was the first thread to run, so Windows did the application's start-up
-  on that thread and not on the application's own main thread. Most programs do not notice, but a
-  program whose runtime keeps track of the thread that started it could crash right after it started,
-  in every session - measured with a Free Pascal application. Now the application's own main thread
-  does its start-up, waits before the first line of the program, and goes on once the time library is
-  in. Programs the application starts are started the same way, including one its caller asks for
-  paused and one started under a debugger. A debugger that asks for its program paused can resume it
-  at any time, and the program's own code still waits until the time library is in.
-- **A windowed program that closes right after it starts is recognised even when Windows is slow to
-  finish closing it.** Chrono Mock watches the first 300 ms after it starts a windowed program. A
-  program gone by then is usually a second copy that passed its work to one already open, and the
-  session says so (exit code 12). On some machines Windows holds a closing program for up to a few
-  seconds after the program itself has finished - measured with a graphics driver - and such a program
-  was reported as one that ran. Now the time library notes when the program starts to close, and a
-  program that started to close inside those 300 ms counts as gone once it really is. Chrono Mock waits
-  up to 3 more seconds for that, and only for such a program.
-- **A program the application starts no longer switches to the session's time halfway through its
-  run.** When Chrono Mock could not add its time library to such a program within 10 seconds, it let
-  the program run and reported it as running on the real time. The library could still arrive a moment
-  later and switch the program's clock to the session's while it ran. Now a library that arrives too
-  late steps back, and the program keeps the real time the report names.
-- **An application that crashes during a session is said to have crashed.** A program stopped by an
-  error it did not handle ends with that error's code (an access violation ends with 0xC0000005). The
-  session then said `works` and that the application "closed itself" with that number, which read as a
-  session that went well. Now the report says the application crashed, and the new warning
-  `session.target_crashed` says so on the result screen of the window too, with the advice to start the
-  application once without Chrono Mock to see whether it crashes there as well. The verdict still speaks
-  of the clock the application read until it crashed. A windowed application that crashes right after
-  it starts is no longer reported as a suspected single-instance application: the reason is the new
-  `target.crashed`. The application's exit code is now on the report and on the result screen also when
-  it ended right after it started, and when it ended while a program it started kept the session going
-  until the session was stopped. The window now shows a crash's exit code with
-  its hexadecimal form, as the command line report does. Ctrl+C, a closed console and a negative number
-  a program returns itself (-1, -2) are not counted as a crash.
-- **A program that passes its work to a copy already running is reported.** A program that allows only
-  one copy of itself, started in a session while another copy of it runs outside the session, can hand
-  its work to that copy and close. When it took more than a fraction of a second to do so, the session
-  ended with `works` and said nothing, while the work went on in the copy, on the real clock. Now, when
-  a windowed program closes on its own without ever showing a window and a copy of the same program file
-  runs outside the session, the session reports it: the verdict is `partial` (exit code 10) when anything
-  in the session read the fake clock, and `fails` (exit code 11) when nothing did, the reason is
-  `session.family_handed_to_copy`, the warning `session.handed_to_copy` says what to do, and the copies
-  are listed by name and process id - in the command line report under `copies:`, on the result screen
-  of the window, and in a new `session_verdict.copies_outside` field. A program that showed a window,
-  and a session you stopped yourself, are not reported this way. When the list of running programs
-  cannot be read, the new warning `session.copy_search_failed` says that the copies were not looked for.
-- **A long program name no longer hides the process id on the result screen.** The lists of programs on
-  the result screen of the window - the ones the session went on for, the ones that could not be ended
-  and the copies outside the session - cut a row too long for the screen at its end, which is where
-  the process id stands. A long row now takes a second line instead.
 - **`chrono` started through a symbolic link finds its own files.** Started through a link in another
   folder - one made with `mklink`, or the one WinGet makes for a portable package when its manifest lets
   it - `chrono` looked for the hook, the calendars, the presets and the licence files beside the link and
@@ -260,51 +290,20 @@ Notable changes to Chrono Mock, newest first. The format follows
   showed nothing and `chrono calc --help > usage.txt` wrote an empty file. The usage you ask for now goes
   to standard output, still with exit code 0. The usage printed under a refused command line stays on
   standard error, and standard output stays empty then.
-- **An installed Chromium browser runs in Chromium mode.** A browser built on Chromium and installed on
-  Windows keeps the engine in a folder named after its version, beside its program. Chrono Mock looked
-  for the engine only beside the program, so it started such a browser in a native session: the browser
-  left the session within seconds and went on on the real clock, while the report said `works`. The
-  command line and the window now also look in that folder and start the browser in Chromium mode,
-  without the first-run windows its fresh session profile would otherwise open in front of the page
-  every time (`--no-first-run`). An Electron application is not given that switch.
-- **A Chromium session removes its browser profile after a handover too.** When the program the session
-  started handed the application to another process and ended - a launcher, or an installed Chromium
-  browser, which does that as it starts - the end of the session waited for the program it had started,
-  which had already ended, and removed the temporary profile while the browser was still closing. The
-  profile was then left behind until the next session removed it, and the report said so
-  (`cleanup.chromium_profile_left`). The end of a session now waits for every process of the browser,
-  and when one of them cannot be confirmed to have closed, the report says so in a new residue key,
-  `cleanup.chromium_process_left`, even if the profile was removed.
-- **A page that registers a service worker no longer holds a Chromium session for twenty seconds.** The
-  browser announces such a worker twice, once for itself and once for the page, and keeps it waiting
-  until both announcements are answered. The session answered the first and waited for the worker until
-  its time ran out, then did the same with the second: the session stood still for about twenty seconds,
-  the worker ran on the real clock, and the result was `partial`. The second announcement is now released
-  at once, and the worker runs on the session clock from its first line. The new tab page of an installed
-  Chromium browser registers such a worker, so sessions with one often ran into this.
-- **A window that opens after a Chromium session started is put on the session clock.** The session
-  holds each new page for a moment, so the fake clock is in before the page's own scripts run. A window
-  that opened after the session had started, before its first page was loaded, could answer nothing while
-  it was held. The session waited ten seconds for an answer, then gave the page up: it ran on the real
-  clock, and an application whose only window opened that way ended with `fails` (exit code 11) and no
-  page reached. The session now lets such a page go on as soon as the fake clock is on its way to it,
-  and the page runs on the session clock from its first line.
-- **An Electron application that keeps its engine in a folder beside its program runs in Chromium mode.**
-  Some Electron applications keep the engine and the application itself in a folder beside their
-  program, named after the build, and the program beside that folder is the engine. Chrono Mock looked
-  for the engine only beside the program and in a folder named after a version, so it started such an
-  application in a native session, which does not reach the application's windows: their pages ran on
-  the real clock. The command line and the window now recognise that layout and start such an
-  application in Chromium mode. As with every Electron application in that mode, its main process stays
-  on the real clock, and the report says so. A starter that keeps the application in a versioned folder
-  with a program of its own there is still started natively, and the session follows the application it
-  starts.
+- **A long program name no longer hides the process id on the result screen.** The lists of programs on
+  the result screen of the window - the ones the session went on for, the ones that could not be ended
+  and the copies outside the session - cut a row too long for the screen at its end, which is where
+  the process id stands. A long row now takes a second line instead.
 
 ### Security
 
 - **The window package carries .NET 10.0.15.** It is the .NET security release of 2026-11-10, and the
   window, which brings its own runtime, bundles it in place of 10.0.14. The command line does not run on
   .NET and is unchanged.
+- **Chrono Mock is built with serde_json 1.0.157.** It fixes two advisories in that JSON library,
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650. Both concern a part of the library Chrono Mock does not
+  build, so Chrono Mock was not affected, but a scanner that reads the software bill of materials of
+  0.5.0 names them.
 
 ## [0.5.0] - 2026-10-28
 
@@ -2244,7 +2243,7 @@ listing everything as "added", here is where to find out what it does:
 
 From the next release onwards this file records what changed.
 
-[0.6.0-rc.1]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.0-rc.1
+[0.6.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.0
 [0.5.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.5.0
 [0.4.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.4.0
 [0.3.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.3.0

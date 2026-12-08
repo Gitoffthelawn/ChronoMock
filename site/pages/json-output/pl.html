@@ -28,7 +28,7 @@
   <li><strong>Pola oznaczonego <em>W następnym wydaniu</em></strong> jeszcze nie ma w ostatnim
     wydaniu, przyjdzie z następnym.</li>
   <li><strong><a href="/pl/dokumentacja/paczki/">Paczki</a> dla Pythona, Node i Rusta dają te same
-    dokumenty</strong>{{next_release}}, bez folderu: ich scenariusze i kalendarze są wbudowane, więc
+    dokumenty</strong>, bez folderu: ich scenariusze i kalendarze są wbudowane, więc
     <code>dir</code> to null. Żądanie, którego odmawiają, to dokument <code>chronomock.error/1</code>,
     z kluczem <code>key</code>, którym może się kierować program, i opisem <code>message</code> dla
     człowieka. Python i Node zgłaszają go jako wyjątek <code>ChronomockError</code>.</li>
@@ -332,7 +332,7 @@
 <tr><td><code>target.state</code></td><td><code>found</code>; <code>not_a_program</code>, czyli
   plik, którego Windows nie uruchomi; <code>missing</code>; albo <code>unchecked</code>, czyli
   sama nazwa, którą tryb Chromium szuka w <code>PATH</code> sam.</td></tr>
-<tr><td><code>target.program</code>{{next_release}}</td><td>Dla programu startowego, który
+<tr><td><code>target.program</code></td><td>Dla programu startowego, który
   instalator kładzie obok <code>Update.exe</code>: program, który sesja uruchomiłaby w jego
   miejsce. W innych przypadkach null.</td></tr>
 <tr><td><code>target.args</code></td><td>Argumenty z <code>--args</code>.</td></tr>
@@ -371,7 +371,7 @@
   <code>[takt, tempo]</code> albo null.</td></tr>
 <tr><td><code>session.jump_after</code></td><td><code>--jump-after</code> jako
   <code>[takt, chwila]</code> albo null.</td></tr>
-<tr><td><code>session.commands</code>{{next_release}}</td><td>Czy podano <code>--commands</code>:
+<tr><td><code>session.commands</code></td><td>Czy podano <code>--commands</code>:
   sesja brałaby polecenia ze standardowego wejścia.</td></tr>
 <tr><td><code>session.force</code></td><td>Czy podano <code>--force</code>.</td></tr>
 <tr><td><code>session.embedded</code></td><td>Czy sesja spróbuje dosięgnąć stron WWW wewnątrz
@@ -382,7 +382,7 @@
   niego wartość w rejestrze, albo null.</td></tr>
 <tr><td><code>session.keep_background_timers</code></td><td>Czy podano
   <code>--keep-background-timers</code>.</td></tr>
-<tr><td><code>session.gecko_sandbox</code>{{next_release}}</td><td>Czy piaskownica Gecko zostałaby
+<tr><td><code>session.gecko_sandbox</code></td><td>Czy piaskownica Gecko zostałaby
   włączona: <code>false</code> z <code>--no-gecko-sandbox</code>.</td></tr>
 <tr><td><code>session.report</code></td><td>Plik <code>--report</code> albo null.</td></tr>
 <tr><td><code>warnings</code></td><td>O czym sesja ostrzegłaby przed startem, jako klucze, które
@@ -397,7 +397,7 @@
   jest, i <code>v</code>, wersję wierszy. Krótka sesja wygląda tak, ze skróconą listą zegarów:
 </p>
 <pre class="term"><span class="p">chrono</span> run C:\apps\test.exe --at 2038-01-19T03:14:07 --zone +00:00 --ticks 2 --json
-{"type":"ready","v":1,"protocol":1,"core_version":"0.6.0-rc.1","bitness":"x64","capabilities":[]}
+{"type":"ready","v":1,"protocol":1,"core_version":"0.6.0","bitness":"x64","capabilities":[]}
 {"type":"coverage","v":1,"pid":71984,"kind":"process","covered":[{"channel":"GetSystemTimeAsFileTime","calls":1},...],"observed":[...],"uncovered":[],"unobserved":[],"installed_late":[],"warning_keys":[]}
 {"type":"verdict","v":1,"id":1,"verdict":"works","refuse_start":false,"reason_key":"coverage.time_channels_covered"}
 {"type":"state","v":1,"fake":{"wall":"2038-01-19T03:14:08","zone_bias_min":0},"real":{"wall":"2026-11-24T13:51:09","zone_bias_min":0},"multiplier":1,"elapsed_fake_ms":1563,"elapsed_real_ms":1563}
@@ -423,7 +423,7 @@
   <code>family_search_incomplete</code></td></tr>
 <tr data-event="ack"><td><code>ack</code></td><td>Zmiana tempa albo skok z
   <code>--set-after</code> lub <code>--jump-after</code> zostały wykonane albo polecenie ze
-  standardowego wejścia przy <code>--commands</code> zostało wykonane{{next_release}}.
+  standardowego wejścia przy <code>--commands</code> zostało wykonane.
   <code>id</code> to id tego polecenia.</td><td class="keys"><code>id</code></td></tr>
 <tr data-event="state"><td><code>state</code></td><td>Mniej więcej co sekundę: zegar sesji i
   prawdziwy obok siebie.</td><td class="keys"><code>fake</code>, <code>real</code>,
@@ -443,7 +443,7 @@
   samo.</td><td class="keys"><code>verdict</code>, <code>reason_key</code>,
   <code>process_count</code>, <code>warning_keys</code>, <code>uncovered_children</code>,
   <code>uncovered_children_total</code>, <code>context_count</code>, <code>engines</code>,
-  <code>followed</code>, <code>copies_outside</code>{{next_release}}, <code>host_slept_ms</code>,
+  <code>followed</code>, <code>copies_outside</code>, <code>host_slept_ms</code>,
   <code>browser</code></td></tr>
 <tr data-event="ended"><td><code>ended</code></td><td>Ostatni: sesja się
   skończyła.</td><td class="keys"><code>clean</code>, <code>residue_keys</code>,

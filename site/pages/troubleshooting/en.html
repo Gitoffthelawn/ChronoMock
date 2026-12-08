@@ -43,7 +43,8 @@
     (<code>session.already_active</code>). One session runs at a time, so end the other one first,
     in the other window or the other <code>chrono run</code>.</li>
   <li><strong>The file is not a program Chrono Mock can start.</strong> It takes a
-    <code>.exe</code>. Packaged Store applications (UWP and MSIX) are not supported.
+    <code>.exe</code>. UWP apps from the Store are not supported. Desktop applications from the
+    Microsoft Store (MSIX) can be tested from the command line, as an experiment.
     <code>chrono run</code> with <a href="/cli-reference/#run-dry-run"><code>--dry-run</code></a>
     checks the file without starting anything.</li>
 </ul>
@@ -56,7 +57,7 @@
 </p>
 <ul>
   <li><strong>A copy of it was already running</strong>
-    (<code>target.single_instance_suspected</code>, <code>session.handed_to_copy</code>{{next_release}}).
+    (<code>target.single_instance_suspected</code>, <code>session.handed_to_copy</code>).
     Many applications allow one copy only: a second start hands its work to the first and closes,
     and that copy runs on the real clock. Close every copy, also one that has only an icon by the
     clock or shows only in Task Manager, and start the session again.</li>
@@ -64,11 +65,11 @@
     (<code>target.handed_off_uncovered</code>), usually one of the other bitness, and that program
     runs on the real clock. When you know which program it starts, start that one instead.</li>
   <li><strong>It crashed</strong> (<code>target.crashed</code>,
-    <code>session.target_crashed</code>){{next_release}}. Start it once without Chrono Mock to see
+    <code>session.target_crashed</code>). Start it once without Chrono Mock to see
     whether it crashes there too. When it crashes only in a session, <a href="#report">report
     it</a>.</li>
   <li><strong>A Gecko application, with Chrono Mock running as administrator</strong>
-    (<code>target.restarted_without_admin</code>){{next_release}}: see
+    (<code>target.restarted_without_admin</code>): see
     <a href="#administrator">Running as administrator</a>.</li>
 </ul>
 <p>
@@ -132,7 +133,7 @@
     (<code>embedded.elevated_host</code>): see <a href="#administrator">Running as
     administrator</a>.</li>
   <li><strong>An application on Mozilla's Gecko engine, such as Firefox</strong>
-    (<code>session.gecko_pages_sandboxed</code>){{next_release}}. It runs its pages in processes
+    (<code>session.gecko_pages_sandboxed</code>). It runs its pages in processes
     inside the Gecko sandbox, which the session cannot enter. Tick
     <a href="/docs/run-an-app/#gecko"><strong>Switch off the Gecko sandbox</strong></a>, or add
     <code>--no-gecko-sandbox</code>. The application then runs without that protection until it
@@ -158,7 +159,7 @@
     one value to the machine's registry for the session and removes it at the end. While the
     application runs, any program on this computer can reach its pages.</li>
   <li><strong>A Gecko application</strong>
-    (<code class="long">session.gecko_restarts_without_admin</code>){{next_release}}. Started as administrator,
+    (<code class="long">session.gecko_restarts_without_admin</code>). Started as administrator,
     it starts itself again without those rights, where the session cannot follow it, so it runs on
     the real clock. Chrono Mock says so before the session starts. Start Chrono Mock without
     administrator rights. When the application has to run as administrator, add
@@ -218,13 +219,13 @@
 <h2 id="time-zone">Times are off by the time zone</h2>
 <ul>
   <li><strong>A Node.js, Deno or Bun program shows no time zone name, or shows UTC</strong>
-    (<code>session.zone_unnamed</code>){{next_release}}. Programs built on ICU cannot name some
+    (<code>session.zone_unnamed</code>). Programs built on ICU cannot name some
     offsets on some dates. Choose a whole-hour offset from -12:00 to +14:00, or the offset of a
     real Windows time zone without daylight saving time, with the session starting on or after the
     date that zone took it.</li>
   <li><strong>A page, or a library of the application, may have read this computer's time zone
     instead of the session's</strong> (<code>chromium.zone_is_host</code>,
-    <code>embedded.zone_is_host</code>, <code>session.c_runtime_zone_kept</code>{{next_release}}).
+    <code>embedded.zone_is_host</code>, <code>session.c_runtime_zone_kept</code>).
     The moment it shows is the session's, but the local time can be off by the difference between
     the two zones.</li>
 </ul>
@@ -246,7 +247,7 @@
     <ul>
       <li>a temporary Chromium profile (<code>cleanup.chromium_profile_left</code>): delete it
         from your temp folder,</li>
-      <li>the browser the session started (<code>cleanup.chromium_process_left</code>){{next_release}}:
+      <li>the browser the session started (<code>cleanup.chromium_process_left</code>):
         when it still runs, end it in Task Manager,</li>
       <li>a WebView2 option in the machine's registry (<code>embedded.policy_value_left</code>,
         <code>embedded.policy_value_stale</code>), which keeps a debugging port open for the

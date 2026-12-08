@@ -29,7 +29,7 @@
   <li><strong>A field marked <em>In the next release</em></strong> is not in the latest release
     yet and comes with the next one.</li>
   <li><strong>The <a href="/docs/packages/">packages</a> for Python, Node and Rust give the same
-    documents</strong>{{next_release}}, without a folder: their presets and calendars are built in,
+    documents</strong>, without a folder: their presets and calendars are built in,
     so <code>dir</code> is null. A request they refuse is the document
     <code>chronomock.error/1</code>, with a <code>key</code> a program can match on and a
     <code>message</code> for a person. Python and Node raise it as <code>ChronomockError</code>.</li>
@@ -332,7 +332,7 @@
 <tr><td><code>target.state</code></td><td><code>found</code>; <code>not_a_program</code>, a file
   Windows would not start; <code>missing</code>; or <code>unchecked</code>, a bare name that the
   Chromium mode looks up on the <code>PATH</code> itself.</td></tr>
-<tr><td><code>target.program</code>{{next_release}}</td><td>For the starter an installer puts
+<tr><td><code>target.program</code></td><td>For the starter an installer puts
   beside <code>Update.exe</code>, the program the session would start in its place. Null
   otherwise.</td></tr>
 <tr><td><code>target.args</code></td><td>The arguments, from <code>--args</code>.</td></tr>
@@ -373,7 +373,7 @@
   <code>[tick, speed]</code>, or null.</td></tr>
 <tr><td><code>session.jump_after</code></td><td><code>--jump-after</code> as
   <code>[tick, moment]</code>, or null.</td></tr>
-<tr><td><code>session.commands</code>{{next_release}}</td><td>Whether <code>--commands</code> was
+<tr><td><code>session.commands</code></td><td>Whether <code>--commands</code> was
   given: the session would take its commands from standard input.</td></tr>
 <tr><td><code>session.force</code></td><td>Whether <code>--force</code> was given.</td></tr>
 <tr><td><code>session.embedded</code></td><td>Whether the session would try to reach the web
@@ -384,7 +384,7 @@
   registry value under for it, or null.</td></tr>
 <tr><td><code>session.keep_background_timers</code></td><td>Whether
   <code>--keep-background-timers</code> was given.</td></tr>
-<tr><td><code>session.gecko_sandbox</code>{{next_release}}</td><td>Whether the Gecko sandbox would
+<tr><td><code>session.gecko_sandbox</code></td><td>Whether the Gecko sandbox would
   stay on: <code>false</code> with <code>--no-gecko-sandbox</code>.</td></tr>
 <tr><td><code>session.report</code></td><td>The <code>--report</code> file, or null.</td></tr>
 <tr><td><code>warnings</code></td><td>What the session would warn about before it starts, as the
@@ -400,7 +400,7 @@
   list of clocks cut short:
 </p>
 <pre class="term"><span class="p">chrono</span> run C:\apps\test.exe --at 2038-01-19T03:14:07 --zone +00:00 --ticks 2 --json
-{"type":"ready","v":1,"protocol":1,"core_version":"0.6.0-rc.1","bitness":"x64","capabilities":[]}
+{"type":"ready","v":1,"protocol":1,"core_version":"0.6.0","bitness":"x64","capabilities":[]}
 {"type":"coverage","v":1,"pid":71984,"kind":"process","covered":[{"channel":"GetSystemTimeAsFileTime","calls":1},...],"observed":[...],"uncovered":[],"unobserved":[],"installed_late":[],"warning_keys":[]}
 {"type":"verdict","v":1,"id":1,"verdict":"works","refuse_start":false,"reason_key":"coverage.time_channels_covered"}
 {"type":"state","v":1,"fake":{"wall":"2038-01-19T03:14:08","zone_bias_min":0},"real":{"wall":"2026-11-24T13:51:09","zone_bias_min":0},"multiplier":1,"elapsed_fake_ms":1563,"elapsed_real_ms":1563}
@@ -426,7 +426,7 @@
   <code>left_running</code>, <code>family_search_incomplete</code></td></tr>
 <tr data-event="ack"><td><code>ack</code></td><td>A change of speed or a jump from
   <code>--set-after</code> or <code>--jump-after</code> was made, or a command from standard input
-  under <code>--commands</code> was carried out{{next_release}}. <code>id</code> is the command's
+  under <code>--commands</code> was carried out. <code>id</code> is the command's
   own.</td><td class="keys"><code>id</code></td></tr>
 <tr data-event="state"><td><code>state</code></td><td>About once a second: the session's clock
   and the real one side by side.</td><td class="keys"><code>fake</code>, <code>real</code>,
@@ -446,7 +446,7 @@
   same.</td><td class="keys"><code>verdict</code>, <code>reason_key</code>,
   <code>process_count</code>, <code>warning_keys</code>, <code>uncovered_children</code>,
   <code>uncovered_children_total</code>, <code>context_count</code>, <code>engines</code>,
-  <code>followed</code>, <code>copies_outside</code>{{next_release}}, <code>host_slept_ms</code>,
+  <code>followed</code>, <code>copies_outside</code>, <code>host_slept_ms</code>,
   <code>browser</code></td></tr>
 <tr data-event="ended"><td><code>ended</code></td><td>Last: the session is over.</td><td class="keys"><code>clean</code>,
   <code>residue_keys</code>, <code>target_exit_code</code>, <code>elapsed_real_ms</code>,

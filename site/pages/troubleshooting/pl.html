@@ -43,7 +43,8 @@
     (<code>session.already_active</code>). Naraz działa jedna sesja, więc najpierw zakończ tamtą,
     w drugim oknie albo w drugim <code>chrono run</code>.</li>
   <li><strong>Plik nie jest programem, który Chrono Mock umie uruchomić.</strong> Chrono Mock
-    przyjmuje plik <code>.exe</code>. Programy ze Sklepu w paczkach UWP i MSIX nie są obsługiwane.
+    przyjmuje plik <code>.exe</code>. Aplikacje UWP ze Sklepu nie są obsługiwane. Programy desktopowe
+    ze Sklepu Microsoft (MSIX) można testować z wiersza poleceń, eksperymentalnie.
     <code>chrono run</code> z <a href="/pl/dokumentacja-cli/#run-dry-run"><code>--dry-run</code></a>
     sprawdza plik, niczego nie uruchamiając.</li>
 </ul>
@@ -56,7 +57,7 @@
 </p>
 <ul>
   <li><strong>Działała już jego kopia</strong>
-    (<code>target.single_instance_suspected</code>, <code>session.handed_to_copy</code>{{next_release}}).
+    (<code>target.single_instance_suspected</code>, <code>session.handed_to_copy</code>).
     Wiele programów pozwala na jedną kopię: drugie uruchomienie oddaje pracę pierwszej i się
     zamyka, a tamta kopia działa na prawdziwym zegarze. Zamknij każdą kopię, także taką, która ma
     tylko ikonę przy zegarze albo widać ją tylko w Menedżerze zadań, i uruchom sesję jeszcze
@@ -65,10 +66,10 @@
     (<code>target.handed_off_uncovered</code>), zwykle program drugiej bitowości, który działa na
     prawdziwym zegarze. Gdy wiesz, jaki program uruchamia, uruchom w sesji od razu jego.</li>
   <li><strong>Uległ awarii</strong> (<code>target.crashed</code>,
-    <code>session.target_crashed</code>){{next_release}}. Uruchom go raz bez Chrono Mock i
+    <code>session.target_crashed</code>). Uruchom go raz bez Chrono Mock i
     sprawdź, czy tam też pada. Gdy pada tylko w sesji, <a href="#zgloszenie">zgłoś to</a>.</li>
   <li><strong>Program na silniku Gecko, gdy Chrono Mock działa jako administrator</strong>
-    (<code>target.restarted_without_admin</code>){{next_release}}: patrz
+    (<code>target.restarted_without_admin</code>): patrz
     <a href="#administrator">Praca jako administrator</a>.</li>
 </ul>
 <p>
@@ -131,7 +132,7 @@
   <li><strong>Program działa jako administrator</strong> (<code>embedded.elevated_host</code>):
     patrz <a href="#administrator">Praca jako administrator</a>.</li>
   <li><strong>Program na silniku Gecko Mozilli, np. Firefox</strong>
-    (<code>session.gecko_pages_sandboxed</code>){{next_release}}. Swoje strony uruchamia w
+    (<code>session.gecko_pages_sandboxed</code>). Swoje strony uruchamia w
     procesach wewnątrz piaskownicy Gecko, do której sesja nie wchodzi. Zaznacz
     <a href="/pl/dokumentacja/uruchamianie-aplikacji/#gecko"><strong>Switch off the Gecko
     sandbox</strong></a> albo dodaj <code>--no-gecko-sandbox</code>. Program działa wtedy bez tej
@@ -158,7 +159,7 @@
     komputera i usuwa ją na końcu. Dopóki program działa, każdy program na tym komputerze może
     dotrzeć do jego stron.</li>
   <li><strong>Program na silniku Gecko</strong>
-    (<code class="long">session.gecko_restarts_without_admin</code>){{next_release}}. Uruchomiony jako
+    (<code class="long">session.gecko_restarts_without_admin</code>). Uruchomiony jako
     administrator uruchamia się jeszcze raz bez tych praw, tam, gdzie sesja za nim nie idzie, więc
     działa na prawdziwym zegarze. Chrono Mock mówi o tym przed startem sesji. Uruchom Chrono Mock
     bez praw administratora. Gdy program musi działać jako administrator, dodaj
@@ -221,13 +222,13 @@
 <h2 id="strefa">Godziny są przesunięte o strefę</h2>
 <ul>
   <li><strong>Program na Node.js, Deno albo Bun nie pokazuje nazwy strefy albo pokazuje
-    UTC</strong> (<code>session.zone_unnamed</code>){{next_release}}. Programy oparte na ICU nie
+    UTC</strong> (<code>session.zone_unnamed</code>). Programy oparte na ICU nie
     umieją nazwać niektórych przesunięć w niektóre daty. Wybierz pełną godzinę od -12:00 do
     +14:00 albo przesunięcie prawdziwej strefy Windows bez czasu letniego, z sesją, która zaczyna
     się w dniu, od którego ta strefa je ma, albo później.</li>
   <li><strong>Strona albo biblioteka programu mogła przeczytać strefę tego komputera zamiast
     strefy sesji</strong> (<code>chromium.zone_is_host</code>,
-    <code>embedded.zone_is_host</code>, <code>session.c_runtime_zone_kept</code>{{next_release}}).
+    <code>embedded.zone_is_host</code>, <code>session.c_runtime_zone_kept</code>).
     Moment, który pokazuje, jest momentem sesji, ale godzina lokalna może się różnić o różnicę
     między strefami.</li>
 </ul>
@@ -250,7 +251,7 @@
       <li>tymczasowy profil Chromium (<code>cleanup.chromium_profile_left</code>): usuń go z
         folderu plików tymczasowych,</li>
       <li>przeglądarka uruchomiona przez sesję
-        (<code>cleanup.chromium_process_left</code>){{next_release}}: gdy dalej działa, zakończ ją w
+        (<code>cleanup.chromium_process_left</code>): gdy dalej działa, zakończ ją w
         Menedżerze zadań,</li>
       <li>opcja WebView2 w rejestrze komputera (<code>embedded.policy_value_left</code>,
         <code>embedded.policy_value_stale</code>), która trzyma otwarty port debugowania programu,

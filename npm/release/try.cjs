@@ -41,9 +41,11 @@ const pause = () => new Promise((done) => setTimeout(done, 100));
 })().catch((err) => { console.error(err); process.exitCode = 1; });
 `;
 
+// A reason to stop. Thrown rather than exiting at once, so that the run's project folder is still removed.
+class Failure extends Error {}
+
 function fail(message) {
-  console.error(`try: ${message}`);
-  process.exit(1);
+  throw new Failure(message);
 }
 
 function expect(what, found, wanted) {
@@ -102,4 +104,10 @@ function main(argv) {
   }
 }
 
-main(process.argv.slice(2));
+try {
+  main(process.argv.slice(2));
+} catch (err) {
+  if (!(err instanceof Failure)) throw err;
+  console.error(`try: ${err.message}`);
+  process.exitCode = 1;
+}

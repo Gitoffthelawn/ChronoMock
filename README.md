@@ -338,8 +338,8 @@ Any calculated date goes straight into a time-shift session with one click.
 
 ### In your own tests: Python, Node and Rust
 
-From the next release, the calculator also comes as a package for your own tests, on Windows, Linux and
-macOS, and in Python and Node on Windows the package can run a session from a test:
+The calculator also comes as a package for your own tests, on Windows, Linux and macOS, and in Python
+and Node on Windows the package can run a session from a test:
 
 | Language | Install | What it gives |
 |---|---|---|
