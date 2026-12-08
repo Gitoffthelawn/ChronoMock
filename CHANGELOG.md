@@ -51,7 +51,9 @@ Notable changes to Chrono Mock, newest first. The format follows
   takes commands from standard input, one JSON line each, `jump`, `set_multiplier`, `query` and `end`,
   and answers each one in its output under the `id` it came with. The session ends on `end` or when
   standard input closes, unless the application closes first. It takes the place of `--ticks`,
-  `--set-after` and `--jump-after`. The sessions of the Python and Node packages work this way.
+  `--set-after` and `--jump-after`. `--dry-run` says that the session would take commands from
+  standard input, and its JSON carries that as `session.commands`. The sessions of the Python and Node
+  packages work this way.
 
 ### Changed
 
