@@ -7,6 +7,12 @@ their notices, because their licences require the notice to travel with every co
 This file is also the dependency register required by the rule-8 licence sieve
 (docs/zasady/09 section 10) for components linked into the shipped binaries.
 
+The date calculator inside the program, the `chronomock` library in `crates/dates`, is this
+project's own code under MPL-2.0 (https://mozilla.org/MPL/2.0/), so it has no entry below. The command line package carries it on its own as well, as `chronomock_ffi.dll`. The
+Python wheels of `chronomock` for musl systems such as Alpine Linux also carry `libgcc_s.so.1`, the
+GCC runtime library, under GPL-3.0-or-later with the GCC Runtime Library Exception, and both texts
+travel inside those wheels.
+
 ---
 
 ## WPF-UI (`Wpf.Ui.dll`, `Wpf.Ui.Abstractions.dll`)

@@ -28,8 +28,36 @@ Notable changes to Chrono Mock, newest first. The format follows
   Python loads it on Windows. `chrono.exe` does not need it, and it is signed like the programs beside
   it.
 
+- **The date calculator comes as a package for Python, Node and Rust.** `pip install chronomock`,
+  `npm install chronomock` and `cargo add chronomock` give the calculator behind `chrono calc` to your
+  own tests: steps on a date, business days in the holiday calendars, dates that read two ways and the
+  ready test dates, with the same answers and the same JSON documents. The Python package has wheels for
+  Windows x64, Linux x64 and arm64 with glibc 2.34 or newer, Alpine Linux and other musl systems on x64
+  and arm64, and macOS on Apple silicon and Intel, for Python 3.11 or newer. The Node package runs the
+  calculator as WebAssembly on Node 22 or newer, with TypeScript types. A request the calculator refuses
+  raises `ChronomockError` in Python and Node, with the `key` of the refusal, and comes back as the
+  `chronomock.error/1` document in Rust. The packages are published by the release workflows once a
+  release is out. [Packages for Python, Node and Rust](https://chronomock.donislawdev.com/docs/packages/)
+  has the details.
+- **A test in Python or Node can run a session, on Windows.** `chronomock.session(...)` starts an
+  application on another clock, with the options of `chrono run`, and lets the test move the clock,
+  change its speed and read it while the application runs. At the end it gives the session's verdict
+  and exit code, as `chrono run` does. On Windows on x64 the packages install the Chrono Mock program the
+  session runs, `chronomock-win32-x64` from PyPI and `@chronomock/win32-x64` from npm, the same files as
+  `ChronoMock-cli-win.zip`, under GPL-3.0-only.
+- **`chrono run --commands` lets a script steer a session while it runs.** With `--json`, the session
+  takes commands from standard input, one JSON line each, `jump`, `set_multiplier`, `query` and `end`,
+  and answers each one in its output under the `id` it came with. The session ends on `end` or when
+  standard input closes, unless the application closes first. It takes the place of `--ticks`,
+  `--set-after` and `--jump-after`. The sessions of the Python and Node packages work this way.
+
 ### Changed
 
+- **The date calculator's code is licensed MPL-2.0.** The calculator, the holiday calendars and the
+  ready test dates moved out of the program into a library of their own, `chronomock`, under MPL-2.0,
+  so a test of any licence can use it. The program as a whole stays GPL-3.0-only, `chrono calc` gives
+  the same answers, and the program's third-party notices are unchanged, because the library is this
+  project's own code.
 - **`chrono run` starts a 32-bit application from the 32-bit copy of itself.** The command line
   download and the installed program each carry two copies of `chrono.exe`: a 64-bit one and a 32-bit
   one beside it, `x86\chrono.exe` in the download and `core\x86\chrono.exe` where the window is

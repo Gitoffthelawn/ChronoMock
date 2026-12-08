@@ -1,0 +1,131 @@
+# The crates.io package of a release: chronomock, the date library the program and the other packages are
+# built on (crates/dates).
+#
+# Made when a release is published, once "Verify the published release" has checked it the way a user
+# checks it, and published only after cargo has packaged the crate and built it from that package, and the owner has
+# approved the run in the environment. crates.io's trusted publishing gives this workflow a token for the
+# run alone, so no token is kept once the crate trusts it - the first version goes with a secret, or by
+# hand (docs/plan-paczki.md, what the owner does). .github/scripts/package_release.py decides which release
+# and whether crates.io gets it: a release candidate, and a pull request that touches the crate, package
+# and build it and publish nothing.
+name: crates.io package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of a published release to publish the crate of again, for example v0.6.0. A version crates.io has already is skipped.
+        required: true
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - crates/dates/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/scripts/package_release.py
+      - .github/scripts/test_package_release.py
+      - .github/workflows/crates.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  which:
+    name: Which release, and whether crates.io gets it
+    runs-on: ubuntu-latest
+    # On a release, the script waits for its verification, which ends within a minute (VERIFICATION_MINUTES).
+    timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.which.outputs.tag }}
+      version: ${{ steps.which.outputs.version }}
+      publish: ${{ steps.which.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The rule, checked before it decides
+        run: python3 -m unittest discover -s .github/scripts -p test_package_release.py
+
+      - name: Which release
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          # Through the environment rather than pasted into the script, for the reason release.yml gives.
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: python3 .github/scripts/package_release.py crates "$EVENT" "$TAG"
+
+  package:
+    name: The crate, packaged and built from its package
+    needs: which
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.tag }}
+
+      # Everything a publish does but the upload: the files the package holds, and the crate built from them
+      # alone, so a file it needs and does not hold fails here.
+      - name: Packaged and built from the package
+        run: |
+          set -euo pipefail
+          cargo package -p chronomock --locked --list
+          cargo publish -p chronomock --locked --dry-run
+
+  publish:
+    name: chronomock on crates.io
+    needs: [which, package]
+    # The rule says whether, and a pull request never publishes whatever its tree says the rule is.
+    if: needs.which.outputs.publish == 'true' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/chronomock
+    permissions:
+      contents: read
+      # The OIDC token crates.io trusts once the crate names this workflow as its trusted publisher.
+      id-token: write
+    env:
+      VERSION: ${{ needs.which.outputs.version }}
+      # Only for the first version, when the crate does not exist yet and so cannot trust this workflow.
+      # Remove the secret once it does.
+      FIRST_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.tag }}
+
+      # A run by hand after one that stopped half way finds the version there already.
+      - name: Whether crates.io has this version
+        id: there
+        run: |
+          set -euo pipefail
+          status="$(curl -s -o /dev/null -w '%{http_code}' -A 'ChronoMock crates.yml (https://github.com/donislawdev/ChronoMock)' "https://crates.io/api/v1/crates/chronomock/$VERSION")"
+          case "$status" in
+            200) echo "chronomock $VERSION is on crates.io already"; echo "there=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "there=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::crates.io answered $status when asked for chronomock $VERSION"; exit 1 ;;
+          esac
+
+      - name: A token for this run
+        id: auth
+        if: steps.there.outputs.there == 'false' && env.FIRST_TOKEN == ''
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Published
+        if: steps.there.outputs.there == 'false'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || env.FIRST_TOKEN }}
+        run: cargo publish -p chronomock --locked

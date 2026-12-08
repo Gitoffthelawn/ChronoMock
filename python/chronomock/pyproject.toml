@@ -8,6 +8,7 @@ version = "0.0.0.dev0"
 description = "Date arithmetic, a date calculator and holiday calendars for testing software that depends on dates: business days, month ends, leap days, dates that read two ways, ready test dates."
 # 3.11 and newer: 3.10 reached its end of life in October 2026, before the package's first release.
 requires-python = ">=3.11"
+readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
 # Sessions run the Chrono Mock program, which comes in a package of its own under the program's licence, on

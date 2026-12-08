@@ -336,6 +336,32 @@ Any calculated date goes straight into a time-shift session with one click.
 
 ![The Chrono Mock calculator: a searchable scenario list with its explanations on the left, the date builder in the middle where a pasted 04/08/2008 is reported as ambiguous with both the American and the Polish reading shown, and on the right the result in every format with a copy button against each one.](site/assets/calculator.png)
 
+### In your own tests: Python, Node and Rust
+
+From the next release, the calculator also comes as a package for your own tests, on Windows, Linux and
+macOS, and in Python and Node on Windows the package can run a session from a test:
+
+| Language | Install | What it gives |
+|---|---|---|
+| Python 3.11 or newer | `pip install chronomock` | The calculator. Sessions on Windows x64 |
+| Node 22 or newer | `npm install chronomock` | The calculator, as WebAssembly. Sessions on Windows x64 |
+| Rust | `cargo add chronomock` | The calculator |
+
+```python
+import chronomock
+
+chronomock.calc(base="2026-12-23T00:00:00", steps=[{"shift": "+2bd"}], calendar="pl")["moment"]["iso"]
+# '2026-12-29T00:00:00' - two business days later, past the Polish Christmas holidays
+
+with chronomock.session("C:/app/app.exe", at="2038-01-19T03:14:07", zone="+02:00") as s:
+    s.jump("+1d")
+```
+
+The date library in the packages is MPL-2.0, so a test of any licence can use it. The program the
+sessions run comes in a package of its own, installed with them on Windows, under GPL-3.0-only like
+the download. [Packages for Python, Node and Rust](https://chronomock.donislawdev.com/docs/packages/)
+has the details.
+
 ---
 
 ## Honest limits

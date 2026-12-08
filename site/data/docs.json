@@ -49,6 +49,11 @@
       "pages": ["cli-reference", "reading-the-report", "exit-codes", "json-output"]
     },
     {
+      "id": "code",
+      "title": { "en": "In your code", "pl": "We własnym kodzie" },
+      "pages": ["packages"]
+    },
+    {
       "id": "help",
       "title": { "en": "Help", "pl": "Pomoc" },
       "pages": ["troubleshooting", "verify-download"]

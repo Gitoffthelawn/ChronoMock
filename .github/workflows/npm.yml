@@ -1,0 +1,284 @@
+# The npm packages of a release: chronomock, the date library built for WebAssembly with its JavaScript,
+# and @chronomock/win32-x64, the Windows program the sessions of chronomock run, which chronomock names as an
+# optional dependency so npm installs it on Windows on x64 alone.
+#
+# Made when a release is published, once "Verify the published release" has checked it the way a user
+# checks it. This workflow never publishes them: it stages them, and the owner approves each one on npmjs.com with
+# two-factor authentication - the program first, chronomock last. The program's files come out of the
+# release's signed ChronoMock-cli-win.zip (.github/actions/cli-zip) by the rule the PyPI package uses, the
+# WebAssembly module is built from the tagged tree, and npm publishes a provenance statement beside each
+# package. .github/scripts/package_release.py decides which release and whether npm gets it: a release
+# candidate, a release that is not the latest, and a pull request that touches the packages make and try
+# the packages and stage nothing.
+name: npm packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the latest published release to stage the packages of again, for example v0.6.0. What npm has staged or published already is skipped.
+        required: true
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - npm/**
+      - crates/dates/**
+      - crates/dates-ffi/**
+      - Cargo.lock
+      - python/chronomock-win32-x64/release/**
+      - packaging/build-dist.ps1
+      - .github/actions/cli-zip/**
+      - .github/scripts/package_release.py
+      - .github/scripts/test_package_release.py
+      - .github/workflows/npm.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  which:
+    name: Which release, and whether npm gets it
+    runs-on: ubuntu-latest
+    # On a release, the script waits for its verification, which ends within a minute (VERIFICATION_MINUTES).
+    timeout-minutes: 35
+    outputs:
+      tag: ${{ steps.which.outputs.tag }}
+      version: ${{ steps.which.outputs.version }}
+      publish: ${{ steps.which.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The rule, checked before it decides
+        run: python3 -m unittest discover -s .github/scripts -p test_package_release.py
+
+      - name: Which release
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          # Through the environment rather than pasted into the script, for the reason release.yml gives.
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: python3 .github/scripts/package_release.py npm "$EVENT" "$TAG"
+
+  assemble:
+    name: Both packages, packed
+    needs: which
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.which.outputs.version }}
+    steps:
+      # The tagged tree, whose packaging code made the release. A pull request's own tree otherwise.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.tag }}
+
+      # Only for the zip a pull request builds. A release's files are never built from a cache.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.which.outputs.tag == ''
+
+      - name: The command-line zip
+        id: cli
+        uses: ./.github/actions/cli-zip
+        with:
+          tag: ${{ needs.which.outputs.tag }}
+          token: ${{ github.token }}
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      # The module the package loads, the program out of the zip by the PyPI package's rule, and the release's
+      # version in both manifests and in chronomock's optional dependency, so it installs its own release's
+      # program. Each package goes to npm pack by its path with ./ in front, because npm reads npm/win32-x64
+      # as a repository on GitHub.
+      - name: Laid out and packed
+        shell: pwsh
+        env:
+          ZIP: ${{ steps.cli.outputs.zip }}
+        run: |
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked -p chronomock-ffi --target wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target/wasm32-unknown-unknown/release/chronomock_ffi.wasm npm/chronomock/chronomock.wasm
+          python python/chronomock-win32-x64/release/wheel.py --tree $env:ZIP npm/win32-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm pkg set --prefix npm/chronomock "version=$env:VERSION" "optionalDependencies.@chronomock/win32-x64=$env:VERSION"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm pkg set --prefix npm/win32-x64 "version=$env:VERSION"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path tarballs | Out-Null
+          foreach ($package in './npm/win32-x64', './npm/chronomock') {
+            npm pack $package --pack-destination tarballs --ignore-scripts
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Get-ChildItem tarballs | ForEach-Object { "{0,12:N0}  {1}" -f $_.Length, $_.Name }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: tarballs/
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    name: Installed and used on ${{ matrix.name }}
+    needs: [which, assemble]
+    strategy:
+      fail-fast: false
+      # The oldest Node the packages declare (engines), on each system. Windows also runs a session with the
+      # program package.
+      matrix:
+        include:
+          - { name: Windows x64, runner: windows-latest, session: --session }
+          - { name: Linux x64, runner: ubuntu-latest }
+          - { name: Linux arm64, runner: ubuntu-24.04-arm }
+          - { name: macOS arm64, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.which.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.tag }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: tarballs
+
+      - name: Installed and used
+        shell: bash
+        env:
+          SESSION: ${{ matrix.session }}
+        run: node npm/release/try.cjs tarballs "$VERSION" ${SESSION:+"$SESSION"}
+
+  rehearse:
+    name: What staging would send, without sending it
+    needs: [which, try]
+    if: needs.which.outputs.publish != 'true' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.which.outputs.version }}
+    steps:
+      # The Node whose npm stages packages (11.15.0 or later), as in the stage job.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: tarballs
+
+      # Each tarball as ./tarballs/..., because npm reads tarballs/x.tgz as a repository on GitHub.
+      - name: Staged with --dry-run
+        run: |
+          set -euo pipefail
+          for tarball in "chronomock-win32-x64-$VERSION.tgz" "chronomock-$VERSION.tgz"; do
+            npm stage publish "./tarballs/$tarball" --dry-run --access public --tag latest
+          done
+
+  stage:
+    name: Staged on npm for the owner to approve
+    needs: [which, try]
+    # The rule says whether, and a pull request never stages whatever its tree says the rule is.
+    if: needs.which.outputs.publish == 'true' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The OIDC token npm trusts once a package has a trusted publisher, and the provenance statement npm
+      # publishes beside each package.
+      id-token: write
+    env:
+      VERSION: ${{ needs.which.outputs.version }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: tarballs
+
+      - name: Both packages staged, the program first
+        env:
+          # Only for the first release on npm, when no package exists yet and so none can trust this workflow.
+          # Remove the secret once both packages trust it (docs/plan-paczki.md, what the owner does).
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # With no secret, the placeholder setup-node leaves stays, as in npm's own example of trusted
+        # publishing, and npm signs in with OIDC.
+        run: |
+          set -euo pipefail
+          if [ -n "$NPM_TOKEN" ]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+          fi
+          npm_version="$(npm --version)"
+          if ! node -e 'const [a, b] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && b >= 15) ? 0 : 1)' "$npm_version"; then
+            echo "::error::npm $npm_version cannot stage a package, and staging needs npm 11.15.0 or later. Raise node-version of this job to a Node that comes with it."
+            exit 1
+          fi
+          staged=()
+          names=(@chronomock/win32-x64 chronomock)
+          tarballs=("chronomock-win32-x64-$VERSION.tgz" "chronomock-$VERSION.tgz")
+          for i in "${!names[@]}"; do
+            name="${names[$i]}"
+            tarball="${tarballs[$i]}"
+            if [ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+              echo "$name@$VERSION is already published"
+              continue
+            fi
+            # Kept whole before it is searched: grep -q stops at the first match, and npm still writing
+            # would then end the pipe with a failure that reads as "not staged".
+            waiting="$(npm stage list "$name" --json 2>/dev/null || true)"
+            if grep -q -F "\"$VERSION\"" <<< "$waiting"; then
+              echo "$name@$VERSION is already staged"
+              staged+=("$name")
+              continue
+            fi
+            if [ -z "$NPM_TOKEN" ] && ! npm view "$name" name > /dev/null 2>&1; then
+              echo "::error::$name is not on npm yet, so it cannot trust this workflow, and there is no NPM_TOKEN secret to stage it with. Create a granular access token on npmjs.com that can stage (Read and write, stage only), set it as the NPM_TOKEN secret of this repository, and run this workflow again."
+              exit 1
+            fi
+            npm stage publish "./tarballs/$tarball" --access public --tag latest --provenance
+            staged+=("$name")
+          done
+          {
+            echo "## $VERSION staged on npm"
+            echo
+            echo "Approve each one on npmjs.com with two-factor authentication, in this order."
+            echo "The program comes first, so that nobody installs chronomock on Windows before its program is there."
+            echo
+            for name in "${staged[@]}"; do
+              echo "1. \`$name@$VERSION\`"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -598,6 +598,7 @@ fn the_packages_are_rendered_from_a_published_release_or_not_at_all() {
         assert!(run.code == 1 && run.said.contains(says), "{what}: exited {} and said:\n{}\nwant exit 1 and {says:?}", run.code, run.said);
         let left: Vec<String> = std::fs::read_dir(&dir).expect("the case folder").flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n != "release").collect();
         assert!(left.is_empty(), "{what}: a refused run left {left:?} beside the release folder");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // A release from before a binary was new is rendered without it: it gets as far as the signatures, and
