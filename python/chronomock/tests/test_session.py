@@ -13,6 +13,7 @@ import io
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -261,9 +262,14 @@ class RealSessions(unittest.TestCase):
         folder = Path(tempfile.mkdtemp(prefix="chronomock-session-"))
         self.stop = folder / "stop"
         self.waiter = folder / "waiter.py"
+        # The application ends when the stop file is written or its folder is gone, so removing the folder
+        # cannot leave it waiting for a file that will never come.
         self.waiter.write_text("import os, sys, time\nend = time.monotonic() + 60\n"
-                               "while not os.path.exists(sys.argv[1]) and time.monotonic() < end:\n"
+                               "while not os.path.exists(sys.argv[1]) and os.path.isdir(os.path.dirname(sys.argv[1])) "
+                               "and time.monotonic() < end:\n"
                                "    time.time()\n    time.sleep(0.05)\n", encoding="utf-8")
+        # Cleanups run last first: the stop file ends the application, then its folder goes.
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         self.addCleanup(self.stop.write_text, "")
 
     def waiting(self, **parameters) -> chronomock.Session:

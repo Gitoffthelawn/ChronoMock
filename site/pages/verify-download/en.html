@@ -3,7 +3,9 @@
      (token verify_commands, crates/site/src/verify.rs), and the fingerprint is the one
      packaging/codesign.json pins (token codesign_sha256). The checksum and signature commands were run on
      the v0.5.0 command-line package in Windows PowerShell 5.1 and PowerShell 7 on 2026-11-24. The
-     certificate's subject names a person and stays off this page. -->
+     certificate's subject names a person and stays off this page. The checks of the packages are the
+     ones PyPI and npm document (docs.pypi.org, docs.npmjs.com, read on 2026-12-08), and the paths of
+     the program were read from packages built from the tree on 2026-12-08. -->
 
 <h1>Checking what you downloaded</h1>
 <p class="sub">
@@ -105,3 +107,35 @@ $null -ne $s.TimeStamperCertificate
   builds the files, and a person signs them on a machine with a hardware key that cannot be copied.
   <a href="{{repo}}/blob/main/SECURITY.md#verifying-a-download">SECURITY.md</a> explains why.
 </p>
+
+<h2 id="packages">The packages for Python, Node and Rust{{next_release}}</h2>
+<p>
+  The <a href="/docs/packages/">packages</a> come from the registries, and each registry checks its
+  files in its own way.
+</p>
+<ul>
+  <li><strong>PyPI.</strong> Every file is uploaded by the workflow <code>pypi.yml</code> of this
+    repository, with an attestation that names that workflow. PyPI shows it on the package's
+    Security tab. To check a file yourself, with the tool PyPI points to, put the name of the file
+    from the package's page in place of the one below:
+<pre class="term"><span class="p">pip</span> install pypi-attestations
+<span class="p">pypi-attestations</span> verify pypi --repository https://github.com/donislawdev/ChronoMock pypi:chronomock-X.Y.Z-py3-none-win_amd64.whl</pre>
+  </li>
+  <li><strong>npm.</strong> In the folder of a project that installed the package,
+    <code>npm audit signatures</code> checks npm's signature on every installed package, and the
+    provenance statement of each one that has it.</li>
+  <li><strong>crates.io.</strong> Cargo checks every crate it downloads against the checksum in the
+    crates.io index. The crate is uploaded by the workflow <code>crates.yml</code> of this
+    repository, from the tagged source.</li>
+</ul>
+<p>
+  The program inside <code>chronomock-win32-x64</code> and <code>@chronomock/win32-x64</code> is the
+  signed program of the command-line download, so its signature checks the same way as
+  <a href="#signature">above</a>. To find the library of an installed package:
+</p>
+<pre class="term"><span class="c"># Python</span>
+$hook = python -c "import chronomock_win32_x64; print(chronomock_win32_x64.PROGRAM.with_name('chrono_hook.dll'))"
+<span class="c"># Node, in the project's folder</span>
+$hook = node -p "require('node:path').join(require('node:path').dirname(require('@chronomock/win32-x64').program), 'chrono_hook.dll')"
+(Get-AuthenticodeSignature $hook).Status
+<span class="v">Valid</span></pre>

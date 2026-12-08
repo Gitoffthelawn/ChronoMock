@@ -27,6 +27,11 @@
     <a href="{{repo}}/blob/main/CHANGELOG.md">changelog</a>.</li>
   <li><strong>Pola oznaczonego <em>W następnym wydaniu</em></strong> jeszcze nie ma w ostatnim
     wydaniu, przyjdzie z następnym.</li>
+  <li><strong><a href="/pl/dokumentacja/paczki/">Paczki</a> dla Pythona, Node i Rusta dają te same
+    dokumenty</strong>{{next_release}}, bez folderu: ich scenariusze i kalendarze są wbudowane, więc
+    <code>dir</code> to null. Żądanie, którego odmawiają, to dokument <code>chronomock.error/1</code>,
+    z kluczem <code>key</code>, którym może się kierować program, i opisem <code>message</code> dla
+    człowieka. Python i Node zgłaszają go jako wyjątek <code>ChronomockError</code>.</li>
 </ul>
 
 <h2 id="strefy">Daty, godziny i strefy</h2>
@@ -96,14 +101,15 @@
   <code>2026-02-28T00:00:00+02:00</code>.</td></tr>
 <tr><td><code>moment.formats.us</code></td><td>Najpierw miesiąc: <code>02/28/2026</code>.</td></tr>
 <tr><td><code>moment.formats.pl</code></td><td>Najpierw dzień: <code>28.02.2026</code>.</td></tr>
-<tr><td><code>moment.formats.epoch_seconds</code></td><td>Sekundy od 1970-01-01 00:00 UTC. Null dla
-  chwili spoza lat, które mieści Windows, czyli 1601-30828, i tak samo trzy następne
-  pola.</td></tr>
+<tr><td><code>moment.formats.epoch_seconds</code></td><td>Sekundy od 1970-01-01 00:00 UTC, ujemne
+  przed tą chwilą. Jest dla każdej chwili.</td></tr>
 <tr><td><code>moment.formats.epoch_millis</code></td><td>To samo w milisekundach.</td></tr>
 <tr><td><code>moment.formats.filetime</code></td><td>FILETIME Windows: liczba odcinków po 100
-  nanosekund od 1601-01-01 00:00 UTC.</td></tr>
+  nanosekund od 1601-01-01 00:00 UTC. Null dla chwili spoza lat, które mieści FILETIME, czyli
+  1601-30828.</td></tr>
 <tr><td><code>moment.formats.rfc1123</code></td><td>Postać z nagłówków HTTP, w GMT:
-  <code>Fri, 27 Feb 2026 22:00:00 GMT</code>.</td></tr>
+  <code>Fri, 27 Feb 2026 22:00:00 GMT</code>. Null poza latami 0-9999, bo rok ma w niej cztery
+  cyfry.</td></tr>
 <tr><td><code>moment.metadata.weekday</code></td><td>Od <code>Monday</code> do
   <code>Sunday</code>, po angielsku.</td></tr>
 <tr><td><code>moment.metadata.iso_week_year</code></td><td>Rok, do którego należy tydzień ISO. Na
@@ -210,7 +216,8 @@
 <tbody>
 <tr><td><code>schema</code></td><td><code>chronomock.presets/1</code>.</td></tr>
 <tr><td><code>dir</code></td><td>Przeczytany folder: <code>--dir</code>, a bez niego folder
-  <code>presets</code> obok <code>chrono.exe</code>, a bez niego ten w bieżącym folderze.</td></tr>
+  <code>presets</code> obok <code>chrono.exe</code>, a bez niego ten w bieżącym folderze. Null
+  w paczkach, które mają scenariusze wbudowane.</td></tr>
 <tr><td><code>presets[].file</code></td><td>Nazwa pliku.</td></tr>
 <tr><td><code>presets[].id</code></td><td>To, co przyjmuje <code>--preset</code>.</td></tr>
 <tr><td><code>presets[].applies_to</code></td><td><code>calculator</code> tylko dla
@@ -274,8 +281,8 @@
 <tbody>
 <tr><td><code>schema</code></td><td><code>chronomock.calendars/1</code>.</td></tr>
 <tr><td><code>dir</code></td><td>Przeczytany folder: <code>--dir</code>, a bez niego folder
-  <code>calendars</code> obok <code>chrono.exe</code>, a bez niego ten w bieżącym
-  folderze.</td></tr>
+  <code>calendars</code> obok <code>chrono.exe</code>, a bez niego ten w bieżącym folderze. Null
+  w paczkach, które mają kalendarze wbudowane.</td></tr>
 <tr><td><code>calendars[].file</code></td><td>Nazwa pliku.</td></tr>
 <tr><td><code>calendars[].id</code></td><td>To, co przyjmuje <code>--calendar</code>.</td></tr>
 <tr><td><code>calendars[].country</code></td><td>Dwuliterowy kod kraju, np.

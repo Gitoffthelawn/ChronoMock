@@ -7,6 +7,7 @@ name = "chronomock-win32-x64"
 version = "0.0.0.dev0"
 description = "The Chrono Mock program for Windows on x64, which the sessions of the chronomock package run."
 requires-python = ">=3.11"
+readme = "README.md"
 license = "GPL-3.0-only"
 # The program's licence and its third-party notices, which release/wheel.py takes from the release together
 # with the program they cover.

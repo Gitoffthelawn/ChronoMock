@@ -1,0 +1,20 @@
+{
+  "//": "The packages for Python, Node and Rust: the date library in a test, and the sessions on Windows. Part of the documentation (site/data/docs.json), so English and Polish only. The examples are the ones in the packages' own READMEs (python/chronomock, npm/chronomock, crates/dates).",
+  "id": "packages",
+  "order": 96,
+  "nav": false,
+  "languages": {
+    "en": {
+      "slug": "docs/packages",
+      "link_text": "Packages for Python, Node and Rust",
+      "title": "Chrono Mock packages for Python, Node and Rust - test dates in your own tests",
+      "description": "The Chrono Mock date calculator as a library for Python, Node and Rust, on Windows, Linux and macOS, and on Windows the sessions too: start an application on another clock from a test."
+    },
+    "pl": {
+      "slug": "dokumentacja/paczki",
+      "link_text": "Paczki dla Pythona, Node i Rusta",
+      "title": "Paczki Chrono Mock dla Pythona, Node i Rusta - daty testowe we własnych testach",
+      "description": "Kalkulator dat Chrono Mock jako biblioteka dla Pythona, Node i Rusta, na Windows, Linuksie i macOS, a na Windows także sesje: uruchomienie aplikacji na innym zegarze prosto z testu."
+    }
+  }
+}

@@ -20,7 +20,7 @@
   "packages": {
     "cli": {
       "zip": "ChronoMock-cli-win.zip",
-      "description": "The command line tool: both native cores, both injected libraries, the calendars and the presets, and the date library the PyPI package loads"
+      "description": "The command line tool: both native cores, both injected libraries, the calendars and the presets, and chronomock_ffi.dll, the project's own date library under MPL-2.0, which the PyPI package loads"
     },
     "gui": {
       "zip": "ChronoMock-app-win-x64.zip",

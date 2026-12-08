@@ -28,6 +28,11 @@
     the <a href="{{repo}}/blob/main/CHANGELOG.md">changelog</a>.</li>
   <li><strong>A field marked <em>In the next release</em></strong> is not in the latest release
     yet and comes with the next one.</li>
+  <li><strong>The <a href="/docs/packages/">packages</a> for Python, Node and Rust give the same
+    documents</strong>{{next_release}}, without a folder: their presets and calendars are built in,
+    so <code>dir</code> is null. A request they refuse is the document
+    <code>chronomock.error/1</code>, with a <code>key</code> a program can match on and a
+    <code>message</code> for a person. Python and Node raise it as <code>ChronomockError</code>.</li>
 </ul>
 
 <h2 id="time-zones">Dates, times and zones</h2>
@@ -98,14 +103,15 @@
   <code>2026-02-28T00:00:00+02:00</code>.</td></tr>
 <tr><td><code>moment.formats.us</code></td><td>Month first: <code>02/28/2026</code>.</td></tr>
 <tr><td><code>moment.formats.pl</code></td><td>Day first: <code>28.02.2026</code>.</td></tr>
-<tr><td><code>moment.formats.epoch_seconds</code></td><td>Seconds since 1970-01-01 00:00 UTC.
-  Null for a moment outside the years Windows can hold, 1601 to 30828, and so are the next three
-  fields.</td></tr>
+<tr><td><code>moment.formats.epoch_seconds</code></td><td>Seconds since 1970-01-01 00:00 UTC,
+  negative before it. There for every moment.</td></tr>
 <tr><td><code>moment.formats.epoch_millis</code></td><td>The same in milliseconds.</td></tr>
 <tr><td><code>moment.formats.filetime</code></td><td>A Windows FILETIME: the number of
-  100-nanosecond steps since 1601-01-01 00:00 UTC.</td></tr>
+  100-nanosecond steps since 1601-01-01 00:00 UTC. Null for a moment outside the years a FILETIME
+  can hold, 1601 to 30828.</td></tr>
 <tr><td><code>moment.formats.rfc1123</code></td><td>The form HTTP headers use, in GMT:
-  <code>Fri, 27 Feb 2026 22:00:00 GMT</code>.</td></tr>
+  <code>Fri, 27 Feb 2026 22:00:00 GMT</code>. Null outside the years 0 to 9999, which do not fit
+  its four digits.</td></tr>
 <tr><td><code>moment.metadata.weekday</code></td><td><code>Monday</code> to
   <code>Sunday</code>, in English.</td></tr>
 <tr><td><code>moment.metadata.iso_week_year</code></td><td>The year the ISO week belongs to. Around
@@ -211,7 +217,7 @@
 <tr><td><code>schema</code></td><td><code>chronomock.presets/1</code>.</td></tr>
 <tr><td><code>dir</code></td><td>The folder it read: <code>--dir</code>, or else the
   <code>presets</code> folder next to <code>chrono.exe</code>, or else the one in the current
-  folder.</td></tr>
+  folder. Null from the packages, whose presets are built in.</td></tr>
 <tr><td><code>presets[].file</code></td><td>The name of the file.</td></tr>
 <tr><td><code>presets[].id</code></td><td>What <code>--preset</code> takes.</td></tr>
 <tr><td><code>presets[].applies_to</code></td><td><code>calculator</code> for
@@ -276,7 +282,7 @@
 <tr><td><code>schema</code></td><td><code>chronomock.calendars/1</code>.</td></tr>
 <tr><td><code>dir</code></td><td>The folder it read: <code>--dir</code>, or else the
   <code>calendars</code> folder next to <code>chrono.exe</code>, or else the one in the current
-  folder.</td></tr>
+  folder. Null from the packages, whose calendars are built in.</td></tr>
 <tr><td><code>calendars[].file</code></td><td>The name of the file.</td></tr>
 <tr><td><code>calendars[].id</code></td><td>What <code>--calendar</code> takes.</td></tr>
 <tr><td><code>calendars[].country</code></td><td>The two-letter code of the country, such as

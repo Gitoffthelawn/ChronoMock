@@ -1,0 +1,72 @@
+# The command-line zip the Windows packages are made of: ChronoMock-cli-win.zip of a published release,
+# checked the way its README tells a user to check it, or, for a rehearsal on a pull request, one built
+# from the tree by the script that builds a release (unsigned, and checked by nothing but the build).
+#
+# The release's zip is the signed one: phase B signs its files on the owner's card and phase C attests
+# the signed bytes from attest-signed.yml. The sum in SHA256SUMS says the file is whole, and the
+# attestation, pinned to that workflow, says it is the one that phase signed off - a zip uploaded by hand
+# under the same name would carry no such attestation. Windows only: the rehearsal runs the build script
+# of the release, which builds the Windows program.
+name: The command-line zip
+description: ChronoMock-cli-win.zip of a release, checked against its sums and its attestation, or one built from the tree.
+
+inputs:
+  tag:
+    description: The tag of a published release, or empty to build the zip from the tree.
+    required: false
+    default: ''
+  token:
+    description: A token that reads the repository's releases and attestations.
+    required: true
+
+outputs:
+  zip:
+    description: The path of the zip.
+    value: ${{ steps.release.outputs.zip || steps.tree.outputs.zip }}
+
+runs:
+  using: composite
+  steps:
+    - name: The zip of the release, checked
+      id: release
+      if: inputs.tag != ''
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        # Through the environment rather than pasted into the script, for the reason release.yml gives.
+        TAG: ${{ inputs.tag }}
+      run: |
+        $folder = Join-Path $env:RUNNER_TEMP 'cli-zip'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir $folder --pattern ChronoMock-cli-win.zip --pattern SHA256SUMS --clobber
+        if ($LASTEXITCODE -ne 0) { throw "cannot download ChronoMock-cli-win.zip and SHA256SUMS of $env:TAG" }
+        $zip = Join-Path $folder 'ChronoMock-cli-win.zip'
+        $listed = @(Get-Content (Join-Path $folder 'SHA256SUMS') | Where-Object { $_ -match '^[0-9a-f]{64}  ChronoMock-cli-win\.zip$' })
+        if ($listed.Count -ne 1) { throw "SHA256SUMS of $env:TAG lists ChronoMock-cli-win.zip $($listed.Count) times, not once" }
+        $sum = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($listed[0].Substring(0, 64) -ne $sum) { throw "ChronoMock-cli-win.zip of $env:TAG has the sum $sum, and SHA256SUMS says $($listed[0].Substring(0, 64))" }
+        gh attestation verify $zip --repo $env:GITHUB_REPOSITORY --predicate-type https://spdx.dev/Document/v2.3 --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/attest-signed.yml"
+        if ($LASTEXITCODE -ne 0) { throw "ChronoMock-cli-win.zip of $env:TAG has no attestation of its signed bytes from attest-signed.yml" }
+        Write-Host "ChronoMock-cli-win.zip of $env:TAG, sum $sum, attested by attest-signed.yml"
+        "zip=$zip" >> $env:GITHUB_OUTPUT
+
+    - name: The 32-bit target, for a zip built from the tree
+      if: inputs.tag == ''
+      shell: pwsh
+      run: rustup target add i686-pc-windows-msvc
+
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      if: inputs.tag == ''
+      with:
+        dotnet-version: '10.0.x'
+
+    # The gates are the CI's on the same tree, so the build runs without them.
+    - name: A zip built from the tree
+      id: tree
+      if: inputs.tag == ''
+      shell: pwsh
+      run: |
+        ./packaging/build-dist.ps1 -SkipGates
+        $zip = (Resolve-Path dist/ChronoMock-cli-win.zip).Path
+        Write-Host "ChronoMock-cli-win.zip built from the tree, unsigned"
+        "zip=$zip" >> $env:GITHUB_OUTPUT

@@ -3,7 +3,9 @@
      (token verify_commands, crates/site/src/verify.rs), and the fingerprint is the one
      packaging/codesign.json pins (token codesign_sha256). The checksum and signature commands were run on
      the v0.5.0 command-line package in Windows PowerShell 5.1 and PowerShell 7 on 2026-11-24. The
-     certificate's subject names a person and stays off this page. -->
+     certificate's subject names a person and stays off this page. The checks of the packages are the
+     ones PyPI and npm document (docs.pypi.org, docs.npmjs.com, read on 2026-12-08), and the paths of
+     the program were read from packages built from the tree on 2026-12-08. -->
 
 <h1>Sprawdzenie pobranego pliku</h1>
 <p class="sub">
@@ -102,3 +104,35 @@ $null -ne $s.TimeStamperCertificate
   podpisuje je człowiek na komputerze z kluczem sprzętowym, którego nie da się skopiować. Dlaczego
   tak, wyjaśnia <a href="{{repo}}/blob/main/SECURITY.md#verifying-a-download">SECURITY.md</a>.
 </p>
+
+<h2 id="paczki">Paczki dla Pythona, Node i Rusta{{next_release}}</h2>
+<p>
+  <a href="/pl/dokumentacja/paczki/">Paczki</a> pochodzą z rejestrów, a każdy rejestr sprawdza swoje
+  pliki na swój sposób.
+</p>
+<ul>
+  <li><strong>PyPI.</strong> Każdy plik wysyła workflow <code>pypi.yml</code> tego repozytorium, z
+    atestacją, która ten workflow nazywa. PyPI pokazuje ją w zakładce Security paczki. Żeby sprawdzić
+    plik samemu, narzędziem, które wskazuje PyPI, wstaw nazwę pliku ze strony paczki w miejsce tej
+    niżej:
+<pre class="term"><span class="p">pip</span> install pypi-attestations
+<span class="p">pypi-attestations</span> verify pypi --repository https://github.com/donislawdev/ChronoMock pypi:chronomock-X.Y.Z-py3-none-win_amd64.whl</pre>
+  </li>
+  <li><strong>npm.</strong> W folderze projektu, który zainstalował paczkę,
+    <code>npm audit signatures</code> sprawdza podpis npm na każdej zainstalowanej paczce i deklarację
+    pochodzenia (provenance) każdej, która ją ma.</li>
+  <li><strong>crates.io.</strong> Cargo sprawdza każdą pobraną skrzynię z sumą kontrolną z indeksu
+    crates.io. Skrzynię wysyła workflow <code>crates.yml</code> tego repozytorium, ze źródeł
+    z tagu.</li>
+</ul>
+<p>
+  Program w <code>chronomock-win32-x64</code> i <code>@chronomock/win32-x64</code> to podpisany
+  program z pobieranego wiersza poleceń, więc jego podpis sprawdza się tak samo jak
+  <a href="#podpis">wyżej</a>. Tak znajdziesz bibliotekę zainstalowanej paczki:
+</p>
+<pre class="term"><span class="c"># Python</span>
+$hook = python -c "import chronomock_win32_x64; print(chronomock_win32_x64.PROGRAM.with_name('chrono_hook.dll'))"
+<span class="c"># Node, w folderze projektu</span>
+$hook = node -p "require('node:path').join(require('node:path').dirname(require('@chronomock/win32-x64').program), 'chrono_hook.dll')"
+(Get-AuthenticodeSignature $hook).Status
+<span class="v">Valid</span></pre>

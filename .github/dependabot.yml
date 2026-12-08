@@ -111,6 +111,32 @@ updates:
     commit-message:
       prefix: "chore(ci)"
 
+  # ---- The container images of the PyPI workflow ---------------------------------------
+  # The images pypi.yml builds the musl wheels in and tries the Linux wheels in, pinned by digest
+  # in .github/containers/Dockerfile for the same reason the scanner below has a file of its own: an
+  # image written into a `run:` step is one this bot cannot see.
+  - package-ecosystem: "docker"
+    directory: "/.github/containers"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # The same week as every entry above, for the same reason.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      images:
+        patterns:
+          - "*"
+    # AlmaLinux 9 is there for its glibc, 2.34, the oldest the manylinux_2_34 wheels promise. A
+    # newer major version has a newer glibc and would stop trying that promise.
+    ignore:
+      - dependency-name: "almalinux"
+        update-types:
+          - "version-update:semver-major"
+
   # ---- The scanner behind the Semgrep merge gate ---------------------------------------
   # The one Python package anything here installs, pinned in .github/semgrep/requirements.txt
   # rather than in the workflow's install command - a version written into a `run:` step is one

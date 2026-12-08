@@ -1,0 +1,128 @@
+<!-- Packages, English. Part of the documentation (site/data/docs.json). The examples are the ones in the
+     packages' own READMEs (python/chronomock, npm/chronomock, crates/dates), and their results were
+     read from packages built from the tree on 2026-12-08. The systems are the ones the workflows
+     .github/workflows/pypi.yml and npm.yml install and try the packages on. -->
+
+<h1>Packages for Python, Node and Rust{{next_release}}</h1>
+<p class="sub">
+  The date calculator as a library for your own tests, on Windows, Linux and macOS. In Python and
+  Node on Windows, the sessions too: a test can start an application on another clock and move that
+  clock while the application runs.
+</p>
+
+<h2 id="which">Which package</h2>
+<table>
+<thead><tr><th>Language</th><th>Install</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td>Python 3.11 or newer</td><td><code>pip install chronomock</code></td><td>The calculator on
+  every system below. Sessions on Windows on x64.</td></tr>
+<tr><td>Node 22 or newer</td><td><code>npm install chronomock</code></td><td>The calculator on every
+  system Node runs on. Sessions on Windows on x64. Types for TypeScript included.</td></tr>
+<tr><td>Rust</td><td><code>cargo add chronomock</code></td><td>The calculator, on any system Rust
+  builds for.</td></tr>
+</tbody>
+</table>
+<p>
+  Each package comes out with a release of the program and has its version number. The calculator
+  inside is the one behind the window's <a href="/docs/calculator/">Calculator</a> and
+  <code>chrono calc</code>, so all of them give the same date for the same question.
+</p>
+
+<h2 id="dates">Dates</h2>
+<p>
+  A question is the request of the library, and the answer is the document <code>chrono calc
+  --json</code> prints, described field by field on <a href="/docs/json/">JSON output</a>. In
+  Python:
+</p>
+<pre class="term"><span class="p">import</span> chronomock
+
+<span class="c"># Two business days after 23 December 2026, in the Polish calendar</span>
+moment = chronomock.calc(base="2026-12-23T00:00:00", steps=[{"shift": "+2bd"}], calendar="pl")
+moment["moment"]["iso"]
+<span class="v">'2026-12-29T00:00:00'</span>
+
+<span class="c"># A date that reads two ways</span>
+analysis = chronomock.analyze(date="04/08/2008")
+[reading["iso"] for reading in analysis["analysis"]["readings"]]
+<span class="v">['2008-04-08T00:00:00', '2008-08-04T00:00:00']</span></pre>
+<p>
+  The same in Node:
+</p>
+<pre class="term"><span class="p">const</span> chronomock = require('chronomock')
+
+chronomock.calc({ base: '2026-12-23T00:00:00', steps: [{ shift: '+2bd' }], calendar: 'pl' }).moment.iso
+<span class="v">'2026-12-29T00:00:00'</span></pre>
+<ul>
+  <li><strong>Steps</strong> are the options of <code>chrono calc</code>, each with one key:
+    <code>shift</code>, <code>snap</code>, <code>nearest</code>, <code>set_time</code> and
+    <code>to_zone</code>. Business days need a <a href="/docs/holiday-calendars/">calendar</a>.</li>
+  <li><strong>Ready test dates</strong> come by their id, with their parameters:
+    <code>preset="payment-due-business-days", params={"days": "30bd"}</code>.
+    <code>presets()</code> lists them, and <a href="/docs/scenarios/">Scenarios</a> says what each one
+    catches.</li>
+  <li><strong>The same answer every day.</strong> Without <code>now</code> the present is this
+    computer's clock, and without <code>zone</code> the zone is this computer's. Give both, and a test
+    gets the same date on every machine and in every year.</li>
+  <li><strong>A refusal</strong> raises <code>ChronomockError</code> in Python and throws it in Node,
+    with a <code>key</code> a test can match on, such as <code>calc.needs_calendar</code>.</li>
+</ul>
+
+<h2 id="sessions">Sessions, on Windows</h2>
+<p>
+  On Windows on x64, the Python and Node packages also install the Chrono Mock program,
+  <code>chronomock-win32-x64</code> from PyPI or <code>@chronomock/win32-x64</code> from npm, the
+  same files as the command-line download. A session runs it, the way
+  <a href="/docs/run-an-app/">running an application</a> describes, and the system clock stays as it
+  is.
+</p>
+<pre class="term"><span class="p">with</span> chronomock.session("C:/app/app.exe", at="2038-01-19T03:14:07", zone="+02:00", mode="frozen") as s:
+    s.jump("+1d")
+    s.state()["fake"]["wall"]
+<span class="v">'2038-01-20T03:14:07'</span>
+    s.set_speed(60)
+s.result.verdict
+<span class="v">'works'</span></pre>
+<ul>
+  <li><strong>The options</strong> of a session are the options of
+    <a href="/cli-reference/#run"><code>chrono run</code></a>, with <code>_</code> where the option has
+    <code>-</code>, so <code>--scale-duration</code> is <code>scale_duration</code>.</li>
+  <li><strong>The end.</strong> The session ends at the end of the <code>with</code> block in Python,
+    and with <code>end()</code> in Node. The application is not closed: it goes on, on the real
+    clock.</li>
+  <li><strong>The verdict</strong> says whether the application took the clock: <code>works</code>,
+    <code>partial</code>, <code>fails</code> or <code>undetermined</code>, with the program's
+    <a href="/docs/exit-codes/#run">exit code</a> beside it. A session that does not start raises
+    <code>ChronomockError</code> with the reason as its key.</li>
+  <li><strong>One at a time.</strong> Like the program, the packages run one session at a time on a
+    computer. A second one ends with exit code 7.</li>
+</ul>
+
+<h2 id="systems">Systems</h2>
+<p>
+  The calculator in Node is built for WebAssembly, so it runs wherever Node 22 runs. The Python
+  package comes as a wheel for each system:
+</p>
+<ul>
+  <li><strong>Windows</strong> on x64.</li>
+  <li><strong>Linux</strong> on x64 and arm64 with glibc 2.34 or newer, such as Ubuntu 22.04, Debian
+    12 and RHEL 9 or later.</li>
+  <li><strong>Alpine Linux</strong> and other systems with musl 1.2, on x64 and arm64. This wheel
+    brings the GCC runtime library (<code>libgcc_s.so.1</code>) the date library needs, so nothing
+    else has to be installed.</li>
+  <li><strong>macOS</strong> on Apple silicon and on Intel.</li>
+</ul>
+
+<h2 id="licences">Licences</h2>
+<ul>
+  <li><strong>The date library</strong> in <code>chronomock</code> is MPL-2.0, in every
+    language.</li>
+  <li><strong>The program</strong> in <code>chronomock-win32-x64</code> and
+    <code>@chronomock/win32-x64</code> is GPL-3.0-only, like the download, with the same notices of
+    the third-party code it carries.</li>
+  <li><strong>The GCC runtime library</strong> in the Alpine wheels is GPL-3.0-or-later with the GCC
+    Runtime Library Exception. Both texts come in the wheel.</li>
+</ul>
+<p>
+  To check that a package is the one this project published, see
+  <a href="/docs/verify-download/#packages">Checking what you downloaded</a>.
+</p>

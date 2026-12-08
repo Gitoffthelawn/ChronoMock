@@ -27,9 +27,11 @@ wheel = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(wheel)
 
 
-def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2, damage=None) -> bytes:
-    """A small ELF library that loads the files of `needs`, asking each for its symbol versions.
-    `damage` is given the list of symbol versions to change before it is written in."""
+def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2, damage=None, runpath: str | None = None,
+        comment: bytes = b"") -> bytes:
+    """A small ELF library that loads the files of `needs`, asking each for its symbol versions, and looks
+    for them in `runpath`. `damage` is given the list of symbol versions to change before it is written in,
+    and `comment` ends the file as the strings of a .comment section would."""
     strings = bytearray(b"\0")
 
     def string(text: str) -> int:
@@ -37,7 +39,10 @@ def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2, da
         strings.extend(text.encode() + b"\0")
         return at
 
-    dynamic = b"".join(struct.pack("<qQ", 1, string(name)) for name in needs) + struct.pack("<qQ", 0, 0)
+    dynamic = b"".join(struct.pack("<qQ", 1, string(name)) for name in needs)
+    if runpath is not None:
+        dynamic += struct.pack("<qQ", 29, string(runpath))
+    dynamic += struct.pack("<qQ", 0, 0)
     verneed = bytearray()
     files = [(name, versions) for name, versions in needs.items() if versions]
     for index, (name, versions) in enumerate(files):
@@ -62,7 +67,11 @@ def elf(needs: dict[str, list[str]], machine: int = 0x3E, elf_class: int = 2, da
                 struct.pack("<IIQQQQIIQQ", 0, 0x6FFFFFFE, 0, 0, offsets[2], len(bodies[2]), 1, len(files), 8, 0)]
     header = struct.pack("<4sBBBB8xHHIQQQIHHHHHH", b"\x7fELF", elf_class, 1, 1, 0, 3, machine, 1, 0, 0, shoff, 0, 64,
                          0, 0, 64, len(sections), 0)
-    return header + b"".join(bodies) + b"".join(sections)
+    return header + b"".join(bodies) + b"".join(sections) + comment
+
+
+MUSL_X64 = {"libc.musl-x86_64.so.1": [], "libgcc_s.so.1": ["GCC_3.0", "GCC_4.2.0"]}
+ALPINE_GCC = b"GCC: (Alpine 15.2.0) 15.2.0\0"
 
 
 def macho(cputype: int, commands: list[bytes]) -> bytes:
@@ -103,6 +112,29 @@ class Tags(unittest.TestCase):
         self.refused(elf({"libc.so.6": ["GLIBC_2.17"]}, machine=0x28), "ELF machine 40")
         self.refused(elf({"libc.so.6": ["GLIBC_2.17"]}, elf_class=1), "64-bit")
         self.refused(elf({}), "names no library")
+
+    def test_a_musl_library_is_tagged_musllinux_and_looks_for_its_unwinder_in_its_own_folder(self):
+        self.assertEqual(wheel.platform_tag(elf(MUSL_X64, runpath="$ORIGIN")), ("elf", "musllinux_1_2_x86_64"))
+        # As built on Alpine for arm64: its crtbeginS.o asks the unwinder for GLIBC_2.0, a version the
+        # unwinder defines itself, so the name of a version says nothing of the C library.
+        arm = {"libc.musl-aarch64.so.1": [], "libgcc_s.so.1": ["GCC_3.0", "GLIBC_2.0"]}
+        self.assertEqual(wheel.platform_tag(elf(arm, machine=0xB7, runpath="$ORIGIN"))[1], "musllinux_1_2_aarch64")
+        # A build that needs no unwinder needs no search path either.
+        self.assertEqual(wheel.platform_tag(elf({"libc.musl-x86_64.so.1": []}))[1], "musllinux_1_2_x86_64")
+        # The wheel puts libgcc_s.so.1 beside the library, where a library without $ORIGIN does not look.
+        self.refused(elf(MUSL_X64), "without looking in its own folder")
+        self.refused(elf({**MUSL_X64, "libstdc++.so.6": []}, runpath="$ORIGIN"), "libstdc++.so.6")
+        self.refused(elf({"libc.musl-x86_64.so.1": ["GLIBC_2.17"]}), "linked against another C library")
+        # musl of the other processor is no musl of this one: a library a system may lack.
+        self.refused(elf({"libc.musl-aarch64.so.1": []}), "libc.musl-aarch64.so.1")
+
+    def test_a_linux_library_that_looks_for_libraries_outside_the_package_is_refused(self):
+        self.assertEqual(wheel.platform_tag(elf({"libc.so.6": ["GLIBC_2.17"]}, runpath="$ORIGIN"))[1],
+                         "manylinux_2_17_x86_64")
+        for runpath in ["/home/runner/work/target", "$ORIGIN:/usr/local/lib", "$ORIGIN/../lib", ""]:
+            with self.subTest(runpath=runpath):
+                self.refused(elf({"libc.so.6": ["GLIBC_2.17"]}, runpath=runpath), "where any file of that name")
+                self.refused(elf(MUSL_X64, runpath=runpath), "where any file of that name")
 
     def test_a_damaged_list_of_symbol_versions_is_refused_rather_than_read_past(self):
         two = {"libc.so.6": ["GLIBC_2.17", "GLIBC_2.34"], "libgcc_s.so.1": ["GCC_3.0"]}
@@ -156,6 +188,8 @@ class Tags(unittest.TestCase):
         elif sys.platform == "darwin":
             self.assertEqual(form, "macho")
             self.assertRegex(tag, rf"^macosx_\d+_\d+_{arch}$")
+        elif platform.libc_ver()[0] != "glibc":
+            self.assertEqual((form, tag), ("elf", f"musllinux_1_2_{arch}"))
         else:
             self.assertEqual(form, "elf")
             self.assertRegex(tag, rf"^manylinux_2_\d+_{arch}$")
@@ -195,17 +229,24 @@ class Wheel(unittest.TestCase):
         info = "chronomock-0.6.0rc1.dist-info"
         code = sorted(f"chronomock/{p.name}" for p in (PACKAGE / "src" / "chronomock").iterdir()
                       if p.suffix == ".py" or p.name == "py.typed")
+        # A build for musl that loads the unwinder of GCC brings it and its licence, on the condition
+        # wheel.py brings them on (release/build-musl.sh puts the file beside the library).
+        brings = tag.startswith("musllinux_") and wheel.RUNTIME in wheel.elf_needs(library_path().read_bytes(), "")[0]
+        runtime = [f"chronomock/{wheel.RUNTIME}", *(f"{info}/licenses/libgcc/{name}" for name in
+                                                    ["NOTICE.txt", "GPL-3.0.txt", "GCC-exception-3.1.txt"])]
+        licence = "MPL-2.0 AND GPL-3.0-or-later WITH GCC-exception-3.1" if brings else "MPL-2.0"
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
             self.assertEqual(sorted(names), sorted([*code, f"chronomock/{library_path().name}", f"{info}/METADATA",
-                                                    f"{info}/WHEEL", f"{info}/licenses/LICENSE", f"{info}/RECORD"]))
+                                                    f"{info}/WHEEL", f"{info}/licenses/LICENSE", f"{info}/RECORD",
+                                                    *(runtime if brings else [])]))
             self.assertEqual(archive.read(f"chronomock/{library_path().name}"), library_path().read_bytes())
             self.assertEqual(archive.getinfo(f"chronomock/{library_path().name}").external_attr >> 16 & 0o777, 0o755)
             self.assertEqual(archive.read(f"{info}/licenses/LICENSE"), (PACKAGE / "LICENSE").read_bytes())
             self.assertIn(f"Tag: py3-none-{tag}\n", archive.read(f"{info}/WHEEL").decode())
             metadata = archive.read(f"{info}/METADATA").decode()
-            for line in ["Name: chronomock", "Version: 0.6.0rc1", "License-Expression: MPL-2.0", "License-File: LICENSE",
-                         "Requires-Python: >=3.11"]:
+            for line in ["Name: chronomock", "Version: 0.6.0rc1", f"License-Expression: {licence}",
+                         "License-File: LICENSE", "Requires-Python: >=3.11"]:
                 self.assertIn(line + "\n", metadata)
             # The program sessions run, released with this package, and needed on Windows alone.
             self.assertEqual(re.findall(r"^Requires-Dist: .*$", metadata, re.M),
@@ -222,6 +263,60 @@ class Wheel(unittest.TestCase):
         # The same library and code give the same bytes.
         again = wheel.build(library_path(), self.dir / "two", "0.6.0-rc.1")
         self.assertEqual(again.read_bytes(), path.read_bytes())
+
+    def test_a_musl_wheel_brings_the_unwinder_of_gcc_with_its_licence(self):
+        folder = self.dir / "musl"
+        folder.mkdir()
+        library = folder / "libchronomock_ffi.so"
+        library.write_bytes(elf(MUSL_X64, runpath="$ORIGIN"))
+        runtime = folder / "libgcc_s.so.1"
+        runtime.write_bytes(elf({"libc.musl-x86_64.so.1": []}, comment=ALPINE_GCC + ALPINE_GCC))
+        path = wheel.build(library, self.dir / "out", "0.6.0")
+        self.assertEqual(path.name, "chronomock-0.6.0-py3-none-musllinux_1_2_x86_64.whl")
+        info = "chronomock-0.6.0.dist-info"
+        texts = ["libgcc/NOTICE.txt", "libgcc/GPL-3.0.txt", "libgcc/GCC-exception-3.1.txt"]
+        with zipfile.ZipFile(path) as archive:
+            names = set(archive.namelist())
+            for name in ["chronomock/libchronomock_ffi.so", "chronomock/libgcc_s.so.1",
+                         *(f"{info}/licenses/{text}" for text in ["LICENSE", *texts])]:
+                self.assertIn(name, names)
+            self.assertEqual(archive.read("chronomock/libgcc_s.so.1"), runtime.read_bytes())
+            self.assertEqual(archive.getinfo("chronomock/libgcc_s.so.1").external_attr >> 16 & 0o777, 0o755)
+            self.assertEqual(archive.read(f"{info}/licenses/libgcc/GPL-3.0.txt"), (PACKAGE.parents[1] / "LICENSE").read_bytes())
+            self.assertEqual(archive.read(f"{info}/licenses/libgcc/GCC-exception-3.1.txt"),
+                             (PACKAGE / "release" / "GCC-exception-3.1.txt").read_bytes())
+            notice = archive.read(f"{info}/licenses/libgcc/NOTICE.txt").decode()
+            # Named once, though a .comment section may hold the same compiler more than once.
+            self.assertEqual(notice.count("GCC: (Alpine 15.2.0) 15.2.0"), 1)
+            self.assertIn("GPL-3.0-or-later WITH GCC-exception-3.1", notice)
+            metadata = archive.read(f"{info}/METADATA").decode()
+            self.assertIn("License-Expression: MPL-2.0 AND GPL-3.0-or-later WITH GCC-exception-3.1\n", metadata)
+            self.assertEqual(re.findall(r"^License-File: (.*)$", metadata, re.M), ["LICENSE", *texts])
+        # A wheel for glibc brings nothing of the kind: every system with glibc has the unwinder.
+        glibc = self.dir / "glibc" / "libchronomock_ffi.so"
+        glibc.parent.mkdir()
+        glibc.write_bytes(elf({"libc.so.6": ["GLIBC_2.34"], "libgcc_s.so.1": ["GCC_3.0"]}))
+        shutil.copyfile(runtime, glibc.with_name("libgcc_s.so.1"))
+        with zipfile.ZipFile(wheel.build(glibc, self.dir / "out", "0.6.0")) as archive:
+            self.assertNotIn("chronomock/libgcc_s.so.1", archive.namelist())
+            self.assertIn("License-Expression: MPL-2.0\n", archive.read(f"{info}/METADATA").decode())
+
+        def refused(body: bytes | None, words: str):
+            if body is None:
+                runtime.unlink(missing_ok=True)
+            else:
+                runtime.write_bytes(body)
+            with self.subTest(words=words), self.assertRaises(SystemExit) as caught:
+                wheel.build(library, self.dir / "refused", "0.6.0")
+            self.assertIn(words, str(caught.exception))
+
+        refused(elf({"libc.musl-x86_64.so.1": []}, comment=b"GCC: (GNU) 15.2.0\0"), "points to the source of the GCC of Alpine")
+        refused(elf({"libc.musl-x86_64.so.1": []}), "does not name the GCC that built it")
+        refused(elf({"libc.musl-aarch64.so.1": []}, machine=0xB7, comment=ALPINE_GCC), "another processor")
+        refused(elf({"libc.so.6": []}, comment=ALPINE_GCC), "loads libc.musl-x86_64.so.1 alone")
+        refused(b"not a library", "is not a 64-bit little-endian ELF file")
+        refused(None, "has none")
+        self.assertFalse((self.dir / "refused").exists())
 
     def test_a_dependency_is_a_package_of_the_release_at_its_version(self):
         self.assertEqual(wheel.requirement('chronomock-win32-x64; sys_platform == "win32"', "0.6.0"),

@@ -133,6 +133,8 @@ assert_eq!(outcome.result().to_iso(), "2026-07-06T00:00:00");
   own.
 - [Date test scenarios](https://chronomock.donislawdev.com/date-test-scenarios/) - which dates are
   worth testing, and why.
+- [Packages for Python, Node and Rust](https://chronomock.donislawdev.com/docs/packages/) - the same
+  calculator in Python and Node, with the sessions on Windows.
 
 ## The Chrono Mock program
 

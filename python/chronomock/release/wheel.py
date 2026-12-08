@@ -11,9 +11,11 @@ without its v (the version in pyproject.toml without one). The path of the wheel
 
 The wheel's platform tag is read from the library itself rather than from the machine that runs this,
 so a library built elsewhere gets the tag of the system it runs on, and a Linux library gets the
-oldest glibc it can load with - the version its own symbols ask for. Written with zipfile rather than a
-build backend, because a backend for Python code does not place a native library, and nothing else is
-needed (the same reason as the wheels of Testing Files Generator).
+oldest glibc it can load with - the version its own symbols ask for - or musllinux when it is built
+for musl. A musl wheel also brings the unwinder of GCC the library loads, taken from beside it, with
+that file's licence (release/build-musl.sh builds the library and puts the file there). Written with
+zipfile rather than a build backend, because a backend for Python code does not place a native
+library, and nothing else is needed (the same reason as the wheels of Testing Files Generator).
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ SOURCE = PACKAGE / "src" / "chronomock"
 # What the C interface is called on each system, as cargo names its build (and _library.FILE_NAMES).
 LIBRARY_NAMES = {"pe": "chronomock_ffi.dll", "elf": "libchronomock_ffi.so", "macho": "libchronomock_ffi.dylib"}
 
-# The libraries a Linux build may load beside itself: those of glibc and the unwinder of GCC, which
+# The libraries a build for glibc may load beside itself: those of glibc and the unwinder of GCC, which
 # every Linux with glibc has (the manylinux policy, PEP 600). Any other one may be missing where the
 # wheel is installed.
 LINUX_LIBRARIES = {
@@ -45,6 +47,17 @@ LINUX_LIBRARIES = {
 # glibc of every system the manylinux tags start from: 2.17 (manylinux2014, PEP 599). A library that
 # asks for less is still tagged 2.17, the oldest any installer looks for on these processors.
 GLIBC_FLOOR = 17
+
+# The unwinder of GCC, which the Rust standard library loads in a build for musl (a cdylib is built
+# without the static C runtime there). A musl system does not always have it - python:alpine images
+# have none (measured 2026-12-08) - so a musl wheel brings it beside the library, which finds it there
+# through its search path $ORIGIN.
+RUNTIME = "libgcc_s.so.1"
+RUNTIME_LICENCE = "GPL-3.0-or-later WITH GCC-exception-3.1"
+# The texts of that licence, written beside the runtime's notice in the wheel. The GPL is the text the
+# program's own LICENSE holds, the exception a copy of the one the Rust toolchain ships.
+RUNTIME_TEXTS = {"GPL-3.0.txt": PACKAGE.parents[1] / "LICENSE",
+                 "GCC-exception-3.1.txt": PACKAGE / "release" / "GCC-exception-3.1.txt"}
 
 VERSION_SHAPE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 PRERELEASE = {"alpha": "a", "a": "a", "beta": "b", "b": "b", "rc": "rc"}
@@ -89,20 +102,24 @@ def pe_tag(data: bytes) -> str:
 
 
 def elf_tag(data: bytes) -> str:
-    """manylinux_2_N_<arch>, where 2.N is the newest glibc version the library's symbols ask for."""
-    if data[4] != 2 or data[5] != 1:
-        fail("the Linux library is not a 64-bit little-endian ELF file")
-    machine, = struct.unpack_from("<H", data, 18)
-    arch = {0x3E: "x86_64", 0xB7: "aarch64"}.get(machine)
-    if arch is None:
-        fail(f"the Linux library is built for ELF machine {machine}, and the package is published for x64 and arm64 alone")
-    needed, versions = elf_needs(data)
+    """manylinux_2_N_<arch> for a build on glibc, where 2.N is the newest glibc version the library's
+    symbols ask for, and musllinux_1_2_<arch> for a build on musl."""
+    arch = elf_arch(data, "the Linux library")
+    needed, versions, paths = elf_needs(data, "the Linux library")
+    outside = [path for path in paths if path != "$ORIGIN"]
+    if outside:
+        # An empty entry is the current folder of the program that loads the library.
+        places = ", ".join(path or "the current folder" for path in outside)
+        fail(f"the Linux library looks for the libraries it loads in {places}, where any file of that name would be "
+             "loaded. Its only search path may be $ORIGIN, the package's own folder.")
+    if f"libc.musl-{arch}.so.1" in needed:
+        return musl_tag(arch, needed, versions, paths)
     foreign = sorted(set(needed) - LINUX_LIBRARIES)
     if foreign:
         fail(f"the Linux library loads {', '.join(foreign)}, which a Linux system may not have. It may load only "
              f"{', '.join(sorted(LINUX_LIBRARIES))}.")
     glibc = []
-    for version in versions:
+    for _, version in versions:
         found = re.fullmatch(r"GLIBC_2\.(\d+)(?:\.\d+)?", version)
         if found:
             glibc.append(int(found.group(1)))
@@ -113,9 +130,42 @@ def elf_tag(data: bytes) -> str:
     return f"manylinux_2_{max([GLIBC_FLOOR, *glibc])}_{arch}"
 
 
-def elf_needs(data: bytes) -> tuple[list[str], list[str]]:
-    """The libraries an ELF library loads (DT_NEEDED) and the symbol versions it asks of them
-    (.gnu.version_r)."""
+def musl_tag(arch: str, needed: list[str], versions: list[tuple[str, str]], paths: list[str]) -> str:
+    """musllinux_1_2_<arch>. musl has no symbol versions to read the oldest musl from, so the tag is the
+    musl series the library is built on, which release/build-musl.sh checks before it builds."""
+    allowed = {f"libc.musl-{arch}.so.1", RUNTIME}
+    foreign = sorted(set(needed) - allowed)
+    if foreign:
+        fail(f"the musl library loads {', '.join(foreign)}, which a musl system may not have and the wheel does "
+             f"not bring. It may load only {', '.join(sorted(allowed))}.")
+    # Every version is asked of the file that defines it, and musl defines none, so only the unwinder the
+    # wheel brings is asked. By name alone a version says nothing: on arm64 the unwinder of Alpine defines
+    # GLIBC_2.0 for __register_frame_info, which crtbeginS.o asks for (measured 2026-12-08).
+    for file, version in versions:
+        if file != RUNTIME:
+            fail(f"the musl library asks {file} for the symbol version {version}, and musl has no symbol versions, "
+                 "so it was linked against another C library")
+    if RUNTIME in needed and "$ORIGIN" not in paths:
+        fail(f"the musl library loads {RUNTIME} without looking in its own folder, where the wheel puts it. Build "
+             "it with release/build-musl.sh, which gives it the search path $ORIGIN.")
+    return f"musllinux_1_2_{arch}"
+
+
+def elf_arch(data: bytes, what: str) -> str:
+    """The processor of a 64-bit ELF file as wheel tags name it, for the two the package is published for."""
+    if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        fail(f"{what} is not a 64-bit little-endian ELF file")
+    machine, = struct.unpack_from("<H", data, 18)
+    arch = {0x3E: "x86_64", 0xB7: "aarch64"}.get(machine)
+    if arch is None:
+        fail(f"{what} is built for ELF machine {machine}, and the package is published for x64 and arm64 alone")
+    return arch
+
+
+def elf_needs(data: bytes, what: str) -> tuple[list[str], list[tuple[str, str]], list[str]]:
+    """The libraries an ELF library loads (DT_NEEDED), the symbol versions it asks of them
+    (.gnu.version_r), each with the file it asks, and the folders it looks for them in (DT_RUNPATH and
+    the older DT_RPATH)."""
     shoff, = struct.unpack_from("<Q", data, 0x28)
     shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
     sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
@@ -124,28 +174,32 @@ def elf_needs(data: bytes) -> tuple[list[str], list[str]]:
         start = sections[section][4] + at
         return data[start:data.index(b"\0", start)].decode("ascii")
 
-    needed, versions = [], []
+    needed, versions, paths = [], [], []
     for _, kind, _, _, offset, size, link, info, _, _ in sections:
-        if kind == 6:  # SHT_DYNAMIC: (tag, value) pairs, DT_NEEDED is 1, DT_NULL 0 ends them
+        if kind == 6:  # SHT_DYNAMIC: (tag, value) pairs, DT_NEEDED 1, DT_RPATH 15, DT_RUNPATH 29, DT_NULL 0 ends them
             for at in range(offset, offset + size, 16):
                 tag, value = struct.unpack_from("<qQ", data, at)
                 if tag == 0:
                     break
                 if tag == 1:
                     needed.append(text(link, value))
+                elif tag in (15, 29):
+                    paths += text(link, value).split(":")
         elif kind == 0x6FFFFFFE:  # SHT_GNU_verneed: `info` files, each with its versions
-            versions += [text(link, name) for name in verneed_names(data, offset, size, info)]
+            versions += [(text(link, file), text(link, name))
+                         for file, name in verneed_names(data, offset, size, info)]
     if not needed:
-        fail("the Linux library names no library it loads, so its ELF file was not read right")
-    return needed, versions
+        fail(f"{what} names no library it loads, so its ELF file was not read right")
+    return needed, versions, paths
 
 
-def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[int]:
-    """Where the names of the symbol versions start in the string table, read from a .gnu.version_r
-    section of `size` bytes at `offset` that lists `files` files (Elf64_Verneed), each with a chain of
-    versions (Elf64_Vernaux). Both records are 16 bytes. Every record is read inside the section, no
-    more of them than the section holds, and a chain that does not move on before its last record is
-    refused - a damaged file fails here rather than giving a tag read from elsewhere in it."""
+def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[tuple[int, int]]:
+    """Where the name of each symbol version, and of the file it is asked of, start in the string table,
+    read from a .gnu.version_r section of `size` bytes at `offset` that lists `files` files
+    (Elf64_Verneed), each with a chain of versions (Elf64_Vernaux). Both records are 16 bytes. Every
+    record is read inside the section, no more of them than the section holds, and a chain that does not
+    move on before its last record is refused - a damaged file fails here rather than giving a tag read
+    from elsewhere in it."""
     end, read, names = offset + size, 0, []
 
     def record(at: int, form: str) -> tuple:
@@ -166,12 +220,12 @@ def verneed_names(data: bytes, offset: int, size: int, files: int) -> list[int]:
 
     at = offset
     for file in range(files):
-        _, count, _, aux, following = record(at, "<HHIII")
+        _, count, asked, aux, following = record(at, "<HHIII")
         moves_on(aux, 0, count)
         entry = at + aux
         for number in range(count):
             _, _, _, name, after = record(entry, "<IHHII")
-            names.append(name)
+            names.append((asked, name))
             moves_on(after, number, count - 1)
             entry += after
         moves_on(following, file, files - 1)
@@ -274,6 +328,51 @@ def code() -> list[tuple[str, bytes]]:
     return files
 
 
+def runtime_beside(library: Path, arch: str) -> tuple[bytes, list[str]]:
+    """The unwinder of GCC beside a musl build of `library`, which the wheel brings, and the compilers that
+    built it as its .comment section names them (`GCC: (Alpine 15.2.0) 15.2.0`), which its notice gives."""
+    path = library.with_name(RUNTIME)
+    if not path.is_file():
+        fail(f"the musl library loads {RUNTIME}, which the wheel brings from beside it, and {path.parent} has none. "
+             "Build the library with release/build-musl.sh, which puts the file there.")
+    data = path.read_bytes()
+    what = f"the {RUNTIME} beside the library"
+    if elf_arch(data, what) != arch:
+        fail(f"{what} is built for another processor than the library")
+    needed = elf_needs(data, what)[0]
+    if needed != [f"libc.musl-{arch}.so.1"]:
+        fail(f"{what} loads {', '.join(needed)}, and the one built for musl loads libc.musl-{arch}.so.1 alone")
+    built = list(dict.fromkeys(f"GCC: ({found.group(1).decode()}) {found.group(2).decode()}"
+                               for found in re.finditer(rb"GCC: \(([ -~]{1,80}?)\) ([0-9][0-9.]{0,20})", data)))
+    if not built:
+        fail(f"{what} does not name the GCC that built it, so its notice could not say where its source is")
+    # The notice sends the reader to the source of Alpine's GCC, which is true of no other build.
+    if not all(name.startswith("GCC: (Alpine ") for name in built):
+        fail(f"{what} was built by {', '.join(built)}, and its notice points to the source of the GCC of Alpine")
+    return data, built
+
+
+def runtime_licences(built: list[str]) -> list[tuple[str, bytes]]:
+    """The notice of the unwinder of GCC a musl wheel brings, and the texts of its licence."""
+    texts = " and ".join(RUNTIME_TEXTS)
+    notice = "\n".join([
+        f"{RUNTIME} in this wheel",
+        "",
+        "The date library in this wheel is built for musl (Alpine Linux and other musl systems) and loads the",
+        f"unwinder of GCC, {RUNTIME}, which not every musl system has. The wheel brings that file beside the",
+        "library, unchanged.",
+        "",
+        f"Built by: {', '.join(built)}",
+        f"Licence: {RUNTIME_LICENCE}. The texts are beside this notice: {texts}.",
+        "Source: the GCC release named above, https://gcc.gnu.org/, with the patches of the Alpine Linux package",
+        "gcc, https://gitlab.alpinelinux.org/alpine/aports/-/tree/master/main/gcc (the history of that folder holds",
+        "every version).",
+        "",
+    ])
+    return [("libgcc/NOTICE.txt", notice.encode()),
+            *((f"libgcc/{name}", path.read_bytes()) for name, path in RUNTIME_TEXTS.items())]
+
+
 def build(library: Path, out: Path, release: str | None = None) -> Path:
     """Writes the wheel of the system `library` is built for into `out` and gives its path."""
     with open(PACKAGE / "pyproject.toml", "rb") as f:
@@ -283,11 +382,19 @@ def build(library: Path, out: Path, release: str | None = None) -> Path:
     form, tag = platform_tag(data)
     if library.name != LIBRARY_NAMES[form]:
         fail(f"{library.name} is not the name the package loads the library by on that system ({LIBRARY_NAMES[form]})")
+    files = [(f"chronomock/{library.name}", data)]
+    licences = [(name, (PACKAGE / name).read_bytes()) for name in project["license-files"]]
+    if tag.startswith("musllinux_") and RUNTIME in elf_needs(data, "the Linux library")[0]:
+        runtime, built = runtime_beside(library, elf_arch(data, "the Linux library"))
+        files.append((f"chronomock/{RUNTIME}", runtime))
+        licences += runtime_licences(built)
+        project = {**project, "license": f"{project['license']} AND {RUNTIME_LICENCE}",
+                   "license-files": [name for name, _ in licences]}
     stem = f"{project['name']}-{version}"
     info = f"{stem}.dist-info"
-    entries = [*code(), (f"chronomock/{library.name}", data), (f"{info}/METADATA", metadata(project, version)),
-               *((f"{info}/licenses/{name}", (PACKAGE / name).read_bytes()) for name in project["license-files"])]
-    return write(out / f"{stem}-py3-none-{tag}.whl", info, tag, entries, {f"chronomock/{library.name}"})
+    entries = [*code(), *files, (f"{info}/METADATA", metadata(project, version)),
+               *((f"{info}/licenses/{name}", body) for name, body in licences)]
+    return write(out / f"{stem}-py3-none-{tag}.whl", info, tag, entries, {name for name, _ in files})
 
 
 def write(path: Path, info: str, tag: str, entries: list[tuple[str, bytes]], executables: set[str]) -> Path:
