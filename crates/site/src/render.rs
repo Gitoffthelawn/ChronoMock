@@ -14,7 +14,7 @@ use crate::docs::{self, DocsConfig};
 use crate::reference::{self, CliData};
 use crate::verify;
 use crate::{
-    check_download_sizes, count_json_files, esc, internal_links, link_target, load_i18n, load_pages,
+    check_download_sizes, count_json_files, esc, internal_assets, internal_links, link_target, load_i18n, load_pages,
     localized_tokens, output_path, parse_json, resolve_tokens, tokens, url_path, validate_languages,
     Page, Report, Result, SiteConfig, ROOT_LANGUAGE,
 };
@@ -121,9 +121,10 @@ pub fn build(root: &Path, out: &Path) -> Result<Report> {
     write_file(&out.join("CNAME"), &format!("{}\n", cfg.cname))?;
     copy_assets(root, &site_dir, out)?;
 
-    // Link check last, once everything that could satisfy a link exists on disk.
+    // Link check last, once everything that could satisfy a link exists on disk. A picture or a
+    // script the page loads is asked for the same way as a page it links to.
     for (whence, _, html) in &rendered {
-        for link in internal_links(html) {
+        for link in internal_links(html).into_iter().chain(internal_assets(html)) {
             if !out.join(link_target(&link)).exists() {
                 report
                     .dangling_links
@@ -775,26 +776,34 @@ fn robots_txt(cfg: &SiteConfig) -> String {
 }
 
 fn copy_assets(root: &Path, site_dir: &Path, out: &Path) -> Result<()> {
-    let src = site_dir.join("assets");
     let dst = out.join("assets");
-    fs::create_dir_all(&dst).map_err(|e| format!("{}: {e}", dst.display()))?;
-
-    // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path
-    let entries = fs::read_dir(&src).map_err(|e| format!("{}: {e}", src.display()))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("{}: {e}", src.display()))?;
-        let path = entry.path();
-        if path.is_file() {
-            let target = dst.join(entry.file_name());
-            fs::copy(&path, &target).map_err(|e| format!("{}: {e}", path.display()))?;
-        }
-    }
+    copy_tree(&site_dir.join("assets"), &dst)?;
 
     // The wordmark uses the product's own icon rather than a second drawing of it, so
     // that changing the program's icon changes the site.
     let bean = root.join("assets").join("chrono-bean.svg");
     // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path
     fs::copy(&bean, dst.join("bean.svg")).map_err(|e| format!("{}: {e}", bean.display()))?;
+    Ok(())
+}
+
+/// Copy a directory with every folder under it. Pages load pictures from folders inside the
+/// assets (`/assets/docs/`), so the whole tree goes out. A link to a folder is not followed.
+fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+    // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path
+    let entries = fs::read_dir(src).map_err(|e| format!("{}: {e}", src.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", src.display()))?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        let kind = entry.file_type().map_err(|e| format!("{}: {e}", path.display()))?;
+        if kind.is_dir() {
+            copy_tree(&path, &target)?;
+        } else if path.is_file() {
+            fs::copy(&path, &target).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
     Ok(())
 }
 

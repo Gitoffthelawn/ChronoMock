@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono_site::docs::{headings, DocsConfig};
-use chrono_site::{load_i18n, load_pages, output_path, parse_json, render, repo_root, url_path, Page, PageMeta, SiteConfig};
+use chrono_site::{
+    internal_assets, link_target, load_i18n, load_pages, output_path, parse_json, render, repo_root, url_path, Page,
+    PageMeta, SiteConfig,
+};
 
 /// Build into a directory of this test's own, so tests running in parallel do not
 /// wipe each other's output.
@@ -263,6 +266,37 @@ fn every_page_has_exactly_one_title_and_one_description() {
             file.display()
         );
     }
+}
+
+/// A picture the site does not carry shows as a broken image, never as the 404, so a reader
+/// rarely reports it. The pages of the documentation show theirs from a folder inside the assets,
+/// which is why this asks for at least one such picture before it believes the answer.
+#[test]
+fn every_picture_a_page_shows_is_in_the_output() {
+    let out = built("pictures");
+    let mut files = Vec::new();
+    html_files(&out, &mut files);
+
+    let mut missing: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut nested = 0;
+    for file in &files {
+        let text = fs::read_to_string(file).expect("read");
+        for asset in internal_assets(&text) {
+            if asset.trim_start_matches("/assets/").contains('/') {
+                nested += 1;
+            }
+            if !out.join(link_target(&asset)).is_file() {
+                let page = file.strip_prefix(&out).unwrap_or(file).display().to_string();
+                missing.entry(asset).or_default().insert(page);
+            }
+        }
+    }
+    assert!(nested > 0, "no page showed a picture from a folder inside the assets, so this measured nothing");
+    let named: Vec<String> = missing
+        .iter()
+        .map(|(asset, pages)| format!("{asset} (on {} pages, e.g. {})", pages.len(), pages.first().map_or("", String::as_str)))
+        .collect();
+    assert!(named.is_empty(), "pages show pictures the site does not carry:\n{}", named.join("\n"));
 }
 
 #[test]
