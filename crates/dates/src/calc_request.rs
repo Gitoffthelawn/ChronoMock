@@ -5,14 +5,14 @@
 //! pasted date read every way it can be read, with the calendar to count in and "now" given as data.
 //!
 //! Two surfaces ask it - `chrono calc` from its flags, [`crate::call_json`] from a JSON request - and
-//! both go through [`answer`], so the same question cannot get two answers. The calculation has steps
+//! both go through [`answer`](crate::calc_request::answer), so the same question cannot get two answers. The calculation has steps
 //! that are easy to get subtly wrong apart from each other: a preset's market names the calendar when
 //! nobody else did, and "today" is read in the zone of the RESULT, not of the session (R4-N31). Written
 //! twice, they drift, as two readers of the preset file once did (ADR-22).
 //!
 //! Where the calendars and presets come from is the caller's: the program reads its folders off disk,
 //! and [`crate::builtin::BuiltIn`] holds the ones compiled into this library. Each refusal has a stable
-//! key ([`CalcRefusal::key`]), and each surface says it in its own words - the program names its flags,
+//! key ([`CalcRefusal::key`](crate::calc_request::CalcRefusal::key)), and each surface says it in its own words - the program names its flags,
 //! a JSON answer the fields of the request.
 
 use std::collections::HashMap;
@@ -44,12 +44,27 @@ pub struct CalcRequest {
 pub enum Question {
     /// A moment built from a base and steps, with a custom format mask for the result if `format` names
     /// one.
-    Moment { moment: MomentExpr, format: Option<String> },
+    Moment {
+        /// The base and the steps.
+        moment: MomentExpr,
+        /// A custom format mask for the result, like `dd.MM.yyyy`, or `None`.
+        format: Option<String>,
+    },
     /// The moment the preset `id` builds, its parameters filled from `params` (id to value, in the words
     /// `--param id=value` takes) and its file's defaults.
-    Preset { id: String, params: HashMap<String, String>, format: Option<String> },
+    Preset {
+        /// The id of the preset, like `end-of-month`.
+        id: String,
+        /// A value for each parameter given, by the parameter's id.
+        params: HashMap<String, String>,
+        /// A custom format mask for the result, like `dd.MM.yyyy`, or `None`.
+        format: Option<String>,
+    },
     /// A pasted date, read every way it can be read.
-    Analyze { date: String },
+    Analyze {
+        /// The date as it was pasted, like `04/08/2008`.
+        date: String,
+    },
 }
 
 /// Where a calculation finds a calendar or a preset by its id.
@@ -78,14 +93,29 @@ pub enum CalcRefusal {
     /// "Now" cannot be read in a zone the calculation needs: it lies outside the year band.
     Now,
     /// The calendar `id` is not in the catalogue, said in the catalogue's words.
-    CalendarNotFound { id: String, message: String },
+    CalendarNotFound {
+        /// The id asked for.
+        id: String,
+        /// Why there is no such calendar, in the catalogue's words.
+        message: String,
+    },
     /// The calendar is in the catalogue and cannot be used.
     CalendarUnreadable(String),
     /// The preset could not be read or filled, and at which stage: its file, or the values given for its
     /// parameters.
-    Preset { error: PresetError, stage: PresetStage },
+    Preset {
+        /// What is wrong.
+        error: PresetError,
+        /// Whether the file or the values given are wrong.
+        stage: PresetStage,
+    },
     /// The preset is a question for the session, not for the calculator.
-    PresetNotForCalculator { id: String, applies_to: String },
+    PresetNotForCalculator {
+        /// The id of the preset.
+        id: String,
+        /// Where the preset is a question instead, such as `substitution`.
+        applies_to: String,
+    },
     /// The calendar a preset's market names cannot be used.
     MarketCalendar(String),
     /// The pasted date reads no way the calculator knows.
@@ -146,7 +176,9 @@ impl CalcRefusal {
 /// whole of what it read, so both are boxed to keep the answer small to move.
 #[derive(Debug)]
 pub enum Answer {
+    /// A moment, built from steps or from a preset.
     Moment(Box<MomentAnswer>),
+    /// The readings of a pasted date.
     Analysis(Box<AnalysisAnswer>),
 }
 

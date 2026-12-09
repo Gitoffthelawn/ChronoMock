@@ -19,13 +19,28 @@ use crate::calc::CivilDateTime;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HolidayRule {
     /// A fixed month and day, e.g. July 4.
-    Fixed { month: u32, day: u32 },
+    Fixed {
+        /// The month, 1 to 12.
+        month: u32,
+        /// The day of the month.
+        day: u32,
+    },
     /// The n-th weekday of a month: `weekday` 0 = Sunday .. 6 = Saturday, `order` 1..=5, or
     /// -1 for the last such weekday of the month (docs/02 section 4).
-    NthWeekday { month: u32, weekday: u32, order: i32 },
+    NthWeekday {
+        /// The month, 1 to 12.
+        month: u32,
+        /// The weekday, 0 for Sunday to 6 for Saturday.
+        weekday: u32,
+        /// Which one of the month: 1 to 5, or -1 for the last.
+        order: i32,
+    },
     /// An offset in days from Gregorian Easter Sunday (Easter Monday = +1, Pentecost = +49,
     /// Corpus Christi = +60 - the Thursday after Trinity Sunday).
-    EasterOffset { offset: i32 },
+    EasterOffset {
+        /// Days after Easter Sunday, negative for days before it.
+        offset: i32,
+    },
 }
 
 /// What puts a holiday rule outside the dates a year has (R5-A11). The bounds stood in the calendar
@@ -37,7 +52,14 @@ pub enum RuleError {
     /// A month outside 1..=12.
     Month(u32),
     /// A day the month has in no year: outside 1..=`longest`.
-    Day { month: u32, day: u32, longest: u32 },
+    Day {
+        /// The month given.
+        month: u32,
+        /// The day given.
+        day: u32,
+        /// The most days that month ever has: 29 for February.
+        longest: u32,
+    },
     /// A weekday outside 0 (Sunday) ..= 6 (Saturday).
     Weekday(u32),
     /// An order that is neither -1 (the last) nor 1..=5.

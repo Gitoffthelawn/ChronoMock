@@ -9,7 +9,7 @@
 //! `day_before`, a step the engine refuses was computed, and a file the engine reads was offered as
 //! "fill in the parameters" with no parameters to fill (R4-S22). Two readers of one file format give
 //! two answers sooner or later, so now there is one. Each file of a catalogue folder is read through
-//! [`read_preset`] - the same function `--preset` uses once it has found a file - and handed on in one
+//! [`read_preset`](crate::preset::read_preset) - the same function `--preset` uses once it has found a file - and handed on in one
 //! of two shapes:
 //!
 //! * a preset in its CANONICAL form: every word written the way the step grammar reads it, derived
@@ -41,11 +41,14 @@ pub const PRESETS_SCHEMA: &str = "chronomock.presets/1";
 /// The whole catalogue: where it was read from, the presets it holds, and the files it left out.
 #[derive(Debug, Serialize)]
 pub struct CatalogueJson {
+    /// Always [`PRESETS_SCHEMA`], `chronomock.presets/1`.
     pub schema: &'static str,
     /// The folder it was read from, or `None` - `null` in the document - for the catalogue built into
     /// the library ([`crate::builtin::preset_catalogue`]), which has no folder.
     pub dir: Option<String>,
+    /// The presets that can be used, in the order the caller gave them.
     pub presets: Vec<PresetEntryJson>,
+    /// The files left out, each with the reason.
     pub refused: Vec<RefusedJson>,
 }
 
@@ -60,23 +63,36 @@ impl CatalogueJson {
 /// module it is for, the calendar its market implies, and its parameters and moment in canonical form.
 #[derive(Debug, Serialize)]
 pub struct PresetEntryJson {
+    /// The name of the file, like `end-of-month.json`.
     pub file: String,
+    /// The id the preset is asked for by: its file name without `.json`.
     pub id: String,
+    /// Where the preset is a question: `calculator`, `substitution` (a session) or `both`.
     pub applies_to: String,
+    /// The market the file names, like `us` or `pl`, or `None` when it names none.
     pub market: Option<String>,
     /// The calendar a business-day step counts in when nobody names one - the pairs of
     /// `calendar_for_market`, so no surface keeps a copy of that table.
     pub calendar: Option<&'static str>,
+    /// The preset's name per language code, like `en` and `pl`.
     pub name: BTreeMap<String, String>,
+    /// What the preset tests and why, per language code.
     pub explains: BTreeMap<String, String>,
+    /// How fast a session started from this preset runs its clock.
     pub time_mode: TimeModeJson,
+    /// The values a user can give, in the file's order.
     pub parameters: Vec<ParameterJson>,
+    /// The moment the preset builds, in canonical form.
     pub moment: MomentJson,
 }
 
+/// How fast a session started from a preset runs its clock. The calculator reads none of it.
 #[derive(Debug, Serialize)]
 pub struct TimeModeJson {
+    /// How many times faster than real time the clock runs: 1 is real speed, 60 a minute every
+    /// second.
     pub multiplier: i64,
+    /// Whether the clocks an application measures durations with run faster too.
     pub scale_duration_clock: bool,
 }
 
@@ -85,38 +101,66 @@ pub struct TimeModeJson {
 /// the choices with the day offset each one moves the boundary by.
 #[derive(Debug, Serialize)]
 pub struct ParameterJson {
+    /// The id a value is given under, as `--param id=value` takes it.
     pub id: String,
+    /// The type, written `type` in the document: `date`, `duration` or `variant`.
     #[serde(rename = "type")]
     pub kind: &'static str,
     /// What a reader calls it, per language - always present, and empty when the file names none, in
     /// which case a surface shows the id (R4/19).
     pub label: BTreeMap<String, String>,
+    /// The value used when none is given: a date as `2026-12-31T00:00:00`, a duration as
+    /// `{"amount": 30, "unit": "bd"}`, a variant as its label, or null when the user has to give one.
     pub default: serde_json::Value,
+    /// Where a session proposes a value from when there is no default, such as
+    /// `target_file_creation`. The calculator has no target and asks the user instead.
     pub default_hint: Option<String>,
+    /// For a variant, the three choices. Left out of the document for the other types.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<ChoiceJson>>,
 }
 
+/// One choice of a variant parameter: the day before a boundary, the day itself or the day after.
 #[derive(Debug, Serialize)]
 pub struct ChoiceJson {
+    /// `day_before`, `on_day` or `day_after`.
     pub label: &'static str,
+    /// How many days the choice moves the boundary: -1, 0 or 1.
     pub days: i64,
 }
 
+/// A preset's moment in canonical form: where it starts and its steps.
 #[derive(Debug, Serialize)]
 pub struct MomentJson {
+    /// Where the moment starts.
     pub base: BaseJson,
+    /// The steps, applied in order.
     pub steps: Vec<StepJson>,
 }
 
+/// Where a preset's moment starts, written with its `kind`.
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BaseJson {
+    /// Today at 00:00:00 in the session zone.
     Today,
+    /// The present moment in the session zone.
     Now,
-    Absolute { at: String },
-    AbsoluteUtc { at: String },
-    Parameter { parameter: String },
+    /// A date and time read in the session zone.
+    Absolute {
+        /// The moment, like `2038-01-19T03:14:07`.
+        at: String,
+    },
+    /// A date and time in UTC, read again in the session zone before the steps.
+    AbsoluteUtc {
+        /// The moment in UTC, like `1970-01-01T00:00:00`.
+        at: String,
+    },
+    /// The value of a date parameter.
+    Parameter {
+        /// The id of the parameter.
+        parameter: String,
+    },
 }
 
 /// One step in canonical form. A shift is literal (`sign`, `amount`, `unit`), filled by a duration
@@ -125,29 +169,55 @@ pub enum BaseJson {
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StepJson {
+    /// Add or take away an amount of a unit.
     Shift {
+        /// `+` or `-`. Left out for a variant parameter, whose choice carries the direction.
         #[serde(skip_serializing_if = "Option::is_none")]
         sign: Option<&'static str>,
+        /// How many units. Left out when a parameter gives the amount.
         #[serde(skip_serializing_if = "Option::is_none")]
         amount: Option<i64>,
+        /// The unit code, like `d`, `mo` or `bd`. Left out when a parameter gives the amount.
         #[serde(skip_serializing_if = "Option::is_none")]
         unit: Option<&'static str>,
+        /// The id of the duration or variant parameter that fills the step.
         #[serde(skip_serializing_if = "Option::is_none")]
         parameter: Option<String>,
     },
-    Snap { target: &'static str },
-    Nearest { target: &'static str },
-    SetTime { time: String },
-    Zone { offset: String },
+    /// Jump to the start or end of a period.
+    Snap {
+        /// `som`, `eom`, `soq`, `eoq`, `soy` or `eoy`.
+        target: &'static str,
+    },
+    /// Move to the nearest day of a kind.
+    Nearest {
+        /// `nbd`, `pbd` or `next-leap-day`.
+        target: &'static str,
+    },
+    /// Set the time of day.
+    SetTime {
+        /// The time, like `23:59:59`.
+        time: String,
+    },
+    /// Read the moment in another zone.
+    Zone {
+        /// The zone, like `+05:45`.
+        offset: String,
+    },
 }
 
 /// A file the catalogue left out, with the sentence `--preset` gives for it and the exit code it would
 /// end with. `id` is the name the file is found by, absent when that name cannot be one.
 #[derive(Debug, Serialize)]
 pub struct RefusedJson {
+    /// The name of the file.
     pub file: String,
+    /// The id the file would be asked for by, or `None` when its name cannot be an id.
     pub id: Option<String>,
+    /// Why it was left out, the sentence `chrono calc --preset` gives.
     pub reason: String,
+    /// The exit code `chrono calc --preset` would end with: 1 for a file to fix, 5 for a step not
+    /// built yet.
     pub exit_code: i32,
 }
 

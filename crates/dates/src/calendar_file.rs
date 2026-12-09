@@ -207,7 +207,10 @@ fn rule_refusal(id: &str, e: RuleError) -> String {
 /// R5-D50). A file may leave the name out (docs/04 section 5), and a surface then shows the id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarTitle {
+    /// The country the calendar is for, as its two-letter code, like `PL`.
     pub country: String,
+    /// The calendar's own name as (English, the country's language), or `None` when the file
+    /// gives none.
     pub name: Option<(String, String)>,
 }
 

@@ -6,6 +6,27 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A guide to the date library, for Python, Node and Rust.**
+  [The library guide](https://chronomock.donislawdev.com/docs/library/), in English, shows with
+  examples how to ask the calculator a question, step through dates, count business days in the Polish
+  and US calendars, read a pasted date, use the ready test dates and read every field and refusal of
+  the answer. It also has recipes for month ends, payment terms, 29 February and the 2038 limit. Every
+  example on the page runs as a test of the packages. The READMEs of the packages now lead to it, and
+  every public type and function of the Rust crate is described on docs.rs.
+
+### Changed
+
+- **The packages say plainly where sessions work.** The pages of the Python and Node packages, the
+  guide and the site's Packages page now state that sessions work only on Windows on x64 and do not
+  work on Linux or macOS. The dates, calendars and ready test dates work on all three.
+
+### Fixed
+
+- **The pictures on the documentation pages show again.** The screenshots in the documentation were
+  missing from the published site, so every one of them was a broken image.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added

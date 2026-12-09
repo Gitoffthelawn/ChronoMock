@@ -7,6 +7,9 @@
 // The library asks the machine nothing (below), and without unsafe code it has no way to the system
 // past the standard library, whose ways in guard H13 in `crates/cli/tests/hygiene.rs` reads.
 #![forbid(unsafe_code)]
+// Every public item says what it is: the page on docs.rs is the reference of the library, and an item
+// without a sentence there leaves a reader to guess from its name.
+#![deny(missing_docs)]
 
 // Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
 //
@@ -95,7 +98,7 @@ pub fn zone_bias_in_range(bias_min: i32) -> bool {
 
 /// The proleptic Gregorian year band this build works in, stated once, for everyone.
 ///
-/// [`days_from_civil`] below does unchecked i64 math internally, so a year far enough out overflows
+/// `days_from_civil` below does unchecked i64 math internally, so a year far enough out overflows
 /// it. Measured: at year 25 252 734 927 766 555 `chrono calc` died with `attempt to add with
 /// overflow` and exit 101 instead of answering, on `--base` alone - metadata is computed for every
 /// result, so no extra step was needed to reach it.
