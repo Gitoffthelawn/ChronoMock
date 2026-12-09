@@ -6,6 +6,11 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-09
+
+The program is the same as in 0.6.0. This release brings the documentation of the date library to
+the pages of the packages on PyPI, npm and crates.io.
+
 ### Added
 
 - **A guide to the date library, for Python, Node and Rust.**
@@ -2272,6 +2277,7 @@ listing everything as "added", here is where to find out what it does:
 
 From the next release onwards this file records what changed.
 
+[0.6.1]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.1
 [0.6.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.0
 [0.5.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.5.0
 [0.4.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.4.0
