@@ -18,7 +18,21 @@ from a test.
 - **The same answer on every machine.** Pass the present moment and the zone, and a test gets the
   same date in every year.
 
-Try the same calculator in the browser: [date calculator](https://chronomock.donislawdev.com/date-calculator/).
+**[The library guide](https://chronomock.donislawdev.com/docs/library/)** explains it all with
+examples: steps, business days and holidays, recipes for month ends, payment terms, leap days and the
+2038 limit, pasted dates, ready test dates, the fields of the answer, every refusal and the sessions.
+Every example in it runs as a test.
+
+## Which systems
+
+| What | Windows | Linux | macOS |
+|---|---|---|---|
+| Dates, holiday calendars and ready test dates: `calc`, `analyze`, `presets`, `calendars` | yes | yes | yes |
+| Sessions, an application started on another clock: `session` | yes, on x64 | **no** | **no** |
+
+**Sessions do not work on Linux or macOS.** A session runs the Chrono Mock program, and that program
+is for Windows only. On Linux and macOS, `session(...)` rejects with a `ChronomockError` whose key is
+`run.unsupported_system`, and everything else in the package works as on Windows.
 
 ## Install
 
@@ -28,54 +42,48 @@ npm install chronomock
 
 Node 22 or newer. Types for TypeScript come with the package.
 
-## Dates
+## A first test
 
 ```js
+const assert = require('node:assert/strict');
 const chronomock = require('chronomock');
 
-// Two business days after 23 December 2026, counted in the Polish calendar: 24, 25 and 26 December are
-// holidays and the 27th is a Sunday.
-const moment = chronomock.calc({ base: '2026-12-23T00:00:00', steps: [{ shift: '+2bd' }], calendar: 'pl' });
-moment.moment.iso; // '2026-12-29T00:00:00'
+// The present moment and the zone, given in full, so the answer is the same on every day.
+const PRESENT = { now: '2026-12-01T09:30:00Z', zone: '+01:00' };
+
+// Two business days after 23 December 2026, in the Polish calendar: 24, 25 and 26 December
+// are holidays and the 27th is a Sunday.
+const answer = chronomock.calc({
+  ...PRESENT,
+  base: '2026-12-23T00:00:00',
+  steps: [{ shift: '+2bd' }],
+  calendar: 'pl',
+});
+assert.equal(answer.moment.iso, '2026-12-29T00:00:00');
 
 // A date that reads two ways.
-const analysis = chronomock.analyze({ date: '04/08/2008' });
-analysis.analysis.readings.map((reading) => reading.iso);
-// [ '2008-04-08T00:00:00', '2008-08-04T00:00:00' ]
+const { analysis } = chronomock.analyze({ ...PRESENT, date: '04/08/2008' });
+assert.deepEqual(analysis.readings.map((r) => r.iso), ['2008-04-08T00:00:00', '2008-08-04T00:00:00']);
 
 // A ready test date: a payment due in 30 business days.
-chronomock.calc({ preset: 'payment-due-business-days', params: { days: '30bd' }, calendar: 'pl' });
+const due = chronomock.calc({
+  ...PRESENT,
+  preset: 'payment-due-business-days',
+  params: { days: '30bd' },
+  calendar: 'pl',
+});
+assert.equal(due.moment.iso, '2027-01-18T00:00:00');
 
-chronomock.presets();   // the ready test dates, with their parameters
-chronomock.calendars(); // the holiday calendars: pl, us-federal, us-banking
+// A refusal says why, with a key a test can match on.
+assert.throws(() => chronomock.calc({ ...PRESENT, base: '2026-02-30T00:00:00' }), {
+  name: 'ChronomockError',
+  key: 'calc.bad_argument',
+});
 ```
 
 Each function takes the library's request as an object and gives back the library's answer, the same
-document the Chrono Mock command line prints with `--json`.
-
-- `now` is the present moment: a `Date`, or UTC text like `2026-12-01T09:30:00Z`. Without it, the
-  present is this computer's clock. Give it, and a test gets the same answer on every day.
-- `zone` is the offset from UTC the calculation starts in, like `+01:00` or `-05:00`. The base is read
-  in it, and so is the result, unless a `to_zone` step moves the moment to another zone - every step
-  after it, and the result, are then read there. Without it, the zone is this computer's offset at
-  `now`.
-- `base` is `today`, `now` or a date and time like `2026-01-31T00:00:00`, read in `zone`. `base_utc`
-  takes a date and time in UTC instead.
-- `steps` are applied in order, each an object with one key: `shift` (`+1month`, `-3bd`, `+18years`),
-  `snap` (`end-of-month`, `start-of-quarter`), `nearest` (`next-business-day`, `next-leap-day`),
-  `set_time` (`23:59:59`) or `to_zone` (`+05:45`). Business days (`bd`) need a `calendar`.
-- `calendar` is `pl`, `us-federal` or `us-banking`. `format` adds one more rendering of the result in
-  a .NET or Java style mask, like `dd.MM.yyyy HH:mm`.
-
-A request the library cannot answer throws `ChronomockError`, whose `key` a test can match on:
-
-```js
-try {
-  chronomock.calc({ base: '2026-02-30T00:00:00' });
-} catch (err) {
-  err.key; // 'calc.bad_argument'
-}
-```
+document the Chrono Mock command line prints with `--json`. `chronomock.presets()` lists the ready test
+dates and `chronomock.calendars()` the holiday calendars.
 
 ## Sessions, on Windows
 
@@ -86,15 +94,19 @@ run with `node --test`:
 
 ```js
 const test = require('node:test');
-const assert = require('node:assert');
+const assert = require('node:assert/strict');
 const { session } = require('chronomock');
 
 test('the application a day after 19 January 2038', async () => {
-  const s = await session('C:/app/app.exe', { at: '2038-01-19T03:14:07', zone: '+02:00', mode: 'frozen' });
+  const s = await session('C:/app/app.exe', {
+    at: '2038-01-19T03:14:07',
+    zone: '+02:00',
+    mode: 'frozen',
+  });
   try {
     await s.jump('+1d');
     assert.equal((await s.state()).fake.wall, '2038-01-20T03:14:07');
-    await s.setSpeed(60); // from now on a minute passes every second
+    await s.setSpeed(60); // from here on a minute passes every second
   } finally {
     await s.end();
   }
@@ -102,29 +114,19 @@ test('the application a day after 19 January 2038', async () => {
 });
 ```
 
-- Each option of `session` is the option of `chrono run` with the same name, such as `at`, `zone`,
-  `mode` (`flow`, `frozen` or `x60`), `preset`, `args` and `report`, with `_` where the option has `-`
-  (`scale_duration` is `--scale-duration`). The
-  [command-line reference](https://chronomock.donislawdev.com/cli-reference/) describes each one.
-- `end()` ends the session and gives its result, which `result` keeps. The application is not closed:
-  it goes on, on the real clock. A session is also an `AsyncDisposable`, so where your Node supports
-  `await using`, the session ends at the end of the block.
-- `verdict` says whether the application took the session's clock: `works`, `partial`, `fails` or
-  `undetermined`. `exit_code` is the program's exit code, described on
-  [exit codes](https://chronomock.donislawdev.com/docs/exit-codes/).
-- A session that does not start rejects with `ChronomockError`, with the reason as its `key`, such as
-  `target.launch_failed`.
+The options, the verdict and the refusals are described in the guide's
+[Sessions](https://chronomock.donislawdev.com/docs/library/#sessions) section.
 
 ## Learn more
 
+- [Library guide](https://chronomock.donislawdev.com/docs/library/) - how to use the library, with
+  examples.
 - [JSON output](https://chronomock.donislawdev.com/docs/json/) - every field of every document.
 - [Holiday calendars](https://chronomock.donislawdev.com/docs/holiday-calendars/) - what the calendars
   hold.
 - [Scenarios](https://chronomock.donislawdev.com/docs/scenarios/) - the ready test dates.
 - [Date test scenarios](https://chronomock.donislawdev.com/date-test-scenarios/) - which dates are
   worth testing, and why.
-- [Running an application](https://chronomock.donislawdev.com/docs/run-an-app/) - what a session does
-  and what its report says.
 
 ## Licence
 

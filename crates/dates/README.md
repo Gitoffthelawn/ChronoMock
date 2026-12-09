@@ -17,7 +17,10 @@ as if it were another moment in time, and it works on its own on any system.
 - **No clock, no file, no system call.** You pass the present moment and the zone, so a test gets the
   same answer on every machine and in every year.
 
-Try the same calculator in the browser: [date calculator](https://chronomock.donislawdev.com/date-calculator/).
+**[The library guide](https://chronomock.donislawdev.com/docs/library/)** explains it all with
+examples in Rust, Python and Node: steps, business days and holidays, recipes for month ends, payment
+terms, leap days and the 2038 limit, pasted dates, ready test dates, the fields of the answer and every
+refusal. Every example in it runs as a test.
 
 ## Install
 
@@ -57,8 +60,6 @@ let refusal = chronomock::call_json(
 assert!(refusal.contains(r#""key":"calc.needs_calendar""#));
 ```
 
-### The request
-
 | `op` | Fields |
 |---|---|
 | `calc` | `now`, `zone`, then `base` (or `base_utc`) and `steps`, or `preset` and `params`. Optional: `calendar`, `format` |
@@ -66,41 +67,29 @@ assert!(refusal.contains(r#""key":"calc.needs_calendar""#));
 | `calendars` | none - lists the built-in calendars |
 | `presets` | none - lists the built-in presets |
 
-- `now`: the present moment in UTC, like `2026-12-01T09:30:00Z`. A fraction of a second is dropped,
-  so `new Date().toISOString()` from JavaScript can be passed as it is.
-- `zone`: the offset from UTC the calculation starts in, like `+01:00` or `-05:00`. The base is read
-  in it, and so is the result, unless a `to_zone` step moves the moment to another zone - every step
-  after it, and the result, are then read there.
-- `base`: `today`, `now` or a date and time like `2026-01-31T00:00:00`. Without it, the base is today.
-  `base_utc` takes a date and time in UTC instead, for a moment that is the same instant everywhere,
-  like `1970-01-01T00:00:00Z`.
-- `steps`, each an object with one key:
-  - `shift`: `+1month`, `-3bd`, `+18years`, `+90d`. Units: `s`, `m`, `h`, `d`, `w`, `mo`, `q`, `y` and
-    `bd` (business days, which need a calendar), or their full names.
-  - `snap`: `start-of-month`, `end-of-month`, `start-of-quarter`, `end-of-quarter`, `start-of-year`,
-    `end-of-year`.
-  - `nearest`: `next-business-day`, `prev-business-day`, `next-leap-day`.
-  - `set_time`: `23:59:59`.
-  - `to_zone`: `+05:45` - the same instant, read in another zone.
-- `calendar`: `pl`, `us-federal` or `us-banking`.
-- `preset` and `params`: a ready test date by its id and the values of its parameters, like
-  `{"preset": "payment-due-business-days", "params": {"days": "30bd"}}`. `{"op": "presets"}` lists
-  them with their parameters.
-- `format`: a .NET or Java style mask for one more rendering of the result, like `dd.MM.yyyy HH:mm`.
+The guide describes [every step](https://chronomock.donislawdev.com/docs/library/#steps) and
+[every refusal](https://chronomock.donislawdev.com/docs/library/#refusals).
+[JSON output](https://chronomock.donislawdev.com/docs/json/) describes every field of the answers,
+which are the documents the Chrono Mock command line prints with `--json`.
 
-### The answer
+## With Rust types
 
-The documents are the ones the Chrono Mock command line prints with `--json`, described field by
-field on [JSON output](https://chronomock.donislawdev.com/docs/json/): `chronomock.calc/1` for a
-calculation or a pasted date, `chronomock.calendars/1` and `chronomock.presets/1` for the catalogues.
-A refusal is `{"schema": "chronomock.error/1", "key": "...", "message": "..."}`. The key is
-`request.invalid` when the request cannot be read, and a `calc.*` key when a value in it cannot be
-used, such as `calc.needs_calendar` or `calc.calendar_not_found`. `request.unanswered` would mean the
-library failed to write its answer: a bug to report.
+Each piece is also there on its own, with Rust types and no JSON:
 
-## From Rust
-
-Each piece is also there on its own, with Rust types:
+- [`calc`](https://docs.rs/chronomock/latest/chronomock/calc/) - a date and time
+  (`CivilDateTime`), a base and its steps (`MomentExpr`), `eval`, pasted dates (`analyze_date`) and
+  the formats of a moment.
+- [`grammar`](https://docs.rs/chronomock/latest/chronomock/grammar/) - steps from the words a request
+  uses, such as `parse_shift`.
+- [`calendar`](https://docs.rs/chronomock/latest/chronomock/calendar/) - business days and holidays:
+  `is_business_day`, `holiday_on`, `add_business_days`.
+- [`builtin`](https://docs.rs/chronomock/latest/chronomock/builtin/) - the calendars and presets
+  compiled in.
+- [`calendar_file`](https://docs.rs/chronomock/latest/chronomock/calendar_file/) and
+  [`preset`](https://docs.rs/chronomock/latest/chronomock/preset/) - a calendar or a preset of your
+  own, read from the text of its file.
+- [`calc_request`](https://docs.rs/chronomock/latest/chronomock/calc_request/) - a whole question and
+  its document, with your own calendars and presets.
 
 ```rust
 use chronomock::calc::{eval, parse_civil_datetime, Base, EvalContext, MomentExpr};
@@ -124,9 +113,8 @@ assert_eq!(outcome.result().to_iso(), "2026-07-06T00:00:00");
 
 ## Learn more
 
-- [Date calculator](https://chronomock.donislawdev.com/date-calculator/) - the calculator in the
-  browser.
-- [JSON output](https://chronomock.donislawdev.com/docs/json/) - every field of every document.
+- [Library guide](https://chronomock.donislawdev.com/docs/library/) - how to use the library, with
+  examples.
 - [Holiday calendars](https://chronomock.donislawdev.com/docs/holiday-calendars/) - what the calendars
   hold and how to write your own.
 - [Scenarios](https://chronomock.donislawdev.com/docs/scenarios/) - the presets and how to write your

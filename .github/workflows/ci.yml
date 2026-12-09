@@ -367,6 +367,16 @@ jobs:
           PROPTEST_RNG_SEED: '20261017'
         run: cargo test -p chronomock -p chronomock-ffi
 
+      # The reference on docs.rs is built from the comments of the library. missing_docs in
+      # crates/dates/src/lib.rs refuses an item with no comment, and this step a link in a comment that
+      # leads nowhere, which a reader of docs.rs sees as a dead link. The text is the same on every
+      # system, so one runner checks it.
+      - name: Library reference
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc -p chronomock --no-deps
+
       # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
       # through ctypes, with the image's Python.
       - name: The C interface from Python

@@ -1,0 +1,978 @@
+<!-- Library guide, English only (site/data/docs.json, root_language_only). Every block marked
+     data-example runs as a test, so a result written here is a result the library gives:
+     "python" in python/chronomock/tests/test_guide.py, "node" in npm/chronomock/test/guide.test.js,
+     "rust" in crates/dates/tests/guide.rs, which holds each block line for line. The first Python and
+     the first Node block are the lines every later block of that language starts from. The session
+     blocks ("python-session", "node-session") need an application of the reader's and are not run.
+     They were run by hand on 2026-12-09 with a test probe as the application. A line of an example
+     stays within 86 characters, which the code column shows without scrolling sideways. -->
+
+<h1>Library guide</h1>
+<p class="sub">
+  The Chrono Mock date calculator as a library for your own tests, in Python, Node and Rust:
+  business days and holidays, month ends, leap days, zones, dates that read two ways and ready test
+  dates. Every example on this page runs as one of the project's tests, and its
+  <code>assert</code> lines show what it gives.
+</p>
+
+<h2 id="start">Before you start</h2>
+<div class="wrap"><table>
+<thead><tr><th>Language</th><th>Install</th><th>Needs</th></tr></thead>
+<tbody>
+<tr><td>Python</td><td><code>pip install chronomock</code></td><td>Python 3.11 or newer</td></tr>
+<tr><td>Node</td><td><code>npm install chronomock</code></td><td>Node 22 or newer. Types for
+  TypeScript come with the package.</td></tr>
+<tr><td>Rust</td><td><code>cargo add chronomock serde_json</code></td><td><code>serde_json</code>
+  only to read the JSON answers</td></tr>
+</tbody>
+</table></div>
+<p>
+  The calculator works on Windows, Linux and macOS. <strong>Sessions work only on Windows on x64, not
+  on Linux or macOS</strong>: see <a href="#sessions">Sessions, on Windows</a> at the end of this page.
+  Which systems each package is built for, and its licence, are on
+  <a href="/docs/packages/">Packages for Python, Node and Rust</a>.
+</p>
+<p>
+  The Python and Node examples below start from these lines and leave them out:
+</p>
+<pre class="term" data-example="python">import chronomock
+
+<span class="c"># Every example below starts from this present:</span>
+<span class="c"># 1 December 2026 at 10:30, one hour east of UTC.</span>
+PRESENT = {"now": "2026-12-01T09:30:00Z", "zone": "+01:00"}</pre>
+<pre class="term" data-example="node">const assert = require('node:assert/strict');
+const chronomock = require('chronomock');
+
+<span class="c">// Every example below starts from this present:</span>
+<span class="c">// 1 December 2026 at 10:30, one hour east of UTC.</span>
+const PRESENT = { now: '2026-12-01T09:30:00Z', zone: '+01:00' };</pre>
+<p>
+  <a href="#present">Now and the zone</a> says why a test gives the present rather than taking the
+  computer's clock. The Rust examples write it out each time.
+</p>
+
+<h2 id="questions">How a question works</h2>
+<p>
+  The library answers four questions:
+</p>
+<ul>
+  <li><strong><code>calc</code></strong> - a moment: a base date and the steps from it, or a ready
+    test date.</li>
+  <li><strong><code>analyze</code></strong> - every way a date someone wrote can be read.</li>
+  <li><strong><code>presets</code></strong> - the ready test dates, with their parameters.</li>
+  <li><strong><code>calendars</code></strong> - the holiday calendars.</li>
+</ul>
+<p>
+  The fields of a question have the same names in every language. Python takes them as keyword
+  arguments and gives back a dict, Node takes one object and gives back an object, and Rust's
+  <code>call_json</code> takes the request as JSON text and gives back JSON text. The answer is the
+  document <code>chrono calc --json</code> prints, described field by field on
+  <a href="/docs/json/">JSON output</a>. The moment is in its <code>moment</code> field.
+</p>
+<p>
+  The same question in the three languages: two business days after 23 December 2026, in the Polish
+  calendar.
+</p>
+<pre class="term" data-example="python">answer = chronomock.calc(
+    **PRESENT,
+    base="2026-12-23T00:00:00",
+    steps=[{"shift": "+2bd"}],
+    calendar="pl",
+)
+
+<span class="c"># 24, 25 and 26 December are holidays in Poland, and the 27th is a Sunday.</span>
+assert answer["moment"]["iso"] == <span class="v">"2026-12-29T00:00:00"</span>
+assert answer["moment"]["metadata"]["weekday"] == <span class="v">"Tuesday"</span></pre>
+<pre class="term" data-example="node">const answer = chronomock.calc({
+  ...PRESENT,
+  base: '2026-12-23T00:00:00',
+  steps: [{ shift: '+2bd' }],
+  calendar: 'pl',
+});
+
+assert.equal(answer.moment.iso, <span class="v">'2026-12-29T00:00:00'</span>);
+assert.equal(answer.moment.metadata.weekday, <span class="v">'Tuesday'</span>);</pre>
+<pre class="term" data-example="rust">let answer = chronomock::call_json(
+    r#"{"op": "calc", "now": "2026-12-01T09:30:00Z", "zone": "+01:00",
+        "base": "2026-12-23T00:00:00", "steps": [{"shift": "+2bd"}],
+        "calendar": "pl"}"#,
+);
+let answer: serde_json::Value = serde_json::from_str(&amp;answer).expect("JSON");
+assert_eq!(answer["moment"]["iso"], <span class="v">"2026-12-29T00:00:00"</span>);</pre>
+<p>
+  Rust also has the whole calculator as Rust types, without JSON: see <a href="#rust">Rust types</a>.
+</p>
+
+<h2 id="present">Now and the zone</h2>
+<p>
+  The library has no clock and reads no zone from the system. Each question that computes is given
+  two things:
+</p>
+<ul>
+  <li><strong><code>now</code></strong> - the present moment in UTC, like
+    <code>2026-12-01T09:30:00Z</code>. A fraction of a second is dropped. Python also takes a
+    <code>datetime</code> with a time zone, and Node a <code>Date</code>.</li>
+  <li><strong><code>zone</code></strong> - the offset from UTC the calculation starts in, like
+    <code>+01:00</code> or <code>-05:00</code>. The base date is read in it, and so is the
+    result.</li>
+</ul>
+<p>
+  In Python and Node both can be left out. <code>now</code> is then this computer's clock, and
+  <code>zone</code> this computer's offset at that moment, summer time included. Rust's
+  <code>call_json</code> needs both. A test that gives both gets the same answer on every day, on
+  every machine and in every year. "Today" depends on both:
+</p>
+<pre class="term" data-example="python">def today_in(zone):
+    return chronomock.calc(now="2026-12-01T23:30:00Z", zone=zone)["moment"]["iso"]
+
+<span class="c"># Without a base, the base is today at midnight. 23:30 UTC on 1 December is</span>
+<span class="c"># already 2 December one hour east of UTC, and still 1 December in New York.</span>
+assert today_in("+01:00") == <span class="v">"2026-12-02T00:00:00"</span>
+assert today_in("-05:00") == <span class="v">"2026-12-01T00:00:00"</span></pre>
+<pre class="term" data-example="node">const todayIn = (zone) =>
+  chronomock.calc({ now: '2026-12-01T23:30:00Z', zone }).moment.iso;
+
+assert.equal(todayIn('+01:00'), <span class="v">'2026-12-02T00:00:00'</span>);
+assert.equal(todayIn('-05:00'), <span class="v">'2026-12-01T00:00:00'</span>);</pre>
+<p>
+  The present as a <code>datetime</code> or a <code>Date</code>, thirty days on:
+</p>
+<pre class="term" data-example="python">from datetime import datetime, timezone
+
+now = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
+answer = chronomock.calc(now=now, zone="+01:00", steps=[{"shift": "+30d"}])
+assert answer["moment"]["iso"] == <span class="v">"2026-12-31T00:00:00"</span></pre>
+<pre class="term" data-example="node">const now = new Date(Date.UTC(2026, 11, 1, 9, 30));
+const answer = chronomock.calc({ now, zone: '+01:00', steps: [{ shift: '+30d' }] });
+assert.equal(answer.moment.iso, <span class="v">'2026-12-31T00:00:00'</span>);</pre>
+<ul>
+  <li><strong>The base</strong> is <code>today</code> (midnight today in the zone, the default),
+    <code>now</code>, or a date and time read in the zone, always written in full:
+    <code>2026-01-31T00:00:00</code>, not <code>2026-01-31</code>. <code>base_utc</code> takes a
+    date and time in UTC instead, like <code>1970-01-01T00:00:00Z</code>, for a moment that is the
+    same instant everywhere.</li>
+  <li><strong>A zone is a fixed offset.</strong> <code>+01:00</code> stays <code>+01:00</code> on 1
+    July, so for a summer date in Warsaw give <code>+02:00</code>. A <code>to_zone</code> step reads
+    the moment in another zone (<a href="#steps">Steps</a>).</li>
+  <li><strong>A Python <code>datetime</code> without a time zone</strong> is refused with
+    <code>TypeError</code>, because it names no one moment.</li>
+</ul>
+<pre class="term" data-example="python">moment = chronomock.calc(**PRESENT, base="2026-07-01T12:00:00")["moment"]
+assert moment["formats"]["iso_datetime"] == <span class="v">"2026-07-01T12:00:00+01:00"</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({ ...PRESENT, base: '2026-07-01T12:00:00' });
+assert.equal(moment.formats.iso_datetime, <span class="v">'2026-07-01T12:00:00+01:00'</span>);</pre>
+
+<h2 id="steps">Steps</h2>
+<p>
+  <code>steps</code> is a list, applied in order. Each step has one key, and is written the way the
+  <code>chrono calc</code> option of the same name is, so <code>{"shift": "+1mo"}</code> is
+  <code>--shift +1mo</code>. Each row below starts from Saturday 16 May 2026, 13:00, at
+  <code>+01:00</code>, in the Polish calendar:
+</p>
+<div class="wrap"><table>
+<thead><tr><th>Step</th><th>What it does</th><th>Gives</th></tr></thead>
+<tbody>
+<tr><td><code>{"shift": "+1mo"}</code></td><td>Adds or takes away time</td><td><code>2026-06-16T13:00:00</code></td></tr>
+<tr><td><code>{"shift": "-3bd"}</code></td><td>Business days, in a calendar</td><td><code>2026-05-13T13:00:00</code></td></tr>
+<tr><td><code>{"snap": "start-of-quarter"}</code></td><td>The first second of a month, quarter or year</td><td><code>2026-04-01T00:00:00</code></td></tr>
+<tr><td><code>{"snap": "end-of-month"}</code></td><td>The last second of a month, quarter or year</td><td><code>2026-05-31T23:59:59</code></td></tr>
+<tr><td><code>{"nearest": "next-business-day"}</code></td><td>The nearest business day on or after the date</td><td><code>2026-05-18T13:00:00</code></td></tr>
+<tr><td><code>{"nearest": "next-leap-day"}</code></td><td>The next 29 February</td><td><code>2028-02-29T13:00:00</code></td></tr>
+<tr><td><code>{"set_time": "23:59:59"}</code></td><td>Sets the time of day</td><td><code>2026-05-16T23:59:59</code></td></tr>
+<tr><td><code>{"to_zone": "-05:00"}</code></td><td>The same instant, read in another zone</td><td><code>2026-05-16T07:00:00</code></td></tr>
+</tbody>
+</table></div>
+<ul>
+  <li><strong><code>shift</code></strong> takes a sign, a number and a unit: <code>s</code>,
+    <code>m</code> (minutes), <code>h</code>, <code>d</code>, <code>w</code>, <code>mo</code>
+    (months), <code>q</code>, <code>y</code> and <code>bd</code> (business days), or the full names
+    <code>seconds</code>, <code>minutes</code>, <code>hours</code>, <code>days</code>,
+    <code>weeks</code>, <code>months</code>, <code>quarters</code>, <code>years</code> and
+    <code>businessdays</code>. The sign is required: <code>+1d</code>, not <code>1d</code>.</li>
+  <li><strong>A month or a year later keeps the day when the month has it</strong>, and takes the
+    month's last day when it does not: 31 January and one month is 28 February. The answer lists
+    every such step in <code>clamped_steps</code>.</li>
+  <li><strong><code>snap</code></strong> takes <code>start-of-month</code>,
+    <code>end-of-month</code>, <code>start-of-quarter</code>, <code>end-of-quarter</code>,
+    <code>start-of-year</code> and <code>end-of-year</code>. A start is 00:00:00 of the first day,
+    an end 23:59:59 of the last.</li>
+  <li><strong><code>nearest</code></strong> takes <code>next-business-day</code>,
+    <code>prev-business-day</code> and <code>next-leap-day</code>. A date that already is one stays
+    where it is, and the time of day is kept.</li>
+  <li><strong><code>to_zone</code></strong> moves the moment to another zone. Every later step, and
+    the result, are read there.</li>
+  <li><strong>Business days</strong> (<code>bd</code> and the business-day targets) need a
+    <code>calendar</code>.</li>
+</ul>
+<p>
+  <code>steps</code> in the answer holds the moment after each step, so a test can see where a
+  calculation turned:
+</p>
+<pre class="term" data-example="python">moment = chronomock.calc(
+    **PRESENT,
+    base="2026-01-31T09:00:00",
+    steps=[{"shift": "+1mo"}, {"set_time": "23:59:59"}],
+)["moment"]
+
+assert moment["steps"] == [<span class="v">"2026-02-28T09:00:00"</span>, <span class="v">"2026-02-28T23:59:59"</span>]
+<span class="c"># The first step asked for 31 February, and took the last day February has.</span>
+assert moment["clamped_steps"] == [
+    {"step": <span class="v">1</span>, "requested_day": <span class="v">31</span>, "clamped_to": <span class="v">28</span>},
+]</pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({
+  ...PRESENT,
+  base: '2026-01-31T09:00:00',
+  steps: [{ shift: '+1mo' }, { set_time: '23:59:59' }],
+});
+
+assert.deepEqual(moment.steps, [<span class="v">'2026-02-28T09:00:00'</span>, <span class="v">'2026-02-28T23:59:59'</span>]);
+assert.deepEqual(moment.clamped_steps, [
+  { step: <span class="v">1</span>, requested_day: <span class="v">31</span>, clamped_to: <span class="v">28</span> },
+]);</pre>
+
+<h2 id="business-days">Business days and holidays</h2>
+<p>
+  Three calendars are built in. Each one knows its weekend, its public holidays and the day a holiday
+  is moved to when it falls on a weekend. The <a href="/docs/holiday-calendars/">holiday
+  calendars</a> page lists every holiday and its source.
+</p>
+<div class="wrap"><table>
+<thead><tr><th><code>calendar</code></th><th>What</th><th>A holiday on a weekend</th><th>From</th></tr></thead>
+<tbody>
+<tr><td><code>pl</code></td><td>Public holidays in Poland</td><td>Stays where it is</td><td>2002</td></tr>
+<tr><td><code>us-federal</code></td><td>US federal holidays</td><td>Saturday to the Friday before, Sunday to the Monday after</td><td>1960</td></tr>
+<tr><td><code>us-banking</code></td><td>The Federal Reserve's holidays</td><td>Sunday to the Monday after, Saturday not moved</td><td>2008</td></tr>
+</tbody>
+</table></div>
+<ul>
+  <li><strong>A business-day shift does not count the day it starts on.</strong> Friday and one
+    business day is the next Monday.</li>
+  <li><strong>The answer judges the result</strong> in the calendar: <code>business_day</code> and
+    <code>holiday</code> in <code>metadata</code>, and <code>public_holiday</code>,
+    <code>observed_holiday</code> or <code>weekend</code> in <code>significance</code>. Without a
+    calendar both fields are null.</li>
+  <li><strong>A calendar answers from its first year on.</strong> A business-day step that reaches
+    an earlier day is refused with <code>calc.before_calendar</code>, because the calendar has no
+    rules for it.</li>
+  <li><strong>A calendar was last checked against the law</strong> on the day in
+    <code>calendar_law_as_of</code>. A date after it, asked about more than a year after it, gets
+    <code>calendar_outdated</code> in <code>significance</code>: a holiday made since may be
+    missing.</li>
+</ul>
+<p>
+  4 July 2026 is a Saturday. Federal offices close on Friday the 3rd, the Federal Reserve does not:
+</p>
+<pre class="term" data-example="python">july_3 = {**PRESENT, "base": "2026-07-03T00:00:00"}
+federal = chronomock.calc(**july_3, calendar="us-federal")["moment"]
+banking = chronomock.calc(**july_3, calendar="us-banking")["moment"]
+
+assert federal["metadata"]["business_day"] is <span class="v">False</span>
+assert federal["significance"] == [<span class="v">"observed_holiday"</span>]
+assert banking["metadata"]["business_day"] is <span class="v">True</span></pre>
+<pre class="term" data-example="node">const july3 = { ...PRESENT, base: '2026-07-03T00:00:00' };
+const federal = chronomock.calc({ ...july3, calendar: 'us-federal' }).moment;
+const banking = chronomock.calc({ ...july3, calendar: 'us-banking' }).moment;
+
+assert.equal(federal.metadata.business_day, <span class="v">false</span>);
+assert.deepEqual(federal.significance, [<span class="v">'observed_holiday'</span>]);
+assert.equal(banking.metadata.business_day, <span class="v">true</span>);</pre>
+<p>
+  Every holiday of a year, one question per day:
+</p>
+<pre class="term" data-example="python">from datetime import date, timedelta
+
+holidays = []
+day = date(2026, 1, 1)
+while day.year == 2026:
+    answer = chronomock.calc(**PRESENT, base=f"{day}T00:00:00", calendar="pl")
+    if holiday := answer["moment"]["metadata"]["holiday"]:
+        holidays.append((str(day), holiday))
+    day += timedelta(days=1)
+
+assert len(holidays) == <span class="v">14</span>
+assert holidays[-1] == (<span class="v">"2026-12-26"</span>, <span class="v">"Second Day of Christmas"</span>)</pre>
+<pre class="term" data-example="node">const holidays = [];
+const day = new Date(Date.UTC(2026, 0, 1));
+while (day.getUTCFullYear() === 2026) {
+  const base = day.toISOString().slice(0, 19); <span class="c">// like 2026-01-01T00:00:00</span>
+  const { metadata } = chronomock.calc({ ...PRESENT, base, calendar: 'pl' }).moment;
+  if (metadata.holiday) holidays.push([base.slice(0, 10), metadata.holiday]);
+  day.setUTCDate(day.getUTCDate() + 1);
+}
+
+assert.equal(holidays.length, <span class="v">14</span>);
+assert.deepEqual(holidays.at(-1), [<span class="v">'2026-12-26'</span>, <span class="v">'Second Day of Christmas'</span>]);</pre>
+<p>
+  In Rust the calendar answers directly, without a question per day: see
+  <a href="#rust">Rust types</a>.
+</p>
+
+<h2 id="recipes">Recipes</h2>
+<p>
+  Dates that tests of real applications need, each with the steps that give it.
+</p>
+
+<h3 id="last-business-day">The last business day of a month</h3>
+<p>
+  The end of the month, then back to a business day. 31 May 2026 is a Sunday and the 30th a
+  Saturday:
+</p>
+<pre class="term" data-example="python">moment = chronomock.calc(
+    **PRESENT,
+    base="2026-05-15T00:00:00",
+    steps=[{"snap": "end-of-month"}, {"nearest": "prev-business-day"}],
+    calendar="pl",
+)["moment"]
+assert moment["iso"] == <span class="v">"2026-05-29T23:59:59"</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({
+  ...PRESENT,
+  base: '2026-05-15T00:00:00',
+  steps: [{ snap: 'end-of-month' }, { nearest: 'prev-business-day' }],
+  calendar: 'pl',
+});
+assert.equal(moment.iso, <span class="v">'2026-05-29T23:59:59'</span>);</pre>
+
+<h3 id="first-business-day">The first business day of next month</h3>
+<p>
+  1 January 2027 is a holiday on a Friday, and the weekend follows it:
+</p>
+<pre class="term" data-example="python">moment = chronomock.calc(
+    **PRESENT,
+    base="2026-12-15T00:00:00",
+    steps=[
+        {"shift": "+1mo"},
+        {"snap": "start-of-month"},
+        {"nearest": "next-business-day"},
+    ],
+    calendar="pl",
+)["moment"]
+assert moment["iso"] == <span class="v">"2027-01-04T00:00:00"</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({
+  ...PRESENT,
+  base: '2026-12-15T00:00:00',
+  steps: [
+    { shift: '+1mo' },
+    { snap: 'start-of-month' },
+    { nearest: 'next-business-day' },
+  ],
+  calendar: 'pl',
+});
+assert.equal(moment.iso, <span class="v">'2027-01-04T00:00:00'</span>);</pre>
+
+<h3 id="payment-terms">A payment due in 30 business days</h3>
+<pre class="term" data-example="python">moment = chronomock.calc(
+    **PRESENT,
+    base="2026-12-01T00:00:00",
+    steps=[{"shift": "+30bd"}],
+    calendar="pl",
+)["moment"]
+assert moment["iso"] == <span class="v">"2027-01-18T00:00:00"</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({
+  ...PRESENT,
+  base: '2026-12-01T00:00:00',
+  steps: [{ shift: '+30bd' }],
+  calendar: 'pl',
+});
+assert.equal(moment.iso, <span class="v">'2027-01-18T00:00:00'</span>);</pre>
+<p>
+  The ready test date <code>payment-due-business-days</code> gives the same from today, see
+  <a href="#presets">Ready test dates</a>.
+</p>
+
+<h3 id="monthly-renewal">A monthly renewal on the 31st</h3>
+<p>
+  Count each renewal from the first date. Counted from the previous renewal, the day drifts: 28
+  February and one month is 28 March, not 31 March.
+</p>
+<pre class="term" data-example="python">first = {**PRESENT, "base": "2026-01-31T00:00:00"}
+renewals = [
+    chronomock.calc(**first, steps=[{"shift": f"+{n}mo"}])["moment"]["iso"]
+    for n in (1, 2, 3)
+]
+assert renewals == [
+    <span class="v">"2026-02-28T00:00:00"</span>,
+    <span class="v">"2026-03-31T00:00:00"</span>,
+    <span class="v">"2026-04-30T00:00:00"</span>,
+]</pre>
+<pre class="term" data-example="node">const first = { ...PRESENT, base: '2026-01-31T00:00:00' };
+const renewals = [1, 2, 3].map(
+  (n) => chronomock.calc({ ...first, steps: [{ shift: `+${n}mo` }] }).moment.iso,
+);
+assert.deepEqual(renewals, [
+  <span class="v">'2026-02-28T00:00:00'</span>,
+  <span class="v">'2026-03-31T00:00:00'</span>,
+  <span class="v">'2026-04-30T00:00:00'</span>,
+]);</pre>
+
+<h3 id="birthday-on-29-february">A birthday on 29 February</h3>
+<p>
+  Someone born on 29 February 2008 turns 18 in a year without that day. The library takes the last
+  day February has, 28 February, and says so in <code>clamped_steps</code>. If your rules say 1 March,
+  add a day.
+</p>
+<pre class="term" data-example="python">birth = {**PRESENT, "base": "2008-02-29T00:00:00"}
+moment = chronomock.calc(**birth, steps=[{"shift": "+18y"}])["moment"]
+
+assert moment["iso"] == <span class="v">"2026-02-28T00:00:00"</span>
+assert moment["clamped_steps"] == [
+    {"step": <span class="v">1</span>, "requested_day": <span class="v">29</span>, "clamped_to": <span class="v">28</span>},
+]</pre>
+<pre class="term" data-example="node">const birth = { ...PRESENT, base: '2008-02-29T00:00:00' };
+const { moment } = chronomock.calc({ ...birth, steps: [{ shift: '+18y' }] });
+
+assert.equal(moment.iso, <span class="v">'2026-02-28T00:00:00'</span>);
+assert.deepEqual(moment.clamped_steps, [
+  { step: <span class="v">1</span>, requested_day: <span class="v">29</span>, clamped_to: <span class="v">28</span> },
+]);</pre>
+
+<h3 id="next-leap-day">The next 29 February</h3>
+<pre class="term" data-example="python">moment = chronomock.calc(**PRESENT, steps=[{"nearest": "next-leap-day"}])["moment"]
+
+assert moment["iso"] == <span class="v">"2028-02-29T00:00:00"</span>
+assert moment["significance"] == [<span class="v">"leap_day"</span>]</pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({
+  ...PRESENT,
+  steps: [{ nearest: 'next-leap-day' }],
+});
+
+assert.equal(moment.iso, <span class="v">'2028-02-29T00:00:00'</span>);
+assert.deepEqual(moment.significance, [<span class="v">'leap_day'</span>]);</pre>
+
+<h3 id="year-2038">The 2038 limit</h3>
+<p>
+  The last second a signed 32-bit count of seconds since 1970 holds is an instant, the same
+  everywhere, so it is given in UTC with <code>base_utc</code> and read in the zone:
+</p>
+<pre class="term" data-example="python">moment = chronomock.calc(**PRESENT, base_utc="2038-01-19T03:14:07Z")["moment"]
+
+assert moment["iso"] == <span class="v">"2038-01-19T04:14:07"</span>
+assert moment["formats"]["epoch_seconds"] == <span class="v">2147483647</span>
+assert moment["significance"] == [<span class="v">"year_2038_boundary"</span>]</pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({ ...PRESENT, base_utc: '2038-01-19T03:14:07Z' });
+
+assert.equal(moment.iso, <span class="v">'2038-01-19T04:14:07'</span>);
+assert.equal(moment.formats.epoch_seconds, <span class="v">2147483647</span>);
+assert.deepEqual(moment.significance, [<span class="v">'year_2038_boundary'</span>]);</pre>
+<p>
+  <a href="/year-2038-testing/">Testing for the year 2038</a> says what to look for in an application
+  at that moment.
+</p>
+
+<h3 id="another-zone">The same moment in another zone</h3>
+<p>
+  A meeting at 9:00 in Warsaw in winter, read in Kathmandu:
+</p>
+<pre class="term" data-example="python">moment = chronomock.calc(
+    **PRESENT,
+    base="2026-03-10T09:00:00",
+    steps=[{"to_zone": "+05:45"}],
+)["moment"]
+
+assert moment["iso"] == <span class="v">"2026-03-10T13:45:00"</span>
+<span class="c"># Minutes to add to get UTC, the way Windows counts them: +05:45 is -345.</span>
+assert moment["zone_bias_min"] == <span class="v">-345</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({
+  ...PRESENT,
+  base: '2026-03-10T09:00:00',
+  steps: [{ to_zone: '+05:45' }],
+});
+
+assert.equal(moment.iso, <span class="v">'2026-03-10T13:45:00'</span>);
+assert.equal(moment.zone_bias_min, <span class="v">-345</span>);</pre>
+
+<h3 id="format">A date the way your application shows it</h3>
+<p>
+  <code>format</code> takes a .NET or Java style mask, and the answer gives the result in it as
+  <code>custom_format</code>. <code>M</code> is the month and <code>m</code> the minute,
+  <code>H</code> the hour of a 24-hour clock and <code>h</code> of a 12-hour one. Text goes in single
+  quotes. Letters the mask does not know are listed in <code>custom_format_unknown</code>.
+</p>
+<pre class="term" data-example="python">def shown(mask):
+    answer = chronomock.calc(**PRESENT, base="2026-12-24T18:30:00", format=mask)
+    return answer["moment"]
+
+assert shown("dd.MM.yyyy HH:mm")["custom_format"] == <span class="v">"24.12.2026 18:30"</span>
+long_form = shown("dddd, d MMMM yyyy 'at' h:mm tt")["custom_format"]
+assert long_form == <span class="v">"Thursday, 24 December 2026 at 6:30 PM"</span>
+assert shown("yyyy-MM-dd Q")["custom_format_unknown"] == [<span class="v">"Q"</span>]</pre>
+<pre class="term" data-example="node">const shown = (format) =>
+  chronomock.calc({ ...PRESENT, base: '2026-12-24T18:30:00', format }).moment;
+
+assert.equal(shown('dd.MM.yyyy HH:mm').custom_format, <span class="v">'24.12.2026 18:30'</span>);
+const longForm = shown("dddd, d MMMM yyyy 'at' h:mm tt").custom_format;
+assert.equal(longForm, <span class="v">'Thursday, 24 December 2026 at 6:30 PM'</span>);
+assert.deepEqual(shown('yyyy-MM-dd Q').custom_format_unknown, [<span class="v">'Q'</span>]);</pre>
+
+<h3 id="iso-week">The week of New Year's Day</h3>
+<p>
+  1 January 2027 is a Friday. In ISO weeks it belongs to week 53 of 2026, and in US weeks it starts
+  week 1:
+</p>
+<pre class="term" data-example="python">moment = chronomock.calc(**PRESENT, base="2027-01-01T00:00:00")["moment"]
+
+assert moment["metadata"]["iso_week_year"] == <span class="v">2026</span>
+assert moment["metadata"]["iso_week"] == <span class="v">53</span>
+assert moment["metadata"]["us_week"] == <span class="v">1</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({ ...PRESENT, base: '2027-01-01T00:00:00' });
+
+assert.equal(moment.metadata.iso_week_year, <span class="v">2026</span>);
+assert.equal(moment.metadata.iso_week, <span class="v">53</span>);
+assert.equal(moment.metadata.us_week, <span class="v">1</span>);</pre>
+
+<h3 id="many-dates">Many dates in one test</h3>
+<p>
+  A list of cases and one check. With pytest the same list goes into
+  <code>@pytest.mark.parametrize</code>, and with <code>node:test</code> into a loop of
+  <code>test()</code> calls, so each case is reported on its own.
+</p>
+<pre class="term" data-example="python">cases = [
+    ("2026-01-31T00:00:00", <span class="v">"2026-02-28T00:00:00"</span>),
+    ("2028-01-31T00:00:00", <span class="v">"2028-02-29T00:00:00"</span>),
+    ("2026-03-31T00:00:00", <span class="v">"2026-04-30T00:00:00"</span>),
+]
+steps = [{"shift": "+1mo"}]
+for base, expected in cases:
+    answer = chronomock.calc(**PRESENT, base=base, steps=steps)
+    assert answer["moment"]["iso"] == expected, base</pre>
+<pre class="term" data-example="node">const cases = [
+  ['2026-01-31T00:00:00', <span class="v">'2026-02-28T00:00:00'</span>],
+  ['2028-01-31T00:00:00', <span class="v">'2028-02-29T00:00:00'</span>],
+  ['2026-03-31T00:00:00', <span class="v">'2026-04-30T00:00:00'</span>],
+];
+const steps = [{ shift: '+1mo' }];
+for (const [base, expected] of cases) {
+  const { moment } = chronomock.calc({ ...PRESENT, base, steps });
+  assert.equal(moment.iso, expected, base);
+}</pre>
+
+<h2 id="pasted-dates">Pasted dates</h2>
+<p>
+  <code>analyze</code> reads a date the way a person, a log or another system wrote it, and gives
+  every way it can be read. A test can check that an application read a date the way its user
+  meant.
+</p>
+<div class="wrap"><table>
+<thead><tr><th><code>reading</code></th><th>Written like</th></tr></thead>
+<tbody>
+<tr><td><code>iso</code></td><td><code>2026-03-08</code> or <code>2026-03-08T14:30:00</code></td></tr>
+<tr><td><code>iso_offset</code></td><td><code>2026-03-08T14:30:00+02:00</code> or with <code>Z</code></td></tr>
+<tr><td><code>us_month_day</code></td><td><code>04/08/2008</code>, month first</td></tr>
+<tr><td><code>pl_day_month</code></td><td><code>04/08/2008</code> or <code>04.08.2008</code>, day first</td></tr>
+<tr><td><code>epoch_seconds</code></td><td><code>1700000000</code>, seconds since 1970</td></tr>
+<tr><td><code>epoch_millis</code></td><td><code>1700000000000</code>, milliseconds since 1970</td></tr>
+</tbody>
+</table></div>
+<p>
+  A date that reads two ways gives both, and <code>ambiguous</code> is true:
+</p>
+<pre class="term" data-example="python">analysis = chronomock.analyze(**PRESENT, date="04/08/2008")["analysis"]
+
+assert analysis["ambiguous"] is <span class="v">True</span>
+assert [(r["reading"], r["iso"]) for r in analysis["readings"]] == [
+    (<span class="v">"us_month_day"</span>, <span class="v">"2008-04-08T00:00:00"</span>),
+    (<span class="v">"pl_day_month"</span>, <span class="v">"2008-08-04T00:00:00"</span>),
+]</pre>
+<pre class="term" data-example="node">const { analysis } = chronomock.analyze({ ...PRESENT, date: '04/08/2008' });
+
+assert.equal(analysis.ambiguous, <span class="v">true</span>);
+assert.deepEqual(analysis.readings.map((r) => [r.reading, r.iso]), [
+  [<span class="v">'us_month_day'</span>, <span class="v">'2008-04-08T00:00:00'</span>],
+  [<span class="v">'pl_day_month'</span>, <span class="v">'2008-08-04T00:00:00'</span>],
+]);</pre>
+<p>
+  A number and a time with its own offset name an instant, so they are read in the zone, and
+  <code>instant</code> is true. A bare number reads as seconds and as milliseconds:
+</p>
+<pre class="term" data-example="python">readings = chronomock.analyze(**PRESENT, date="1700000000")["analysis"]["readings"]
+assert [(r["reading"], r["iso"]) for r in readings] == [
+    (<span class="v">"epoch_seconds"</span>, <span class="v">"2023-11-14T23:13:20"</span>),
+    (<span class="v">"epoch_millis"</span>, <span class="v">"1970-01-20T17:13:20"</span>),
+]
+
+<span class="c"># 14:30 at +02:00 is 13:30 at +01:00.</span>
+answer = chronomock.analyze(**PRESENT, date="2026-03-08T14:30:00+02:00")
+reading = answer["analysis"]["readings"][0]
+assert reading["reading"] == <span class="v">"iso_offset"</span>
+assert reading["iso"] == <span class="v">"2026-03-08T13:30:00"</span>
+assert reading["instant"] is <span class="v">True</span></pre>
+<pre class="term" data-example="node">const { analysis } = chronomock.analyze({ ...PRESENT, date: '1700000000' });
+assert.deepEqual(analysis.readings.map((r) => [r.reading, r.iso]), [
+  [<span class="v">'epoch_seconds'</span>, <span class="v">'2023-11-14T23:13:20'</span>],
+  [<span class="v">'epoch_millis'</span>, <span class="v">'1970-01-20T17:13:20'</span>],
+]);
+
+const answer = chronomock.analyze({ ...PRESENT, date: '2026-03-08T14:30:00+02:00' });
+const [reading] = answer.analysis.readings;
+assert.equal(reading.reading, <span class="v">'iso_offset'</span>);
+assert.equal(reading.iso, <span class="v">'2026-03-08T13:30:00'</span>);
+assert.equal(reading.instant, <span class="v">true</span>);</pre>
+<p>
+  Each reading has its own <code>metadata</code> and <code>significance</code>, judged in the
+  <code>calendar</code> when the question names one. Text that reads no way at all is refused with
+  <code>calc.analyze_unrecognized</code>.
+</p>
+
+<h2 id="presets">Ready test dates</h2>
+<p>
+  A preset is a test date with a name and a reason: the end of a month, 29 February, the 2038 limit,
+  a payment due in N business days. They are the presets of the Chrono Mock program, described on
+  <a href="/docs/scenarios/">Scenarios</a>. <code>presets</code> lists them:
+</p>
+<ul>
+  <li><strong><code>id</code></strong> - the name <code>calc</code> takes as <code>preset</code>.</li>
+  <li><strong><code>applies_to</code></strong> - <code>calculator</code> and <code>both</code> work
+    with <code>calc</code>. <code>substitution</code> is only for a session of the program, and
+    <code>calc</code> refuses it with <code>calc.preset_not_for_calculator</code>.</li>
+  <li><strong><code>parameters</code></strong> - the values a preset asks for, each with its
+    <code>type</code> and <code>default</code>. A date is written <code>2008-12-01</code>, a length
+    <code>30bd</code> or <code>14d</code>, and a choice by its label.</li>
+  <li><strong><code>calendar</code></strong> - the calendar business days count in when the question
+    names none.</li>
+</ul>
+<pre class="term" data-example="python">presets = chronomock.presets()["presets"]
+usable = [p["id"] for p in presets if p["applies_to"] != "substitution"]
+assert <span class="v">"payment-due-business-days"</span> in usable
+
+<span class="c"># 90 business days from today, the default, in the preset's own calendar.</span>
+moment = chronomock.calc(**PRESENT, preset="payment-due-business-days")["moment"]
+assert moment["iso"] == <span class="v">"2027-04-12T00:00:00"</span>
+assert moment["metadata"]["calendar"] == <span class="v">"us-banking"</span>
+
+<span class="c"># 30 business days, in the Polish calendar.</span>
+moment = chronomock.calc(
+    **PRESENT,
+    preset="payment-due-business-days",
+    params={"days": "30bd"},
+    calendar="pl",
+)["moment"]
+assert moment["iso"] == <span class="v">"2027-01-18T00:00:00"</span>
+assert moment["preset"]["name"] == <span class="v">"Payment due, +N business days"</span></pre>
+<pre class="term" data-example="node">const usable = chronomock.presets().presets
+  .filter((p) => p.applies_to !== 'substitution')
+  .map((p) => p.id);
+assert.ok(usable.includes(<span class="v">'payment-due-business-days'</span>));
+
+const { moment } = chronomock.calc({
+  ...PRESENT,
+  preset: 'payment-due-business-days',
+  params: { days: '30bd' },
+  calendar: 'pl',
+});
+assert.equal(moment.iso, <span class="v">'2027-01-18T00:00:00'</span>);
+assert.equal(moment.preset.name, <span class="v">'Payment due, +N business days'</span>);</pre>
+<p>
+  <code>age-of-majority</code> gives the last day before an 18th birthday, or the birthday itself:
+</p>
+<pre class="term" data-example="python">def majority(**params):
+    answer = chronomock.calc(**PRESENT, preset="age-of-majority", params=params)
+    return answer["moment"]["iso"]
+
+assert majority(birth_date="2008-12-01") == <span class="v">"2026-11-30T00:00:00"</span>
+assert majority(birth_date="2008-12-01", boundary="on_day") == <span class="v">"2026-12-01T00:00:00"</span></pre>
+<pre class="term" data-example="node">const majority = (params) =>
+  chronomock.calc({ ...PRESENT, preset: 'age-of-majority', params }).moment.iso;
+
+assert.equal(majority({ birth_date: '2008-12-01' }), <span class="v">'2026-11-30T00:00:00'</span>);
+const onTheDay = majority({ birth_date: '2008-12-01', boundary: 'on_day' });
+assert.equal(onTheDay, <span class="v">'2026-12-01T00:00:00'</span>);</pre>
+
+<h2 id="answer">What the answer holds</h2>
+<p>
+  <code>calc</code> gives the moment with everything known about it. The fields a test reads most:
+</p>
+<div class="wrap"><table>
+<thead><tr><th>Field</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>moment.iso</code></td><td>The result as a date and time in its zone, like <code>2026-12-29T00:00:00</code></td></tr>
+<tr><td><code>moment.zone_bias_min</code></td><td>The result's zone in minutes to add to get UTC: <code>+01:00</code> is <code>-60</code></td></tr>
+<tr><td><code>moment.base</code>, <code>moment.steps</code></td><td>The base, and the moment after each step</td></tr>
+<tr><td><code>moment.formats</code></td><td><code>iso_date</code>, <code>iso_datetime</code>, <code>us</code>, <code>pl</code>, <code>epoch_seconds</code>, <code>epoch_millis</code>, <code>filetime</code> and <code>rfc1123</code></td></tr>
+<tr><td><code>moment.metadata</code></td><td><code>weekday</code>, ISO and US week, <code>day_of_year</code>, <code>quarter</code>, <code>is_leap_year</code>, <code>days_from_today</code>, and with a calendar <code>business_day</code> and <code>holiday</code></td></tr>
+<tr><td><code>moment.significance</code></td><td>The landmarks the result hits, like <code>end_of_month</code>, <code>leap_day</code> or <code>public_holiday</code></td></tr>
+<tr><td><code>moment.custom_format</code></td><td>The result in the mask of <code>format</code></td></tr>
+<tr><td><code>moment.clamped_steps</code></td><td>Steps whose day was moved to the end of a shorter month</td></tr>
+<tr><td><code>moment.preset</code></td><td>The preset the moment came from</td></tr>
+</tbody>
+</table></div>
+<p>
+  <a href="/docs/json/">JSON output</a> describes every field. A field the answer does not have, like
+  <code>custom_format</code> without a <code>format</code>, is left out. In Node,
+  <code>filetime</code> is a <code>BigInt</code>, because it is past what a number holds exactly.
+</p>
+<pre class="term" data-example="python">formats = chronomock.calc(**PRESENT, base="2026-02-28T00:00:00")["moment"]["formats"]
+
+assert formats["us"] == <span class="v">"02/28/2026"</span>
+assert formats["pl"] == <span class="v">"28.02.2026"</span>
+assert formats["epoch_seconds"] == <span class="v">1772233200</span>
+assert formats["filetime"] == <span class="v">134167068000000000</span>
+assert formats["rfc1123"] == <span class="v">"Fri, 27 Feb 2026 23:00:00 GMT"</span></pre>
+<pre class="term" data-example="node">const { moment } = chronomock.calc({ ...PRESENT, base: '2026-02-28T00:00:00' });
+
+assert.equal(moment.formats.us, <span class="v">'02/28/2026'</span>);
+assert.equal(moment.formats.pl, <span class="v">'28.02.2026'</span>);
+assert.equal(moment.formats.epoch_seconds, <span class="v">1772233200</span>);
+assert.equal(moment.formats.filetime, <span class="v">134167068000000000n</span>);
+assert.equal(moment.formats.rfc1123, <span class="v">'Fri, 27 Feb 2026 23:00:00 GMT'</span>);</pre>
+
+<h2 id="refusals">When a question is refused</h2>
+<p>
+  A question the library cannot answer raises <code>ChronomockError</code> in Python and throws it
+  in Node. Its <code>key</code> says what is wrong, for a test to match on, and its
+  <code>message</code> says it in a sentence. Rust's <code>call_json</code> answers with the document
+  <code>chronomock.error/1</code>, which holds the same two fields.
+</p>
+<pre class="term" data-example="python">def refusal(**request):
+    try:
+        chronomock.calc(**PRESENT, **request)
+    except chronomock.ChronomockError as err:
+        return err
+    raise AssertionError("the library answered")
+
+err = refusal(base="2026-12-23T00:00:00", steps=[{"shift": "+3bd"}])
+assert err.key == <span class="v">"calc.needs_calendar"</span>
+assert err.message == <span class="v">'step 1 needs a calendar - name one in "calendar"'</span>
+
+assert refusal(base="2026-02-30T00:00:00").key == <span class="v">"calc.bad_argument"</span>
+assert refusal(calendar="de").key == <span class="v">"calc.calendar_not_found"</span></pre>
+<pre class="term" data-example="node">const request = {
+  ...PRESENT,
+  base: '2026-12-23T00:00:00',
+  steps: [{ shift: '+3bd' }],
+};
+assert.throws(() => chronomock.calc(request), {
+  name: 'ChronomockError',
+  key: <span class="v">'calc.needs_calendar'</span>,
+});
+assert.throws(() => chronomock.calc({ ...PRESENT, base: '2026-02-30T00:00:00' }), {
+  key: <span class="v">'calc.bad_argument'</span>,
+});</pre>
+<pre class="term" data-example="rust">let refusal = chronomock::call_json(
+    r#"{"op": "calc", "now": "2026-12-01T09:30:00Z", "zone": "+01:00",
+        "base": "2026-12-23T00:00:00", "steps": [{"shift": "+3bd"}]}"#,
+);
+let refusal: serde_json::Value = serde_json::from_str(&amp;refusal).expect("JSON");
+assert_eq!(refusal["schema"], <span class="v">"chronomock.error/1"</span>);
+assert_eq!(refusal["key"], <span class="v">"calc.needs_calendar"</span>);</pre>
+<p>
+  In pytest, <code>pytest.raises</code> with <code>chronomock.ChronomockError</code> does what
+  <code>refusal</code> does here. The keys:
+</p>
+<div class="wrap"><table>
+<thead><tr><th><code>key</code></th><th>What to change</th></tr></thead>
+<tbody>
+<tr><td><code>request.invalid</code></td><td>The request cannot be read: a step with two keys, or a field the question does not take. Python refuses an unknown field itself, with <code>TypeError</code></td></tr>
+<tr><td><code>calc.bad_argument</code></td><td>A value cannot be read: 30 February, a date without its time, a shift without a sign, an unknown unit, a zone past 14:59 either side of UTC</td></tr>
+<tr><td><code>calc.bad_set_time</code></td><td>A <code>set_time</code> past <code>23:59:59</code></td></tr>
+<tr><td><code>calc.needs_calendar</code></td><td>A business-day step needs a <code>calendar</code></td></tr>
+<tr><td><code>calc.calendar_not_found</code></td><td>Use <code>pl</code>, <code>us-federal</code> or <code>us-banking</code></td></tr>
+<tr><td><code>calc.before_calendar</code></td><td>A business day before the calendar's first year</td></tr>
+<tr><td><code>calc.analyze_unrecognized</code></td><td>The date reads no way the library knows</td></tr>
+<tr><td><code>calc.preset_not_found</code>, <code>calc.preset_parameter</code>, <code>calc.preset_not_for_calculator</code></td><td>The preset's id, the value of one of its parameters, or a preset for sessions only</td></tr>
+<tr><td><code>calc.year_out_of_range</code>, <code>calc.overflow</code>, <code>calc.base_overflow</code>, <code>calc.business_days_limit</code></td><td>Past what the library computes: years -262143 to 262143, a million business days in one question</td></tr>
+<tr><td><code>calc.calendar_invalid</code>, <code>calc.degenerate_calendar</code>, <code>calc.market_calendar_unavailable</code>, <code>calc.preset_invalid</code>, <code>calc.preset_not_built</code></td><td>In Rust, a calendar or a preset file of your own that cannot be used. The message names the file and what is wrong in it</td></tr>
+<tr><td><code>request.unanswered</code></td><td>Nothing: the library failed to answer. A bug to <a href="{{repo}}/issues">report</a></td></tr>
+</tbody>
+</table></div>
+
+<h2 id="rust">Rust types</h2>
+<p>
+  <code>call_json</code> takes the requests and gives the documents the Python and Node packages
+  use. The same calculator is also there as Rust types, with no JSON, in these modules:
+</p>
+<ul>
+  <li><strong><code>calc</code></strong> - <code>CivilDateTime</code>, <code>MomentExpr</code> with its
+    <code>Base</code> and <code>Step</code>s, <code>eval</code> with an <code>EvalContext</code>,
+    <code>analyze_date</code>, <code>formats</code> and <code>format_with_mask</code>.</li>
+  <li><strong><code>grammar</code></strong> - steps from the words a request uses:
+    <code>parse_shift</code>, <code>parse_snap</code>, <code>parse_nearest</code>,
+    <code>parse_set_time</code>, <code>parse_base</code> and <code>parse_zone_to_bias</code>.</li>
+  <li><strong><code>calendar</code></strong> - <code>Calendar</code>, <code>is_business_day</code>,
+    <code>holiday_on</code>, <code>add_business_days</code> and
+    <code>nearest_business_day</code>.</li>
+  <li><strong><code>builtin</code></strong> - the calendars and presets compiled in:
+    <code>builtin::calendar("pl")</code>, <code>builtin::preset("month-end")</code>.</li>
+  <li><strong><code>calendar_file</code></strong> and <strong><code>preset</code></strong> - a
+    calendar or a preset of your own, read from the text of its file.</li>
+  <li><strong><code>calc_request</code></strong> - a whole question and its document, with the
+    calendars and presets of your own <code>Catalogue</code>.</li>
+</ul>
+<p>
+  Every type and function is described on <a href="https://docs.rs/chronomock">docs.rs</a>. A zone is
+  a bias in minutes, as in <code>zone_bias_min</code>: UTC is the local time plus the bias, so
+  <code>+01:00</code> is <code>-60</code>, and <code>grammar::parse_zone_to_bias("+01:00")</code>
+  gives it. The <code>now</code> of an <code>EvalContext</code> is the clock of that zone, not UTC.
+</p>
+<pre class="term" data-example="rust">use chronomock::calc::{
+    eval, parse_civil_datetime, Base, EvalContext, MomentExpr, Step,
+};
+use chronomock::grammar::{parse_nearest, parse_snap};
+
+let calendar = chronomock::builtin::calendar("pl").expect("built in").expect("reads");
+let base = parse_civil_datetime("2026-05-15T00:00:00").expect("a date");
+let moment = MomentExpr {
+    base: Base::Absolute(base),
+    steps: vec![
+        Step::Snap(parse_snap("end-of-month").expect("a target")),
+        Step::Nearest(parse_nearest("prev-business-day").expect("a target")),
+    ],
+};
+let context = EvalContext {
+    now: parse_civil_datetime("2026-12-01T10:30:00").expect("a date"), <span class="c">// 09:30 UTC</span>
+    zone_bias_min: -60, <span class="c">// +01:00, as UTC = local time + bias</span>
+    calendar: Some(&amp;calendar),
+};
+let outcome = eval(&amp;moment, &amp;context).expect("computes");
+assert_eq!(outcome.result().to_iso(), <span class="v">"2026-05-29T23:59:59"</span>);
+assert_eq!(outcome.after_each()[0].to_iso(), <span class="v">"2026-05-31T23:59:59"</span>);</pre>
+<p>
+  A step from the words of a request, and the clamped day:
+</p>
+<pre class="term" data-example="rust">use chronomock::calc::{eval, parse_civil_datetime, Base, EvalContext, MomentExpr};
+use chronomock::grammar::{parse_set_time, parse_shift};
+
+let base = parse_civil_datetime("2026-01-31T10:15:00").expect("a date");
+let moment = MomentExpr {
+    base: Base::Absolute(base),
+    steps: vec![
+        parse_shift("+1mo").expect("a step"),
+        parse_set_time("23:59:59").expect("a step"),
+    ],
+};
+let now = parse_civil_datetime("2026-12-01T09:30:00").expect("a date");
+let context = EvalContext { now, zone_bias_min: 0, calendar: None };
+let outcome = eval(&amp;moment, &amp;context).expect("computes");
+assert_eq!(outcome.result().to_iso(), <span class="v">"2026-02-28T23:59:59"</span>);
+<span class="c">// Step 0 asked for 31 February and got the 28th.</span>
+assert_eq!(outcome.clamped(), [(<span class="v">0</span>, <span class="v">31</span>)]);</pre>
+<p>
+  The calendar on its own: a day off, a holiday's name, business days forward and the nearest one:
+</p>
+<pre class="term" data-example="rust">use chronomock::calc::CivilDateTime;
+use chronomock::calendar::{
+    add_business_days, holiday_on, is_business_day, nearest_business_day,
+};
+
+let pl = chronomock::builtin::calendar("pl").expect("built in").expect("reads");
+let christmas_eve = CivilDateTime::new(2026, 12, 24, 0, 0, 0).expect("a date");
+assert!(!is_business_day(&amp;christmas_eve, &amp;pl));
+let name = holiday_on(&amp;christmas_eve, &amp;pl).map(|h| h.name_en());
+assert_eq!(name, Some(<span class="v">"Christmas Eve"</span>));
+
+let due = add_business_days(&amp;christmas_eve, 3, &amp;pl).expect("a business day");
+assert_eq!(due.to_iso(), <span class="v">"2026-12-30T00:00:00"</span>);
+
+let saturday = CivilDateTime::new(2026, 12, 5, 0, 0, 0).expect("a date");
+let monday = nearest_business_day(&amp;saturday, true, &amp;pl).expect("a business day");
+assert_eq!(monday.to_iso(), <span class="v">"2026-12-07T00:00:00"</span>);</pre>
+<p>
+  Every holiday of a year. <code>holiday_on</code> names the holiday on its own date, and
+  <code>is_business_day</code> also knows the day a holiday is observed on:
+</p>
+<pre class="term" data-example="rust">use chronomock::calc::CivilDateTime;
+use chronomock::calendar::holiday_on;
+
+let us = chronomock::builtin::calendar("us-federal")
+    .expect("built in")
+    .expect("reads");
+let mut found = Vec::new();
+for month in 1..=12 {
+    for day in 1..=31 {
+        <span class="c">// CivilDateTime::new refuses a day the month lacks, such as 30 February.</span>
+        let Ok(date) = CivilDateTime::new(2027, month, day, 0, 0, 0) else {
+            continue;
+        };
+        if let Some(holiday) = holiday_on(&amp;date, &amp;us) {
+            found.push(format!("{} {}", &amp;date.to_iso()[..10], holiday.name_en()));
+        }
+    }
+}
+assert_eq!(found.len(), <span class="v">11</span>);
+assert_eq!(found[0], <span class="v">"2027-01-01 New Year's Day"</span>);</pre>
+<p>
+  A pasted date, and the formats of a moment:
+</p>
+<pre class="term" data-example="rust">use chronomock::calc::{analyze_date, DateReading};
+
+let analysis = analyze_date("04/08/2008", 0).expect("reads");
+assert!(analysis.is_ambiguous());
+let readings: Vec&lt;(DateReading, String)&gt; =
+    analysis.readings.iter().map(|(r, d)| (*r, d.to_iso())).collect();
+assert_eq!(
+    readings,
+    [
+        (DateReading::UsMonthDay, <span class="v">"2008-04-08T00:00:00"</span>.to_string()),
+        (DateReading::PlDayMonth, <span class="v">"2008-08-04T00:00:00"</span>.to_string()),
+    ]
+);</pre>
+<pre class="term" data-example="rust">use chronomock::calc::{format_with_mask, formats, CivilDateTime};
+
+let limit = CivilDateTime::new(2038, 1, 19, 3, 14, 7).expect("a date");
+assert_eq!(formats(&amp;limit, 0).epoch_seconds, Some(<span class="v">2_147_483_647</span>));
+assert_eq!(format_with_mask(&amp;limit, "dd.MM.yyyy HH:mm").text, <span class="v">"19.01.2038 03:14"</span>);
+let long_form = format_with_mask(&amp;limit, "dddd, d MMMM yyyy h:mm tt");
+assert_eq!(long_form.text, <span class="v">"Tuesday, 19 January 2038 3:14 AM"</span>);</pre>
+
+<h2 id="sessions">Sessions, on Windows</h2>
+<p>
+  <strong>Sessions work only on Windows on x64. They do not work on Linux or macOS</strong>, where
+  <code>session</code> refuses with the key <code>run.unsupported_system</code> and the rest of the
+  package works as on Windows.
+</p>
+<p>
+  On Windows on x64, the Python and Node packages can also start an application of yours as if it
+  were another date and time, and move that time while the application runs. The system clock stays
+  as it is. A session runs the Chrono Mock program, which pip and npm install with the package
+  (<code>chronomock-win32-x64</code> and <code>@chronomock/win32-x64</code>), the way
+  <a href="/docs/run-an-app/">running an application</a> describes. These examples need your
+  application in place of <code>C:/app/app.exe</code>, so they are not among the tests that run
+  this page.
+</p>
+<pre class="term" data-example="python-session">with chronomock.session(
+    "C:/app/app.exe", at="2038-01-19T03:14:07", zone="+02:00", mode="frozen"
+) as s:
+    s.jump("+1d")
+    assert s.state()["fake"]["wall"] == <span class="v">"2038-01-20T03:14:07"</span>
+    <span class="c"># From here on a minute of the application's time passes every second.</span>
+    s.set_speed(60)
+
+<span class="c"># The session ends with the block. The application goes on, on the real clock.</span>
+assert s.result.verdict == <span class="v">"works"</span></pre>
+<pre class="term" data-example="node-session">const s = await chronomock.session('C:/app/app.exe', {
+  at: '2038-01-19T03:14:07',
+  zone: '+02:00',
+  mode: 'frozen',
+});
+try {
+  await s.jump('+1d');
+  assert.equal((await s.state()).fake.wall, <span class="v">'2038-01-20T03:14:07'</span>);
+  await s.setSpeed(60);
+} finally {
+  await s.end();
+}
+assert.equal(s.result.verdict, <span class="v">'works'</span>);</pre>
+<ul>
+  <li><strong>The options</strong> are the options of <a href="/cli-reference/#run"><code>chrono
+    run</code></a>, with <code>_</code> where the option has <code>-</code>:
+    <code>at</code>, <code>zone</code>, <code>mode</code> (<code>flow</code>, <code>frozen</code> or
+    <code>x60</code>), <code>preset</code> and <code>params</code>, <code>scale_duration</code>,
+    <code>args</code> for the application's arguments, <code>report</code> for a file with the
+    session's report, and the rest.</li>
+  <li><strong><code>jump</code></strong> moves the clock by a step, like <code>+1d</code> or
+    <code>-2h</code>, or to a moment, like <code>2031-06-15T12:00:00</code>.
+    <strong><code>set_speed</code></strong> (<code>setSpeed</code> in Node) makes it run that many
+    times as fast. <strong><code>state</code></strong> reads the clock the application sees, and
+    this computer's.</li>
+  <li><strong>The end.</strong> In Python the session ends with the <code>with</code> block, in Node
+    with <code>end()</code>, or at the end of an <code>await using</code> block where your Node or
+    TypeScript has that syntax. The application is not closed: it goes on, on the real clock.</li>
+  <li><strong><code>result.verdict</code></strong> says whether the application took the session's
+    clock: <code>works</code>, <code>partial</code>, <code>fails</code> or
+    <code>undetermined</code>. <a href="/docs/reading-the-report/">Reading the report</a> says what
+    each means. <code>result.exit_code</code> is the program's
+    <a href="/docs/exit-codes/#run">exit code</a>.</li>
+  <li><strong>A session that does not start</strong> raises <code>ChronomockError</code> with the
+    reason as its <code>key</code>, such as <code>target.launch_failed</code>, and on a system without
+    the program <code>run.unsupported_system</code> or <code>run.program_missing</code>.</li>
+  <li><strong>One at a time.</strong> The program runs one session at a time on a computer, so tests
+    with sessions run one after another. A second one ends with exit code 7.</li>
+</ul>

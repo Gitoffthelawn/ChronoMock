@@ -7,7 +7,8 @@
 //! The window offered three calendars written into its own code, and a preset whose market named a
 //! fourth left the calendar already picked in place without a word, so a business-day step counted
 //! in the wrong country (R5-P12). The engine is the one reader of the calendar files, so it is the one
-//! that says which there are. Each file of a calendar folder is read through [`read_calendar`] - the
+//! that says which there are. Each file of a calendar folder is read through
+//! [`read_calendar`](crate::calendar_file::read_calendar) - the
 //! reader `--calendar` uses once it has found a file - and handed on as a calendar with its title, or
 //! as a refusal with the sentence `--calendar` gives for it. Listing the folder is the caller's: the
 //! program reads it off disk.
@@ -25,11 +26,14 @@ pub const CALENDARS_SCHEMA: &str = "chronomock.calendars/1";
 /// The whole catalogue: where it was read from, the calendars it holds, and the files it left out.
 #[derive(Debug, Serialize)]
 pub struct CalendarCatalogueJson {
+    /// Always [`CALENDARS_SCHEMA`], `chronomock.calendars/1`.
     pub schema: &'static str,
     /// The folder it was read from, or `None` - `null` in the document - for the catalogue built into
     /// the library ([`crate::builtin::calendar_catalogue`]), which has no folder.
     pub dir: Option<String>,
+    /// The calendars that can be used, in the order the caller gave them.
     pub calendars: Vec<CalendarEntryJson>,
+    /// The files left out, each with the reason.
     pub refused: Vec<RefusedJson>,
 }
 
@@ -43,16 +47,22 @@ impl CalendarCatalogueJson {
 /// One calendar, by the id `--calendar` takes, with what a person knows it by.
 #[derive(Debug, Serialize)]
 pub struct CalendarEntryJson {
+    /// The name of the file, like `pl.json`.
     pub file: String,
+    /// The id the calendar is asked for by: its file name without `.json`.
     pub id: String,
+    /// The country the calendar is for, as its two-letter code, like `PL`.
     pub country: String,
     /// The file's own name for the calendar, absent when the file gives none.
     pub name: Option<NameJson>,
 }
 
+/// A calendar's own name, in English and in the country's language.
 #[derive(Debug, Serialize)]
 pub struct NameJson {
+    /// The name in English, like `Poland`.
     pub en: String,
+    /// The name in the country's language, like `Polska`.
     pub local: String,
 }
 
@@ -60,8 +70,11 @@ pub struct NameJson {
 /// file is found by, absent when that name cannot be one.
 #[derive(Debug, Serialize)]
 pub struct RefusedJson {
+    /// The name of the file.
     pub file: String,
+    /// The id the file would be asked for by, or `None` when its name cannot be an id.
     pub id: Option<String>,
+    /// Why it was left out, the sentence `chrono calc --calendar` gives.
     pub reason: String,
 }
 

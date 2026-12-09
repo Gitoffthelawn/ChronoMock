@@ -53,7 +53,7 @@ fn main() -> ExitCode {
     // how one gets published.
     if report.dangling_count() > 0 {
         eprintln!(
-            "\nchrono-site: {} internal link(s) point at pages that do not exist yet:",
+            "\nchrono-site: {} internal address(es) point at pages or files the site does not carry:",
             report.dangling_count()
         );
         for (page, links) in &report.dangling_links {
@@ -75,7 +75,7 @@ fn main() -> ExitCode {
     }
 
     if strict {
-        eprintln!("\nrefusing to publish a site with unreachable pages (--strict)");
+        eprintln!("\nrefusing to publish a site with missing pages, missing files or unreachable pages (--strict)");
         return ExitCode::from(1);
     }
     eprintln!("\n(not fatal without --strict - these pages are still to be written)");

@@ -75,9 +75,23 @@ pub enum CivilDateError {
     /// A month outside 1..=12.
     Month(u32),
     /// A day the month does not have that year.
-    Day { year: i64, month: u32, day: u32 },
+    Day {
+        /// The year given.
+        year: i64,
+        /// The month given, 1 to 12.
+        month: u32,
+        /// The day given, which that month of that year does not have.
+        day: u32,
+    },
     /// A time of day outside 00:00:00..=23:59:59.
-    Time { hour: u32, minute: u32, second: u32 },
+    Time {
+        /// The hour given.
+        hour: u32,
+        /// The minute given.
+        minute: u32,
+        /// The second given.
+        second: u32,
+    },
 }
 
 impl std::fmt::Display for CivilDateError {
@@ -215,7 +229,9 @@ impl CivilDateTime {
 /// plain non-negative magnitude (the CLI carries the sign as its own token).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sign {
+    /// Forward in time, written `+`.
     Plus,
+    /// Back in time, written `-`.
     Minus,
 }
 
@@ -225,14 +241,25 @@ pub enum Sign {
 /// none, refuses them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
+    /// Seconds, written `s`.
     Seconds,
+    /// Minutes, written `m` - not months, which are `mo`.
     Minutes,
+    /// Hours, written `h`.
     Hours,
+    /// Days of 24 hours each, written `d`. A zone has no summer time here, so every day has 24.
     Days,
+    /// Weeks of seven days, written `w`.
     Weeks,
+    /// Calendar months, written `mo`. The day of the month is kept, or the month's last day taken
+    /// when the month is shorter (see [`EvalOutcome::clamped`]).
     Months,
+    /// Quarters of three calendar months, written `q`, kept to the month's last day like `Months`.
     Quarters,
+    /// Calendar years, written `y`. 29 February and one year is 28 February.
     Years,
+    /// Business days of a calendar, written `bd`. The day a shift starts on is not counted, and
+    /// a step with this unit needs [`EvalContext::calendar`].
     BusinessDays,
 }
 
@@ -256,11 +283,17 @@ impl Unit {
 /// A snap step's target: the calendar period whose boundary to jump to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapTarget {
+    /// 00:00:00 on the first day of the month.
     StartOfMonth,
+    /// 23:59:59 on the last day of the month.
     EndOfMonth,
+    /// 00:00:00 on the first day of the quarter: 1 January, 1 April, 1 July or 1 October.
     StartOfQuarter,
+    /// 23:59:59 on the last day of the quarter.
     EndOfQuarter,
+    /// 00:00:00 on 1 January.
     StartOfYear,
+    /// 23:59:59 on 31 December.
     EndOfYear,
 }
 
@@ -308,10 +341,31 @@ impl NearestTarget {
 /// zone (same instant, different wall-clock), so `eval` intercepts it to track the zone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    Shift { sign: Sign, amount: i64, unit: Unit },
-    SetTime { hour: u32, minute: u32, second: u32 },
+    /// Add or take away an amount of a unit, written like `+1mo` ([`crate::grammar::parse_shift`]).
+    Shift {
+        /// Forward or back.
+        sign: Sign,
+        /// How many units, never negative: the direction is `sign`.
+        amount: i64,
+        /// The unit counted.
+        unit: Unit,
+    },
+    /// Set the time of day and keep the date, written like `23:59:59`. A field out of range is
+    /// refused by [`eval`] with [`EvalError::BadSetTime`].
+    SetTime {
+        /// The hour, 0 to 23.
+        hour: u32,
+        /// The minute, 0 to 59.
+        minute: u32,
+        /// The second, 0 to 59.
+        second: u32,
+    },
+    /// Jump to the start or end of a month, quarter or year.
     Snap(SnapTarget),
+    /// Move to the nearest business day or the next 29 February.
     Nearest(NearestTarget),
+    /// Read the same instant in another zone, given as a bias in minutes (UTC = local + bias, so
+    /// `+05:45` is -345). Every later step, and the result, are in that zone.
     Zone(i32),
 }
 
@@ -361,7 +415,9 @@ pub enum Base {
 /// representation both the calculator and (later) a preset `moment` deserialize to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MomentExpr {
+    /// Where the expression starts.
     pub base: Base,
+    /// The steps, applied in order.
     pub steps: Vec<Step>,
 }
 
@@ -373,9 +429,14 @@ pub struct MomentExpr {
 /// step, so it only sets the result zone, which they ignore).
 #[derive(Debug, Clone, Copy)]
 pub struct EvalContext<'a> {
+    /// The present moment as the wall clock of the zone `zone_bias_min` shows it, not UTC:
+    /// [`Base::Today`] is its midnight and [`Base::Now`] the moment itself. The library has no
+    /// clock, so the caller reads its own.
     pub now: CivilDateTime,
     /// Session-zone bias in minutes ("UTC = local + bias"): the zone the base lives in.
     pub zone_bias_min: i32,
+    /// The calendar business days are counted in. `None` refuses a business-day step with
+    /// [`EvalError::NeedsCalendar`].
     pub calendar: Option<&'a crate::calendar::Calendar>,
 }
 
@@ -450,21 +511,38 @@ impl EvalOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EvalError {
     /// A step kind that exists in the model but is not built in this release (only `zone`).
-    StepUnsupported { kind: &'static str, index: usize },
+    StepUnsupported {
+        /// The kind of the step, such as `zone`.
+        kind: &'static str,
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// A built step or unit that needs a calendar the caller did not provide (the `business_days`
     /// unit, the `nearest` business-day step). The substitution `--at`/`jump` paths have none.
-    NeedsCalendar { index: usize },
+    NeedsCalendar {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// A calendar step found no business day: the file marks (almost) every day as one off. Its own
     /// variant because it used to travel two different ways for one cause - `nearest` reported
     /// `NotFound`, which the CLI renders as exit 5 "not built in this release" (the operation IS
     /// built, the FILE is wrong), and `+Nbd` reported `Overflow`, a message about number sizes
     /// (R2-S10). Calendars are the one part of this tool outsiders write, so the diagnosis has to
     /// point at the file.
-    DegenerateCalendar { index: usize },
+    DegenerateCalendar {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// The shift overflowed the representable range - rejected, not wrapped.
-    Overflow { index: usize },
+    Overflow {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// `set_time` fields out of range (hour > 23, minute/second > 59).
-    BadSetTime { index: usize },
+    BadSetTime {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// The base moment's year is outside the band this build computes on
     /// ([`crate::CIVIL_YEAR_MIN`]..=[`crate::CIVIL_YEAR_MAX`]). Everything that reaches `eval`
     /// through the CLI has been through `parse_civil_as` and cannot hit this - `eval` is public API, so
@@ -488,18 +566,29 @@ pub enum EvalError {
     /// build simply will not compute a calendar on, and saying "overflow" would point at the wrong
     /// thing. A step is the second door into the year band - it builds its year arithmetically and
     /// never goes back through the parser (R3-1).
-    YearOutOfRange { index: usize },
+    YearOutOfRange {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// The business-day steps of one evaluation, up to this one, add up to more than
     /// [`crate::calendar::MAX_BUSINESS_DAYS`] (one step alone can, too). A limit this build sets, not an
     /// arithmetic one: it used to travel as `Overflow`, so `+2000000bd` was answered with a sentence
     /// about the size of numbers while the number was fine (R4-N35). Counted over the whole evaluation
     /// since R5-B2, see `BusinessDayBudget`.
-    TooManyBusinessDays { index: usize },
+    TooManyBusinessDays {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+    },
     /// A business-day step reached a day before the calendar's first year
     /// ([`crate::calendar::Calendar::valid_from`], carried here as `first_year`), where the calendar
     /// has no rules. Counted on with today's holidays and weekend, it gave answers like a Polish
     /// Constitution Day off in 1985, five years before that day off was restored (R4-S20).
-    BeforeCalendar { index: usize, first_year: i64 },
+    BeforeCalendar {
+        /// The step, counted from 0. [`EvalError::message`] names it from 1.
+        index: usize,
+        /// The calendar's first year, [`crate::calendar::Calendar::valid_from`].
+        first_year: i64,
+    },
 }
 
 impl EvalError {
@@ -1124,13 +1213,25 @@ fn day_of_week(civil: &CivilDateTime) -> usize {
 /// need the UTC instant and are `None` only when the civil date is outside the FILETIME range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Formats {
+    /// The date in ISO 8601, like `2026-12-29`.
     pub iso_date: String,
+    /// The date and time in ISO 8601 with the zone, like `2026-12-29T09:30:00+01:00`.
     pub iso_datetime: String,
+    /// The date the way the USA writes it, month first: `12/29/2026`.
     pub us: String,
+    /// The date the way Poland writes it, day first: `29.12.2026`.
     pub pl: String,
+    /// The moment in UTC as HTTP headers write it, like `Tue, 29 Dec 2026 08:30:00 GMT`. `None` when
+    /// the year in UTC is outside 0 to 9999, which this format cannot spell.
     pub rfc1123: Option<String>,
+    /// Seconds since 1970-01-01T00:00:00Z, negative before it. `None` only if the number
+    /// overflows, which no date this library computes on does.
     pub epoch_seconds: Option<i64>,
+    /// Milliseconds since 1970-01-01T00:00:00Z. `None` when `epoch_seconds` is, or the number does
+    /// not fit in an `i64`.
     pub epoch_millis: Option<i64>,
+    /// The Windows FILETIME: 100-nanosecond intervals since 1601-01-01T00:00:00Z. `None` before
+    /// 1601 and after 30828, where Windows has none.
     pub filetime: Option<i64>,
 }
 
@@ -1216,6 +1317,7 @@ pub fn formats(civil: &CivilDateTime, tz_bias_min: i32) -> Formats {
 /// typo. The caller shows `unknown` so the answer says what it could not do (rule 6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaskRender {
+    /// The moment written in the mask.
     pub text: String,
     /// Letter runs the vocabulary does not know, first appearance first, without repeats. Empty when
     /// every letter in the mask was either a token or explicitly quoted.
@@ -1402,12 +1504,19 @@ fn us_week(civil: &CivilDateTime) -> u32 {
 /// (business day, holiday) arrive with the calendar catalogue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Metadata {
+    /// The day of the week in English, like `Tuesday`.
     pub weekday: &'static str,
+    /// The year the ISO week belongs to. 29 December 2025 is in week 1 of 2026, so this is 2026.
     pub iso_week_year: i64,
+    /// The ISO 8601 week, 1 to 53: weeks start on Monday, and week 1 holds the year's first Thursday.
     pub iso_week: u32,
+    /// The US week, 1 to 54: weeks start on Sunday, and week 1 holds 1 January.
     pub us_week: u32,
+    /// The day of the year, 1 to 366.
     pub day_of_year: u32,
+    /// The quarter, 1 to 4.
     pub quarter: u32,
+    /// Whether the year has 29 February.
     pub is_leap_year: bool,
     /// Whole days from `today` to this date (date only, ignoring time of day). Signed.
     pub days_from_today: i64,
@@ -1685,6 +1794,8 @@ impl DateReading {
 /// real source of bad bug reports (7.3), so the tool shows BOTH rather than choosing one silently.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DateAnalysis {
+    /// Each way the text reads, with the moment it reads as. Two when it reads two ways: day and month
+    /// in either order, or a bare number as seconds and as milliseconds since 1970.
     pub readings: Vec<(DateReading, CivilDateTime)>,
 }
 

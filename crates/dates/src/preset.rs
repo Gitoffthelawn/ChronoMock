@@ -72,8 +72,11 @@ pub struct Parameter {
 /// signed day offset - docs/05 3.6). (`int` is later.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParamKind {
+    /// A date and time, which fills the base.
     Date,
+    /// An amount of a unit, like 30 business days, which fills a shift.
     Duration,
+    /// The day before a boundary, the day itself or the day after, which fills a shift.
     Variant,
 }
 
@@ -95,8 +98,15 @@ impl ParamKind {
 /// A resolved parameter value, ready to substitute into the moment.
 #[derive(Debug, Clone)]
 pub enum ParamValue {
+    /// A date and time.
     Date(crate::calc::CivilDateTime),
-    Duration { amount: i64, unit: Unit },
+    /// An amount of a unit.
+    Duration {
+        /// How many units.
+        amount: i64,
+        /// The unit counted.
+        unit: Unit,
+    },
     /// A boundary variant (docs/05 3.6) resolved to a signed day offset: day_before -1, on_day 0,
     /// day_after +1. It fills a shift and carries its own direction, so that shift step needs no sign.
     Variant(i64),
@@ -114,7 +124,9 @@ pub const MULTIPLIER_MAX: i64 = 1_000_000;
 /// Presets do not express frozen.
 #[derive(Debug, Clone, Default)]
 pub struct PresetTimeMode {
+    /// How many times faster than real time the clock runs, or `None` at real speed.
     pub multiplier: Option<i64>,
+    /// Whether the clocks an application measures durations with run faster too.
     pub scale_duration: bool,
 }
 
@@ -141,12 +153,15 @@ impl From<crate::catalogue_file::CatalogueError> for PresetError {
 }
 
 impl PresetError {
+    /// The exit code `chrono calc --preset` ends with: 5 for a step not built yet, 1 otherwise.
     pub fn exit_code(&self) -> i32 {
         match self {
             PresetError::NotBuilt(_) => 5,
             PresetError::NotFound(_) | PresetError::BadFile(_) => 1,
         }
     }
+
+    /// What went wrong, in one sentence for a person.
     pub fn message(&self) -> &str {
         match self {
             PresetError::NotFound(m) | PresetError::BadFile(m) | PresetError::NotBuilt(m) => m,
@@ -461,15 +476,24 @@ impl Surface {
 /// Why a preset could not be taken onto a surface: the file, or a preset that is for the other surface.
 #[derive(Debug)]
 pub enum PresetRefusal {
+    /// The file could not be read as a preset.
     Unreadable(PresetError),
-    NotForSurface { id: String, applies_to: String },
+    /// The preset is for the other surface.
+    NotForSurface {
+        /// The id of the preset.
+        id: String,
+        /// Where the preset is a question: `calculator`, `substitution` or `both`.
+        applies_to: String,
+    },
 }
 
 /// Where a preset failed, which decides what a bad file means: the file itself (or its moment), or the
 /// values given for its parameters on the command line or in the window's fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PresetStage {
+    /// The file, or the moment it describes.
     File,
+    /// The values given for the parameters.
     Parameters,
 }
 
@@ -943,7 +967,7 @@ pub(crate) fn resolve_parameters(
 /// What a preset was actually filled with: every declared parameter, the value it resolved to, and
 /// where that value came from, as `(id, value, source)`.
 ///
-/// Lives here, beside [`resolve_parameters`], and asks the source question in the same order that
+/// Lives here, beside `resolve_parameters`, and asks the source question in the same order that
 /// function takes its answers - the two cannot be read apart, and a plan naming a source for a
 /// resolution that did not happen would be worse than a plan naming none.
 ///

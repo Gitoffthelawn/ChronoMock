@@ -4,7 +4,8 @@
 //! The calculator's answer, `chronomock.calc/1`: a moment built from steps, or a pasted date read every
 //! way it can be read.
 //!
-//! Built from the engine's typed results ([`EvalOutcome`], [`DateAnalysis`]) and the "now" the caller
+//! Built from the engine's typed results ([`EvalOutcome`](crate::calc::EvalOutcome),
+//! [`DateAnalysis`](crate::calc::DateAnalysis)) and the "now" the caller
 //! hands over - no clock and no file here. The program writes it for `calc --json` and the window reads
 //! it over the same boundary the substitution side uses (ADR-6), so the text a person reads and the
 //! document a program reads come from one evaluation and cannot disagree. Contract keys are public names
@@ -111,8 +112,11 @@ struct MetadataJson {
 /// The preset a moment came from, named in the answer with its authored framing (docs/04 4.2).
 #[derive(Serialize)]
 pub struct PresetJson {
+    /// The id of the preset.
     pub id: String,
+    /// The preset's name in English.
     pub name: String,
+    /// What the preset tests and why, in English.
     pub explains: String,
 }
 

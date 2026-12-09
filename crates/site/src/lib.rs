@@ -255,19 +255,47 @@ pub fn resolve_tokens(text: &str, table: &BTreeMap<String, String>, whence: &str
 
 // ------------------------------------------------------------------------ links --
 
+/// The value of every `name="..."` attribute in a rendered document, in order.
+fn attribute_values<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+    let opening = format!("{name}=\"");
+    let mut values = Vec::new();
+    let mut rest = html;
+    while let Some(i) = rest.find(&opening) {
+        rest = &rest[i + opening.len()..];
+        let Some(end) = rest.find('"') else { break };
+        values.push(&rest[..end]);
+        rest = &rest[end..];
+    }
+    values
+}
+
 /// Every internal `href` in a rendered document. External addresses, fragments and
 /// `mailto:` are not ours to check.
 pub fn internal_links(html: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    let mut rest = html;
-    while let Some(i) = rest.find("href=\"") {
-        rest = &rest[i + 6..];
-        let Some(end) = rest.find('"') else { break };
-        let href = &rest[..end];
-        rest = &rest[end..];
+    for href in attribute_values(html, "href") {
         if href.starts_with('/') {
             // Drop any fragment - `/faq/#anchor` is a link to `/faq/`.
             let path = href.split('#').next().unwrap_or(href);
+            found.insert(path.to_string());
+        }
+    }
+    found
+}
+
+/// Every internal file a rendered document loads by itself: each `src` and each candidate of a
+/// `srcset`. A missing one never sends the reader to the 404 - the page shows a broken picture
+/// instead - so nothing but this check sees it. External and protocol-relative addresses are not
+/// ours to check.
+pub fn internal_assets(html: &str) -> BTreeSet<String> {
+    let sources = attribute_values(html, "src");
+    let candidates = attribute_values(html, "srcset").into_iter().flat_map(|set| set.split(','));
+    let mut found = BTreeSet::new();
+    for candidate in sources.into_iter().chain(candidates) {
+        // A `srcset` candidate is an address, then its width or density.
+        let address = candidate.split_whitespace().next().unwrap_or_default();
+        if address.starts_with('/') && !address.starts_with("//") {
+            let path = address.split(['?', '#']).next().unwrap_or(address);
             found.insert(path.to_string());
         }
     }
@@ -301,7 +329,8 @@ pub fn esc(s: &str) -> String {
 pub struct Report {
     pub pages_written: usize,
     pub languages: usize,
-    /// Internal links that point at something not emitted. Reported always, fatal
+    /// Internal links, and files a page loads (pictures, scripts), that point at something not
+    /// emitted. Reported always, fatal
     /// only under `--strict`, so that a half-built site can still be looked at while
     /// never being publishable with a dead link in it.
     pub dangling_links: BTreeMap<String, BTreeSet<String>>,
@@ -595,6 +624,17 @@ mod tests {
         assert!(links.contains("/download/"));
         assert!(links.contains("/assets/style.css"));
         assert_eq!(links.len(), 2, "external links and fragments are not ours: {links:?}");
+    }
+
+    #[test]
+    fn pictures_and_their_candidates_are_collected_and_outside_files_are_not() {
+        let html = r##"<img src="/assets/a.png" alt=""><img src="https://x.test/b.png" alt="">
+                       <picture><source srcset="/assets/docs/c.png 1x, /assets/docs/c@2x.png 2x">
+                       <img src="//cdn.test/d.png" alt=""></picture><script src="/assets/e.js?v=1"></script>
+                       <a href="/download/">no file is loaded by a link</a>"##;
+        let assets = internal_assets(html);
+        let expected = ["/assets/a.png", "/assets/docs/c.png", "/assets/docs/c@2x.png", "/assets/e.js"];
+        assert_eq!(assets, expected.iter().map(|a| a.to_string()).collect(), "{assets:?}");
     }
 
     #[test]

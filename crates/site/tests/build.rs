@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono_site::docs::{headings, DocsConfig};
-use chrono_site::{load_i18n, load_pages, output_path, parse_json, render, repo_root, url_path, Page, PageMeta, SiteConfig};
+use chrono_site::{
+    internal_assets, link_target, load_i18n, load_pages, output_path, parse_json, render, repo_root, url_path, Page,
+    PageMeta, SiteConfig,
+};
 
 /// Build into a directory of this test's own, so tests running in parallel do not
 /// wipe each other's output.
@@ -263,6 +266,37 @@ fn every_page_has_exactly_one_title_and_one_description() {
             file.display()
         );
     }
+}
+
+/// A picture the site does not carry shows as a broken image, never as the 404, so a reader
+/// rarely reports it. The pages of the documentation show theirs from a folder inside the assets,
+/// which is why this asks for at least one such picture before it believes the answer.
+#[test]
+fn every_picture_a_page_shows_is_in_the_output() {
+    let out = built("pictures");
+    let mut files = Vec::new();
+    html_files(&out, &mut files);
+
+    let mut missing: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut nested = 0;
+    for file in &files {
+        let text = fs::read_to_string(file).expect("read");
+        for asset in internal_assets(&text) {
+            if asset.trim_start_matches("/assets/").contains('/') {
+                nested += 1;
+            }
+            if !out.join(link_target(&asset)).is_file() {
+                let page = file.strip_prefix(&out).unwrap_or(file).display().to_string();
+                missing.entry(asset).or_default().insert(page);
+            }
+        }
+    }
+    assert!(nested > 0, "no page showed a picture from a folder inside the assets, so this measured nothing");
+    let named: Vec<String> = missing
+        .iter()
+        .map(|(asset, pages)| format!("{asset} (on {} pages, e.g. {})", pages.len(), pages.first().map_or("", String::as_str)))
+        .collect();
+    assert!(named.is_empty(), "pages show pictures the site does not carry:\n{}", named.join("\n"));
 }
 
 #[test]
@@ -597,13 +631,21 @@ fn every_documentation_page_offers_the_whole_menu_its_headings_and_its_neighbour
     let mut checked = 0;
 
     for lang in &docs.languages {
-        let hrefs: Vec<String> = order.iter().map(|id| url_path(lang, slug_of(&pages, id, lang))).collect();
-        for (i, id) in order.iter().enumerate() {
+        // The menu leads to every page: in this language, or in the root language for a page written
+        // in it alone. "Next" and "previous" walk only the pages this language has.
+        let has = |id: &str| pages.iter().any(|p| p.meta.id == id && p.meta.languages.contains_key(lang));
+        let in_menu: Vec<String> = order
+            .iter()
+            .map(|id| if has(id) { url_path(lang, slug_of(&pages, id, lang)) } else { url_path("en", slug_of(&pages, id, "en")) })
+            .collect();
+        let here: Vec<&str> = order.iter().copied().filter(|id| has(id)).collect();
+        let hrefs: Vec<String> = here.iter().map(|id| url_path(lang, slug_of(&pages, id, lang))).collect();
+        for (i, id) in here.iter().enumerate() {
             let rel = output_path(lang, slug_of(&pages, id, lang)).to_string_lossy().replace('\\', "/");
             let html = read(&out, &rel);
 
             let menu = between(&html, r#"<nav class="docnav""#, "</nav>");
-            for href in &hrefs {
+            for href in &in_menu {
                 assert!(menu.contains(&format!(r#"href="{href}""#)), "{rel}: the menu has no link to {href}");
             }
             assert_eq!(menu.matches("aria-current").count(), 1, "{rel}: one current page in the menu");
@@ -631,7 +673,8 @@ fn every_documentation_page_offers_the_whole_menu_its_headings_and_its_neighbour
             checked += 1;
         }
     }
-    assert_eq!(checked, order.len() * docs.languages.len(), "every page in every documentation language");
+    let elsewhere = docs.root_language_only.len() * (docs.languages.len() - 1);
+    assert_eq!(checked, order.len() * docs.languages.len() - elsewhere, "every page in every language it is written in");
 }
 
 #[test]

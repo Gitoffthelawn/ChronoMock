@@ -1,7 +1,8 @@
-<!-- Packages, English. Part of the documentation (site/data/docs.json). The examples are the ones in the
-     packages' own READMEs (python/chronomock, npm/chronomock, crates/dates), and their results were
-     read from packages built from the tree on 2026-12-08. The systems are the ones the workflows
-     .github/workflows/pypi.yml and npm.yml install and try the packages on. -->
+<!-- Packages, English. Part of the documentation (site/data/docs.json). What each package is, where
+     it runs and under which licence. How to use them, with examples that run as tests, is the
+     library guide (site/pages/library), so this page leads there rather than showing code of its own.
+     The systems are the ones the workflows .github/workflows/pypi.yml and npm.yml install and try the
+     packages on. -->
 
 <h1>Packages for Python, Node and Rust</h1>
 <p class="sub">
@@ -11,17 +12,18 @@
 </p>
 
 <h2 id="which">Which package</h2>
-<table>
+<div class="wrap"><table>
 <thead><tr><th>Language</th><th>Install</th><th>What it gives</th></tr></thead>
 <tbody>
 <tr><td>Python 3.11 or newer</td><td><code>pip install chronomock</code></td><td>The calculator on
-  every system below. Sessions on Windows on x64.</td></tr>
+  every system below. Sessions only on Windows on x64, not on Linux or macOS.</td></tr>
 <tr><td>Node 22 or newer</td><td><code>npm install chronomock</code></td><td>The calculator on every
-  system Node runs on. Sessions on Windows on x64. Types for TypeScript included.</td></tr>
+  system Node runs on. Sessions only on Windows on x64, not on Linux or macOS. Types for TypeScript
+  included.</td></tr>
 <tr><td>Rust</td><td><code>cargo add chronomock</code></td><td>The calculator, on any system Rust
   builds for.</td></tr>
 </tbody>
-</table>
+</table></div>
 <p>
   Each package comes out with a release of the program and has its version number. The calculator
   inside is the one behind the window's <a href="/docs/calculator/">Calculator</a> and
@@ -31,71 +33,42 @@
 <h2 id="dates">Dates</h2>
 <p>
   A question is the request of the library, and the answer is the document <code>chrono calc
-  --json</code> prints, described field by field on <a href="/docs/json/">JSON output</a>. In
-  Python:
+  --json</code> prints, described field by field on <a href="/docs/json/">JSON output</a>. Without
+  <code>now</code> the present is this computer's clock, and without <code>zone</code> the zone is this
+  computer's. Give both, and a test gets the same date on every machine and in every year.
 </p>
-<pre class="term"><span class="p">import</span> chronomock
-
-<span class="c"># Two business days after 23 December 2026, in the Polish calendar</span>
-moment = chronomock.calc(base="2026-12-23T00:00:00", steps=[{"shift": "+2bd"}], calendar="pl")
-moment["moment"]["iso"]
-<span class="v">'2026-12-29T00:00:00'</span>
-
-<span class="c"># A date that reads two ways</span>
-analysis = chronomock.analyze(date="04/08/2008")
-[reading["iso"] for reading in analysis["analysis"]["readings"]]
-<span class="v">['2008-04-08T00:00:00', '2008-08-04T00:00:00']</span></pre>
 <p>
-  The same in Node:
+  <a href="/docs/library/">The library guide</a> shows how, with examples in Python, Node and Rust that
+  run as the project's tests:
 </p>
-<pre class="term"><span class="p">const</span> chronomock = require('chronomock')
-
-chronomock.calc({ base: '2026-12-23T00:00:00', steps: [{ shift: '+2bd' }], calendar: 'pl' }).moment.iso
-<span class="v">'2026-12-29T00:00:00'</span></pre>
 <ul>
-  <li><strong>Steps</strong> are the options of <code>chrono calc</code>, each with one key:
-    <code>shift</code>, <code>snap</code>, <code>nearest</code>, <code>set_time</code> and
-    <code>to_zone</code>. Business days need a <a href="/docs/holiday-calendars/">calendar</a>.</li>
-  <li><strong>Ready test dates</strong> come by their id, with their parameters:
-    <code>preset="payment-due-business-days", params={"days": "30bd"}</code>.
-    <code>presets()</code> lists them, and <a href="/docs/scenarios/">Scenarios</a> says what each one
-    catches.</li>
-  <li><strong>The same answer every day.</strong> Without <code>now</code> the present is this
-    computer's clock, and without <code>zone</code> the zone is this computer's. Give both, and a test
-    gets the same date on every machine and in every year.</li>
-  <li><strong>A refusal</strong> raises <code>ChronomockError</code> in Python and throws it in Node,
-    with a <code>key</code> a test can match on, such as <code>calc.needs_calendar</code>.</li>
+  <li><strong>Steps</strong> on a date, and what a month later means on the 31st.</li>
+  <li><strong>Business days and holidays</strong> in the Polish and US calendars.</li>
+  <li><strong>Recipes</strong>: the last business day of a month, a payment due in N business days, a
+    birthday on 29 February, the 2038 limit, a date in your application's format.</li>
+  <li><strong>Pasted dates</strong> that read two ways, <strong>ready test dates</strong>, the fields
+    of the answer and every refusal.</li>
 </ul>
 
 <h2 id="sessions">Sessions, on Windows</h2>
 <p>
+  <strong>Sessions work only on Windows on x64. They do not work on Linux or macOS</strong>, where
+  a session refuses with the key <code>run.unsupported_system</code> and the dates work as on
+  Windows.
+</p>
+<p>
   On Windows on x64, the Python and Node packages also install the Chrono Mock program,
   <code>chronomock-win32-x64</code> from PyPI or <code>@chronomock/win32-x64</code> from npm, the
   same files as the command-line download. A session runs it, the way
-  <a href="/docs/run-an-app/">running an application</a> describes, and the system clock stays as it
-  is.
+  <a href="/docs/run-an-app/">running an application</a> describes: a test starts an application on
+  another clock, moves that clock while the application runs and reads the verdict at the end. The
+  system clock stays as it is.
 </p>
-<pre class="term"><span class="p">with</span> chronomock.session("C:/app/app.exe", at="2038-01-19T03:14:07", zone="+02:00", mode="frozen") as s:
-    s.jump("+1d")
-    s.state()["fake"]["wall"]
-<span class="v">'2038-01-20T03:14:07'</span>
-    s.set_speed(60)
-s.result.verdict
-<span class="v">'works'</span></pre>
-<ul>
-  <li><strong>The options</strong> of a session are the options of
-    <a href="/cli-reference/#run"><code>chrono run</code></a>, with <code>_</code> where the option has
-    <code>-</code>, so <code>--scale-duration</code> is <code>scale_duration</code>.</li>
-  <li><strong>The end.</strong> The session ends at the end of the <code>with</code> block in Python,
-    and with <code>end()</code> in Node. The application is not closed: it goes on, on the real
-    clock.</li>
-  <li><strong>The verdict</strong> says whether the application took the clock: <code>works</code>,
-    <code>partial</code>, <code>fails</code> or <code>undetermined</code>, with the program's
-    <a href="/docs/exit-codes/#run">exit code</a> beside it. A session that does not start raises
-    <code>ChronomockError</code> with the reason as its key.</li>
-  <li><strong>One at a time.</strong> Like the program, the packages run one session at a time on a
-    computer. A second one ends with exit code 7.</li>
-</ul>
+<p>
+  <a href="/docs/library/#sessions">Sessions</a> in the library guide shows a test with a session, its
+  options, its end and its verdict. Like the program, the packages run one session at a time on a
+  computer.
+</p>
 
 <h2 id="systems">Systems</h2>
 <p>
