@@ -18,6 +18,9 @@ license = "MPL-2.0"
 # The one crate of the workspace that goes to crates.io - see `publish` in the workspace manifest. Only
 # from a stable release, and the owner publishes it.
 publish = true
+# The examples of the library guide read the guide from the repository's site, which a copy of the
+# crate does not have, so the package leaves them out.
+exclude = ["tests/guide.rs"]
 
 # Shape ceilings - see [workspace.lints.clippy] and clippy.toml in the repository root.
 [lints]

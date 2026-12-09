@@ -631,13 +631,21 @@ fn every_documentation_page_offers_the_whole_menu_its_headings_and_its_neighbour
     let mut checked = 0;
 
     for lang in &docs.languages {
-        let hrefs: Vec<String> = order.iter().map(|id| url_path(lang, slug_of(&pages, id, lang))).collect();
-        for (i, id) in order.iter().enumerate() {
+        // The menu leads to every page: in this language, or in the root language for a page written
+        // in it alone. "Next" and "previous" walk only the pages this language has.
+        let has = |id: &str| pages.iter().any(|p| p.meta.id == id && p.meta.languages.contains_key(lang));
+        let in_menu: Vec<String> = order
+            .iter()
+            .map(|id| if has(id) { url_path(lang, slug_of(&pages, id, lang)) } else { url_path("en", slug_of(&pages, id, "en")) })
+            .collect();
+        let here: Vec<&str> = order.iter().copied().filter(|id| has(id)).collect();
+        let hrefs: Vec<String> = here.iter().map(|id| url_path(lang, slug_of(&pages, id, lang))).collect();
+        for (i, id) in here.iter().enumerate() {
             let rel = output_path(lang, slug_of(&pages, id, lang)).to_string_lossy().replace('\\', "/");
             let html = read(&out, &rel);
 
             let menu = between(&html, r#"<nav class="docnav""#, "</nav>");
-            for href in &hrefs {
+            for href in &in_menu {
                 assert!(menu.contains(&format!(r#"href="{href}""#)), "{rel}: the menu has no link to {href}");
             }
             assert_eq!(menu.matches("aria-current").count(), 1, "{rel}: one current page in the menu");
@@ -665,7 +673,8 @@ fn every_documentation_page_offers_the_whole_menu_its_headings_and_its_neighbour
             checked += 1;
         }
     }
-    assert_eq!(checked, order.len() * docs.languages.len(), "every page in every documentation language");
+    let elsewhere = docs.root_language_only.len() * (docs.languages.len() - 1);
+    assert_eq!(checked, order.len() * docs.languages.len() - elsewhere, "every page in every language it is written in");
 }
 
 #[test]

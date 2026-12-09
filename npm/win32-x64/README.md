@@ -4,8 +4,11 @@ The [Chrono Mock](https://chronomock.donislawdev.com/) program for Windows on x6
 [chronomock](https://www.npmjs.com/package/chronomock) package run it: a session starts an application
 as if it were another date and time, without changing the clock of the computer.
 
-You do not install this package yourself. `npm install chronomock` installs it on Windows on x64, at
-the version of chronomock, and nowhere else.
+**Windows on x64 only. This package does not work on Linux or macOS.** npm does not install it there,
+so `chronomock` on Linux and macOS answers date questions but cannot run a session.
+
+There is no need to install it on its own. On Windows on x64, `npm install chronomock` adds it with
+the same version number as `chronomock`.
 
 ```js
 const test = require('node:test');

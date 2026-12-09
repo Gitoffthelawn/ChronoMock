@@ -288,7 +288,8 @@ h3{font-size:17px;margin:0 0 6px;font-weight:640;letter-spacing:-.008em}
 
 /* -------------------------------------------------------------- terminal --- */
 /* Every command block on this site is real output from the shipped binary, pasted
-   rather than written. An invented example is a promise nobody checked. */
+   rather than written. An invented example is a promise nobody checked. The code of the
+   library guide is checked the other way: the tests of the packages run every block. */
 
 pre.term{
   background:var(--code);border:1px solid var(--line);border-radius:var(--radius);
@@ -351,6 +352,16 @@ td.n{color:var(--dim)}
    different option. The code on these pages is short enough to stay on one line at phone width:
    no documentation page scrolled sideways at 375px when this was written (measured 2026-11-24). */
 .doc code{white-space:nowrap}
+/* The library guide shows one example in several languages, one block under another, so each
+   block names its language. The name comes from data-example and is generated content, so it is
+   not part of the code a reader selects and copies. */
+.doc pre.term[data-example]::before{
+  display:block;margin-bottom:10px;font-size:11.5px;font-weight:600;letter-spacing:.075em;
+  text-transform:uppercase;color:var(--dim);
+}
+.doc pre.term[data-example^="python"]::before{content:"Python"}
+.doc pre.term[data-example^="node"]::before{content:"Node"}
+.doc pre.term[data-example="rust"]::before{content:"Rust"}
 .doc tr:target td{background:rgba(228,87,63,.08)}
 .doc a.anchor{color:var(--line);margin-inline-start:6px}
 .doc a.anchor:hover,.doc a.anchor:focus-visible{color:var(--accent);text-decoration:none}
@@ -361,6 +372,10 @@ td.n{color:var(--dim)}
   font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap;vertical-align:middle;
   color:var(--warn);border:1px solid rgba(217,164,65,.4);background:rgba(217,164,65,.08);
 }
+
+/* Beside a page the documentation has in English alone, in the menu and the contents of another
+   language: says where the link leads before the reader finds out. */
+.langnote{font-size:12.5px;color:var(--dim);white-space:nowrap}
 
 .pager{
   display:flex;justify-content:space-between;gap:16px;

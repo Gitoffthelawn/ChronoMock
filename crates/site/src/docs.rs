@@ -27,6 +27,9 @@ pub struct DocsText {
     pub next: String,
     pub next_release: String,
     pub next_release_title: String,
+    /// The note beside a page the documentation has in the root language only, in the menu and the
+    /// list of contents of another language. Never shown in the root language itself.
+    pub in_root_language: String,
 }
 
 /// A heading of the documentation menu and the pages under it, in reading order.
@@ -41,6 +44,12 @@ pub struct DocsSection {
 #[derive(Debug, Deserialize)]
 pub struct DocsConfig {
     pub languages: Vec<String>,
+    /// Pages of the documentation written in the root language alone. In every other language of
+    /// the documentation the menu and the list of contents still name such a page, marked with
+    /// `in_root_language`, and lead to the root-language page, while the way to the previous and
+    /// the next page passes it by, so a reader is never moved to another language by "next".
+    #[serde(default)]
+    pub root_language_only: Vec<String>,
     pub text: BTreeMap<String, DocsText>,
     pub sections: Vec<DocsSection>,
 }
@@ -66,10 +75,18 @@ impl DocsConfig {
         self.contains(id) && self.languages.iter().any(|l| l == lang)
     }
 
-    /// The languages a page must exist in: the documentation's for one of its pages, every
-    /// language of the site for the rest.
+    /// Whether the page is written in the root language alone.
+    pub fn root_language_only(&self, id: &str) -> bool {
+        self.root_language_only.iter().any(|p| p == id)
+    }
+
+    /// The languages a page must exist in: the root language for a page written in it alone, the
+    /// documentation's for the other pages of the documentation, every language of the site for
+    /// the rest.
     pub fn required_languages<'a>(&'a self, cfg: &'a SiteConfig, id: &str) -> &'a [String] {
-        if self.contains(id) {
+        if self.root_language_only(id) {
+            &self.languages[..self.languages.len().min(1)]
+        } else if self.contains(id) {
             &self.languages
         } else {
             &cfg.languages
@@ -95,6 +112,17 @@ pub fn check(docs: &DocsConfig, cfg: &SiteConfig, pages: &[Page]) -> Result<()> 
                 return Err(format!("docs.json lists page '{id}' twice"));
             }
             check_page(docs, pages, id)?;
+        }
+    }
+    let mut only = BTreeSet::new();
+    for id in &docs.root_language_only {
+        if !only.insert(id.as_str()) {
+            return Err(format!("docs.json: root_language_only lists page '{id}' twice"));
+        }
+        if !docs.contains(id) {
+            return Err(format!(
+                "docs.json: root_language_only lists page '{id}', which no section of the documentation lists"
+            ));
         }
     }
     Ok(())
@@ -124,10 +152,19 @@ fn check_page(docs: &DocsConfig, pages: &[Page], id: &str) -> Result<()> {
     if !page.meta.indexable {
         return Err(format!("docs.json lists page '{id}', which is not indexable"));
     }
+    let only = docs.root_language_only(id);
     for lang in &docs.languages {
-        if !page.meta.languages.contains_key(lang) {
+        let has = page.meta.languages.contains_key(lang);
+        if !has && (lang == ROOT_LANGUAGE || !only) {
             return Err(format!(
                 "page '{id}' is part of the documentation but has no '{lang}' version"
+            ));
+        }
+        // A translation that came later is a page in that language, and the menu should lead to it
+        // rather than to the root-language page beside it.
+        if has && only && lang != ROOT_LANGUAGE {
+            return Err(format!(
+                "page '{id}' has a '{lang}' version, so take it off root_language_only in docs.json"
             ));
         }
     }
@@ -206,19 +243,48 @@ fn page_by_id<'p>(pages: &'p [Page], id: &str) -> Result<&'p Page> {
         .ok_or_else(|| format!("docs.json lists page '{id}', which is not loaded"))
 }
 
-/// The address and the menu label of a documentation page in one language.
-fn link_of(pages: &[Page], id: &str, lang: &str) -> Result<(String, String)> {
+/// Where the documentation sends a reader of one language for one of its pages.
+struct DocLink {
+    href: String,
+    label: String,
+    /// The page has no version in the reader's language, so the link leads to the root-language one.
+    elsewhere: bool,
+}
+
+/// The address and the menu label of a documentation page in one language, or in the root
+/// language for a page written in it alone - `check` lets no other page miss a language.
+fn link_of(pages: &[Page], id: &str, lang: &str) -> Result<DocLink> {
     let page = page_by_id(pages, id)?;
+    if let Some(entry) = page.meta.languages.get(lang) {
+        return Ok(DocLink { href: url_path(lang, &entry.slug), label: entry.link_text.clone(), elsewhere: false });
+    }
     let entry = page
         .meta
         .languages
-        .get(lang)
+        .get(ROOT_LANGUAGE)
         .ok_or_else(|| format!("page '{id}' has no '{lang}' version"))?;
-    Ok((url_path(lang, &entry.slug), entry.link_text.clone()))
+    Ok(DocLink { href: url_path(ROOT_LANGUAGE, &entry.slug), label: entry.link_text.clone(), elsewhere: true })
+}
+
+impl DocLink {
+    /// The link itself. One that leads to another language says which with `hreflang`, names the
+    /// page in that language with `lang`, and carries the note that it is written there.
+    fn anchor(&self, text: &DocsText, extra: &str) -> String {
+        if self.elsewhere {
+            format!(
+                "<a href=\"{}\" hreflang=\"{ROOT_LANGUAGE}\"{extra}><span lang=\"{ROOT_LANGUAGE}\">{}</span> <span class=\"langnote\">{}</span></a>",
+                self.href,
+                esc(&self.label),
+                esc(&text.in_root_language)
+            )
+        } else {
+            format!("<a href=\"{}\"{extra}>{}</a>", self.href, esc(&self.label))
+        }
+    }
 }
 
 /// The menu of every documentation page, grouped under the section headings.
-fn menu(docs: &DocsConfig, pages: &[Page], current: &str, lang: &str) -> Result<String> {
+fn menu(docs: &DocsConfig, text: &DocsText, pages: &[Page], current: &str, lang: &str) -> Result<String> {
     let mut h = String::new();
     for section in &docs.sections {
         h.push_str(&format!(
@@ -226,38 +292,45 @@ fn menu(docs: &DocsConfig, pages: &[Page], current: &str, lang: &str) -> Result<
             esc(&section.title[lang])
         ));
         for id in &section.pages {
-            let (href, label) = link_of(pages, id, lang)?;
             let here = if id == current { " aria-current=\"page\"" } else { "" };
-            h.push_str(&format!("<li><a href=\"{href}\"{here}>{}</a></li>\n", esc(&label)));
+            h.push_str(&format!("<li>{}</li>\n", link_of(pages, id, lang)?.anchor(text, here)));
         }
         h.push_str("</ul>\n</div>\n");
     }
     Ok(h)
 }
 
-/// The links to the previous and the next page in reading order. The first page has no previous
-/// one and the last no next one, and the link is then left out rather than pointing at itself.
+/// The links to the previous and the next page in reading order, among the pages this language
+/// has. The first page has no previous one and the last no next one, and the link is then left out
+/// rather than pointing at itself.
 fn pager(docs: &DocsConfig, text: &DocsText, pages: &[Page], current: &str, lang: &str) -> Result<String> {
-    let order = docs.order();
+    let mut order = Vec::new();
+    for id in docs.order() {
+        if page_by_id(pages, id)?.meta.languages.contains_key(lang) {
+            order.push(id);
+        }
+    }
     let at = order
         .iter()
         .position(|id| *id == current)
         .ok_or_else(|| format!("page '{current}' is not in docs.json"))?;
     let mut h = format!("<nav class=\"pager\" aria-label=\"{}\">\n", esc(&text.pager_label));
     if let Some(prev) = at.checked_sub(1).and_then(|i| order.get(i)) {
-        let (href, label) = link_of(pages, prev, lang)?;
+        let link = link_of(pages, prev, lang)?;
         h.push_str(&format!(
-            "<a class=\"prev\" href=\"{href}\" rel=\"prev\"><span>{}</span>{}</a>\n",
+            "<a class=\"prev\" href=\"{}\" rel=\"prev\"><span>{}</span>{}</a>\n",
+            link.href,
             esc(&text.previous),
-            esc(&label)
+            esc(&link.label)
         ));
     }
     if let Some(next) = order.get(at + 1) {
-        let (href, label) = link_of(pages, next, lang)?;
+        let link = link_of(pages, next, lang)?;
         h.push_str(&format!(
-            "<a class=\"next\" href=\"{href}\" rel=\"next\"><span>{}</span>{}</a>\n",
+            "<a class=\"next\" href=\"{}\" rel=\"next\"><span>{}</span>{}</a>\n",
+            link.href,
             esc(&text.next),
-            esc(&label)
+            esc(&link.label)
         ));
     }
     h.push_str("</nav>\n");
@@ -290,8 +363,8 @@ pub fn layout(docs: &DocsConfig, pages: &[Page], page: &Page, lang: &str, body: 
         .ok_or_else(|| format!("docs.json has no 'text' for '{lang}'"))?;
     let id = &page.meta.id;
     let heads = headings(body, whence)?;
-    let list = menu(docs, pages, id, lang)?;
-    let (_, current) = link_of(pages, id, lang)?;
+    let list = menu(docs, text, pages, id, lang)?;
+    let current = link_of(pages, id, lang)?.label;
 
     // The folded menu names the page being read beside its own name, except on the page that has
     // the menu's name, where it would read the same word twice.
@@ -327,7 +400,8 @@ pub fn layout(docs: &DocsConfig, pages: &[Page], page: &Page, lang: &str, body: 
 /// * `next_release` marks something the latest release does not have yet. It is a token rather
 ///   than markup typed into the page, so the release check can find every one that is left.
 /// * `docs_contents` is every documentation page with its description, for the first page of the
-///   documentation, so that list cannot fall behind the menu.
+///   documentation, so that list cannot fall behind the menu. A page written in the root language
+///   alone is there in every language, with its note and its description in the root language.
 pub fn tokens(
     docs: &DocsConfig,
     pages: &[Page],
@@ -350,11 +424,13 @@ pub fn tokens(
     for section in &docs.sections {
         contents.push_str(&format!("<h3>{}</h3>\n<dl>\n", esc(&section.title[lang])));
         for id in &section.pages {
-            let (href, label) = link_of(pages, id, lang)?;
-            let description = resolve(&page_by_id(pages, id)?.meta.languages[lang].description)?;
+            let link = link_of(pages, id, lang)?;
+            let written_in = if link.elsewhere { ROOT_LANGUAGE } else { lang };
+            let description = resolve(&page_by_id(pages, id)?.meta.languages[written_in].description)?;
+            let dd = if link.elsewhere { format!("<dd lang=\"{ROOT_LANGUAGE}\">") } else { "<dd>".to_string() };
             contents.push_str(&format!(
-                "<dt><a href=\"{href}\">{}</a></dt>\n<dd>{}</dd>\n",
-                esc(&label),
+                "<dt>{}</dt>\n{dd}{}</dd>\n",
+                link.anchor(text, ""),
                 esc(&description)
             ));
         }
@@ -428,22 +504,28 @@ mod tests {
     }
 
     fn docs(languages: &[&str], pages: &[&str]) -> DocsConfig {
+        docs_with(languages, pages, &[])
+    }
+
+    /// A documentation of one section, with `only` written in the root language alone.
+    fn docs_with(languages: &[&str], pages: &[&str], only: &[&str]) -> DocsConfig {
+        let quoted = |items: &[&str]| items.iter().map(|i| format!(r#""{i}""#)).collect::<Vec<_>>().join(",");
         let text: Vec<String> = languages
             .iter()
             .map(|l| {
                 format!(
-                    r#""{l}":{{"menu":"m","menu_label":"m","on_this_page":"o","pager_label":"p","previous":"p","next":"n","next_release":"r","next_release_title":"r"}}"#
+                    r#""{l}":{{"menu":"m","menu_label":"m","on_this_page":"o","pager_label":"p","previous":"p","next":"n","next_release":"r","next_release_title":"r","in_root_language":"in-root-{l}"}}"#
                 )
             })
             .collect();
         let titles: Vec<String> = languages.iter().map(|l| format!(r#""{l}":"S""#)).collect();
-        let ids: Vec<String> = pages.iter().map(|p| format!(r#""{p}""#)).collect();
         serde_json::from_str(&format!(
-            r#"{{"languages":[{}],"text":{{{}}},"sections":[{{"id":"s","title":{{{}}},"pages":[{}]}}]}}"#,
-            languages.iter().map(|l| format!(r#""{l}""#)).collect::<Vec<_>>().join(","),
+            r#"{{"languages":[{}],"root_language_only":[{}],"text":{{{}}},"sections":[{{"id":"s","title":{{{}}},"pages":[{}]}}]}}"#,
+            quoted(languages),
+            quoted(only),
             text.join(","),
             titles.join(","),
-            ids.join(",")
+            quoted(pages)
         ))
         .expect("docs")
     }
@@ -482,5 +564,47 @@ mod tests {
         assert_eq!(d.required_languages(&cfg, "a"), ["en", "pl"]);
         assert_eq!(d.required_languages(&cfg, "other"), ["en", "pl", "de"]);
         assert!(d.renders("a", "pl") && !d.renders("a", "de") && !d.renders("other", "en"));
+    }
+
+    #[test]
+    fn a_page_written_in_the_root_language_alone_needs_that_language_and_no_other() {
+        let d = docs_with(&["en", "pl"], &["a", "b"], &["b"]);
+        let cfg = site();
+        assert_eq!(d.required_languages(&cfg, "b"), ["en"]);
+        assert_eq!(d.required_languages(&cfg, "a"), ["en", "pl"]);
+        check(&d, &cfg, &[page("a", &["en", "pl"]), page("b", &["en"])]).expect("a valid set");
+
+        let translated = check(&d, &cfg, &[page("a", &["en", "pl"]), page("b", &["en", "pl"])]).expect_err("must refuse");
+        assert!(translated.contains("'b'") && translated.contains("root_language_only"), "{translated}");
+        let rootless = check(&d, &cfg, &[page("a", &["en", "pl"]), page("b", &["pl"])]).expect_err("must refuse");
+        assert!(rootless.contains("'b'") && rootless.contains("'en'"), "{rootless}");
+    }
+
+    #[test]
+    fn root_language_only_names_pages_of_the_documentation_once() {
+        let pages = [page("a", &["en", "pl"]), page("b", &["en"])];
+        let cfg = site();
+        assert!(check(&docs_with(&["en", "pl"], &["a"], &["b"]), &cfg, &pages).is_err());
+        assert!(check(&docs_with(&["en", "pl"], &["a", "b"], &["b", "b"]), &cfg, &pages).is_err());
+    }
+
+    #[test]
+    fn another_language_names_a_root_language_page_in_its_menu_and_steps_over_it() {
+        // a and c exist in both languages, b in English alone, read in the order a, b, c.
+        let d = docs_with(&["en", "pl"], &["a", "b", "c"], &["b"]);
+        let pages = [page("a", &["en", "pl"]), page("b", &["en"]), page("c", &["en", "pl"])];
+        let polish = layout(&d, &pages, &pages[0], "pl", "<h1>A</h1>", "a/pl.html").expect("layout");
+        assert!(
+            polish.contains(r#"<a href="/b/" hreflang="en"><span lang="en">b</span> <span class="langnote">in-root-pl</span></a>"#),
+            "{polish}"
+        );
+        assert!(polish.contains(r#"class="next" href="/pl/c/""#), "the Polish next page is c: {polish}");
+
+        let english = layout(&d, &pages, &pages[0], "en", "<h1>A</h1>", "a/en.html").expect("layout");
+        assert!(english.contains(r#"class="next" href="/b/""#), "{english}");
+        assert!(!english.contains("langnote"), "the root language has every page: {english}");
+
+        let contents = tokens(&d, &pages, "pl", &|t: &str| Ok(t.to_string())).expect("tokens")["docs_contents"].clone();
+        assert!(contents.contains(r#"hreflang="en""#) && contents.contains(r#"<dd lang="en">"#), "{contents}");
     }
 }

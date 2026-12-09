@@ -1,0 +1,14 @@
+{
+  "//": "The guide to the date library in Python, Node and Rust: how a question works, the present a test should give, every kind of step, business days and holidays, recipes, pasted dates, presets, the answer, refusals, the Rust types and the sessions on Windows. Part of the documentation (site/data/docs.json), and written in English alone (owner's decision, 2026-12-09), so the Polish documentation lists it and leads here. Every example runs as a test: the Python blocks in python/chronomock/tests/test_guide.py, the Node blocks in npm/chronomock/test/guide.test.js and the Rust blocks in crates/dates/tests/guide.rs, which holds each one line for line. The sessions need an application of the reader's and are not run.",
+  "id": "library",
+  "order": 97,
+  "nav": false,
+  "languages": {
+    "en": {
+      "slug": "docs/library",
+      "link_text": "Library guide",
+      "title": "Chrono Mock date library guide - business days, holidays and test dates in Python, Node and Rust",
+      "description": "How to use the Chrono Mock date library from Python, Node and Rust: steps on a date, business days and holidays in the Polish and US calendars, recipes for month ends, payment terms and the 2038 limit, pasted dates, ready test dates, refusals and sessions on Windows, with examples that run as tests."
+    }
+  }
+}
