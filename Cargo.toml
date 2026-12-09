@@ -9,7 +9,7 @@ members = ["crates/dates", "crates/dates-ffi", "crates/core", "crates/ctl", "cra
 exclude = ["tools"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 license = "GPL-3.0-only"
 # None of these crates goes to crates.io by default - the product ships as executables, and the layer
