@@ -224,7 +224,7 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location npm/chronomock
           node --test 'test/*.test.js'
@@ -378,10 +378,11 @@ jobs:
         run: cargo doc -p chronomock --no-deps
 
       # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
-      # through ctypes, with the image's Python.
+      # through ctypes, with the image's Python. Built from Cargo.lock as committed (`--locked`), as
+      # pypi.yml builds it for a release, so a manifest the lock file no longer matches fails here.
       - name: The C interface from Python
         run: |
-          cargo build -p chronomock-ffi
+          cargo build --locked -p chronomock-ffi
           python3 crates/dates-ffi/tests/boundary.py
 
       # The PyPI package (python/chronomock) on the library built above, and this system's wheel written
@@ -401,11 +402,11 @@ jobs:
       # environment compiles there too and fails only when it is made, which is why guard H13 in
       # crates/cli/tests/hygiene.rs holds the library's code to naming none of them. Then the module is
       # loaded in Node with nothing to import. On both systems, because the npm package's tests below
-      # run on it, and the module is the same whichever system builds it.
+      # run on it, and the module is the same whichever system builds it. `--locked` as in npm.yml.
       - name: WebAssembly build
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
           node --test crates/dates-ffi/tests/boundary.mjs
 
       # The npm package (npm/chronomock) on this system. The Gates job runs it on Windows.
@@ -416,11 +417,14 @@ jobs:
       # The package's TypeScript types (index.d.ts), compiled against uses of the package and against
       # real answers of the module above, so a field the types lack or a null they do not allow fails
       # here. TypeScript comes pinned in that directory's package-lock.json and goes no further than this
-      # runner. Once, on Linux on x64, because the types are the same on every system.
+      # runner. Once, on Linux on x64, because the types are the same on every system. No package in
+      # that lock file has an install script, and `--ignore-scripts` keeps it so if one ever gains one.
+      # The compiler is called by its path, because `npx` fetches a package from the registry when the
+      # name is not installed, and `tsc` there is somebody else's package.
       - name: The npm package's types
         if: matrix.os == 'ubuntu-latest'
         working-directory: npm/chronomock/test/types
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           node documents.js
-          npx tsc -p .
+          ./node_modules/.bin/tsc -p .

@@ -90,7 +90,8 @@ def install(directory):
         raise SystemExit("osv-scanner checksum mismatch: expected %s, got %s" % (SHA256, actual))
     with open(target, "wb") as handle:
         handle.write(data)
-    os.chmod(target, 0o755)
+    # Only the job's own user runs it, so nobody else is given read or execute.
+    os.chmod(target, 0o700)
     return target
 
 
