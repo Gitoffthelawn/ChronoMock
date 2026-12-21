@@ -204,9 +204,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 For a calendar or a translation those three are enough. The full set the CI
-workflow runs, if you touched code:
+workflow runs, if you touched code, starts with a check that `Cargo.lock` as committed
+still matches the manifests, so a dependency change needs its lock file in the same
+commit:
 
 ```bash
+cargo fetch --locked
 dotnet format gui/ChronoMock.slnx --verify-no-changes
 dotnet test --solution gui/ChronoMock.slnx --filter-not-trait "Category=Integration"
 cargo run -p chrono-site -- --strict
@@ -228,15 +231,20 @@ has a wheel for:
 
 ```bash
 PROPTEST_RNG_SEED=20261017 cargo test -p chronomock -p chronomock-ffi
-cargo build -p chronomock-ffi
+cargo build --locked -p chronomock-ffi
 python3 crates/dates-ffi/tests/boundary.py
 python3 -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
 rustup target add wasm32-unknown-unknown
-cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
 node --test crates/dates-ffi/tests/boundary.mjs
 (cd npm/chronomock && node --test "test/*.test.js")
-(cd npm/chronomock/test/types && npm ci && node documents.js && npx tsc -p .)
+(cd npm/chronomock/test/types && npm ci --ignore-scripts && node documents.js && ./node_modules/.bin/tsc -p .)
 ```
+
+The type check calls the TypeScript compiler by its path in `node_modules`. If
+TypeScript were not installed, `npx tsc` would download the package named `tsc` from
+the registry instead, and that is a deprecated TypeScript 2.0 release, not the compiler
+the lock file pins.
 
 There is also an end-to-end harness that injects into live processes and needs a
 JDK, the .NET Framework and hand-built probe programs. It does not run in CI and it

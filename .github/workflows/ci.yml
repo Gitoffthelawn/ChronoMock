@@ -61,6 +61,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      # Cargo.lock as committed has to resolve the workspace before any Cargo command below runs. Those
+      # run without --locked, and such a command updates a stale lock file in place, after which even a
+      # locked build passes. A manifest the committed lock no longer matches stops the job here.
+      - name: The committed lock file
+        run: cargo fetch --locked
+
       # Cheapest gate first: a whitespace slip should not wait out a four-minute Rust build.
       - name: C# format
         run: dotnet format gui/ChronoMock.slnx --verify-no-changes
@@ -355,6 +361,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      # The lock file as committed, before the unlocked test run below could rewrite it, as in the Gates job.
+      - name: The committed lock file
+        run: cargo fetch --locked
+
       # The oldest Python the PyPI package declares (python/chronomock/pyproject.toml), on Linux. The
       # macOS images carry a newer one, which the package's tests run on there.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -378,8 +388,8 @@ jobs:
         run: cargo doc -p chronomock --no-deps
 
       # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
-      # through ctypes, with the image's Python. Built from Cargo.lock as committed (`--locked`), as
-      # pypi.yml builds it for a release, so a manifest the lock file no longer matches fails here.
+      # through ctypes, with the image's Python. Built with `--locked`, as pypi.yml builds it for a
+      # release. The lock file itself is checked at the start of this job.
       - name: The C interface from Python
         run: |
           cargo build --locked -p chronomock-ffi
@@ -420,7 +430,7 @@ jobs:
       # runner. Once, on Linux on x64, because the types are the same on every system. No package in
       # that lock file has an install script, and `--ignore-scripts` keeps it so if one ever gains one.
       # The compiler is called by its path, because `npx` fetches a package from the registry when the
-      # name is not installed, and `tsc` there is somebody else's package.
+      # name is not installed, and `tsc` there is a deprecated TypeScript 2.0 release, not the pinned one.
       - name: The npm package's types
         if: matrix.os == 'ubuntu-latest'
         working-directory: npm/chronomock/test/types
