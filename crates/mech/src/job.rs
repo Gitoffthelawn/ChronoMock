@@ -205,6 +205,8 @@ impl Drop for Member {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::Opened;
 
     /// The job lists the process a launcher handed its work to and not the launcher, which has ended:
@@ -221,7 +223,16 @@ mod tests {
         assert!(child.wait_exit(5_000).is_some(), "cmd.exe hands over and ends");
         let handed_to = crate::tree::tests::started_by(child.pid, "PING.EXE").expect("cmd.exe started ping within five seconds");
 
-        let listed = child.job.as_ref().expect("the child runs in a job").process_ids();
+        // The system says a process has ended a moment before it takes it off its job's list, so a launcher
+        // that has just ended can still be on it (seen on a CI runner, 2026-12-18). Asked until it is gone,
+        // or until the time is up and the check below says so.
+        let job = child.job.as_ref().expect("the child runs in a job");
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut listed = job.process_ids();
+        while listed.as_ref().is_some_and(|ids| ids.contains(&child.pid)) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+            listed = job.process_ids();
+        }
         child.terminate();
         let listed = listed.expect("the system lists the job's processes");
         assert!(listed.contains(&handed_to), "the job lists the process it handed over to: {listed:?}");
