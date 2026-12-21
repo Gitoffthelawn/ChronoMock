@@ -63,8 +63,8 @@ formality: both are MIT, and MIT asks that its notice travel with every copy.
 
 | Pack | Version | Licence | Copyright |
 |---|---|---|---|
-| `Microsoft.NETCore.App.Runtime.win-x64` | 10.0.15 | MIT | Copyright (c) .NET Foundation and Contributors |
-| `Microsoft.WindowsDesktop.App.Runtime.win-x64` | 10.0.15 | MIT | Copyright (c) .NET Foundation and Contributors |
+| `Microsoft.NETCore.App.Runtime.win-x64` | 10.0.16 | MIT | Copyright (c) .NET Foundation and Contributors |
+| `Microsoft.WindowsDesktop.App.Runtime.win-x64` | 10.0.16 | MIT | Copyright (c) .NET Foundation and Contributors |
 
 The licences are read from each pack's own `.nuspec` rather than assumed. The MIT text is the
 one reproduced below for the Rust crates. Two names appear for the same holder and both are
@@ -104,8 +104,8 @@ copyright line, so their attribution below is taken from the crate's declared au
 |---|---|---|
 | `itoa` | 1.0.18 | David Tolnay |
 | `memchr` | 2.8.3 | Copyright (c) 2015 Andrew Gallant |
-| `serde` | 1.0.229 | Erick Tryzelaar, David Tolnay |
-| `serde_core` | 1.0.229 | Erick Tryzelaar, David Tolnay |
+| `serde` | 1.0.230 | Erick Tryzelaar, David Tolnay |
+| `serde_core` | 1.0.230 | Erick Tryzelaar, David Tolnay |
 | `serde_json` | 1.0.157 | Erick Tryzelaar, David Tolnay |
 | `zmij` | 1.0.23 | David Tolnay |
 | `log` | 0.4.34 | Copyright (c) 2014 The Rust Project Developers |
@@ -114,15 +114,17 @@ copyright line, so their attribution below is taken from the crate's declared au
 | `pin-project-lite` | 0.2.17 | the pin-project-lite authors |
 | `tracing` | 0.1.44 | Copyright (c) 2019 Tokio Contributors |
 | `tracing-core` | 0.1.36 | Copyright (c) 2019 Tokio Contributors |
-| `windows` | 0.62.2 | Copyright (c) Microsoft Corporation |
-| `windows-collections` | 0.3.2 | Copyright (c) Microsoft Corporation |
-| `windows-core` | 0.62.2 | Copyright (c) Microsoft Corporation |
-| `windows-future` | 0.3.2 | Copyright (c) Microsoft Corporation |
-| `windows-link` | 0.2.1 | Copyright (c) Microsoft Corporation |
-| `windows-numerics` | 0.3.1 | Copyright (c) Microsoft Corporation |
-| `windows-result` | 0.4.1 | Copyright (c) Microsoft Corporation |
-| `windows-strings` | 0.5.1 | Copyright (c) Microsoft Corporation |
-| `windows-threading` | 0.2.1 | Copyright (c) Microsoft Corporation |
+| `windows` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-collections` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-core` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-future` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-link` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-numerics` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-reference` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-result` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-strings` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-threading` | 0.101.0 | Copyright (c) Microsoft Corporation |
+| `windows-time` | 0.101.0 | Copyright (c) Microsoft Corporation |
 
 ### MIT License
 
