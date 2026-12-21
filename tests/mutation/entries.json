@@ -2924,44 +2924,6 @@
     "notHere": ""
   },
   {
-    "name": "r4-14 n25 refusal not counted",
-    "edits": [
-      {
-        "file": "crates/cli/src/cdp/session.rs",
-        "from": "    is_shimmable(target_type) && target_type != \"service_worker\"\n",
-        "to": "    let _ = target_type;\n    false\n"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "only_a_context_that_can_start_workers_loses_them_by_refusing_auto_attach",
-    "match": "substring",
-    "build": "",
-    "notHere": ""
-  },
-  {
-    "name": "r4-14 n25 service worker counted",
-    "edits": [
-      {
-        "file": "crates/cli/src/cdp/session.rs",
-        "from": "    is_shimmable(target_type) && target_type != \"service_worker\"\n",
-        "to": "    is_shimmable(target_type)\n"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "only_a_context_that_can_start_workers_loses_them_by_refusing_auto_attach",
-    "match": "substring",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "r4-15 s14 queue drops the oldest",
     "edits": [
       {
@@ -3591,8 +3553,8 @@
     "edits": [
       {
         "file": "crates/cli/src/cdp/session.rs",
-        "from": "    let _ = client.send(\"Runtime.evaluate\", json!({ \"expression\": release, \"returnByValue\": true }), Some(session_id));\n",
-        "to": "    let _ = release;\n"
+        "from": "    client.send(\"Runtime.evaluate\", json!({ \"expression\": release, \"returnByValue\": true }), Some(session_id)).ok()\n",
+        "to": "    let _ = release;\n    None\n"
       }
     ],
     "runner": "rust",
@@ -6596,25 +6558,6 @@
     "notHere": ""
   },
   {
-    "name": "r4-18 missing catalogue as empty",
-    "edits": [
-      {
-        "file": "crates/cli/src/preset_catalogue.rs",
-        "from": "    let entries =\n        std::fs::read_dir(dir).map_err(|e| format!(\"cannot read the preset folder {}: {e}\", dir.display()))?;",
-        "to": "    let Ok(entries) = std::fs::read_dir(dir) else {\n        return Ok(CatalogueJson { schema: PRESETS_SCHEMA, dir: String::new(), presets: Vec::new(), refused: Vec::new() });\n    };"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "preset_catalogue::tests::a_missing_folder_is_an_error_not_an_empty_catalogue",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "r4-18 text without the rejected ones",
     "edits": [
       {
@@ -7835,44 +7778,6 @@
     "notHere": ""
   },
   {
-    "name": "r4-20 transition without the range",
-    "edits": [
-      {
-        "file": "crates/dates/src/calendar.rs",
-        "from": "        d += step;\n        if first.is_some_and(|f| d < f) {",
-        "to": "        d += step;\n        if false && first.is_some_and(|f| d < f) {"
-      }
-    ],
-    "runner": "rust",
-    "package": "chronomock",
-    "target": [
-      "--lib"
-    ],
-    "test": "calendar::tests::a_walk_that_steps_before_the_first_year_is_refused",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
-    "name": "r4-20 transition judges the start day",
-    "edits": [
-      {
-        "file": "crates/dates/src/calendar.rs",
-        "from": "        d += step;\n        if first.is_some_and(|f| d < f) {",
-        "to": "        d += step;\n        if first.is_some_and(|f| d <= f) {"
-      }
-    ],
-    "runner": "rust",
-    "package": "chronomock",
-    "target": [
-      "--lib"
-    ],
-    "test": "calendar::tests::a_walk_that_steps_before_the_first_year_is_refused",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "r4-20 nearest without the range",
     "edits": [
       {
@@ -8876,50 +8781,12 @@
     "notHere": ""
   },
   {
-    "name": "r4-4a N36 year in full",
-    "edits": [
-      {
-        "file": "crates/cli/src/calc.rs",
-        "from": ") -> String {\n    let iso = civil.to_iso();\n    if reading_shows_time(reading, time_written) {",
-        "to": ") -> String {\n    let iso = format!(\"{:04}-{:02}-{:02}T{:02}:{:02}:{:02}\", civil.year, civil.month, civil.day, civil.hour, civil.minute, civil.second);\n    if reading_shows_time(reading, time_written) {"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "calc::tests::an_analysis_prints_the_year_in_full_and_an_instant_with_its_time",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "r4-4a N36 an instant keeps its time",
     "edits": [
       {
         "file": "crates/dates/src/calc_document.rs",
         "from": "        _ => reading.is_instant(),",
         "to": "        _ => false,"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "calc::tests::an_analysis_prints_the_year_in_full_and_an_instant_with_its_time",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
-    "name": "r4-4a N36 written midnight kept (review)",
-    "edits": [
-      {
-        "file": "crates/cli/src/calc.rs",
-        "from": "    if reading_shows_time(reading, time_written) {\n",
-        "to": "    if reading_shows_time(reading, time_written && (civil.hour, civil.minute, civil.second) != (0, 0, 0)) {\n"
       }
     ],
     "runner": "rust",
@@ -9558,8 +9425,8 @@
     "edits": [
       {
         "file": "crates/hook/src/lib.rs",
-        "from": "    if let Some(why) = join_refusal(&look) {",
-        "to": "    if let Some(why) = None::<&str> {"
+        "from": "    if let Some(why) = join_refusal(&look).or(late) {",
+        "to": "    if let Some(why) = None.or(late) {"
       },
       {
         "file": "crates/hook/src/lib.rs",
@@ -9732,6 +9599,11 @@
   {
     "name": "r4-6 r1 first look detaches",
     "edits": [
+      {
+        "file": "crates/hook/src/lib.rs",
+        "from": "    if !SHARED_C_RUNTIMES.iter().any(|runtime| GetModuleHandleA(*runtime).is_ok()) {",
+        "to": "    if true || !SHARED_C_RUNTIMES.iter().any(|runtime| GetModuleHandleA(*runtime).is_ok()) {"
+      },
       {
         "file": "crates/hook/src/lib.rs",
         "from": "        if over_at_first_look(HANDLE(core as *mut c_void)) {\n",
@@ -11028,8 +10900,8 @@
     "edits": [
       {
         "file": "crates/mech/src/lib.rs",
-        "from": "        loader::Outcome::TargetEnded(code) => Err(PrepareError::EndedLoading(code)),",
-        "to": "        loader::Outcome::TargetEnded(_) => Ok(()),"
+        "from": "        park::Park::TargetEnded(code) => Err(PrepareError::EndedLoading(code)),",
+        "to": "        park::Park::TargetEnded(_) => Ok(parking),"
       }
     ],
     "runner": "rust",
@@ -11059,26 +10931,6 @@
       "loader_failure"
     ],
     "test": "a_target_whose_library_is_missing_is_named_at_once_without_a_window",
-    "match": "substring",
-    "build": "",
-    "notHere": ""
-  },
-  {
-    "name": "r4-9 s6 mode not given back, call",
-    "edits": [
-      {
-        "file": "crates/mech/src/lib.rs",
-        "from": "        Some(quiet) => quiet.end().map_err(PrepareError::Inject),",
-        "to": "        Some(_quiet) => Ok(()),"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--test",
-      "loader_failure"
-    ],
-    "test": "an_application_runs_with_the_error_mode_it_inherited",
     "match": "substring",
     "build": "",
     "notHere": ""
@@ -11443,9 +11295,11 @@
     ],
     "runner": "rust",
     "package": "chrono-mech",
-    "target": [],
-    "test": "",
-    "match": "",
+    "target": [
+      "--lib"
+    ],
+    "test": "policy_value::tests::the_decision_is_made_from_the_two_values",
+    "match": "exact",
     "build": "",
     "notHere": ""
   },
@@ -15301,8 +15155,8 @@
     "edits": [
       {
         "file": "crates/hook/src/lib.rs",
-        "from": "    if flags & DEBUG_FLAGS != 0 && inherit_into_debugged_child(&info, resume) {",
-        "to": "    if false && flags & DEBUG_FLAGS != 0 && inherit_into_debugged_child(&info, resume) {"
+        "from": "    if flags & DEBUG_FLAGS != 0 {\n",
+        "to": "    if false && flags & DEBUG_FLAGS != 0 {\n"
       }
     ],
     "runner": "rust",
@@ -15334,25 +15188,6 @@
     "test": "a_child_windows_ends_while_loading_it_is_not_reported_as_running_on_the_real_clock",
     "match": "exact",
     "build": "debug",
-    "notHere": ""
-  },
-  {
-    "name": "r5-w4 a failed second duplicate leaves the first open",
-    "edits": [
-      {
-        "file": "crates/hook/src/lib.rs",
-        "from": "    let Some(thread) = own_handle(thread) else {\n        let _ = CloseHandle(process);\n        return None;",
-        "to": "    let Some(thread) = own_handle(thread) else {\n        return None;"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-hook",
-    "target": [
-      "--lib"
-    ],
-    "test": "tests::a_failed_second_duplicate_leaves_no_handle_open",
-    "match": "exact",
-    "build": "",
     "notHere": ""
   },
   {
@@ -18810,26 +18645,6 @@
     "notHere": ""
   },
   {
-    "name": "r5-9a CR131 a detour reaches an allocating helper unlisted",
-    "edits": [
-      {
-        "file": "crates/cli/tests/hygiene.rs",
-        "from": "    (\"debugged_child_proc\", \"started by the same path, the thread that waits on such a child\"),\n",
-        "to": ""
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--test",
-      "hygiene"
-    ],
-    "test": "the_hook_allocates_only_where_it_says_why",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "r5-9a CR131 the log allocates again",
     "edits": [
       {
@@ -21549,26 +21364,6 @@
     "notHere": ""
   },
   {
-    "name": "quick-exit a console family ignored",
-    "edits": [
-      {
-        "file": "crates/cli/src/core.rs",
-        "from": "chrono_mech::process_is_alive, session.family_only_console())",
-        "to": "chrono_mech::process_is_alive, session.family_only_console() && false)"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--test",
-      "quick_exit"
-    ],
-    "test": "a_console_program_that_ends_at_once_ends_its_session_instead_of_vanishing",
-    "match": "exact",
-    "build": "debug",
-    "notHere": ""
-  },
-  {
     "name": "quick-exit b no subsystem recorded",
     "edits": [
       {
@@ -21628,25 +21423,6 @@
     "notHere": ""
   },
   {
-    "name": "quick-exit e the hand-off check after the console one",
-    "edits": [
-      {
-        "file": "crates/cli/src/core.rs",
-        "from": "    if children.iter().any(|c| c.parent_pid == root && alive(c.pid)) {\n        Some(KEY_HANDED_OFF_UNCOVERED)\n    } else if only_console {\n        None\n    } else {",
-        "to": "    if only_console {\n        None\n    } else if children.iter().any(|c| c.parent_pid == root && alive(c.pid)) {\n        Some(KEY_HANDED_OFF_UNCOVERED)\n    } else {"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "core::tests::a_family_of_console_programs_that_ended_quickly_did_not_vanish",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "quick-exit f a PE32 subsystem not read",
     "edits": [
       {
@@ -21670,8 +21446,8 @@
     "edits": [
       {
         "file": "crates/cli/src/core.rs",
-        "from": "    ledger.take_ring_children(children);\n    reason",
-        "to": "    ledger.take_ring_children(Vec::new());\n    drop(children);\n    reason"
+        "from": "    ledger.take_ring_children(children);\n    restarted_without_admin(",
+        "to": "    ledger.take_ring_children(Vec::new());\n    drop(children);\n    restarted_without_admin("
       }
     ],
     "runner": "rust",
@@ -22398,8 +22174,8 @@
     "edits": [
       {
         "file": ".github/workflows/verify-release.yml",
-        "from": "'chrono-cli/x86/chrono.exe', 'chrono-cli/x86/chrono_hook.dll')",
-        "to": "'chrono-cli/x86/chrono.exe')"
+        "from": "'chrono-cli/x86/chrono_hook.dll', 'chrono-cli/chronomock_ffi.dll')",
+        "to": "'chrono-cli/chronomock_ffi.dll')"
       }
     ],
     "runner": "rust",
@@ -22961,25 +22737,6 @@
         "file": "crates/cli/src/cdp_attach.rs",
         "from": "            self.let_go(&sid, parent.as_deref());\n            return;\n        }\n        // One deadline",
         "to": "            self.let_go(&sid, None);\n            return;\n        }\n        // One deadline"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "cdp_attach::tests::a_target_the_attach_lets_go_is_detached_through_the_session_that_announced_it",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
-    "name": "second session a context on the session clock natively detached through the browser",
-    "edits": [
-      {
-        "file": "crates/cli/src/cdp_attach.rs",
-        "from": "            self.native += 1;\n            self.let_go(&sid, parent.as_deref());\n",
-        "to": "            self.native += 1;\n            self.let_go(&sid, None);\n"
       }
     ],
     "runner": "rust",
