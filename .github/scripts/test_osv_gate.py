@@ -13,11 +13,14 @@ carries ``package.{name, version, ecosystem}`` and, when it has any,
 ``vulnerabilities`` with ``id``, ``aliases`` and ``summary``.
 """
 import copy
+import datetime
 import io
 import json
 import os
+import re
 import sys
 import tempfile
+import tomllib
 import unittest
 import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
@@ -39,13 +42,13 @@ def report(*sources):
                         for path, entries in sources]}
 
 
-def tree(crates=30, nuget=30, pypi=1, extra=None):
+def tree(crates=30, nuget=30, pypi=40, extra=None):
     """A report that read about what this repository has, with ``extra`` packages added to Cargo.lock."""
     cargo = [package("crates.io", "crate%d" % i, "1.0.%d" % i) for i in range(crates)] + list(extra or [])
     return report(
         ("/w/Cargo.lock", cargo),
         ("/w/gui/App/packages.lock.json", [package("NuGet", "Pkg.%d" % i, "2.0.0") for i in range(nuget)]),
-        ("/w/.github/semgrep/requirements.txt", [package("PyPI", "semgrep", "1.179.0")] * pypi),
+        ("/w/.github/semgrep/requirements.txt", [package("PyPI", "pkg%d" % i, "3.0.0") for i in range(pypi)]),
     )
 
 
@@ -63,7 +66,7 @@ class Verdict(unittest.TestCase):
         self.assertFalse(blocked)
         self.assertIn("crates.io 30", lines[-1])
         self.assertIn("NuGet 30", lines[-1])
-        self.assertIn("PyPI 1", lines[-1])
+        self.assertIn("PyPI 40", lines[-1])
 
     def test_a_vulnerability_the_pull_request_brings_in_blocks(self):
         new = tree(extra=[package("crates.io", "bad", "1.0.0", ("RUSTSEC-2099-0001", ["CVE-2099-1"]))])
@@ -105,14 +108,15 @@ class ReadWhatTheRepositoryHas(unittest.TestCase):
         self.assertIn("read nothing", lines[-1])
 
     def test_each_ecosystem_has_its_own_floor(self):
-        for short in ({"crates": 0}, {"nuget": 3}, {"pypi": 0}):
+        # PyPI 1 is the bare Semgrep pin, read where the resolved file should be.
+        for short in ({"crates": 0}, {"nuget": 3}, {"pypi": 0}, {"pypi": 1}):
             with self.subTest(short=short):
                 lines, blocked = osv_gate.verdict(tree(**short))
                 self.assertTrue(blocked)
                 self.assertTrue(any("at least" in line for line in lines))
 
     def test_the_floors_are_the_ones_measured_and_written_down(self):
-        self.assertEqual({"crates.io": 25, "NuGet": 25, "PyPI": 1}, osv_gate.FLOORS)
+        self.assertEqual({"crates.io": 25, "NuGet": 25, "PyPI": 30}, osv_gate.FLOORS)
 
 
 class Reports(unittest.TestCase):
@@ -182,6 +186,32 @@ class Install(unittest.TestCase):
             "https://github.com/google/osv-scanner/releases/download/v%s/osv-scanner_linux_amd64" % osv_gate.VERSION,
             osv_gate.URL)
         self.assertRegex(osv_gate.SHA256, "^[0-9a-f]{64}$")
+
+
+class AllowedAdvisories(unittest.TestCase):
+    """The advisories let through for the Semgrep requirements, in the two places that let them through."""
+
+    ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+    def ignored(self):
+        with open(os.path.join(self.ROOT, ".github", "semgrep", "osv-scanner.toml"), "rb") as handle:
+            return tomllib.load(handle)["IgnoredVulns"]
+
+    def test_the_dependency_review_allows_exactly_the_advisories_osv_scanner_ignores(self):
+        with open(os.path.join(self.ROOT, ".github", "workflows", "security.yml"), encoding="utf-8") as handle:
+            lines = re.findall(r"^\s*allow-ghsas:\s*(.+)$", handle.read(), re.M)
+        self.assertEqual(1, len(lines), "security.yml should say allow-ghsas once")
+        allowed = {ghsa.strip() for ghsa in lines[0].split(",")}
+        ignored = {entry["id"] for entry in self.ignored()}
+        # Not two empty sets compared: the file this reads has entries, or it would not exist.
+        self.assertTrue(ignored)
+        self.assertEqual(ignored, allowed)
+
+    def test_every_exception_gives_its_reason_and_the_date_it_ends(self):
+        for entry in self.ignored():
+            with self.subTest(id=entry.get("id")):
+                self.assertTrue(entry.get("reason", "").strip())
+                self.assertIsInstance(entry.get("ignoreUntil"), datetime.date)
 
 
 if __name__ == "__main__":

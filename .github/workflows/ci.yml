@@ -61,6 +61,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      # Cargo.lock as committed has to resolve the workspace before any Cargo command below runs. Those
+      # run without --locked, and such a command updates a stale lock file in place, after which even a
+      # locked build passes. A manifest the committed lock no longer matches stops the job here.
+      - name: The committed lock file
+        run: cargo fetch --locked
+
       # Cheapest gate first: a whitespace slip should not wait out a four-minute Rust build.
       - name: C# format
         run: dotnet format gui/ChronoMock.slnx --verify-no-changes
@@ -216,7 +222,7 @@ jobs:
       # built for WebAssembly as the package carries it. The Date library job runs the same tests on
       # Linux and macOS. Each command is checked on its own, because a pwsh step otherwise answers only
       # for its last one, and the tests would run on whatever module an earlier build left.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -224,7 +230,7 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location npm/chronomock
           node --test 'test/*.test.js'
@@ -355,6 +361,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      # The lock file as committed, before the unlocked test run below could rewrite it, as in the Gates job.
+      - name: The committed lock file
+        run: cargo fetch --locked
+
       # The oldest Python the PyPI package declares (python/chronomock/pyproject.toml), on Linux. The
       # macOS images carry a newer one, which the package's tests run on there.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -378,10 +388,11 @@ jobs:
         run: cargo doc -p chronomock --no-deps
 
       # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
-      # through ctypes, with the image's Python.
+      # through ctypes, with the image's Python. Built with `--locked`, as pypi.yml builds it for a
+      # release. The lock file itself is checked at the start of this job.
       - name: The C interface from Python
         run: |
-          cargo build -p chronomock-ffi
+          cargo build --locked -p chronomock-ffi
           python3 crates/dates-ffi/tests/boundary.py
 
       # The PyPI package (python/chronomock) on the library built above, and this system's wheel written
@@ -392,7 +403,7 @@ jobs:
 
       # The oldest Node the npm package declares (its engines), which is the one whose JSON.parse a
       # FILETIME depends on (npm/chronomock/lib/document.js).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -401,11 +412,11 @@ jobs:
       # environment compiles there too and fails only when it is made, which is why guard H13 in
       # crates/cli/tests/hygiene.rs holds the library's code to naming none of them. Then the module is
       # loaded in Node with nothing to import. On both systems, because the npm package's tests below
-      # run on it, and the module is the same whichever system builds it.
+      # run on it, and the module is the same whichever system builds it. `--locked` as in npm.yml.
       - name: WebAssembly build
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo build -p chronomock-ffi --target wasm32-unknown-unknown
+          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
           node --test crates/dates-ffi/tests/boundary.mjs
 
       # The npm package (npm/chronomock) on this system. The Gates job runs it on Windows.
@@ -416,11 +427,14 @@ jobs:
       # The package's TypeScript types (index.d.ts), compiled against uses of the package and against
       # real answers of the module above, so a field the types lack or a null they do not allow fails
       # here. TypeScript comes pinned in that directory's package-lock.json and goes no further than this
-      # runner. Once, on Linux on x64, because the types are the same on every system.
+      # runner. Once, on Linux on x64, because the types are the same on every system. No package in
+      # that lock file has an install script, and `--ignore-scripts` keeps it so if one ever gains one.
+      # The compiler is called by its path, because `npx` fetches a package from the registry when the
+      # name is not installed, and `tsc` there is a deprecated TypeScript 2.0 release, not the pinned one.
       - name: The npm package's types
         if: matrix.os == 'ubuntu-latest'
         working-directory: npm/chronomock/test/types
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           node documents.js
-          npx tsc -p .
+          ./node_modules/.bin/tsc -p .

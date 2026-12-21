@@ -530,7 +530,7 @@ const GUARD_MS: u32 = 300;
 const EXIT_GRACE_MS: u32 = 3_000;
 
 fn real_system_filetime() -> i64 {
-    // windows 0.62: GetSystemTimeAsFileTime takes no argument and returns FILETIME.
+    // The windows crate's GetSystemTimeAsFileTime takes no argument and returns the FILETIME.
     let ft = unsafe { GetSystemTimeAsFileTime() };
     (((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64) as i64
 }

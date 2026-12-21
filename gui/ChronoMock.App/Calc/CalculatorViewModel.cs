@@ -306,13 +306,16 @@ public sealed record VariantOption(string Token, string LabelKey)
     public string DisplayText => TranslationKeyConverter.Resolve(LabelKey);
 }
 
-public sealed class ParamInputViewModel : ObservableObject
+public sealed partial class ParamInputViewModel : ObservableObject
 {
     // The shape of a complete date as the engine writes and reads one - a date, optionally with its time,
     // the year written in full (four digits or more, a minus before the common era) - not its validity:
-    // the engine judges the calendar, and its sentence shows when a full shape is no date.
-    private static readonly System.Text.RegularExpressions.Regex DateShape = new(
-        @"^-?\d{4,}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    // the engine judges the calendar, and its sentence shows when a full shape is no date. Generated at
+    // build time like the shapes in Session/MomentParse.cs. It is anchored and has no nested repetition,
+    // so a match takes time linear in the text and needs no timeout.
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^-?\d{4,}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex DateShape();
 
     private string _dateText = string.Empty;
     private string _amount = string.Empty;
@@ -451,7 +454,7 @@ public sealed class ParamInputViewModel : ObservableObject
             // count as not entered yet rather than reach the engine and flash an error mid-word. A full
             // shape that is no date (2026-02-31) still goes through, so the engine's own reason shows.
             var text = _dateText.Trim();
-            return DateShape.IsMatch(text) ? new DateValue(text) : null;
+            return DateShape().IsMatch(text) ? new DateValue(text) : null;
         }
 
         return null;

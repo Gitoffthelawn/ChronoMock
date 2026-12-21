@@ -138,11 +138,14 @@ updates:
           - "version-update:semver-major"
 
   # ---- The scanner behind the Semgrep merge gate ---------------------------------------
-  # The one Python package anything here installs, pinned in .github/semgrep/requirements.txt
+  # The one Python package anything here installs, pinned in .github/semgrep/requirements.in
   # rather than in the workflow's install command - a version written into a `run:` step is one
   # this bot cannot see, which is how the scanner sat on one version while newer ones came out.
-  # A proposal from this entry is a proposal to MEASURE again, not to merge as it stands:
-  # security.yml says what the gate was measured with and what a bump has to repeat.
+  # requirements.txt beside it is that file resolved by pip-compile with hashes, and this bot
+  # regenerates it with the command its head records. A proposal from this entry is a proposal to
+  # MEASURE again, not to merge as it stands: security.yml says what the gate was measured with
+  # and what a bump has to repeat. Advisories in packages Semgrep pins below their fix are in
+  # .github/semgrep/osv-scanner.toml, which a bump that allows the fix empties.
   - package-ecosystem: "pip"
     directory: "/.github/semgrep"
     schedule:

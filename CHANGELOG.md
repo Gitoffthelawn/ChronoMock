@@ -6,6 +6,12 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **The window package carries .NET 10.0.16.** It is the .NET security release of 2026-12-08, and the
+  window, which brings its own runtime, bundles it in place of 10.0.15. The installer carries the same
+  window. The command line does not run on .NET and is unchanged.
+
 ## [0.6.1] - 2026-12-09
 
 The program is the same as in 0.6.0. This release brings the documentation of the date library to

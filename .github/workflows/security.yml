@@ -48,8 +48,13 @@ jobs:
       # The numbers above were measured with 1.175.0. The move to 1.179.0 (2026-10-14) is measured
       # by this job against the tree of the pull request that made it, and NOT against the release
       # workflows before 3b94c4e - that second measurement is still owed.
+      #
+      # requirements.txt is requirements.in resolved by pip-compile, every package under Semgrep at
+      # one version with the hashes of its files. `--require-hashes` refuses a file that does not
+      # match, and `--only-binary :all:` a source archive, whose build script would run here.
       - name: Install the scanner
-        run: pip install -r .github/semgrep/requirements.txt
+        run: |
+          pip install --require-hashes --only-binary :all: -r .github/semgrep/requirements.txt
 
       - name: Scan
         run: |
@@ -80,11 +85,16 @@ jobs:
       # also its default today, and it is written out anyway: a default is somebody else's
       # decision, and this one is ours. Nothing this job learns is posted onto the pull request -
       # it is in the log, and a red check is the message.
+      #
+      # The advisories allowed are in packages that Semgrep pins below their fix, in the scanner the
+      # Semgrep job installs. They are the IDs of .github/semgrep/osv-scanner.toml, which gives the
+      # reason for each and an expiry date, and the two lists change together.
       - name: Dependencies with a known vulnerability
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           comment-summary-in-pr: never
           fail-on-severity: low
+          allow-ghsas: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23, GHSA-53pm-wgxf-c6qf
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

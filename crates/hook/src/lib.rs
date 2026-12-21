@@ -1599,7 +1599,7 @@ unsafe extern "system" fn h_gdtzi(lp: *mut DYNAMIC_TIME_ZONE_INFORMATION) -> u32
         // runtime and Go do not read the flag.
         let mut d = DYNAMIC_TIME_ZONE_INFORMATION {
             Bias: cur_tz_bias(),
-            DynamicDaylightTimeDisabled: true,
+            DynamicDaylightTimeDisabled: 1, // a Win32 BOOLEAN, and 1 is its TRUE
             ..Default::default()
         };
         set_wide(&mut d.StandardName, SESSION_ZONE_NAME);

@@ -1,0 +1,16 @@
+# The scanner behind the Semgrep merge gate (.github/workflows/security.yml), and nothing else.
+#
+# In a file of its own rather than in the workflow's install command, because a version written
+# into a `run:` step is one Dependabot cannot see, and the pip entry in .github/dependabot.yml reads
+# this file to propose the next one. The pin stays exact: a scanner that updates itself changes the
+# gate's verdict without anybody changing the code. A proposal for a newer version is a proposal to
+# measure again, as security.yml says above the install step, not one to merge as it stands.
+#
+# requirements.txt beside it is this file resolved by pip-compile on Linux with the runner's Python:
+# every package under Semgrep at one version, each with the hashes of its files, so the runner
+# installs nothing that was not resolved here. Dependabot regenerates it with the same command,
+# which the head of that file records.
+#
+# Installed only on a runner and never shipped, which is why the licence gate leaves both files out
+# (CI_ONLY_MANIFESTS in .github/scripts/dependency_gate.py).
+semgrep==1.188.0

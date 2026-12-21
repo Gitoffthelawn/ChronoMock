@@ -84,7 +84,9 @@ CI_ONLY_MANIFESTS = frozenset({
     # The scanner behind the Semgrep merge gate (security.yml), pinned in a file of
     # its own so Dependabot can propose the next version. LGPL-2.1-or-later, which
     # deny.toml does not allow and should not: that list also guards what the
-    # binary ships.
+    # binary ships. requirements.in names Semgrep alone, and requirements.txt is
+    # that file resolved, every package under Semgrep with its hashes.
+    ".github/semgrep/requirements.in",
     ".github/semgrep/requirements.txt",
 })
 
