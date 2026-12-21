@@ -32,18 +32,20 @@ so a slow collapse is visible before it crosses a floor.
 
 Why ``--no-resolve``
 --------------------
-``.github/semgrep/requirements.txt`` pins Semgrep alone, and by default the
-scanner guesses what sits underneath it. Measured on 2026-10-14: the guess was
-anyio 4.9.0, idna 3.9.0 and python-multipart 0.0.9, and it reported eleven
-vulnerabilities against them, while the Semgrep job's own log shows pip
-installing anyio 4.15.1, idna 3.20 and python-multipart 0.0.32, which the same
-scanner reports clean. Every one of those findings was about a version nobody
-installs. With ``--no-resolve`` the scanner reads what the files declare and
-nothing it invented. What that leaves out has to be said rather than implied:
-the packages pip resolves under Semgrep on the runner are not scanned by this
-gate. Covering them means pinning them, a fully resolved requirements file,
-which is its own decision. Cargo.lock and the NuGet lock files are complete
-already, so the flag changes nothing for them.
+Without it the scanner guesses what sits underneath a package a file names
+alone. Measured on 2026-10-14, when ``.github/semgrep/requirements.txt`` pinned
+Semgrep alone: the guess was anyio 4.9.0, idna 3.9.0 and python-multipart
+0.0.9, and it reported eleven vulnerabilities against them, while the Semgrep
+job's own log showed pip installing anyio 4.15.1, idna 3.20 and
+python-multipart 0.0.32, which the same scanner reports clean. With
+``--no-resolve`` the scanner reads what the files declare and nothing it
+invented. That file is now resolved in full by pip-compile, every package
+under Semgrep with its hashes, and the runner installs exactly that, so this
+gate reads what the Semgrep job runs. Advisories in packages that Semgrep
+itself holds below their fix are listed, each with a reason and an expiry, in
+``.github/semgrep/osv-scanner.toml``, which applies to that directory alone.
+Cargo.lock and the NuGet lock files are complete already, so the flag changes
+nothing for them.
 
 The scanner itself
 ------------------
@@ -68,13 +70,15 @@ URL = "https://github.com/google/osv-scanner/releases/download/v%s/%s" % (VERSIO
 
 # The least number of packages each ecosystem must have been read with. Measured
 # on 2026-10-14: crates.io 51 (Cargo.lock), NuGet 59 (three lock files and three
-# project files), PyPI 1 (the Semgrep pin). A floor at about half of today
-# catches a lock file the scan stopped reading without firing on a smaller
-# dependency tree. Lowering one is a decision, written down here with a reason.
+# project files). Measured on 2026-12-21: crates.io 71, NuGet 59, PyPI 67 (the
+# Semgrep requirements resolved with hashes), npm 21. A floor at about half of
+# today catches a lock file the scan stopped reading without firing on a smaller
+# dependency tree, and the PyPI one catches a return to the bare Semgrep pin.
+# Lowering one is a decision, written down here with a reason.
 FLOORS = {
     "crates.io": 25,
     "NuGet": 25,
-    "PyPI": 1,
+    "PyPI": 30,
 }
 
 
