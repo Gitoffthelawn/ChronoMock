@@ -19,7 +19,7 @@ internal sealed class FakeCalcEngine : ICalcEngine
 {
     private static readonly TimeSpan WaitForQuestion = TimeSpan.FromSeconds(5);
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly List<Question> _questions = [];
     private readonly Func<IReadOnlyList<string>, CalcResult>? _responder;
     private readonly bool _honoursCancellation;

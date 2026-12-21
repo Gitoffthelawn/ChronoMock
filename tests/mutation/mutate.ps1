@@ -427,8 +427,8 @@ function Get-RustTestArguments([string] $Package, [string[]] $Target, [string] $
 
 function Get-CsTestArguments([string] $Project, [string] $Match, [string[]] $Names) {
     $arguments = @('test', '--project', $Project, '--no-build')
-    $switch = if ($Match -eq 'class') { '--filter-class' } else { '--filter-method' }
-    foreach ($name in $Names) { $arguments += $switch; $arguments += $name }
+    $filter = if ($Match -eq 'class') { '--filter-class' } else { '--filter-method' }
+    foreach ($name in $Names) { $arguments += $filter; $arguments += $name }
     if ($CiScope) { $arguments += @('--filter-not-trait', 'Category=Integration') }
     return [string[]] $arguments
 }
