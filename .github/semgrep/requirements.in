@@ -9,7 +9,7 @@
 # requirements.txt beside it is this file resolved by pip-compile on Linux with the runner's Python:
 # every package under Semgrep at one version, each with the hashes of its files, so the runner
 # installs nothing that was not resolved here. Dependabot resolves it again with each proposal. By
-# hand it is, in this folder on Linux with Python 3.14:
+# hand it is, in this folder on Linux with Python 3.14, in a virtual environment of its own:
 #
 #   pip install pip==26.2.1 pip-tools==7.6.1 "click<8.3"
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.txt requirements.in
