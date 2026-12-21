@@ -4,10 +4,9 @@
 # "this test would be red if I broke that", and the only way to know it is to break that and watch.
 # This project did exactly that by hand from its first slice, in one throwaway script per slice that
 # lived outside the repository and ran on one machine. Since 2026-10-16 every such probe is an entry in
-# tests/mutation/entries.json beside this file, and GitHub runs them: every entry once a week, cut into
-# sixteen parts that run side by side, and on a pull request the entries the change reaches
-# (.github/workflows/mutation.yml). The method comes from a sister project, the
-# decisions are this project's own.
+# tests/mutation/entries.json beside this file, and GitHub runs every one of them once a week, cut into
+# sixteen parts that run side by side (.github/workflows/mutation.yml). The method comes from a sister
+# project, the decisions are this project's own.
 #
 #     pwsh -File tests/mutation/mutate.ps1 -Only "r4-18 sign reversed"      # entries whose name holds it
 #     pwsh -File tests/mutation/mutate.ps1 -Only "msi scope|guards"           # several, split on |
@@ -56,8 +55,8 @@ param(
     # case aside. Names may hold commas, never a bar (the registry check refuses one).
     [string] $Only = '',
 
-    # The entries a change reaches, compared with this base - anything git understands. The workflow
-    # passes the base commit of the pull request. Select-Reached says which ways an entry is reached.
+    # The entries a change reaches, compared with this base - anything git understands. For a branch
+    # before it is pushed. Select-Reached says which ways an entry is reached.
     [string] $Base = '',
 
     # One part of the selection, written i/k: part i of k, counted from zero. Entry n of the selection
@@ -87,12 +86,8 @@ param(
     # answer is known before the run. Builds nothing and touches nothing in the tree.
     [switch] $SelfTest,
 
-    # How many parts a run of every entry is cut into, the most a pull request gets, and how many
-    # entries make one part of a pull request. Sixteen is a decision of 2026-10-16, and twenty
-    # a part is the sister project's measurement, to be checked against the first runs here.
+    # How many parts a run of every entry is cut into. Sixteen is a decision of 2026-10-16.
     [int] $FullParts = 16,
-    [int] $MostPartsOnAPullRequest = 16,
-    [int] $EntriesPerPart = 20,
 
     # How long one test command and one build may take before the run gives up on it.
     [int] $TestMinutes = 15,
@@ -427,8 +422,8 @@ function Get-RustTestArguments([string] $Package, [string[]] $Target, [string] $
 
 function Get-CsTestArguments([string] $Project, [string] $Match, [string[]] $Names) {
     $arguments = @('test', '--project', $Project, '--no-build')
-    $switch = if ($Match -eq 'class') { '--filter-class' } else { '--filter-method' }
-    foreach ($name in $Names) { $arguments += $switch; $arguments += $name }
+    $filter = if ($Match -eq 'class') { '--filter-class' } else { '--filter-method' }
+    foreach ($name in $Names) { $arguments += $filter; $arguments += $name }
     if ($CiScope) { $arguments += @('--filter-not-trait', 'Category=Integration') }
     return [string[]] $arguments
 }
@@ -732,8 +727,7 @@ function Get-EntryKey($Entry) {
 #   a changed entry  the entry breaks or judges something else than under its name in the base
 #
 # WHAT NONE OF THEM CAN SEE is a change in a THIRD file that stops a guard reaching its code - a helper
-# both share, a style the test reads. That is what the weekly run of every entry is for, and it is why
-# the pull request run reports rather than gates.
+# both share, a style the test reads. That is what the weekly run of every entry is for.
 function Select-Reached($Entries, $Previous, [string[]] $ChangedFiles, $Index) {
     $changedSet = @{}
     foreach ($one in $ChangedFiles) { if ($one) { $changedSet[$one.Trim().Replace('\', '/')] = $true } }
@@ -782,13 +776,10 @@ function Get-NotHere($Entry, $Index) {
     return ''
 }
 
-# How many parts: a run of every entry gets the full count, a pull request one part per twenty entries
-# and never more than its ceiling, and never more parts than entries. None for none - an empty matrix is
-# an error on GitHub, so the workflow asks this number before it starts one.
-function Get-PartCount([int] $Count, [bool] $PullRequest) {
-    if ($Count -le 0) { return 0 }
-    $parts = if ($PullRequest) { [Math]::Min($MostPartsOnAPullRequest, [int] [Math]::Ceiling($Count / $EntriesPerPart)) } else { $FullParts }
-    return [Math]::Max(1, [Math]::Min($parts, $Count))
+# How many parts: the full count, and never more parts than entries. None for none - an empty matrix is an
+# error on GitHub, which is right for a registry that lost its entries.
+function Get-PartCount([int] $Count) {
+    return [Math]::Max(0, [Math]::Min($FullParts, $Count))
 }
 
 # The matrix GitHub expands, as JSON. Spelled out for zero because 0..-1 is the two numbers 0 and -1 in
@@ -1030,7 +1021,7 @@ if ($SelfTest) {
         $Root = $realRoot
     }
 
-    # THE SELECTION A PULL REQUEST GETS: one entry per way of being reached and one nothing reaches. A
+    # THE SELECTION -Base MAKES: one entry per way of being reached and one nothing reaches. A
     # synthetic index, so nothing here reads the tree.
     $index = [pscustomobject]@{
         Classes = @{ 'ClockTests' = [Collections.Generic.List[string]] @('gui/ChronoMock.App.Tests/ClockTests.cs') }
@@ -1075,13 +1066,11 @@ if ($SelfTest) {
     # The cut into parts: nothing lost, nothing twice, and the counts the workflow is given.
     $cut = @(0..2 | ForEach-Object { @(Select-Part (1..7) $_ 3) })
     if ((($cut | Sort-Object) -join ',') -ne '1,2,3,4,5,6,7') { $problems.Add("three parts of seven gave $($cut -join ',')") }
-    $counts = @((Get-PartCount 0 $true), (Get-PartCount 1 $true), (Get-PartCount 41 $true), (Get-PartCount 400 $true), (Get-PartCount 745 $false), (Get-PartCount 10 $false)) -join ','
-    if ($counts -ne '0,1,3,16,16,10') { $problems.Add("the part counts were $counts, expected 0,1,3,16,16,10") }
     $weekly = $FullParts
     $FullParts = 24
-    $apart = @((Get-PartCount 745 $true), (Get-PartCount 745 $false)) -join ','
+    $counts = @((Get-PartCount 0), (Get-PartCount 1), (Get-PartCount 10), (Get-PartCount 24), (Get-PartCount 745)) -join ','
     $FullParts = $weekly
-    if ($apart -ne '16,24') { $problems.Add("with the weekly count at 24 the parts were $apart, expected 16,24") }
+    if ($counts -ne '0,1,10,24,24') { $problems.Add("with a full count of 24 the parts were $counts, expected 0,1,10,24,24") }
     if ((Get-ShardList 0) -ne '[]' -or (Get-ShardList 3) -ne '[0,1,2]') { $problems.Add('the matrix for zero or three parts came out wrong') }
 
     # The registry check refuses what it must, and the JSON reader keeps a date a string.
@@ -1187,7 +1176,7 @@ if ($Base) {
 }
 
 if ($PlanTo) {
-    $parts = Get-PartCount $selected.Count ([bool] $Base)
+    $parts = Get-PartCount $selected.Count
     $lines = @("entries=$($selected.Count)", "parts=$parts", "shards=$(Get-ShardList $parts)")
     # A bare newline: GitHub reads this file line by line, and Add-Content would choose the line end.
     [IO.File]::AppendAllText($PlanTo, (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))

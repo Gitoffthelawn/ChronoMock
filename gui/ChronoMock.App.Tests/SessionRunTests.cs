@@ -18,8 +18,8 @@ public class SessionRunTests
     /// own sessions, which lives a few seconds and exits.
     /// </summary>
     /// <remarks>
-    /// 🔴 NOT this test run's own exe, which it was at first. A session that missed the fake core - the
-    /// mutation entry for R5-D63 makes one - launched the real core with the test runner as its target, and
+    /// 🔴 NOT this test run's own exe, which it was at first. A session that missed the fake core - one that
+    /// ignores the connection it is given does - launched the real core with the test runner as its target, and
     /// the runner ran the whole suite again as the application under test, holding its own binaries locked.
     /// </remarks>
     private static string Target => SessionPlan.DefaultTargetPath()

@@ -129,7 +129,10 @@ fn probe_starts_a_child_after_its_session_ends() {
         // through the timer detour, so the probe that wrote a line and slept had its watcher running while
         // the session ran, and with the first look taken out of the hook it still read the real clock -
         // the test proved nothing about a first read after the end. So the clock is read first, and the
-        // lines are written after it.
+        // lines are written after it. The hook itself is what starts the watcher early where this probe has
+        // a shared C runtime loaded: it has the runtime read the zone before the program runs (ADR-27).
+        // What the first look alone does is measured by the mutation entry `r4-6 r1`, which leaves that
+        // read out as well.
         let name = std::ffi::CString::new(gate).expect("a gate name without NUL");
         // SAFETY: a lookup and a wait on a handle this block opened and closes, with a NUL-terminated name.
         let opened = unsafe {
@@ -379,6 +382,9 @@ fn a_process_that_read_no_clock_in_its_session_reads_the_real_clock_after_it() {
     let mut run = session(SESSION_AT, "2")
         .env(PROBE_OUT, &file)
         .env(PROBE_LATE_GATE, &gate_name)
+        // With TERM set, as in a Unix-like shell, the test harness inside the probe looks for a terminfo file
+        // before it runs anything, and opening a file starts the watcher (see the probe).
+        .env_remove("TERM")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

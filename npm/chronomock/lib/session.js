@@ -305,7 +305,7 @@ class Session {
 
   // hold keeps Node running while something waits on the session (on), and lets it end otherwise (off).
   #hold(on) {
-    this.#holds += on ? 1 : (this.#holds > 0 ? -1 : 0);
+    this.#holds = Math.max(0, this.#holds + (on ? 1 : -1));
     const keep = this.#holds > 0;
     for (const handle of [this.#child, this.#child.stdin, this.#child.stdout, this.#child.stderr]) {
       if (keep) {
@@ -372,7 +372,8 @@ function runFlags(options) {
         throw new TypeError(`params is an object of parameter ids and values, and was given ${describe(value)}`);
       }
       for (const [id, given] of Object.entries(value)) {
-        words.push('--param', `${id}=${text(`the parameter ${id}`, given)}`);
+        const written = text(`the parameter ${id}`, given);
+        words.push('--param', `${id}=${written}`);
       }
     } else if (name === 'timeout') {
       if (!Number.isSafeInteger(value)) {

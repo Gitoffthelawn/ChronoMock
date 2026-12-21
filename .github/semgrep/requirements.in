@@ -8,8 +8,16 @@
 #
 # requirements.txt beside it is this file resolved by pip-compile on Linux with the runner's Python:
 # every package under Semgrep at one version, each with the hashes of its files, so the runner
-# installs nothing that was not resolved here. Dependabot regenerates it with the same command,
-# which the head of that file records.
+# installs nothing that was not resolved here. Dependabot resolves it again with each proposal. By
+# hand it is, in this folder on Linux with Python 3.14, in a virtual environment of its own:
+#
+#   pip install pip==26.2.1 pip-tools==7.6.1 "click<8.3"
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.txt requirements.in
+#
+# click stays below 8.3 because with a newer one pip-compile writes a `--no-index` nobody gave into
+# the command at the head of requirements.txt, and that command finds no package at all (measured on
+# 2026-12-21 with pip-tools 7.5.3 and 7.6.1 and click 8.5.1). Dependabot looks in the file for the
+# options it knows, and that one is not among them, so its proposals resolve either way.
 #
 # Installed only on a runner and never shipped, which is why the licence gate leaves both files out
 # (CI_ONLY_MANIFESTS in .github/scripts/dependency_gate.py).

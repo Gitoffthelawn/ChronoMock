@@ -6,6 +6,7 @@ set -eu
 stage=${1:?usage: pinned.sh <stage>}
 case $stage in
     *[!a-z0-9-]*) echo "pinned: '$stage' is no stage name (a-z, 0-9 and -)" >&2; exit 1 ;;
+    *) ;; # a stage name, looked for below
 esac
 file="$(dirname "$0")/Dockerfile"
 image=$(sed -n "s/^FROM \([^ ]*@sha256:[0-9a-f]\{64\}\) AS $stage\$/\1/p" "$file")

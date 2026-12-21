@@ -126,6 +126,7 @@ internal sealed class CoreSession : IAsyncDisposable
         }
         catch (Exception e) when (IsGoneAway(e))
         {
+            // The core has gone, and the end of its stream is what tells the panel.
         }
     }
 

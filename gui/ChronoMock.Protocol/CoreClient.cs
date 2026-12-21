@@ -44,7 +44,7 @@ public sealed class CoreClient : ICoreConnection
             FullMode = BoundedChannelFullMode.Wait,
         });
     private readonly CoreDiagnostics _log = new();
-    private readonly object _stdinLock = new();
+    private readonly Lock _stdinLock = new();
     private readonly Task _readLoop;
     private readonly Task _stderrDrain;
     /// <summary>Set once the read loop has handed on the core's <c>ended</c>, the last line a core that
@@ -53,7 +53,7 @@ public sealed class CoreClient : ICoreConnection
     // The one shutdown every DisposeAsync caller awaits. See DisposeAsync. Declared above `_disposed` on
     // purpose: the unused-definition scan in crates/cli/tests/hygiene.rs reads the constructor below as part
     // of the field right above it, and that has to stay one the public guard keeps alive.
-    private readonly object _disposalLock = new();
+    private readonly Lock _disposalLock = new();
     private Task? _disposal;
     private int _disposed;
 

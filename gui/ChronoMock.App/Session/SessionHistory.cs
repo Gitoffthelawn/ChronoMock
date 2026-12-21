@@ -265,6 +265,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
             }
             catch (IOException)
             {
+                // The scratch file stays, and the failure of the write is the one worth reporting.
             }
 
             throw;

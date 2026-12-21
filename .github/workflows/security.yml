@@ -155,9 +155,10 @@ jobs:
       - name: Scan the pull request and its base
         run: |
           scan() {
+            local report=$1
             set +e
             "$RUNNER_TEMP/osv/osv-scanner" scan source --no-resolve --all-packages \
-              --format json --output-file "$1" -r ./
+              --format json --output-file "$report" -r ./
             code=$?
             set -e
             echo "osv-scanner exit code: $code"

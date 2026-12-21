@@ -70,12 +70,13 @@ jobs:
       - name: Scan
         run: |
           scan() {
+            local format=$1 report=$2
             set +e
             "$RUNNER_TEMP/osv/osv-scanner" scan source --no-resolve --all-packages \
-              --format "$1" --output-file "$2" -r ./
+              --format "$format" --output-file "$report" -r ./
             code=$?
             set -e
-            echo "osv-scanner ($1) exit code: $code"
+            echo "osv-scanner ($format) exit code: $code"
             # Zero is clean and one is "found something". Anything above one is the scan failing.
             if [ "$code" -gt 1 ]; then exit "$code"; fi
           }

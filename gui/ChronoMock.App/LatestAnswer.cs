@@ -33,7 +33,7 @@ namespace ChronoMock.App;
 /// </summary>
 internal sealed class LatestAnswer
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private long _asked;
     private long _answered;
     private CancellationTokenSource? _running;
