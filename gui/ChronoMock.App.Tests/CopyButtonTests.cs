@@ -12,7 +12,7 @@ public sealed class CopyButtonTests
 {
     /// <remarks>A fresh button for each state: one button measured again after its state changed answers
     /// from its cached measure, so the first version of this test passed over a button that did change
-    /// width (found by the mutation entry that collapses the hidden texts).</remarks>
+    /// width (found by collapsing the hidden texts on purpose).</remarks>
     [Fact]
     public void The_button_is_as_wide_in_every_state_as_in_the_widest()
     {
