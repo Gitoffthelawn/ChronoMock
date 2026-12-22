@@ -90,6 +90,12 @@ impl Code {
         self.put(&[0xB8, code, 0, 0, 0])
     }
 
+    /// `code` when the call before made what it was asked to, and otherwise the status it gave, which no test
+    /// expects: `test eax, eax / js` over the `mov`.
+    fn answer_unless_refused(&mut self, code: u8) -> &mut Self {
+        self.put(&[0x85, 0xC0, 0x78, 0x05]).answer(code)
+    }
+
     /// `ret`, on 32-bit past the one stack argument a thread starts with.
     fn done(&mut self) -> &mut Self {
         if cfg!(target_pointer_width = "64") { self.put(&[0xC3]) } else { self.put(&[0xC2, 0x04, 0x00]) }
@@ -128,14 +134,17 @@ fn entry_code(section: usize, ending: Ending) -> Vec<u8> {
                 for slot in [0x38, 0x40, 0x48, 0x50] {
                     code.put(&[0x48, 0x89, 0x44, 0x24, slot]); // mov [rsp+slot], rax
                 }
-                code.call(CREATE_THREAD).answer(MAIN_THREAD_EXIT).put(&[0x48, 0x83, 0xC4, 0x68]).done();
+                code.call(CREATE_THREAD)
+                    .answer_unless_refused(MAIN_THREAD_EXIT)
+                    .put(&[0x48, 0x83, 0xC4, 0x68]) // add rsp, 0x68
+                    .done();
             } else {
                 code.put(&[0x6A, 0, 0x6A, 0, 0x6A, 0, 0x6A, 0, 0x6A, flags, 0x6A, 0]) // the last six
                     .naming(&[0x68], LEFT_THREAD) // push thread
                     .put(&[0x6A, 0xFF, 0x6A, 0, 0x68, 0xFF, 0xFF, 0x1F, 0x00]) // this process, NULL, access
                     .naming(&[0x68], THREAD_HANDLE) // push &handle
                     .call(CREATE_THREAD)
-                    .answer(MAIN_THREAD_EXIT)
+                    .answer_unless_refused(MAIN_THREAD_EXIT)
                     .done();
             }
         }

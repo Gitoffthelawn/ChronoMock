@@ -24,7 +24,7 @@ use crate::block::{CORE_PID, ctl_ptr, DETACHED, still_ours};
 use crate::duration::release_duration_axes;
 use crate::late::{late_pending, late_scan};
 use crate::notify::{after_let_go, after_let_go_thread};
-use crate::threads::{main_thread_id, program_left, thread_exit_code, trust_thread_flags, Left};
+use crate::threads::{main_thread_id, program_left, trust_thread_flags, Left, ThreadEnd, Threads};
 use crate::waits::{wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
 
 /// A SYNCHRONIZE handle to the core process, which the watcher waits on.
@@ -97,14 +97,15 @@ fn late_poll_interval(tries: u32) -> u32 {
 /// case pays no timed wait at all. A target that never loads one of them keeps looking for the whole
 /// session, backing off to one look a second (`late_poll_interval`).
 ///
-/// The same wait takes in the program: its main thread, and once that has ended, another of its threads
-/// (`Program`). The watcher is a thread of the program's process, and Windows ends a process when its last
+/// The same wait takes in the program: its main thread, and once that has ended, its other threads one after
+/// another (`Program`). The watcher is a thread of the program's process, and Windows ends a process when its last
 /// thread ends, so a program that ends by returning from its entry point, without `ExitProcess`, would run
 /// on as long as the session did, with the session waiting for it to end (measured on a program built that
 /// way: until the timeout). When nothing of the program is left, the watcher ends the process as Windows
 /// would have (`let_program_end`).
 unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
-    let mut program = Program { running: MAIN_THREAD.get().map(|&m| HANDLE(m as *mut c_void)), ended_with: None };
+    let main_thread = MAIN_THREAD.get().map(|&m| HANDLE(m as *mut c_void));
+    let mut program = Program { threads: Threads::new(main_thread), ended: None };
     if let Some(&h) = CORE_HANDLE.get() {
         let handle = HANDLE(h as *mut c_void);
         let mut tries: u32 = 0;
@@ -118,15 +119,15 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
             let polling = late_pending() || program.asking();
             let interval = if polling { late_poll_interval(tries) } else { INFINITE };
             tries = tries.saturating_add(1);
-            let mut result = match program.running {
+            let thread = program.threads.first();
+            let mut result = match thread {
                 Some(thread) => wait_any_raw(&[handle, thread], interval),
                 None => wait_raw(handle, interval),
             };
-            let waited_on_two = program.running.is_some();
             if program.after_wait(result) {
                 program.look();
             }
-            if waited_on_two && matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE) {
+            if thread.is_some() && matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE) {
                 // The thread ended, or the two-object wait failed: the core's own state is read on the
                 // next wait, not from this one.
                 result = WAIT_TIMEOUT_CODE;
@@ -151,25 +152,26 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     // the hook's own and holds no lock.
     after_let_go();
     // The process's code if the program's threads ended while the core went, and this one is the last.
-    program.ended_with.unwrap_or(0)
+    program.code()
 }}
 
 /// What the watcher knows of the program whose process it is in.
 ///
-/// It waits on one thread of the program at a time, and looks for another when that one ends. So a program
-/// that ends its main thread first and lives on in its other threads costs one list of the machine's
-/// threads each time the thread waited on ends, and nothing in between.
+/// It waits on one thread of the program at a time and holds the others it found with it, so a program that
+/// ends its main thread first and lives on in its other threads has the machine's threads listed again only
+/// when all of those have ended. Holding them is also what tells which of them ended last. How a thread
+/// ended that started after one listing and was gone before the next is not known.
 struct Program {
-    /// A thread of the program that ran when it was last looked at.
-    running: Option<HANDLE>,
-    /// The code the last thread waited on ended with, once one has.
-    ended_with: Option<u32>,
+    /// The threads that ran when the program was last looked at, less those that have ended since.
+    threads: Threads,
+    /// How the last thread to end did, once one has.
+    ended: Option<ThreadEnd>,
 }
 
 impl Program {
     /// Whether a thread waited on has ended and what is left of the program is still to be found out.
     fn asking(&self) -> bool {
-        self.running.is_none() && self.ended_with.is_some()
+        self.threads.first().is_none() && self.ended.is_some()
     }
 
     /// Take in the result of one wait. `true` when it is time to look at what is left of the program: at
@@ -177,27 +179,34 @@ impl Program {
     /// interval from there on, so threads that come and go do not have the machine's threads listed without
     /// a pause.
     fn after_wait(&mut self, result: u32) -> bool {
-        let Some(thread) = self.running.take_if(|_| matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE))
-        else {
-            return self.asking() && result == WAIT_TIMEOUT_CODE;
-        };
-        if result == WAIT_FAILED_CODE {
-            // The handle may be no thread of ours any more, so it is let be and not closed.
-            return false;
+        match result {
+            WAIT_TIMEOUT_CODE => self.asking(),
+            WAIT_SECOND_OBJECT_CODE => {
+                let main_thread = self.ended.is_none();
+                self.ended = ThreadEnd::later(self.ended, self.threads.take_ended());
+                main_thread && self.asking()
+            }
+            WAIT_FAILED_CODE => {
+                // A program can close a handle that is not its own by mistake, and the number then stands for
+                // something else of the program's. So the handle is let be: closing it could take that away.
+                self.threads.forget_first();
+                false
+            }
+            _ => false,
         }
-        let main_thread = self.ended_with.is_none();
-        self.ended_with = thread_exit_code(thread).or(self.ended_with);
-        let _ = unsafe { CloseHandle(thread) };
-        main_thread && self.asking()
     }
 
     /// Look at what is left of the program, and end its process when that is nothing.
     fn look(&mut self) {
-        match program_left() {
-            Left::Runs(thread) => self.running = Some(thread),
-            Left::Nothing => let_program_end(self.ended_with.unwrap_or(0)),
-            Left::Unsure => {}
+        match program_left(&mut self.threads) {
+            Left::Nothing => let_program_end(self.code()),
+            Left::Runs | Left::Unsure => {}
         }
+    }
+
+    /// The code Windows would end the process with: the one its last thread ended with.
+    fn code(&self) -> u32 {
+        self.ended.map_or(0, |end| end.code)
     }
 }
 
@@ -411,19 +420,37 @@ pub(crate) unsafe fn remember_core_and_main_thread(core_pid: u32, core: Option<H
 mod tests {
     use super::*;
     use windows::Win32::Foundation::WAIT_FAILED;
-    use windows::Win32::System::Threading::WaitForSingleObject;
+    use windows::Win32::System::Threading::{
+        GetExitCodeThread, ResumeThread, THREAD_CREATE_SUSPENDED, WaitForSingleObject,
+    };
 
     unsafe extern "system" fn ends_with(code: *mut c_void) -> u32 {
         code as usize as u32
     }
 
+    /// A thread of this process that ends with `code` once it is let run.
+    fn held_thread(code: u32) -> HANDLE {
+        let with = Some(code as usize as *const c_void);
+        let thread = unsafe { CreateThread(None, 0, Some(ends_with), with, THREAD_CREATE_SUSPENDED, None) };
+        thread.expect("a thread can be started")
+    }
+
+    /// Lets `thread` run to its end.
+    fn end(thread: HANDLE) {
+        unsafe { ResumeThread(thread) };
+        assert_eq!(unsafe { WaitForSingleObject(thread, 10_000) }.0, WAIT_OBJECT_0_CODE);
+    }
+
     /// A thread of this process that has ended with `code`.
     fn ended_thread(code: u32) -> HANDLE {
-        let with = Some(code as usize as *const c_void);
-        let thread = unsafe { CreateThread(None, 0, Some(ends_with), with, THREAD_CREATION_FLAGS(0), None) };
-        let thread = thread.expect("a thread can be started");
-        assert_eq!(unsafe { WaitForSingleObject(thread, 10_000) }.0, WAIT_OBJECT_0_CODE);
+        let thread = held_thread(code);
+        end(thread);
         thread
+    }
+
+    /// What is known of a program: whether a thread of it is held, and the code it would end with.
+    fn known(program: &Program) -> (bool, Option<u32>) {
+        (program.threads.first().is_some(), program.ended.map(|end| end.code))
     }
 
     /// A program whose main thread ends is looked at once, and one that lives on in other threads after an
@@ -431,11 +458,11 @@ mod tests {
     /// is the last thread's, which is the one Windows gives a process whose last thread ends.
     #[test]
     fn the_program_is_looked_at_when_its_thread_ends_and_keeps_the_last_threads_code() {
-        let mut program = Program { running: Some(ended_thread(7)), ended_with: None };
+        let mut program = Program { threads: Threads::new(Some(ended_thread(7))), ended: None };
         assert!(!program.after_wait(WAIT_TIMEOUT_CODE), "nothing ended, and the threads were to be listed");
         assert!(!program.asking());
         assert!(program.after_wait(WAIT_SECOND_OBJECT_CODE), "the main thread ended and nobody looked");
-        assert_eq!((program.running, program.ended_with), (None, Some(7)));
+        assert_eq!(known(&program), (false, Some(7)));
 
         // Nothing could be said: asked again after an interval, and not when the core went.
         assert!(program.asking());
@@ -443,11 +470,58 @@ mod tests {
         assert!(program.after_wait(WAIT_TIMEOUT_CODE), "an interval passed and nobody looked");
 
         // Another thread of the program was found, and it ends too.
-        program.running = Some(ended_thread(9));
+        program.threads = Threads::new(Some(ended_thread(9)));
         assert!(!program.after_wait(WAIT_TIMEOUT_CODE), "a thread runs, and the threads were to be listed");
         assert!(!program.after_wait(WAIT_SECOND_OBJECT_CODE), "a later thread's end was looked at without a pause");
-        assert_eq!((program.running, program.ended_with), (None, Some(9)));
+        assert_eq!(known(&program), (false, Some(9)));
         assert!(program.after_wait(WAIT_TIMEOUT_CODE));
+    }
+
+    /// Of the threads a program lives on in, the one waited on is not always the last to end. Both have ended
+    /// here before the watcher wakes, in either order, and the code is the later one's. While one of them
+    /// still runs, nothing is listed and the wait goes on with it.
+    #[test]
+    fn the_code_is_the_one_of_the_thread_that_ended_last_and_not_of_the_one_waited_on() {
+        // Longer than a tick of the machine's clock, which is what the ends are told apart by.
+        let between = std::time::Duration::from_millis(50);
+        for waited_on_ends_last in [false, true] {
+            let (waited_on, other) = (held_thread(9), held_thread(3));
+            let mut program = Program { threads: Threads::new(Some(ended_thread(7))), ended: None };
+            assert!(program.after_wait(WAIT_SECOND_OBJECT_CODE));
+            for thread in [waited_on, other] {
+                *program.threads.room().expect("two threads fit") = Some(thread);
+            }
+            let (first, last, code) = if waited_on_ends_last { (other, waited_on, 9) } else { (waited_on, other, 3) };
+            end(first);
+            std::thread::sleep(between);
+            end(last);
+            assert!(!program.after_wait(WAIT_SECOND_OBJECT_CODE), "a later thread's end was looked at without a pause");
+            assert_eq!(known(&program), (false, Some(code)), "the one waited on ended last: {waited_on_ends_last}");
+        }
+
+        let mut program = Program { threads: Threads::new(Some(ended_thread(7))), ended: None };
+        program.after_wait(WAIT_SECOND_OBJECT_CODE);
+        let (ends, runs) = (ended_thread(9), held_thread(3));
+        for thread in [ends, runs] {
+            *program.threads.room().expect("two threads fit") = Some(thread);
+        }
+        assert!(!program.after_wait(WAIT_SECOND_OBJECT_CODE));
+        assert_eq!((known(&program), program.threads.first(), program.asking()), ((true, Some(9)), Some(runs), false));
+        end(runs);
+    }
+
+    /// The handles of the threads held are closed when the watcher is done with them, so a program that lives
+    /// on after its session does not keep them.
+    #[test]
+    fn the_threads_held_are_closed_when_the_watcher_ends() {
+        // A code no other test uses, because the number of a closed handle is given out again.
+        let ends_with = 0x5117;
+        let thread = ended_thread(ends_with);
+        let mut code = 0;
+        let mut answers = || unsafe { GetExitCodeThread(thread, &mut code) }.is_ok() && code == ends_with;
+        assert!(answers(), "the handle does not answer before it is closed");
+        drop(Program { threads: Threads::new(Some(thread)), ended: None });
+        assert!(!answers(), "the handle still answers for the thread");
     }
 
     /// A wait that fails before any thread was seen to end says nothing about the program, so it runs on and
@@ -455,9 +529,9 @@ mod tests {
     #[test]
     fn a_failed_wait_on_the_main_thread_is_not_its_end() {
         let thread = ended_thread(7);
-        let mut program = Program { running: Some(thread), ended_with: None };
+        let mut program = Program { threads: Threads::new(Some(thread)), ended: None };
         assert!(!program.after_wait(WAIT_FAILED_CODE));
-        assert_eq!((program.running, program.ended_with, program.asking()), (None, None, false));
+        assert_eq!((known(&program), program.asking()), ((false, None), false));
         assert!(!program.after_wait(WAIT_TIMEOUT_CODE), "a program nobody saw end was to be looked at");
         let _ = unsafe { CloseHandle(thread) };
     }

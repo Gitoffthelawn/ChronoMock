@@ -27,7 +27,7 @@ use windows::Win32::System::Threading::{
 use windows::core::s;
 
 use crate::clock::ft_to_i64;
-use crate::waits::{wait_raw, WAIT_TIMEOUT_CODE};
+use crate::waits::{WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
 
 /// Where a thread's environment block keeps its flags (`SameTebFlags`). Not documented, and measured on
 /// Windows 11 26300 and Windows Server 2025 26100, both bitnesses (`tools/probes/entry-return/tebflags.c`).
@@ -100,11 +100,84 @@ pub(crate) fn trust_thread_flags(main_thread: HANDLE) {
     THREAD_FLAGS_TRUSTED.store(thread_flags(main_thread).is_some_and(flags_of_a_main_thread), Ordering::Relaxed);
 }
 
+/// How a thread ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ThreadEnd {
+    /// When, in FILETIME units.
+    at: u64,
+    pub(crate) code: u32,
+}
+
+impl ThreadEnd {
+    /// The later of two ends. The times are the machine's clock ticks, so of two ends in one tick it is the
+    /// one asked about later.
+    pub(crate) fn later(known: Option<Self>, asked: Option<Self>) -> Option<Self> {
+        match (known, asked) {
+            (Some(known), Some(asked)) if known.at > asked.at => Some(known),
+            (known, asked) => asked.or(known),
+        }
+    }
+}
+
+/// How many threads of the program are held at a time. A program with more is waited for all the same,
+/// because the threads are listed again when the held ones have ended.
+const HELD_THREADS: usize = 64;
+
+/// Threads of the program, each held open, so how it ended can be asked after it has. An array and not a
+/// list on the heap: the watcher must not wait for a heap lock that a thread of the program took with it.
+pub(crate) struct Threads([Option<HANDLE>; HELD_THREADS]);
+
+impl Threads {
+    /// This one thread, or none.
+    pub(crate) fn new(thread: Option<HANDLE>) -> Self {
+        let mut held = [None; HELD_THREADS];
+        held[0] = thread;
+        Threads(held)
+    }
+
+    /// The one to wait on, or `None` when none is held.
+    pub(crate) fn first(&self) -> Option<HANDLE> {
+        self.0.iter().flatten().next().copied()
+    }
+
+    /// Where one more can be put, or `None` when there is no room.
+    pub(crate) fn room(&mut self) -> Option<&mut Option<HANDLE>> {
+        self.0.iter_mut().find(|slot| slot.is_none())
+    }
+
+    /// Let go of the one waited on without closing its handle.
+    pub(crate) fn forget_first(&mut self) {
+        if let Some(slot) = self.0.iter_mut().find(|slot| slot.is_some()) {
+            *slot = None;
+        }
+    }
+
+    /// Let go of those that have ended, and say how the last of them to end did.
+    pub(crate) fn take_ended(&mut self) -> Option<ThreadEnd> {
+        let mut last = None;
+        for slot in &mut self.0 {
+            if let Some(thread) = slot.take_if(|thread| unsafe { wait_raw(*thread, 0) } == WAIT_OBJECT_0_CODE) {
+                last = ThreadEnd::later(last, thread_end(thread));
+                let _ = unsafe { CloseHandle(thread) };
+            }
+        }
+        last
+    }
+}
+
+impl Drop for Threads {
+    fn drop(&mut self) {
+        for thread in self.0.iter_mut().filter_map(Option::take) {
+            let _ = unsafe { CloseHandle(thread) };
+        }
+    }
+}
+
 /// What is left of the program in its process.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Left {
-    /// This thread of the program runs. The handle can be waited on, and the caller closes it.
-    Runs(HANDLE),
+    /// Threads of the program run, and are held now.
+    Runs,
     /// Nothing: every other thread is one the Windows loader started for its own work.
     Nothing,
     /// The threads could not all be asked, or one of them ended since they were listed and may have started
@@ -140,26 +213,28 @@ fn look_at(id: u32) -> Listed {
     }
 }
 
-/// What is left of the program: one of its threads that runs, or nothing. Every other thread of the process
-/// counts as the program's but the one asking, which is the hook's watcher, and the loader's own.
+/// What is left of the program: its threads that run, put into `threads` as far as there is room, or
+/// nothing. Every other thread of the process counts as the program's but the one asking, which is the
+/// hook's watcher, and the loader's own.
 ///
 /// This lists every thread of the machine, which took 14 ms with 6 600 of them (measured 2026-12-22), so it
-/// is asked when a thread of the program has ended and not on a timer.
-pub(crate) fn program_left() -> Left {
+/// is asked when the threads held have ended and not on a timer.
+pub(crate) fn program_left(threads: &mut Threads) -> Left {
     let own = unsafe { GetCurrentThreadId() };
-    let mut runs = None;
     let mut sure = true;
     let listed = for_each_thread(|id| {
-        if id != own && runs.is_none() {
+        if id != own
+            && let Some(room) = threads.room()
+        {
             match look_at(id) {
-                Listed::Program(thread) => runs = Some(thread),
+                Listed::Program(thread) => *room = Some(thread),
                 Listed::Loader => {}
                 Listed::Unknown => sure = false,
             }
         }
     });
-    match runs {
-        Some(thread) => Left::Runs(thread),
+    match threads.first() {
+        Some(_) => Left::Runs,
         None if listed && sure => Left::Nothing,
         None => Left::Unsure,
     }
@@ -213,18 +288,27 @@ pub(crate) fn main_thread_id() -> Option<u32> {
 fn thread_created(id: u32) -> Option<u64> {
     unsafe {
         let thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, id).ok()?;
-        let (mut created, mut exited, mut kernel, mut user) =
-            (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-        let read = GetThreadTimes(thread, &mut created, &mut exited, &mut kernel, &mut user).is_ok();
+        let times = thread_times(thread);
         let _ = CloseHandle(thread);
-        read.then(|| ft_to_i64(created) as u64)
+        times.map(|(created, _)| created)
     }
 }
 
-/// The code thread `thread` ended with, or `None` when the handle cannot say.
-pub(crate) fn thread_exit_code(thread: HANDLE) -> Option<u32> {
+/// When `thread` was created and when it ended, in FILETIME units, or `None` when the handle cannot say.
+/// The second is meaningless while the thread runs.
+fn thread_times(thread: HANDLE) -> Option<(u64, u64)> {
+    let (mut created, mut ended, mut kernel, mut user) =
+        (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+    unsafe { GetThreadTimes(thread, &mut created, &mut ended, &mut kernel, &mut user) }.ok()?;
+    Some((ft_to_i64(created) as u64, ft_to_i64(ended) as u64))
+}
+
+/// How `thread`, which has ended, did, or `None` when the handle cannot say.
+fn thread_end(thread: HANDLE) -> Option<ThreadEnd> {
+    let (_, at) = thread_times(thread)?;
     let mut code: u32 = 0;
-    unsafe { GetExitCodeThread(thread, &mut code) }.ok().map(|()| code)
+    unsafe { GetExitCodeThread(thread, &mut code) }.ok()?;
+    Some(ThreadEnd { at, code })
 }
 
 #[cfg(test)]
@@ -278,7 +362,7 @@ mod tests {
         unsafe {
             ResumeThread(thread);
             assert_eq!(WaitForSingleObject(thread, 10_000).0, 0, "the thread did not end");
-            let code = thread_exit_code(thread);
+            let code = thread_end(thread).map(|end| end.code);
             let _ = CloseHandle(thread);
             code
         }
@@ -338,12 +422,9 @@ mod tests {
     /// left of it is one of them.
     #[test]
     fn a_running_program_has_a_thread_left_and_an_ended_thread_is_not_one() {
-        let Left::Runs(thread) = program_left() else {
-            panic!("this test program runs, and none of its threads was found");
-        };
-        let state = unsafe { WaitForSingleObject(thread, 0) }.0;
-        let _ = unsafe { CloseHandle(thread) };
-        assert_eq!(state, WAIT_TIMEOUT_CODE, "the thread found had ended");
+        let mut threads = Threads::new(None);
+        assert_eq!(program_left(&mut threads), Left::Runs, "this test program runs, and none of its threads was found");
+        assert!(threads.first().is_some());
 
         let ended = suspended(0);
         let id = unsafe { windows::Win32::System::Threading::GetThreadId(ended) };
