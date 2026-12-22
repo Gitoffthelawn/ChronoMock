@@ -114,21 +114,17 @@ rule with the same year in both, like Poland's 12 November 2018.
 
 ## Interface translations
 
-Translations are welcome, and there is one thing you should know before you spend
-an evening on one.
+Translations are welcome. The texts of the window are in one file per language,
+`gui/ChronoMock.App/Localization/Strings.<language>.json`. Copy the English one, name
+it after your language (`Strings.de.json`) and translate the values. That is all: the
+settings of the window list every language file they find, under the name the language
+gives itself, and Windows in that language opens Chrono Mock in it.
 
-**The application does not have a language switcher yet.** It loads
-`gui/ChronoMock.App/Localization/Strings.en.json` and applies English on start.
-A Polish file already sits beside it and is complete, and nothing in the interface
-can currently select it. So a translation you contribute today lands in the
-repository, is kept correct, and is not reachable by a user until the switcher is
-built.
+A translation has to be complete - the tests compare its keys with the English file -
+and it has to fit. The same tests lay every screen out in every language and fail on a
+text that is cut off.
 
-That is stated up front rather than discovered afterwards. If you would rather wait
-for the switcher, that is a reasonable choice, and an issue asking for it is a
-useful contribution in itself.
-
-Two things worth knowing if you translate anyway:
+Two more things worth knowing:
 
 - **The command line is English only, on purpose.** Only the window is translated.
 - **The locale of the data is not the language of the interface.** A date shown in

@@ -120,8 +120,8 @@ the machine's PATH, which runs a 32-bit application from the 32-bit one, `core\x
 same folder, by itself. Installing needs
 administrator rights, running does not. Besides the program it adds the Start menu entry, the PATH
 entry, an entry in Settings, Apps and the key `HKLM\SOFTWARE\DonislawDev\Chrono Mock`. Uninstalling
-removes all of that and leaves `%LOCALAPPDATA%\ChronoMock`, where the window keeps its session history
-and diagnostics logs, alone. A newer version installs over an older one. The installer closes nothing
+removes all of that and leaves `%LOCALAPPDATA%\ChronoMock`, where the window keeps its session history,
+its settings and its diagnostics logs, alone. A newer version installs over an older one. The installer closes nothing
 that is running: a file still held by a running program is replaced at the next restart, and the
 installer says so with exit code 3010.
 
@@ -184,6 +184,8 @@ type a date, choose a speed, press Start. Before you start, the panel reads the 
 plain language ("The application will see Friday, 25 December 2026, 09:00:00 (UTC+02:00)"), so a
 mistyped year or an off-by-one month is visible while it is still cheap. If the application needs
 command-line arguments or a particular working folder, they are under *Arguments and working folder*.
+*Settings* in the title bar holds the window's language (English or Polish), the time zone and the holiday
+calendar it opens with, and whether finished sessions are saved.
 
 Once it starts, the panel shows the application's clock and the real clock side by side, the
 verdict, and which time channels the application is actually reading.
@@ -474,10 +476,10 @@ invalidated" is a standard industry pattern, and it will do exactly what it was 
 Chrono Mock leaves nothing behind in your system - no persistent hooks, no registry entries (bar the
 opt-in described further down for an application that runs as administrator, which writes one value
 for the length of the session, removes it before the verdict and names it in the report), and
-nothing outside its own folder except three things it will name for you: the session history and the
-diagnostics logs, kept in `%LOCALAPPDATA%\ChronoMock\` by every copy, so they hold the applications you
-tested and the arguments you gave them where only your account reads them (the environment variable
-`CHRONOMOCK_DATA_DIR`, set to a full path, moves both to that folder - for a test run that must leave
+nothing outside its own folder except four things it will name for you: the session history, the
+diagnostics logs and the window's settings, kept in `%LOCALAPPDATA%\ChronoMock\` by every copy, so the
+applications you tested and the arguments you gave them stay where only your account reads them (the
+environment variable `CHRONOMOCK_DATA_DIR`, set to a full path, moves all three to that folder - for a test run that must leave
 your own history alone - and who reads them there is up to that folder), and, for an Electron or
 Chromium target, a throwaway browser profile under `%TEMP%` that is deleted when the session ends - and
 reported in the session summary if it could not be. That guarantee covers the tool. It does not, and cannot, cover the
@@ -630,9 +632,8 @@ exercise every rule type: fixed dates, nth-weekday-of-month, dates calculated fr
 observation rules. Adding a country is a data file with sources cited - no code changes. If code
 changes turn out to be needed, that is a bug in the data model.
 
-Interface translations are welcome on the same terms, with one caveat stated up front rather than
-discovered afterwards: the window has no language switcher yet, so a translation lands in the
-repository before a user can select it.
+Interface translations are welcome on the same terms. A complete translation is one file, and the
+window's settings list it by themselves.
 
 **[CONTRIBUTING.md](CONTRIBUTING.md)** has the file format, the three rule types and what makes a
 calendar acceptable. Behaviour here follows the [Code of Conduct](CODE_OF_CONDUCT.md), and security
