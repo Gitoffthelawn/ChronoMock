@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -121,6 +120,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
     };
 
     private readonly string _directory;
+    private readonly LocalFile _file;
 
     /// <summary>Where an older build of this copy kept its history, to read in once, or null.</summary>
     private readonly string? _besideExe;
@@ -131,6 +131,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
     public FileSessionHistoryStore(string directory, string? besideExe = null)
     {
         _directory = directory;
+        _file = new LocalFile(directory, FileName, WriteMutexName, WriteMutexWait, ImportedName);
         _besideExe = besideExe;
     }
 
@@ -141,15 +142,15 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         WritableFolder.ForApp("history"),
         AppPaths.IsInstalled ? null : Path.Combine(AppContext.BaseDirectory, "history"));
 
-    private string FilePath => Path.Combine(_directory, FileName);
+    private string FilePath => _file.FullPath;
 
-    /// <summary>Distinguishes concurrent writes from within one process, as the process id does between
-    /// instances - together they make every scratch file name unique.</summary>
-    private static int _tempCounter;
+    /// <summary>The named mutex every instance takes to change the history. Local scopes it to the user's
+    /// session, which is where the file it protects lives.</summary>
+    private const string WriteMutexName = @"Local\ChronoMock.History";
 
-    /// <summary>How many times a read is tried while the file is held by somebody else - the same short
-    /// budget the replace below gives the destination (20 + 40 + 60 + 80 + 100 ms between tries).</summary>
-    private const int ReadAttempts = 6;
+    /// <summary>How long to wait for the other instance to finish its append. History is written once
+    /// at the end of a session and the whole cycle is milliseconds.</summary>
+    private static readonly TimeSpan WriteMutexWait = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// The records on disk, or none. A file that cannot be opened even after retrying reads as empty and is
@@ -201,7 +202,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
                 return;
             }
 
-            UnderGate(() => ImportUnderGate(old));
+            _file.UnderGate(() => ImportUnderGate(old));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -247,208 +248,41 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         // Created here too: an old history with no sessions in it writes nothing above, and without the folder
         // the marker would fail on every start and the import be tried for good.
         Directory.CreateDirectory(_directory);
-        // The process id AND the counter, as Write's scratch name: the gate goes ahead after its wait runs out,
-        // so two stores of one process can be here at once.
-        var temp = $"{marker}.{Environment.ProcessId}.{Interlocked.Increment(ref _tempCounter)}.tmp";
-        try
-        {
-            File.WriteAllLines(temp, [.. done, source]);
-            File.Move(temp, marker, overwrite: true);
-        }
-        catch
-        {
-            // A scratch file, never left behind on a failed write - and a delete that fails as well does not
-            // take the place of the failure being reported.
-            try
-            {
-                File.Delete(temp);
-            }
-            catch (IOException)
-            {
-                // The scratch file stays, and the failure of the write is the one worth reporting.
-            }
-
-            throw;
-        }
+        LocalFile.Replace(marker, scratch => File.WriteAllLines(scratch, [.. done, source]));
     }
+
+    /// <summary>The records on disk, plus whether there IS a file here that this build could not read -
+    /// <see cref="Load"/> answers only the first half, a writer needs both (<see cref="LocalFile.Read"/>).</summary>
+    private IReadOnlyList<SessionRecord> ReadFile(out bool unreadable) => _file.Read(Parse, out unreadable) ?? [];
 
     /// <summary>
-    /// The records on disk, plus whether there IS a file here that this build could not read.
-    ///
-    /// Load answers only the first half, because a reader has nothing to do with the second. A WRITER does:
-    /// an unreadable file is still somebody's history, and overwriting it is a deletion however quietly it
-    /// happens. That is precisely what used to occur - Load returned empty, Append built its new list from
-    /// that empty, and the first session after a downgrade wiped the whole log the newer build had written.
-    /// The schema gate stopped this build from MISREADING the file and did nothing to stop it destroying it.
+    /// The sessions in the file's text, or null when this build cannot read it - a corrupt history must not
+    /// crash the app or be deleted, so the reader starts empty and leaves the file be (rule 6).
     /// <para>
-    /// 🔴 A file that is there and cannot be OPENED right now is neither, and throws once the retries are
-    /// spent. It used to count as unreadable, so a scanner or a second instance holding it for a moment made
-    /// the next append set the whole history aside and start a new one with a single row (R4-N49).
+    /// The schema gates the file, like the calendar and preset readers (R2-N10). The shape is marked unstable,
+    /// so a file written by a later build is not a history this one can read - starting empty and leaving the
+    /// file alone beats showing rows misread through an older shape.
     /// </para>
     /// </summary>
-    private IReadOnlyList<SessionRecord> ReadFile(out bool unreadable)
+    private static IReadOnlyList<SessionRecord>? Parse(string text)
     {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                return ReadOnce(out unreadable);
-            }
-            catch (IOException) when (attempt < ReadAttempts)
-            {
-                Thread.Sleep(20 * attempt);
-            }
-        }
-    }
-
-    private IReadOnlyList<SessionRecord> ReadOnce(out bool unreadable)
-    {
-        unreadable = false;
-        string text;
-        try
-        {
-            text = File.ReadAllText(FilePath);
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-        {
-            // No history yet - asked directly rather than checked first, so a file deleted between a check
-            // and the read is not mistaken for one that cannot be read.
-            return [];
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // A read-denied file is somebody's history this account will never read - unreadable, and so
-            // set aside by a writer rather than written over.
-            unreadable = true;
-            return [];
-        }
-
         try
         {
             var file = JsonSerializer.Deserialize<HistoryFile>(text, Options);
-            // The schema gates the file, like the calendar and preset readers (R2-N10). The shape is marked
-            // unstable, so a file written by a later build is not a history this one can read - starting
-            // empty and leaving the file alone beats showing rows misread through an older shape.
             if (file is { Schema: Schema } && file.IsWhole)
             {
                 return file.Sessions;
             }
 
-            unreadable = true; // a real file, in a shape this build does not speak
-            return [];
+            return null; // a real file, in a shape this build does not speak
         }
         catch (JsonException)
         {
-            // A corrupt history must not crash the app or be deleted - start empty and leave the file be
-            // (the interface contract, rule 6).
-            unreadable = true;
-            return [];
+            return null;
         }
     }
 
-    /// <summary>
-    /// Serialises the read-modify-write below ACROSS PROCESSES.
-    ///
-    /// The write itself was already safe - a uniquely named scratch file and an atomic move, so the
-    /// file on disk is never half-written. What was not safe is the sequence: two portable instances
-    /// finishing a session at the same moment both read the same list, both appended their own record,
-    /// and the second move won. Nothing failed, nothing retried, and one session was simply not in the
-    /// history. The retry loop cannot see that, because both writes succeed.
-    ///
-    /// A named mutex is the same tool the mechanism uses for the session itself, and for the same
-    /// reason: the kernel releases it when its owner dies, so a killed instance cannot wedge the log
-    /// for the next one. Local\ scopes it to the session, which is where the file it protects lives.
-    /// </summary>
-    private const string WriteMutexName = @"Local\ChronoMock.History";
-
-    /// <summary>How long to wait for the other instance to finish its append. History is written once
-    /// at the end of a session and the whole cycle is milliseconds, so anything longer than this means
-    /// something is wrong rather than busy - and the write then goes ahead anyway, because losing this
-    /// record to be tidy would be the very failure this guards against.</summary>
-    private static readonly TimeSpan WriteMutexWait = TimeSpan.FromSeconds(5);
-
-    public void Append(SessionRecord record) => UnderGate(() => AppendUnderGate(record));
-
-    /// <summary>
-    /// Run one read-modify-write of the file with the other instances kept out.
-    /// <para>
-    /// 🔴 Removing a row and clearing the log are read-modify-writes too, and they ran outside the gate: a
-    /// removal read the list, another instance appended its session, and the removal wrote its list back
-    /// over that session (R4-N49). Every change to the file goes through here now.
-    /// </para>
-    /// </summary>
-    private void UnderGate(Action change)
-    {
-        using var gate = new Mutex(initiallyOwned: false, WriteMutexName);
-        var held = false;
-        try
-        {
-            // AbandonedMutexException means the previous holder died without releasing - we now hold it,
-            // and the file it left behind is a complete one either way (the move is atomic).
-            try
-            {
-                held = gate.WaitOne(WriteMutexWait);
-            }
-            catch (AbandonedMutexException)
-            {
-                held = true;
-            }
-
-            // Only with the gate held: then no other instance is between its scratch write and its move.
-            if (held)
-            {
-                SweepLeftScratch();
-            }
-
-            change();
-        }
-        finally
-        {
-            if (held)
-            {
-                gate.ReleaseMutex();
-            }
-        }
-    }
-
-    /// <summary>How old a scratch file has to be before it counts as left behind. A write takes milliseconds and
-    /// its retries end within half a second, so a file this old belongs to no write that is still going on.</summary>
-    internal static readonly TimeSpan ScratchLeftBehind = TimeSpan.FromMinutes(10);
-
-    /// <summary>
-    /// Delete the scratch files a write left when its process was killed between writing and moving (R5-D73).
-    /// They carry unique names, so nothing ever wrote over them, and each one stayed for good. Never somebody's
-    /// history: the history is the file the move would have replaced, and it is still there. A set-aside
-    /// history is not a scratch file and is never touched (rule 7). Housekeeping - a failure here changes
-    /// nothing about the write that follows.
-    /// </summary>
-    private void SweepLeftScratch()
-    {
-        try
-        {
-            if (!Directory.Exists(_directory))
-            {
-                return;
-            }
-
-            var leftBefore = DateTime.UtcNow - ScratchLeftBehind;
-            foreach (var scratch in Directory.EnumerateFiles(_directory, "*.tmp"))
-            {
-                var name = Path.GetFileName(scratch);
-                var ours = name.StartsWith(FileName + ".", StringComparison.OrdinalIgnoreCase)
-                           || name.StartsWith(ImportedName + ".", StringComparison.OrdinalIgnoreCase);
-                if (ours && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
-                         && File.GetLastWriteTimeUtc(scratch) < leftBefore)
-                {
-                    File.Delete(scratch);
-                }
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Left for the next write to try.
-        }
-    }
+    public void Append(SessionRecord record) => _file.UnderGate(() => AppendUnderGate(record));
 
     /// <summary>Where the last change moved a history this build cannot read, empty when it moved none.</summary>
     private string _setAside = string.Empty;
@@ -465,9 +299,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         var existing = ReadFile(out var unreadable);
         if (unreadable)
         {
-            // Set it aside under a dated name instead of writing over it (rule 7 - nothing deletes itself).
-            // The ordinary way to get here is a DOWNGRADE: a newer build wrote a schema this one does not
-            // read, and the tester came back to compare. Their log survives, they can see where it went,
+            // Set aside instead of written over (rule 7). Their log survives, they can see where it went,
             // and this session still gets recorded.
             SetAsideUnreadableFile();
             existing = [];
@@ -482,25 +314,10 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         Write(sessions);
     }
 
-    /// <summary>Rename the unreadable history out of the way, to a name that says what it is and cannot
-    /// collide with an earlier one. A move, never a copy-then-delete: on one volume it is atomic, so there
-    /// is no window in which both or neither exists.</summary>
-    private void SetAsideUnreadableFile()
-    {
-        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var target = $"{FilePath}.unreadable-{stamp}";
-        // Two sessions ending in the same second would land on one name, so the counter that already keeps
-        // scratch names apart does the same job here.
-        if (File.Exists(target))
-        {
-            target = $"{target}.{Interlocked.Increment(ref _tempCounter)}";
-        }
+    /// <summary>Move the unreadable history out of the way and remember where it went, for the panel.</summary>
+    private void SetAsideUnreadableFile() => Interlocked.Exchange(ref _setAside, _file.SetAside());
 
-        File.Move(FilePath, target);
-        Interlocked.Exchange(ref _setAside, Path.GetFullPath(target));
-    }
-
-    public void Remove(SessionRecord record) => UnderGate(() =>
+    public void Remove(SessionRecord record) => _file.UnderGate(() =>
     {
         // A history this build cannot read has nothing in it this build could have shown, so there is
         // nothing to remove - and writing the remainder would write over it.
@@ -517,7 +334,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
     /// panel can be out of step with the file - a newer build or another instance may have replaced it
     /// since it was loaded.
     /// </summary>
-    public void Clear() => UnderGate(() =>
+    public void Clear() => _file.UnderGate(() =>
     {
         _ = ReadFile(out var unreadable);
         if (unreadable)
@@ -531,60 +348,8 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
     });
 
     private void Write(IReadOnlyList<SessionRecord> sessions)
-    {
-        Directory.CreateDirectory(_directory); // no-op when it exists; throws only on a real failure
-        var file = new HistoryFile { Schema = Schema, Stability = "unstable", Sessions = sessions };
-        var json = JsonSerializer.Serialize(file, Options);
-
-        // Write to a sibling temp file, then move it into place (L-13). A crash mid-write then leaves the
-        // PREVIOUS history intact rather than a truncated file that the next Load reads as empty and the
-        // next Append overwrites - losing the whole log, not just the in-flight entry. File.Move(overwrite)
-        // is atomic on one volume, and the temp is beside the target so it always is.
-        // The scratch name carries this process's id and a counter, because a fixed one collides between
-        // two portable instances writing at once: both open the same path and one fails, losing its entry.
-        var temp = $"{FilePath}.{Environment.ProcessId}.{Interlocked.Increment(ref _tempCounter)}.tmp";
-        try
-        {
-            File.WriteAllText(temp, json);
-            MoveWithRetry(temp, FilePath);
-        }
-        catch
-        {
-            // Never leave the scratch file behind on a failed write - the caller surfaces the error.
-            try
-            {
-                File.Delete(temp);
-            }
-            catch (IOException)
-            {
-                // Nothing more to do: it is a temp file in a directory we may not be able to write.
-            }
-
-            throw;
-        }
-    }
-
-    /// <summary>Replace the history file, retrying briefly while the destination is momentarily locked.
-    /// A unique scratch name is not enough on its own: the replace itself contends, and Windows answers a
-    /// simultaneous move onto the same destination with a sharing violation. History is written once at the
-    /// end of a session, so a few short retries cover the overlap - if it still will not go, the error is
-    /// reported rather than swallowed.</summary>
-    private static void MoveWithRetry(string temp, string destination)
-    {
-        const int attempts = 6;
-        for (var i = 1; ; i++)
-        {
-            try
-            {
-                File.Move(temp, destination, overwrite: true);
-                return;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < attempts)
-            {
-                Thread.Sleep(20 * i);
-            }
-        }
-    }
+        => _file.Write(JsonSerializer.Serialize(
+            new HistoryFile { Schema = Schema, Stability = "unstable", Sessions = sessions }, Options));
 
     private sealed record HistoryFile
     {
