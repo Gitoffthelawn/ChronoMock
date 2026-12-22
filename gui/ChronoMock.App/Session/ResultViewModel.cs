@@ -266,10 +266,6 @@ public sealed class ResultViewModel : ObservableObject
         RaisePropertyChanged(nameof(LivedMs));
     }
 
-    /// <summary>How the target itself ended - after a vanish the one thing <c>ended</c> adds, because the core
-    /// says there whether it crashed (docs/08) and the status stays "did not take effect".</summary>
-    internal void FoldExit(EndedEvent ended) => TargetExitCode = ended.TargetExitCode;
-
     /// <summary>Surface the target's own exit code and any cleanup residue the core reported, rather than
     /// dropping them (rule 6): the exit code tells a self-closed app from a stopped session, and residue names
     /// what a teardown left behind (a CDP temp profile that stayed locked).</summary>
@@ -278,6 +274,10 @@ public sealed class ResultViewModel : ObservableObject
         FoldExit(ended);
         ResidueKeys = ended.ResidueKeys;
     }
+
+    /// <summary>How the target itself ended - after a vanish the one thing <c>ended</c> adds, because the core
+    /// says there whether it crashed (docs/08) and the status stays "did not take effect".</summary>
+    internal void FoldExit(EndedEvent ended) => TargetExitCode = ended.TargetExitCode;
 
     /// <summary>A failure the session loop caught: its message for the screen, and the whole exception for the
     /// diagnostics block (R5/6b, D2) - the message alone reached support with no type and no stack.</summary>

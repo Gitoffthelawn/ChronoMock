@@ -5738,7 +5738,7 @@
       {
         "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
         "from": "return SessionReport.Summary(_result, Requested, Fake.Wall, translate);",
-        "to": "return SessionReport.Summary(_result, LiveSetup, Fake.Wall, translate);"
+        "to": "return SessionReport.Summary(_result, Setup.Current, Fake.Wall, translate);"
       }
     ],
     "runner": "cs",
