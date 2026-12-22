@@ -77,10 +77,9 @@ public static class AuditStatus
 /// </summary>
 /// <remarks>
 /// A converter rather than a view model property: the rows are a presentation of lists the view model
-/// already exposes, and that class stands on its coupling ceiling (gui/CodeMetricsConfig.txt), so the fold
-/// lives beside the other row converters. A value that is not a list (the state sheet renders views
-/// without a data context, and a binding then hands over UnsetValue) counts as an empty list, so the
-/// table renders empty rather than throwing out of a binding.
+/// already exposes, so the fold lives beside the other row converters. A value that is not a list (the
+/// state sheet renders views without a data context, and a binding then hands over UnsetValue) counts as an
+/// empty list, so the table renders empty rather than throwing out of a binding.
 /// </remarks>
 public sealed class AuditRowsConverter : IMultiValueConverter
 {

@@ -9,17 +9,14 @@ namespace ChronoMock.App;
 /// One connected core process and everything the protocol asks of a client: the handshake, sending
 /// commands to a core that may already be gone, pumping events under an idle watchdog, and shutdown.
 /// <para>
-/// It exists because <see cref="SessionViewModel"/> was doing all of that itself, in among projecting
-/// state onto the panel. The split is the same one the Rust half already makes and proves - a driver
-/// that runs the session, a collector that records it, a renderer that reports it - so this is the
-/// shape of the product rather than a new idea. What the view model keeps is the part that is about
-/// the VIEW: which translation key a refusal maps to, and what each event does to the two clocks.
+/// Apart from <see cref="SessionViewModel"/> by the same split the Rust half makes: a driver that runs the
+/// session, a collector that records it, a renderer that reports it. What the view model keeps is the part
+/// that is about the VIEW: which translation key a refusal maps to, and what each event does to the two
+/// clocks.
 /// </para>
 /// <para>
-/// The concrete thing it fixed: the guard around an in-flight send existed THREE times, in
-/// <c>SendMultiplier</c>, <c>SendJump</c> and <c>SendJumpAbsolute</c>, with the same four lines of
-/// comment word for word. Code written three times gets corrected once. It lives in
-/// <see cref="SendInFlight"/> now.
+/// The guard around an in-flight send is <see cref="SendInFlight"/>, one for every command, so a correction
+/// to it reaches all of them.
 /// </para>
 /// </summary>
 internal sealed class CoreSession : IAsyncDisposable

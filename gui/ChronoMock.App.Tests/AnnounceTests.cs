@@ -174,9 +174,9 @@ public sealed class AnnounceTests
             ["calculator"] = Announced(new CalculatorView()),
         });
 
-        Assert.Equal(["Polite TargetNoteKey"], found["setup"]);
-        Assert.Equal(["Assertive InFlightErrorKey", "Polite StatusKey", "Polite VerdictLabelKey"], found["session"]);
-        Assert.Equal(["Assertive HistoryError", "Polite ShowsResultPhase"], found["result"]);
+        Assert.Equal(["Polite Setup.TargetNoteKey"], found["setup"]);
+        Assert.Equal(["Assertive InFlightErrorKey", "Polite Result.VerdictLabelKey", "Polite StatusKey"], found["session"]);
+        Assert.Equal(["Assertive History.Error", "Polite ShowsResultPhase"], found["result"]);
         Assert.Equal(["Assertive Error", "Polite ResultDate", "Polite ResultTime"], found["calculator"]);
     }
 

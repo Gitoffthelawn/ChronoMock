@@ -52,22 +52,23 @@ public class SessionReportFactsTests
         var vm = new SessionViewModel();
         vm.Apply(Heartbeat);
         var raised = new List<string?>();
-        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.Audit.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.Result.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
         vm.Apply(new HostSleptEvent { V = ProtocolJson.ProtocolVersion, SleptMs = 3_600_000, TotalSleptMs = 3_600_000 });
 
-        Assert.Contains("time.host_slept", vm.Warnings);
-        Assert.Equal(("1:00:00", true), (vm.HostSlept, vm.HasHostSlept));
-        Assert.Contains(nameof(SessionViewModel.Warnings), raised);
-        Assert.Contains(nameof(SessionViewModel.HostSlept), raised);
+        Assert.Contains("time.host_slept", vm.Audit.Warnings);
+        Assert.Equal(("1:00:00", true), (vm.Result.HostSlept, vm.Result.HasHostSlept));
+        Assert.Contains(nameof(AuditViewModel.Warnings), raised);
+        Assert.Contains(nameof(ResultViewModel.HostSlept), raised);
 
         // The machine sleeps again: the time grows, the warning stays one line.
         vm.Apply(new HostSleptEvent { V = ProtocolJson.ProtocolVersion, SleptMs = 1_800_000, TotalSleptMs = 5_400_000 });
-        Assert.Single(vm.Warnings, w => w == "time.host_slept");
+        Assert.Single(vm.Audit.Warnings, w => w == "time.host_slept");
         vm.Apply(Verdict(5_400_000, null, "time.host_slept"));
 
-        Assert.Single(vm.Warnings, w => w == "time.host_slept");
-        Assert.Equal("1:30:00", vm.HostSlept);
+        Assert.Single(vm.Audit.Warnings, w => w == "time.host_slept");
+        Assert.Equal("1:30:00", vm.Result.HostSlept);
     }
 
     /// <summary>A session the machine did not sleep through has no slept line anywhere.</summary>
@@ -78,7 +79,7 @@ public class SessionReportFactsTests
         vm.Apply(Heartbeat);
         vm.Apply(Verdict());
 
-        Assert.Equal((string.Empty, false), (vm.HostSlept, vm.HasHostSlept));
+        Assert.Equal((string.Empty, false), (vm.Result.HostSlept, vm.Result.HasHostSlept));
         Assert.DoesNotContain("report.slept", vm.BuildSummary(Key), StringComparison.Ordinal);
     }
 
@@ -111,7 +112,7 @@ public class SessionReportFactsTests
     public void The_browser_a_chromium_session_drove_is_named_under_the_application()
     {
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\app.exe");
+        vm.Setup.SetTarget(@"C:\apps\app.exe");
         vm.Apply(Verdict(0, "Chrome/152.0.7977.149"));
 
         Assert.Contains(
@@ -135,12 +136,12 @@ public class SessionReportFactsTests
         vm.Apply(Error("time.bad_multiplier", id: 12));
         vm.Apply(Verdict(60_000, "Chrome/152.0.7977.149", "time.host_slept"));
         vm.Apply(new EndedEvent { V = ProtocolJson.ProtocolVersion, Clean = true });
-        Assert.True(vm.HasHostSlept); // the last session reported all three - not vacuous
+        Assert.True(vm.Result.HasHostSlept); // the last session reported all three - not vacuous
 
         vm.BeginNewSession();
 
         var summary = vm.BuildSummary(Key);
-        Assert.False(vm.HasHostSlept);
+        Assert.False(vm.Result.HasHostSlept);
         Assert.DoesNotContain("report.errors", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("report.browser", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("report.slept", summary, StringComparison.Ordinal);

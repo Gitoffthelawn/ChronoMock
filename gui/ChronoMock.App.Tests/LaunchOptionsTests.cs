@@ -113,15 +113,15 @@ public class LaunchOptionsTests
     public void The_preview_names_the_weekday_and_the_zone()
     {
         var vm = new SessionViewModel();
-        vm.Moment.LoadCanonical("2027-12-31T23:59:50");
-        vm.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes == 0);
+        vm.Setup.Moment.LoadCanonical("2027-12-31T23:59:50");
+        vm.Setup.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes == 0);
 
-        Assert.True(vm.HasMomentPreview);
-        Assert.Contains("2027", vm.MomentPreview, StringComparison.Ordinal);
-        Assert.Contains("23:59:50", vm.MomentPreview, StringComparison.Ordinal);
+        Assert.True(vm.Setup.HasMomentPreview);
+        Assert.Contains("2027", vm.Setup.MomentPreview, StringComparison.Ordinal);
+        Assert.Contains("23:59:50", vm.Setup.MomentPreview, StringComparison.Ordinal);
         // 31 December 2027 is a Friday - the fact the ISO text does not show.
-        Assert.Contains("Friday", vm.MomentPreview, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(vm.SelectedZone.Label, vm.MomentPreview, StringComparison.Ordinal);
+        Assert.Contains("Friday", vm.Setup.MomentPreview, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(vm.Setup.SelectedZone.Label, vm.Setup.MomentPreview, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -132,24 +132,24 @@ public class LaunchOptionsTests
     public void A_moment_that_does_not_parse_has_no_preview_only_an_error()
     {
         var vm = new SessionViewModel();
-        vm.Moment.DateText = "31/12/2027"; // a locale format, deliberately rejected rather than guessed at
+        vm.Setup.Moment.DateText = "31/12/2027"; // a locale format, deliberately rejected rather than guessed at
 
-        Assert.True(vm.Moment.HasError);
-        Assert.False(vm.HasMomentPreview);
-        Assert.Equal(string.Empty, vm.MomentPreview);
+        Assert.True(vm.Setup.Moment.HasError);
+        Assert.False(vm.Setup.HasMomentPreview);
+        Assert.Equal(string.Empty, vm.Setup.MomentPreview);
     }
 
     [Fact]
     public void Changing_the_zone_rewrites_the_preview()
     {
         var vm = new SessionViewModel();
-        vm.Moment.LoadCanonical("2027-12-31T23:59:50");
+        vm.Setup.Moment.LoadCanonical("2027-12-31T23:59:50");
 
-        vm.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes == 0);
-        var atUtc = vm.MomentPreview;
-        vm.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes != 0);
+        vm.Setup.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes == 0);
+        var atUtc = vm.Setup.MomentPreview;
+        vm.Setup.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes != 0);
 
-        Assert.NotEqual(atUtc, vm.MomentPreview);
+        Assert.NotEqual(atUtc, vm.Setup.MomentPreview);
     }
 
     /// <summary>
@@ -161,14 +161,14 @@ public class LaunchOptionsTests
     public void Changing_the_zone_announces_the_preview_changed()
     {
         var vm = new SessionViewModel();
-        vm.Moment.LoadCanonical("2027-12-31T23:59:50");
-        vm.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes == 0);
+        vm.Setup.Moment.LoadCanonical("2027-12-31T23:59:50");
+        vm.Setup.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes == 0);
 
         var announced = new List<string?>();
-        vm.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
-        vm.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes != 0);
+        vm.Setup.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+        vm.Setup.SelectedZone = TimeInputs.Zones.First(z => z.BiasMinutes != 0);
 
-        Assert.Contains(nameof(SessionViewModel.MomentPreview), announced);
+        Assert.Contains(nameof(SetupViewModel.MomentPreview), announced);
     }
 
     /// <summary>The same for editing the moment itself, and for the same reason.</summary>
@@ -177,11 +177,11 @@ public class LaunchOptionsTests
     {
         var vm = new SessionViewModel();
         var announced = new List<string?>();
-        vm.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+        vm.Setup.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
 
-        vm.Moment.LoadCanonical("2030-06-15T08:00:00");
+        vm.Setup.Moment.LoadCanonical("2030-06-15T08:00:00");
 
-        Assert.Contains(nameof(SessionViewModel.MomentPreview), announced);
+        Assert.Contains(nameof(SetupViewModel.MomentPreview), announced);
     }
 
     /// <summary>The drop hint is a first-run affordance: once a target is set it would be noise.</summary>
@@ -189,11 +189,11 @@ public class LaunchOptionsTests
     public void The_drop_hint_shows_only_until_a_target_is_chosen()
     {
         var vm = new SessionViewModel();
-        Assert.True(vm.ShowsDropHint);
+        Assert.True(vm.Setup.ShowsDropHint);
 
-        vm.SetTarget(APeFile());
+        vm.Setup.SetTarget(APeFile());
 
-        Assert.False(vm.ShowsDropHint);
-        Assert.True(vm.HasTarget);
+        Assert.False(vm.Setup.ShowsDropHint);
+        Assert.True(vm.Setup.HasTarget);
     }
 }

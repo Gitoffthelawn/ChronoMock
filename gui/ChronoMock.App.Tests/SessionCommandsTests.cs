@@ -27,7 +27,7 @@ public class SessionCommandsTests
         var vm = new SessionViewModel();
         Assert.False(vm.Commands.Start.CanExecute(null)); // the shipped default moment is valid, so only the target is missing
 
-        vm.SetTarget("app.exe");
+        vm.Setup.SetTarget("app.exe");
 
         Assert.True(vm.Commands.Start.CanExecute(null));
     }
@@ -100,12 +100,12 @@ public class SessionCommandsTests
         // the next session's Starts-at, because New session keeps the form filled (ResetSession leaves Moment
         // alone). Typing a target here leaves the start moment exactly as it was.
         var vm = SessionStates.Running();
-        var startBefore = vm.Moment.Canonical;
+        var startBefore = vm.Setup.Moment.Canonical;
 
         vm.JumpMoment.DateText = "2050-06-15";
         vm.JumpMoment.TimeText = "12:00:00";
 
-        Assert.Equal(startBefore, vm.Moment.Canonical);
+        Assert.Equal(startBefore, vm.Setup.Moment.Canonical);
     }
 
     [Fact]
@@ -121,12 +121,12 @@ public class SessionCommandsTests
         // A finished session already has IsIdle true (the form unlocks so a moment can be fixed), so what
         // tells "result" from "fresh setup" is the terminal status, which is exactly what New session clears.
         var vm = SessionStates.Ended();
-        Assert.True(vm.VerdictKnown);
+        Assert.True(vm.Result.VerdictKnown);
         Assert.True(vm.Commands.NewSession.CanExecute(null)); // terminal
 
         vm.Commands.NewSession.Execute(null);
 
-        Assert.False(vm.VerdictKnown); // the result is cleared for the fresh form
+        Assert.False(vm.Result.VerdictKnown); // the result is cleared for the fresh form
         Assert.False(vm.Commands.NewSession.CanExecute(null)); // no longer terminal - back to setup
     }
 
@@ -137,7 +137,7 @@ public class SessionCommandsTests
         Assert.False(vm.Commands.Repeat.CanExecute(null));
         Assert.False(vm.Commands.Forget.CanExecute(null));
 
-        vm.SelectedRecord = Record();
+        vm.History.Selected = Record();
 
         Assert.True(vm.Commands.Repeat.CanExecute(null));
         Assert.True(vm.Commands.Forget.CanExecute(null));
@@ -151,13 +151,13 @@ public class SessionCommandsTests
         // LoadFromHistory and the phase assertion fails while the field assertions still pass.
         var vm = SessionStates.Ended();
         Assert.True(vm.ShowsResultPhase);
-        vm.SelectedRecord = Record() with { TargetPath = "ledger.exe", MomentLocal = "2040-06-15T08:30:00" };
+        vm.History.Selected = Record() with { TargetPath = "ledger.exe", MomentLocal = "2040-06-15T08:30:00" };
 
         vm.Commands.Repeat.Execute(null);
 
         Assert.True(vm.ShowsSetupPhase);
-        Assert.Equal("ledger.exe", vm.TargetPath);
-        Assert.Equal("2040-06-15T08:30:00", vm.Moment.Canonical);
+        Assert.Equal("ledger.exe", vm.Setup.TargetPath);
+        Assert.Equal("2040-06-15T08:30:00", vm.Setup.Moment.Canonical);
         Assert.False(vm.IsRunning); // filled, not started (rule 7)
     }
 
@@ -167,12 +167,12 @@ public class SessionCommandsTests
         // Leaving the result screen resets the note along with the result, so the fill has to set it AFTER
         // that - a record with a zone this version no longer offers must still say so on the setup form.
         var vm = SessionStates.Ended();
-        vm.SelectedRecord = Record() with { TzBiasMin = 999 };
+        vm.History.Selected = Record() with { TzBiasMin = 999 };
 
         vm.Commands.Repeat.Execute(null);
 
         Assert.True(vm.ShowsSetupPhase);
-        Assert.Equal("history.load_zone_missing", vm.HistoryNoteKey);
+        Assert.Equal("history.load_zone_missing", vm.History.NoteKey);
     }
 
     [Fact]
@@ -185,8 +185,8 @@ public class SessionCommandsTests
         Assert.True(vm.AdoptMoment("2040-06-15T08:30:00", 300));
 
         Assert.True(vm.ShowsSetupPhase);
-        Assert.Equal("2040-06-15T08:30:00", vm.Moment.Canonical);
-        Assert.Equal(300, vm.SelectedZone.BiasMinutes);
+        Assert.Equal("2040-06-15T08:30:00", vm.Setup.Moment.Canonical);
+        Assert.Equal(300, vm.Setup.SelectedZone.BiasMinutes);
     }
 
     [Fact]
@@ -210,12 +210,12 @@ public class SessionCommandsTests
         // is the same instant as 13:30 at the session's UTC+00:00. Reversal probe: load the text as it came
         // and the time assertion fails by five hours.
         var vm = SessionStates.Running();
-        Assert.Equal(0, vm.SelectedZone.BiasMinutes);
-        var startBefore = vm.Moment.Canonical;
+        Assert.Equal(0, vm.Setup.SelectedZone.BiasMinutes);
+        var startBefore = vm.Setup.Moment.Canonical;
 
         Assert.True(vm.AdoptMoment("2040-06-15T08:30:00", 300));
 
-        Assert.Equal(startBefore, vm.Moment.Canonical);
+        Assert.Equal(startBefore, vm.Setup.Moment.Canonical);
         Assert.Equal("2040-06-15T13:30:00", vm.JumpMoment.Canonical);
         Assert.True(vm.Commands.JumpToEntered.CanExecute(null)); // filled and ready, not jumped (rule 7)
     }
@@ -224,23 +224,23 @@ public class SessionCommandsTests
     public void Today_fills_the_moment_off_the_shipped_default()
     {
         var vm = new SessionViewModel();
-        Assert.True(vm.MomentIsDefault);
+        Assert.True(vm.Setup.MomentIsDefault);
 
         vm.Commands.Today.Execute(null);
 
-        Assert.False(vm.MomentIsDefault); // the field is no longer the shipped date
+        Assert.False(vm.Setup.MomentIsDefault); // the field is no longer the shipped date
     }
 
     [Fact]
     public void A_command_refreshes_its_gate_when_the_session_changes()
     {
         // The subscription is what keeps a button's enabled state in step with the view model. Reversal
-        // probe: drop `session.PropertyChanged += OnSessionChanged` in SessionCommands and this stays false.
+        // probe: take `session.Setup` off the parts SessionCommands listens to and this stays false.
         var vm = new SessionViewModel();
         var fired = false;
         vm.Commands.Start.CanExecuteChanged += (_, _) => fired = true;
 
-        vm.SetTarget("app.exe"); // raises PropertyChanged, which must re-query the command gates
+        vm.Setup.SetTarget("app.exe"); // raises PropertyChanged, which must re-query the command gates
 
         Assert.True(fired);
     }
@@ -284,7 +284,7 @@ public class SessionCommandsTests
 
         vm.Commands.ChooseTarget.Execute(null);
 
-        Assert.Equal("picked.exe", vm.TargetName);
+        Assert.Equal("picked.exe", vm.Setup.TargetName);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public class SessionCommandsTests
         }
 
         Assert.Equal("target.shortcut_rejected", shell.Told);
-        Assert.NotEqual(shell.Executable, vm.TargetPath);
+        Assert.NotEqual(shell.Executable, vm.Setup.TargetPath);
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public class SessionCommandsTests
 
         vm.Commands.BrowseFolder.Execute(null);
 
-        Assert.Equal("picked-folder", vm.WorkingFolder);
+        Assert.Equal("picked-folder", vm.Setup.WorkingFolder);
     }
 
     [Fact]
@@ -321,11 +321,11 @@ public class SessionCommandsTests
         // The state sheet and a bare unit test have no shell. The command must not throw, and must change
         // nothing - here the target set by the dev default stays whatever it was.
         var vm = new SessionViewModel();
-        var before = vm.TargetName;
+        var before = vm.Setup.TargetName;
 
         vm.Commands.ChooseTarget.Execute(null);
 
-        Assert.Equal(before, vm.TargetName);
+        Assert.Equal(before, vm.Setup.TargetName);
     }
 
     [Fact]
@@ -363,13 +363,13 @@ public class SessionCommandsTests
         var refused = WithShell(refusing, store);
         refused.Commands.ClearHistory.Execute(null);
         Assert.True(refusing.WasAsked); // it asked before keeping - not a silent no-op
-        Assert.True(refused.HasHistory); // asked, said no, kept
+        Assert.True(refused.History.HasRecords); // asked, said no, kept
 
         var confirming = new FakeShell { ConfirmResult = true };
         var confirmed = WithShell(confirming, store);
         confirmed.Commands.ClearHistory.Execute(null);
         Assert.True(confirming.WasAsked); // it asked before clearing
-        Assert.False(confirmed.HasHistory); // asked, said yes, cleared
+        Assert.False(confirmed.History.HasRecords); // asked, said yes, cleared
     }
 
     [Fact]

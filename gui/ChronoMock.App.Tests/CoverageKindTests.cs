@@ -10,10 +10,6 @@ namespace ChronoMock.App.Tests;
 /// must not become the parent, and its counts have no row to go in - while what it says about the
 /// session stays. Pure over the view model - no window, no core.
 /// </summary>
-/// <remarks>
-/// Its own class rather than more of <see cref="SessionViewModelTests"/>, which stands ON its coupling
-/// ceiling (gui/CodeMetricsConfig.txt).
-/// </remarks>
 public class CoverageKindTests
 {
     private static CoverageEvent Coverage(uint pid, string kind, string channel, long calls, params string[] warnings) => new()
@@ -41,14 +37,14 @@ public class CoverageKindTests
         // Then a page inside the application.
         vm.Apply(Coverage(1, CoverageEvent.UnitContext, "page Date.now", 5));
 
-        Assert.True(vm.CoverageKnown);
-        Assert.Contains("some.warning", vm.Warnings);
-        Assert.DoesNotContain(vm.Covered, ch => ch.Channel == "SomeChannel");
-        Assert.Equal(["GetSystemTimeAsFileTime", "page Date.now"], vm.Covered.Select(ch => ch.Channel).ToArray());
+        Assert.True(vm.Audit.CoverageKnown);
+        Assert.Contains("some.warning", vm.Audit.Warnings);
+        Assert.DoesNotContain(vm.Audit.Covered, ch => ch.Channel == "SomeChannel");
+        Assert.Equal(["GetSystemTimeAsFileTime", "page Date.now"], vm.Audit.Covered.Select(ch => ch.Channel).ToArray());
 
         // The parent's later snapshot replaces the parent's rows and keeps the page's - and the
         // unknown unit still has no say in either.
         vm.Apply(Coverage(4242, CoverageEvent.UnitProcess, "GetSystemTimeAsFileTime", 40));
-        Assert.Equal([40L, 5L], vm.Covered.Select(ch => ch.Calls).ToArray());
+        Assert.Equal([40L, 5L], vm.Audit.Covered.Select(ch => ch.Calls).ToArray());
     }
 }

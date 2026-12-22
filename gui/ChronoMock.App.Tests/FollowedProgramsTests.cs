@@ -46,8 +46,8 @@ public class FollowedProgramsTests
             new FollowedProcess { Pid = uint.MaxValue, Image = string.Empty },
         ]);
 
-        Assert.True(vm.HasFollowed);
-        Assert.Equal(["app.exe (pid 5150)", "pid 5151", "pid 4294967295"], vm.FollowedRows);
+        Assert.True(vm.Result.HasFollowed);
+        Assert.Equal(["app.exe (pid 5150)", "pid 5151", "pid 4294967295"], vm.Result.FollowedRows);
     }
 
     /// <summary>The summary names them where the CLI report does: under the line that says the application
@@ -71,8 +71,8 @@ public class FollowedProgramsTests
     {
         var vm = SessionStates.Ended();
 
-        Assert.False(vm.HasFollowed);
-        Assert.Empty(vm.FollowedRows);
+        Assert.False(vm.Result.HasFollowed);
+        Assert.Empty(vm.Result.FollowedRows);
         Assert.DoesNotContain("report.followed", vm.BuildSummary(Key), StringComparison.Ordinal);
     }
 
@@ -86,7 +86,7 @@ public class FollowedProgramsTests
         vm.BeginNewSession();
 
         Assert.Equal(SessionStatusKind.Idle, vm.StatusKind);
-        Assert.False(vm.HasFollowed);
-        Assert.Empty(vm.FollowedRows);
+        Assert.False(vm.Result.HasFollowed);
+        Assert.Empty(vm.Result.FollowedRows);
     }
 }

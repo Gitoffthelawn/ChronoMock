@@ -54,7 +54,7 @@
       <ControlTemplate x:Key="HistorySummary">
         <Border x:Name="HistoryChip" Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}">
           <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap">
-            <Run Text="{DynamicResource result.chip_history}" /><Run Text=" " /><Run Text="{Binding History.Count, Mode=OneWay}" />
+            <Run Text="{DynamicResource result.chip_history}" /><Run Text=" " /><Run Text="{Binding History.Records.Count, Mode=OneWay}" />
           </TextBlock>
         </Border>
       </ControlTemplate>
@@ -101,13 +101,13 @@
 
         <!-- Which application this is, first, for the reason the session phase gives: somebody who comes
              back to the window later has nothing else to tell them which session this was. -->
-        <WrapPanel Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}">
+        <WrapPanel Visibility="{Binding Setup.HasTarget, Converter={StaticResource BoolToVis}}">
           <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                      VerticalAlignment="Center"
                      Text="{DynamicResource session.application_label}" />
           <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
                      TextTrimming="CharacterEllipsis"
-                     Text="{Binding TargetName}" />
+                     Text="{Binding Setup.TargetName}" />
         </WrapPanel>
 
         <!--
@@ -122,9 +122,9 @@
             <!-- Announced to a screen reader on entering the phase (R5-U1), keyed to the flag that marks the
                  entry and not to the verdict: two sessions in a row that both work read the same. -->
             <TextBlock x:Name="ResultHeadline" Style="{StaticResource PartVerdictHeadline}"
-                       Foreground="{Binding ResultKind, Converter={StaticResource VerdictBrush}}"
+                       Foreground="{Binding Result.Kind, Converter={StaticResource VerdictBrush}}"
                        controls:Announce.Polite="{Binding ShowsResultPhase}">
-              <Run Text="{Binding ResultKind, Converter={StaticResource VerdictGlyph}, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding ResultHeadlineKey, Converter={StaticResource KeyToText}, Mode=OneWay}" />
+              <Run Text="{Binding Result.Kind, Converter={StaticResource VerdictGlyph}, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Result.HeadlineKey, Converter={StaticResource KeyToText}, Mode=OneWay}" />
             </TextBlock>
 
             <!-- The core's reason, for EVERY verdict - "Works" on its own tells a first run nothing about
@@ -132,27 +132,27 @@
                  has. -->
             <TextBlock x:Name="ResultReason" Style="{StaticResource PartLabel}" TextWrapping="Wrap"
                        Margin="{StaticResource StackGapSm}"
-                       Text="{Binding VerdictReasonKey, Converter={StaticResource KeyToText}}"
-                       Visibility="{Binding ResultHasReason, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Result.VerdictReasonKey, Converter={StaticResource KeyToText}}"
+                       Visibility="{Binding Result.HasReason, Converter={StaticResource BoolToVis}}" />
             <!-- What undoes a works headline as evidence (R5-D3): a Go program, whose wall clock no hook
                  reaches, or an application that read none of the clocks the session replaces. The copied
                  summary leads with the unreliable banner for it, and this screen kept both sentences folded
                  in the audit under a green "Works". They are those warnings, so they take the audit's own
                  callout rows, right under the reason they qualify. The verdict stays, as in the CLI. -->
             <controls:TextNamedItems x:Name="ResultCaveats"
-                                     ItemsSource="{Binding ResultEvidenceCaveats}"
+                                     ItemsSource="{Binding Result.EvidenceCaveats}"
                                      ItemTemplate="{StaticResource CalloutRow}"
-                                     Visibility="{Binding ResultHasEvidenceCaveats, Converter={StaticResource BoolToVis}}" />
+                                     Visibility="{Binding Result.HasEvidenceCaveats, Converter={StaticResource BoolToVis}}" />
             <TextBlock x:Name="ResultMeaning" Style="{StaticResource PartNote}"
                        Margin="{StaticResource StackGapSm}"
-                       Text="{Binding VerdictMeaningKey, Converter={StaticResource KeyToText}}"
-                       Visibility="{Binding ResultHasMeaning, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Result.VerdictMeaningKey, Converter={StaticResource KeyToText}}"
+                       Visibility="{Binding Result.HasMeaning, Converter={StaticResource BoolToVis}}" />
             <!-- In place of the reason when the core stopped before it closed the session (R4-W3): the verdict
                  it gave at the start is not the session's, so the headline is not a verdict and this says why. -->
             <TextBlock x:Name="CutShortNote" Style="{StaticResource PartLabel}" TextWrapping="Wrap"
                        Margin="{StaticResource StackGapSm}"
                        Text="{DynamicResource result.cut_short}"
-                       Visibility="{Binding IsCutShort, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Result.IsCutShort, Converter={StaticResource BoolToVis}}" />
 
             <!--
               HOW IT ENDED. The status sentence, and under it the two facts from the end that a status
@@ -165,7 +165,7 @@
             <TextBlock x:Name="ResultStatus" Style="{StaticResource PartLabel}" TextWrapping="Wrap"
                        Margin="{StaticResource StackGapLg}"
                        Text="{Binding StatusKey, Converter={StaticResource KeyToText}}"
-                       Visibility="{Binding ResultHasEnding, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Result.HasEnding, Converter={StaticResource BoolToVis}}" />
             <!-- What a refusal could not end (R4-S5), right under the status that says the application was
                  ended - that line alone would hide processes still running on the real clock. Data rows, so
                  the fact list, as for the programs a session went on for. -->
@@ -174,49 +174,49 @@
             <TextBlock x:Name="RefusalIncompleteNote" Style="{StaticResource PartLabel}" TextWrapping="Wrap"
                        Margin="{StaticResource StackGapSm}"
                        Text="{DynamicResource result.refusal_incomplete}"
-                       Visibility="{Binding RefusalIncomplete, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Result.RefusalIncomplete, Converter={StaticResource BoolToVis}}" />
             <controls:TextNamedList x:Name="LeftRunningList" Style="{StaticResource PartFactList}"
                                     Header="{DynamicResource result.left_running}"
-                                    ItemsSource="{Binding LeftRunningRows}"
-                                    Visibility="{Binding HasLeftRunning, Converter={StaticResource BoolToVis}}" />
+                                    ItemsSource="{Binding Result.LeftRunningRows}"
+                                    Visibility="{Binding Result.HasLeftRunning, Converter={StaticResource BoolToVis}}" />
             <TextBlock x:Name="VanishDetail" Style="{StaticResource PartLabel}" TextWrapping="Wrap"
                        Margin="{StaticResource StackGapLg}"
-                       Visibility="{Binding HasVanishReason, Converter={StaticResource BoolToVis}}">
-              <Run Text="{DynamicResource result.lived_before}" /><Run Text="{Binding LivedMs, StringFormat=' {0} ms ', Mode=OneWay}" /><Run Text="{DynamicResource result.lived_after}" />
+                       Visibility="{Binding Result.HasVanishReason, Converter={StaticResource BoolToVis}}">
+              <Run Text="{DynamicResource result.lived_before}" /><Run Text="{Binding Result.LivedMs, StringFormat=' {0} ms ', Mode=OneWay}" /><Run Text="{DynamicResource result.lived_after}" />
             </TextBlock>
             <TextBlock x:Name="VanishReason" Style="{StaticResource PartNote}"
                        Margin="{StaticResource StackGapSm}"
-                       Text="{Binding VanishReasonKey, Converter={StaticResource KeyToText}}"
-                       Visibility="{Binding HasVanishReason, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Result.VanishReasonKey, Converter={StaticResource KeyToText}}"
+                       Visibility="{Binding Result.HasVanishReason, Converter={StaticResource BoolToVis}}" />
             <TextBlock x:Name="ExitCode" Style="{StaticResource PartNote}"
                        Margin="{StaticResource StackGapSm}"
-                       Visibility="{Binding HasTargetExit, Converter={StaticResource BoolToVis}}">
-              <Run Text="{DynamicResource result.exit_code}" /><Run Text="{Binding TargetExitText, StringFormat=' {0}.', Mode=OneWay}" />
+                       Visibility="{Binding Result.HasTargetExit, Converter={StaticResource BoolToVis}}">
+              <Run Text="{DynamicResource result.exit_code}" /><Run Text="{Binding Result.TargetExitText, StringFormat=' {0}.', Mode=OneWay}" />
             </TextBlock>
             <!-- What the session went on for after the application closed (ADR-16), right under the line
                  that says it closed: for a launcher that line alone reads as the end of the session, and the
                  warning that explains it sits folded in the audit below. Data rows, so the fact list. -->
             <controls:TextNamedList x:Name="FollowedList" Style="{StaticResource PartFactList}"
                                     Header="{DynamicResource result.followed}"
-                                    ItemsSource="{Binding FollowedRows}"
-                                    Visibility="{Binding HasFollowed, Converter={StaticResource BoolToVis}}" />
+                                    ItemsSource="{Binding Result.FollowedRows}"
+                                    Visibility="{Binding Result.HasFollowed, Converter={StaticResource BoolToVis}}" />
             <!-- The copies the application most likely passed its work to (ADR-4): they run on the real clock
                  and are why the verdict is not Works, so they stand here, beside what happened to the
                  application, not only in the folded audit. The same fact list as the programs above. -->
             <controls:TextNamedList x:Name="CopiesOutsideList" Style="{StaticResource PartFactList}"
                                     Header="{DynamicResource result.copies_outside}"
-                                    ItemsSource="{Binding CopiesOutsideRows}"
-                                    Visibility="{Binding HasCopiesOutside, Converter={StaticResource BoolToVis}}" />
+                                    ItemsSource="{Binding Result.CopiesOutsideRows}"
+                                    Visibility="{Binding Result.HasCopiesOutside, Converter={StaticResource BoolToVis}}" />
             <!-- The raw failure detail, verbatim, so a failure is never silent - in the error ink, at the size
                  of prose, because it is a sentence somebody has to act on. -->
             <TextBlock x:Name="LastErrorNote" Style="{StaticResource PartErrorNote}"
                        Margin="{StaticResource StackGapSm}"
-                       Text="{Binding LastError}"
-                       Visibility="{Binding HasLastError, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Result.LastError}"
+                       Visibility="{Binding Result.HasLastError, Converter={StaticResource BoolToVis}}" />
             <controls:TextNamedList Style="{StaticResource PartNoteList}"
                                     Header="{DynamicResource report.cleanup}"
-                                    ItemsSource="{Binding ResidueKeys}"
-                                    Visibility="{Binding HasResidue, Converter={StaticResource BoolToVis}}" />
+                                    ItemsSource="{Binding Result.ResidueKeys}"
+                                    Visibility="{Binding Result.HasResidue, Converter={StaticResource BoolToVis}}" />
 
             <!--
               THE ACTIONS ON THE ANSWER. Copy the paste-ready summary, and for a session that did not cleanly
@@ -236,14 +236,14 @@
                                    Command="{Binding Commands.CopyDiagnostics}"
                                    Outcome="{Binding Commands.DiagnosticsCopy}"
                                    Margin="{StaticResource ControlRowGap}"
-                                   Visibility="{Binding HasDiagnostics, Converter={StaticResource BoolToVis}}" />
+                                   Visibility="{Binding Result.HasDiagnostics, Converter={StaticResource BoolToVis}}" />
             </WrapPanel>
             <!-- Where the diagnostics log was written, so the reader knows which file to attach. Only when a
                  file was actually saved - on a read-only medium the button above is the path. -->
             <TextBlock x:Name="DiagnosticsSaved" Style="{StaticResource PartCaption}"
                        Margin="{StaticResource StackGapSm}"
-                       Visibility="{Binding HasDiagnosticsSaved, Converter={StaticResource BoolToVis}}">
-              <Run Text="{DynamicResource diagnostics.saved}" /><Run Text="{Binding DiagnosticsSavedPath, StringFormat=' {0}', Mode=OneWay}" />
+                       Visibility="{Binding Result.HasDiagnosticsSaved, Converter={StaticResource BoolToVis}}">
+              <Run Text="{DynamicResource diagnostics.saved}" /><Run Text="{Binding Result.DiagnosticsSavedPath, StringFormat=' {0}', Mode=OneWay}" />
             </TextBlock>
           </StackPanel>
         </Border>
@@ -264,7 +264,7 @@
         -->
         <Border x:Name="FactsCard" Style="{StaticResource PartCard}" Margin="{StaticResource StackGapXl}"
                 Grid.IsSharedSizeScope="True"
-                Visibility="{Binding HasTiming, Converter={StaticResource BoolToVis}}">
+                Visibility="{Binding Result.HasTiming, Converter={StaticResource BoolToVis}}">
           <StackPanel>
             <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource result.section_facts}" />
 
@@ -308,19 +308,19 @@
             <!-- How long the machine slept (R5-D71), only when it did: the session clock stood still for that
                  long, as during a pause (docs/01 section 3.0a). -->
             <HeaderedContentControl Style="{StaticResource PartFormRow}"
-                                    Visibility="{Binding HasHostSlept, Converter={StaticResource BoolToVis}}">
+                                    Visibility="{Binding Result.HasHostSlept, Converter={StaticResource BoolToVis}}">
               <HeaderedContentControl.Header>
                 <TextBlock Style="{StaticResource PartNote}" Text="{DynamicResource result.fact_slept}" />
               </HeaderedContentControl.Header>
               <TextBlock x:Name="FactSlept" Style="{StaticResource PartLabelMono}"
-                         Text="{Binding HostSlept}" />
+                         Text="{Binding Result.HostSlept}" />
             </HeaderedContentControl>
           </StackPanel>
         </Border>
 
         <!-- THE AUDIT, the same component the session phase shows, in whichever of its states applies: a
              session that ended before any report says so, one that reported folds it with its counts. -->
-        <views:AuditSectionView />
+        <views:AuditSectionView DataContext="{Binding Audit}" />
 
         <!--
           THE HISTORY, folded, and absent until there is a recorded session. Every past session, newest
@@ -330,8 +330,8 @@
         -->
         <Expander x:Name="HistorySection" Style="{StaticResource PartSection}"
                   Margin="{StaticResource StackGapXl}"
-                  app:SectionBehavior.OpenWhen="{Binding HasHistoryError}"
-                  Visibility="{Binding ShowsHistorySection, Converter={StaticResource BoolToVis}}">
+                  app:SectionBehavior.OpenWhen="{Binding History.HasError}"
+                  Visibility="{Binding History.ShowsSection, Converter={StaticResource BoolToVis}}">
           <Expander.Header>
             <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource result.section_history}" />
           </Expander.Header>
@@ -345,27 +345,27 @@
                  (above) and cuts in for a screen reader - it is a failure, and behind the fold it was
                  seen by nobody (found in review on #136). -->
             <TextBlock x:Name="HistoryError" Style="{StaticResource PartErrorNote}"
-                       controls:Announce.Assertive="{Binding HistoryError}"
-                       Visibility="{Binding HasHistoryError, Converter={StaticResource BoolToVis}}">
-              <Run Text="{DynamicResource history.save_failed}" /><Run Text="{Binding HistoryError, StringFormat=' {0}', Mode=OneWay}" />
+                       controls:Announce.Assertive="{Binding History.Error}"
+                       Visibility="{Binding History.HasError, Converter={StaticResource BoolToVis}}">
+              <Run Text="{DynamicResource history.save_failed}" /><Run Text="{Binding History.Error, StringFormat=' {0}', Mode=OneWay}" />
             </TextBlock>
             <TextBlock x:Name="HistoryNote" Style="{StaticResource PartNote}"
-                       Text="{Binding HistoryNoteKey, Converter={StaticResource KeyToText}}"
-                       Visibility="{Binding HasHistoryNote, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding History.NoteKey, Converter={StaticResource KeyToText}}"
+                       Visibility="{Binding History.HasNote, Converter={StaticResource BoolToVis}}" />
             <!-- A history this version cannot read, moved aside by this session's record or by a clear, and
                  kept (R5-D73): where it went, so a list that starts again with one row, or with none, does not
                  read as sessions lost. -->
             <TextBlock x:Name="HistorySetAside" Style="{StaticResource PartNote}"
-                       Visibility="{Binding HasHistorySetAside, Converter={StaticResource BoolToVis}}">
-              <Run Text="{DynamicResource history.set_aside}" /><Run Text="{Binding HistorySetAside, StringFormat=' {0}', Mode=OneWay}" />
+                       Visibility="{Binding History.HasSetAside, Converter={StaticResource BoolToVis}}">
+              <Run Text="{DynamicResource history.set_aside}" /><Run Text="{Binding History.SetAside, StringFormat=' {0}', Mode=OneWay}" />
             </TextBlock>
 
             <!-- The rows and what acts on them, only while there are rows: a section kept for the note alone
                  holds no empty well and no buttons with nothing to act on. -->
-            <StackPanel x:Name="HistoryRows" Visibility="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
+            <StackPanel x:Name="HistoryRows" Visibility="{Binding History.HasRecords, Converter={StaticResource BoolToVis}}">
               <controls:TextNamedListBox x:Name="HistoryList"
-                                         ItemsSource="{Binding History}"
-                                         SelectedItem="{Binding SelectedRecord}"
+                                         ItemsSource="{Binding History.Records}"
+                                         SelectedItem="{Binding History.Selected}"
                                          ItemTemplate="{StaticResource HistoryRow}" />
 
               <TextBlock x:Name="HistoryHint" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"

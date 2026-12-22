@@ -27,8 +27,8 @@ public class RefusalLeftRunningTests
 
         Assert.Equal(SessionStatusKind.Refused, vm.StatusKind);
         Assert.Equal("status.refused", vm.StatusKey);
-        Assert.True(vm.HasLeftRunning);
-        Assert.Equal(["helper.exe (pid 5150)", "pid 5151"], vm.LeftRunningRows);
+        Assert.True(vm.Result.HasLeftRunning);
+        Assert.Equal(["helper.exe (pid 5150)", "pid 5151"], vm.Result.LeftRunningRows);
     }
 
     /// <summary>The summary names them where the CLI report does: under the verdict they follow from, before the
@@ -56,9 +56,9 @@ public class RefusalLeftRunningTests
         var vm = PhaseStates.ResultRefused();
 
         Assert.Equal(SessionStatusKind.Refused, vm.StatusKind);
-        Assert.False(vm.HasLeftRunning);
-        Assert.Empty(vm.LeftRunningRows);
-        Assert.False(vm.RefusalIncomplete);
+        Assert.False(vm.Result.HasLeftRunning);
+        Assert.Empty(vm.Result.LeftRunningRows);
+        Assert.False(vm.Result.RefusalIncomplete);
         var summary = vm.BuildSummary(Key);
         Assert.DoesNotContain("report.left_running", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("result.refusal_incomplete", summary, StringComparison.Ordinal);
@@ -72,7 +72,7 @@ public class RefusalLeftRunningTests
         var vm = PhaseStates.ResultRefusedIncomplete();
         var summary = vm.BuildSummary(Key);
 
-        Assert.True(vm.RefusalIncomplete);
+        Assert.True(vm.Result.RefusalIncomplete);
         var verdict = summary.IndexOf("report.verdict", StringComparison.Ordinal);
         var caveat = summary.IndexOf("  result.refusal_incomplete\n", StringComparison.Ordinal);
         var header = summary.IndexOf("  report.left_running (1):\n", StringComparison.Ordinal);
@@ -87,7 +87,7 @@ public class RefusalLeftRunningTests
 
         vm.BeginNewSession();
 
-        Assert.False(vm.RefusalIncomplete);
+        Assert.False(vm.Result.RefusalIncomplete);
     }
 
     /// <summary>The next session starts without the last refusal's list - a list that outlived its session would
@@ -100,8 +100,8 @@ public class RefusalLeftRunningTests
         vm.BeginNewSession();
 
         Assert.Equal(SessionStatusKind.Idle, vm.StatusKind);
-        Assert.False(vm.HasLeftRunning);
-        Assert.Empty(vm.LeftRunningRows);
+        Assert.False(vm.Result.HasLeftRunning);
+        Assert.Empty(vm.Result.LeftRunningRows);
     }
 
     /// <summary>The fields as the core writes them reach the event, and a verdict without them - every verdict

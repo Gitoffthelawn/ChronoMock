@@ -5,8 +5,8 @@ namespace ChronoMock.App.Tests;
 
 /// <summary>
 /// The layout instrument's own checks for the edges that cut content: which axis a scroll viewer scrolls,
-/// and a control cut in part (PR A finding (a)). Apart from <see cref="LayoutGuardTests"/>, which sits at
-/// the class coupling ceiling - these build their trees from controls that class has no other use for.
+/// and a control cut in part (PR A finding (a)). Apart from <see cref="LayoutGuardTests"/>, because these
+/// build their trees from controls that class has no other use for.
 /// </summary>
 public class ClipRuleTests
 {

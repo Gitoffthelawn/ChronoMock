@@ -18,6 +18,9 @@ public sealed record ZoneOption(int BiasMinutes, string Label, string HintKey, b
 /// <summary>A time-mode option: real speed, frozen, or an xN multiplier, named by a translation key.</summary>
 public sealed record ModeOption(string LabelKey, string Mode, long? Multiplier)
 {
+    /// <summary>The multiplier this mode means to a running session: frozen is 0, flowing is 1.</summary>
+    internal long Rate => Mode switch { "frozen" => 0, "flow" => 1, _ => Multiplier ?? 1 };
+
     public string DisplayText => TranslationKeyConverter.Resolve(LabelKey);
 }
 
@@ -91,9 +94,8 @@ public static class TimeInputs
     /// shape that has to be a list. Adding a sixth rate today means editing markup in two places.
     ///
     /// It reuses <see cref="ModeOption"/> rather than introducing a rate type of its own: the members are
-    /// the same three, and the session view model already carries that type, so a new one would buy
-    /// nothing and cost a step of coupling on a class that has none to spare
-    /// (gui/CodeMetricsConfig.txt). Freeze is a rate of zero, which is what the core is told.
+    /// the same three, so a new one would buy nothing. Freeze is a rate of zero, which is what the core is
+    /// told.
     /// </remarks>
     public static IReadOnlyList<ModeOption> SessionSpeeds { get; } =
     [

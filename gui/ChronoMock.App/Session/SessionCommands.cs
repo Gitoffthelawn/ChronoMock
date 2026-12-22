@@ -19,7 +19,7 @@ namespace ChronoMock.App;
 /// bar, which is shell chrome the phases never show.
 /// </para>
 /// <para>
-/// Every command's gate is read again whenever the view model raises PropertyChanged, and the command is
+/// Every command's gate is read again whenever a view model it reads raises PropertyChanged, and the command is
 /// told only when its gate gave a different answer (R5-WY4). This said "cheap and rare" and re-raised all
 /// nineteen on every change, which was neither: a heartbeat raises fifteen properties, and the 256 coverage
 /// reports of a large family raised 59 356 CanExecuteChanged, every one a re-query by the button bound to it.
@@ -54,44 +54,44 @@ public sealed class SessionCommands
     internal SessionCommands(SessionViewModel session)
     {
         DiagnosticsCopy = SummaryCopy.Sibling();
-        Targets = new TargetIntake(session);
+        Targets = new TargetIntake(session.Setup);
 
         // One reading of each gate, shared by the command that asks it and the watch that tells the command
         // when its answer changed - so the two can never disagree about what the gate is.
-        Func<bool> canStart = () => session.CanStart;
+        Func<bool> canStart = () => session.Setup.CanStart;
         Func<bool> running = () => session.IsRunning;
         Func<bool> canEditTime = () => session.CanEditTime;
         Func<bool> idle = () => session.IsIdle;
-        Func<bool> hasRecord = () => session.HasSelectedRecord;
+        Func<bool> hasRecord = () => session.History.HasSelected;
         Func<bool> canJumpToEntered = () => session.IsRunning && session.JumpMoment.IsValid;
         Func<bool> canBeginNewSession = () => session.CanBeginNewSession;
         Func<bool> canCopySummary = () => session.CanCopySummary;
-        Func<bool> hasDiagnostics = () => session.HasDiagnostics;
-        Func<bool> hasHistory = () => session.HasHistory;
+        Func<bool> hasDiagnostics = () => session.Result.HasDiagnostics;
+        Func<bool> hasHistory = () => session.History.HasRecords;
 
         _start = new AsyncRelayCommand(session.StartAsync, canStart);
         _stop = new RelayCommand(session.RequestStop, running);
         _speed = new RelayCommand<long>(session.SendMultiplier, _ => running());
         _jump = new RelayCommand<string>(session.SendJump, _ => running());
         _setCustomSpeed = new RelayCommand<string>(session.SetCustomSpeed, _ => running());
-        _relativeApply = new AsyncRelayCommand(session.Relative.ApplyAsync, canEditTime);
+        _relativeApply = new AsyncRelayCommand(session.Setup.Relative.ApplyAsync, canEditTime);
 
         // Re-check which recent targets still exist on disk as the list opens, so a wiped build output is
         // marked rather than silently offered (rule 6). Runs off the UI thread inside the view model - a dead
         // network path would otherwise freeze the window for as long as the share takes to fail. Idle only:
         // the list is start-only, and the box is disabled once a session is under way.
-        _refreshRecentTargets = new AsyncRelayCommand(session.RefreshRecentTargetsAsync, idle);
+        _refreshRecentTargets = new AsyncRelayCommand(session.Setup.RefreshRecentTargetsAsync, idle);
 
         // Today and Now fill the At field in the SESSION zone (rule 2), never the OS clock - the selected
         // zone's bias is passed so the moment control stays zone-agnostic. Editable idle or while running.
         _today = new RelayCommand(
-            () => session.Moment.SetToday(session.SelectedZone.BiasMinutes), canEditTime);
+            () => session.Setup.Moment.SetToday(session.Setup.SelectedZone.BiasMinutes), canEditTime);
         _now = new RelayCommand(
-            () => session.Moment.SetNow(session.SelectedZone.BiasMinutes), canEditTime);
+            () => session.Setup.Moment.SetNow(session.Setup.SelectedZone.BiasMinutes), canEditTime);
 
         // Enter in the scenario filter picks the first hit - the keyboard's version of clicking the top row.
         // Editable-only like the moment fillers above, since choosing a scenario is what fills the At field.
-        _chooseFirstScenario = new RelayCommand(session.ChooseFirstScenario, canEditTime);
+        _chooseFirstScenario = new RelayCommand(session.Setup.ChooseFirstScenario, canEditTime);
 
         // Jump the running clock to the moment typed in the session's own field. Live only, and only once
         // that field holds a valid moment - a jump to a malformed date is a no-op the button refuses rather
@@ -99,19 +99,19 @@ public sealed class SessionCommands
         // travel through the view model's, so the gates are read from the field's changes too (below).
         _jumpToEntered = new RelayCommand(session.JumpToEnteredMoment, canJumpToEntered);
 
-        // Repeat and Forget act on the row chosen in the history well (the list sets SelectedRecord), so both
+        // Repeat and Forget act on the row chosen in the history well (the list sets HistoryViewModel.Selected), so both
         // are enabled only with a chosen row. Repeat fills the setup form and starts nothing (rule 7).
         _repeat = new RelayCommand(
             () =>
             {
-                if (session.SelectedRecord is { } record)
+                if (session.History.Selected is { } record)
                 {
                     session.LoadFromHistory(record);
                 }
             },
             hasRecord);
         _forget = new AsyncRelayCommand(
-            () => session.SelectedRecord is { } record ? session.RemoveFromHistoryAsync(record) : Task.CompletedTask,
+            () => session.History.Selected is { } record ? session.History.RemoveAsync(record) : Task.CompletedTask,
             hasRecord);
 
         // New session returns a finished result to a fresh setup form (the result phase's one step forward),
@@ -121,13 +121,13 @@ public sealed class SessionCommands
         // Window-dependent actions. CanExecute follows the data gate alone - the shell is checked in Execute,
         // so a shell-less render draws them exactly as the shipped panel would and a shell-less Execute is a
         // no-op rather than a crash. They read _shell late, so AttachShell before the first click is enough.
-        _chooseTarget = new AsyncRelayCommand(() => ChooseTargetAsync(session), idle);
+        _chooseTarget = new AsyncRelayCommand(() => ChooseTargetAsync(session.Setup), idle);
         _browseFolder = new RelayCommand(
             () =>
             {
-                if (_shell?.PickFolder(session.WorkingFolder) is { } folder)
+                if (_shell?.PickFolder(session.Setup.WorkingFolder) is { } folder)
                 {
-                    session.WorkingFolder = folder;
+                    session.Setup.WorkingFolder = folder;
                 }
             },
             idle);
@@ -145,7 +145,7 @@ public sealed class SessionCommands
             {
                 if (_shell is not null)
                 {
-                    DiagnosticsCopy.Report(_shell.CopyToClipboard(session.DiagnosticsText));
+                    DiagnosticsCopy.Report(_shell.CopyToClipboard(session.Result.DiagnosticsText));
                 }
             },
             hasDiagnostics);
@@ -156,7 +156,7 @@ public sealed class SessionCommands
                 // after what it does (zasady/13 section 11).
                 return _shell is not null
                        && _shell.Confirm("history.clear_confirm", "history.clear_undone", "history.clear_title")
-                    ? session.ClearHistoryAsync()
+                    ? session.History.ClearAsync()
                     : Task.CompletedTask;
             },
             hasHistory);
@@ -181,8 +181,11 @@ public sealed class SessionCommands
         Watch(hasDiagnostics, _copyDiagnostics.RaiseCanExecuteChanged);
         Watch(hasHistory, _clearHistory.RaiseCanExecuteChanged);
 
-        session.PropertyChanged += (_, _) => CheckGates();
-        session.JumpMoment.PropertyChanged += (_, _) => CheckGates();
+        // Every part whose state a gate reads. The audit has no action, so it is not one of them.
+        foreach (var part in (ObservableObject[])[session, session.Setup, session.Result, session.History, session.JumpMoment])
+        {
+            part.PropertyChanged += (_, _) => CheckGates();
+        }
     }
 
     /// <summary>Give the commands a window to open pickers and dialogs against. Called once by the window that
@@ -246,7 +249,7 @@ public sealed class SessionCommands
     // A program the dialog has already found is taken as it was. A shortcut is read off the window's thread
     // for the program, arguments and folder it starts (R5-D80), and one that leads to no program says so, as
     // a dropped one does. Out of the constructor, whose every lambda counts against its complexity ceiling.
-    private async Task ChooseTargetAsync(SessionViewModel session)
+    private async Task ChooseTargetAsync(SetupViewModel setup)
     {
         if (_shell?.PickExecutable() is not { } path)
         {
@@ -255,7 +258,7 @@ public sealed class SessionCommands
 
         if (!TargetIntake.IsShortcut(path))
         {
-            session.SetTarget(path);
+            setup.SetTarget(path);
             return;
         }
 

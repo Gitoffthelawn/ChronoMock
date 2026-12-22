@@ -7,11 +7,6 @@ namespace ChronoMock.App.Tests;
 /// What the model keeps of the engines the session reached, and what the copied summary says about them.
 /// Pure over the view model - no window, no core.
 /// </summary>
-/// <remarks>
-/// Its own class rather than more of <see cref="SessionViewModelTests"/>, which stands one below its
-/// coupling ceiling (gui/CodeMetricsConfig.txt) - the engine record is a type, and one more type in that
-/// class reddens the metrics gate. Same reason <see cref="FamilyVerdictTests"/> exists.
-/// </remarks>
 public class ReachedEngineTests
 {
     /// <summary>The identity translator, with the one template that has holes given real text - a hole
@@ -43,16 +38,16 @@ public class ReachedEngineTests
     public void The_engines_claim_pages_only_when_the_session_put_some_on_its_clock()
     {
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
 
         vm.Apply(Verdict([Engine(4300, 61868)], contexts: 0));
-        Assert.False(vm.EnginePagesReached);
-        Assert.Equal("audit.engines_note_none", vm.EnginesNoteKey);
+        Assert.False(vm.Audit.EnginePagesReached);
+        Assert.Equal("audit.engines_note_none", vm.Audit.EnginesNoteKey);
         Assert.Contains("report.engines_reached_none:\n", vm.BuildSummary(T), StringComparison.Ordinal);
 
         vm.Apply(Verdict([Engine(4300, 61868)], contexts: 3));
-        Assert.True(vm.EnginePagesReached);
-        Assert.Equal("audit.engines_note", vm.EnginesNoteKey);
+        Assert.True(vm.Audit.EnginePagesReached);
+        Assert.Equal("audit.engines_note", vm.Audit.EnginesNoteKey);
         var summary = vm.BuildSummary(T);
         Assert.Contains("report.engines_reached:\n", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("report.engines_reached_none", summary, StringComparison.Ordinal);
@@ -60,10 +55,10 @@ public class ReachedEngineTests
         // A finished session, as in the test above, since only one can be followed by a new one.
         var ended = SessionStates.Ended();
         ended.Apply(Verdict([Engine(4300, 61868)], contexts: 3));
-        Assert.True(ended.EnginePagesReached);
+        Assert.True(ended.Audit.EnginePagesReached);
         ended.BeginNewSession();
-        Assert.False(ended.EnginePagesReached);
-        Assert.Equal("audit.engines_note_none", ended.EnginesNoteKey);
+        Assert.False(ended.Audit.EnginePagesReached);
+        Assert.Equal("audit.engines_note_none", ended.Audit.EnginesNoteKey);
     }
 
     private static ReachedEngine Engine(uint pid, int port, string browser = "Engine/153.0")
@@ -78,8 +73,8 @@ public class ReachedEngineTests
 
         vm.Apply(Verdict([Engine(4300, 61868)]));
 
-        Assert.True(vm.HasEngines);
-        var engine = Assert.Single(vm.Engines);
+        Assert.True(vm.Audit.HasEngines);
+        var engine = Assert.Single(vm.Audit.Engines);
         Assert.Equal(61868u, (uint)engine.Port);
         Assert.Equal(4300u, engine.Pid);
     }
@@ -97,8 +92,8 @@ public class ReachedEngineTests
             ProcessCount = 2,
         });
 
-        Assert.False(vm.HasEngines);
-        Assert.Empty(vm.Engines);
+        Assert.False(vm.Audit.HasEngines);
+        Assert.Empty(vm.Audit.Engines);
         Assert.DoesNotContain("report.engines_reached", vm.BuildSummary(T), StringComparison.Ordinal);
     }
 
@@ -110,12 +105,12 @@ public class ReachedEngineTests
         // not this one (untouchable rule 4).
         var vm = SessionStates.Ended();
         vm.Apply(Verdict([Engine(4300, 61868)]));
-        Assert.True(vm.HasEngines);
+        Assert.True(vm.Audit.HasEngines);
 
         vm.BeginNewSession();
 
-        Assert.False(vm.HasEngines);
-        Assert.Empty(vm.Engines);
+        Assert.False(vm.Audit.HasEngines);
+        Assert.Empty(vm.Audit.Engines);
     }
 
     [Fact]
@@ -125,7 +120,7 @@ public class ReachedEngineTests
         // because a ticket about one engine wants it. Reversal probe: drop AppendEngines from BuildSummary
         // and this fails on the heading.
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
         vm.Apply(Verdict([Engine(4300, 61868), Engine(9100, 5123, "python/3.14")]));
 
         var summary = vm.BuildSummary(T);
@@ -139,7 +134,7 @@ public class ReachedEngineTests
     public void The_summary_gives_a_nameless_engine_the_word_rather_than_a_blank()
     {
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
         vm.Apply(Verdict([Engine(4300, 61868, string.Empty)]));
 
         Assert.Contains(
@@ -150,17 +145,17 @@ public class ReachedEngineTests
     public void The_screen_and_the_copied_summary_name_the_same_engines()
     {
         // 🔴 THE GUARD FOR A RULE WRITTEN TWICE. The table folds one row per endpoint and the summary
-        // prints one line per endpoint, and the two folds are separate code: sharing them would put the
-        // converter's type into the view model, which is on its coupling ceiling. So this counts both
-        // sides of one duplicated wire and requires them to agree.
+        // prints one line per endpoint, and the two folds are separate code: sharing them would make the
+        // report depend on a converter of the view. So this counts both sides of one duplicated wire and
+        // requires them to agree.
         //
         // Reversal probe: drop the IsFirstMention check from AppendEngines and this fails 1 against 2 -
         // which is exactly the state this PR was in when review caught it.
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
         vm.Apply(Verdict([Engine(4300, 61868), Engine(4300, 61868), Engine(9100, 5123, "python/3.14")]));
 
-        var rows = EngineRowsConverter.Fold(vm.Engines);
+        var rows = EngineRowsConverter.Fold(vm.Audit.Engines);
         var lines = vm.BuildSummary(T)
             .Split('\n')
             // " on port " and not "port": the warning key embedded.debug_port_open is also a line
@@ -179,10 +174,10 @@ public class ReachedEngineTests
         // an engine inside somebody else's application - so three spaces is a name the wire can carry.
         // Untrimmed, it drew a blank cell on the screen and printed a blank in the summary.
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
         vm.Apply(Verdict([Engine(4300, 61868, "   ")]));
 
-        var row = Assert.Single(EngineRowsConverter.Fold(vm.Engines));
+        var row = Assert.Single(EngineRowsConverter.Fold(vm.Audit.Engines));
         Assert.True(row.IsUnnamed);
         Assert.Equal(string.Empty, row.Name);
         Assert.Contains(
@@ -195,7 +190,7 @@ public class ReachedEngineTests
         // Order is the claim here: the two tables answer one question between them, and the warning about
         // an open debugging port comes after the list that names the port.
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
         vm.Apply(new SessionVerdictEvent
         {
             V = ProtocolJson.ProtocolVersion,

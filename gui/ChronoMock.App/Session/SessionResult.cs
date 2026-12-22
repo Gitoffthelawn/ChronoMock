@@ -6,16 +6,14 @@ namespace ChronoMock.App;
 /// What one session has said about itself so far: its status, its verdict, the audit of its clocks, the
 /// processes and engines it reached, and how it ended. One place for all of it (R5-D62).
 /// <para>
-/// It exists because <see cref="SessionViewModel"/> held these as some forty fields of its own, beside the
-/// setup form and the commands, and every reader of them - the screen, the copied summary, the diagnostics
-/// block, the history record - had to be a member of that one class. The view model still projects them
-/// onto the panel and raises the changes (it writes each one through its own setter, so a binding sees
-/// exactly the notifications it saw before), while <see cref="SessionReport"/> reads them without a view
-/// model at all.
+/// <see cref="SessionViewModel"/>, <see cref="AuditViewModel"/> and <see cref="ResultViewModel"/> each
+/// project their part of it onto the screen and raise the changes, while <see cref="SessionReport"/> reads
+/// it without a view model at all - so the copied summary, the diagnostics block and the history record
+/// cannot say something the screen does not know.
 /// </para>
 /// <para>
-/// Plain fields rather than properties, so the view model can hand each one to its change-raising setter by
-/// reference. Nothing outside the view model writes them.
+/// Plain fields rather than properties, so a view model can hand each one to its change-raising setter by
+/// reference. Nothing outside those three writes them.
 /// </para>
 /// </summary>
 internal sealed class SessionResult

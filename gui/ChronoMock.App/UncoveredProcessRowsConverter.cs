@@ -36,10 +36,9 @@ public sealed record UncoveredProcessRow(
 /// </summary>
 /// <remarks>
 /// A converter rather than a view model property, for the reason <see cref="AuditRowsConverter"/> gives:
-/// the rows are a presentation of a list the view model already exposes, and that class stands on its
-/// coupling ceiling (gui/CodeMetricsConfig.txt). A value that is not a list (a view rendered without a data
-/// context hands over UnsetValue) counts as an empty list, so the table renders empty rather than throwing
-/// out of a binding.
+/// the rows are a presentation of a list the view model already exposes. A value that is not a list (a view
+/// rendered without a data context hands over UnsetValue) counts as an empty list, so the table renders
+/// empty rather than throwing out of a binding.
 /// </remarks>
 public sealed class UncoveredProcessRowsConverter : IMultiValueConverter
 {

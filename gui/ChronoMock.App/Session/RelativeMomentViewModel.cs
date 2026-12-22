@@ -7,11 +7,8 @@ namespace ChronoMock.App;
 /// that turns them into the moment above. The panel's equivalent of <c>chrono run --at +30d</c>.
 ///
 /// <para>
-/// Its own view model rather than four more properties on <see cref="SessionViewModel"/>, for the same
-/// reason CoreSession and ScenarioMoment were split off it: four properties inline measured CA1506 = 86
-/// against a ceiling of 81. Behind this seam the panel gains a single type, which is the one the owner
-/// raised the ceiling by (gui/CodeMetricsConfig.txt, 2026-09-07) so the panel's state could live on the
-/// panel's view model instead of on the window.
+/// Its own view model rather than four more properties on <see cref="SetupViewModel"/>: a sign, an amount and
+/// a unit are one line of the form with one error of its own, and the form only needs the moment they give.
 /// </para>
 /// </summary>
 public sealed class RelativeMomentViewModel : ObservableObject

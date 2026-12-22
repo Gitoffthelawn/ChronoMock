@@ -45,7 +45,7 @@ internal static class TestCatalogues
     {
         ArgumentNullException.ThrowIfNull(build);
         var vm = build(Picker(Shipped()));
-        var read = vm.EnsureScenariosAsync();
+        var read = vm.Setup.EnsureScenariosAsync();
         Assert.True(read.IsCompletedSuccessfully, "the fake catalogue answers at once");
         return vm;
     }

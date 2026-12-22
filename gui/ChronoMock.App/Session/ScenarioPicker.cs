@@ -7,16 +7,12 @@ namespace ChronoMock.App;
 /// The scenarios a screen offers, and the text the tester narrows them with.
 /// </summary>
 /// <remarks>
-/// 🔴 WHY THIS IS A TYPE RATHER THAN TWO MORE MEMBERS ON THE SESSION. The catalogue and the text that
-/// narrows it are one idea, and they were about to be added to <see cref="SessionViewModel"/>, which
-/// stood EXACTLY on its coupling ceiling of 82 - measured with tools/margin.ps1, not remembered. Moving
-/// the catalogue out takes two types with it (the catalogue record and its reader) and brings one back,
-/// so the class comes down instead of the ceiling going up. That is the door gui/CodeMetricsConfig.txt
-/// asks callers to walk through, and the same one <see cref="RelativeMomentViewModel"/> walked through.
+/// The catalogue and the text that narrows it are one idea, so they are one type rather than two more
+/// members of <see cref="SetupViewModel"/>.
 ///
 /// 🔴 IT HOLDS NO SELECTION, AND THAT IS THE WHOLE SEAM. Choosing a scenario computes a moment through
 /// the engine and fills the date, which needs the calc client, the session zone and the moment field -
-/// every one of them the session's, none of them the list's. Splitting the LIST from the CHOICE is what
+/// every one of them the form's, none of them the list's. Splitting the LIST from the CHOICE is what
 /// lets this type know about neither, and what keeps it testable without a window or a process.
 ///
 /// A filter that hides the CHOSEN scenario leaves the choice standing, which is deliberate: the moment
@@ -36,8 +32,7 @@ public sealed class ScenarioPicker : ObservableObject
     public ScenarioPicker(PresetLibrary library) => _library = library ?? throw new ArgumentNullException(nameof(library));
 
     /// <summary>A picker with no catalogue, which reads as an empty one. Its own constructor rather than a
-    /// default argument, so a caller that wants none does not carry the library type in its signature - the
-    /// session's coupling ceiling counts it (gui/CodeMetricsConfig.txt).</summary>
+    /// default argument, so a caller that wants none does not have to know the library type.</summary>
     public ScenarioPicker() => _library = new PresetLibrary(null);
 
     /// <summary>Where the list stands - reading, failed, empty, or read with files left out. Said in the
@@ -50,8 +45,7 @@ public sealed class ScenarioPicker : ObservableObject
     /// <remarks>
     /// Asked for by the window once it is shown, never in a constructor: reading spawns the engine, and a
     /// window built in a test must start nothing. Shares one read with the calculator (<see cref="PresetLibrary"/>).
-    /// Here rather than on the session, whose coupling ceiling the library, the translation and the readiness
-    /// would each have raised - the picker already owns the list, and now how it arrives.
+    /// Here rather than on the form: the picker owns the list, and so how it arrives.
     /// </remarks>
     public async Task LoadAsync()
     {

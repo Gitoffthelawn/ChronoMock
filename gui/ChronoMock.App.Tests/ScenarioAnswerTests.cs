@@ -24,22 +24,22 @@ public class ScenarioAnswerTests
     {
         var engine = new FakeCalcEngine(honoursCancellation: false);
         var vm = NewSession(engine);
-        var (a, b) = (vm.ScenarioPicker.Visible[0], vm.ScenarioPicker.Visible[1]);
+        var (a, b) = (vm.Setup.ScenarioPicker.Visible[0], vm.Setup.ScenarioPicker.Visible[1]);
 
         // Arrowing down the list. Choosing A starts exactly this request (the selection's setter runs it),
         // and it is started here so the test can wait for it to finish rather than guess how long that takes.
-        var choiceOfA = vm.ApplyScenarioAsync(a);
+        var choiceOfA = vm.Setup.ApplyScenarioAsync(a);
         var forA = await engine.QuestionAsync(0);
-        vm.SelectedScenario = b;
+        vm.Setup.SelectedScenario = b;
         var forB = await engine.QuestionAsync(1);
 
         forB.Answer(CalcResults.Moment("2031-02-02T00:00:00"));
-        await CalculatorAnswerTests.Until(() => vm.Moment.Canonical == "2031-02-02T00:00:00", "B's date");
+        await CalculatorAnswerTests.Until(() => vm.Setup.Moment.Canonical == "2031-02-02T00:00:00", "B's date");
         forA.Answer(CalcResults.Moment("2030-01-01T00:00:00"));
         await choiceOfA; // A's late answer has now been applied or refused - nothing of it is still on its way
 
-        Assert.Equal("2031-02-02T00:00:00", vm.Moment.Canonical);
-        Assert.Same(b, vm.SelectedScenario);
+        Assert.Equal("2031-02-02T00:00:00", vm.Setup.Moment.Canonical);
+        Assert.Same(b, vm.Setup.SelectedScenario);
     }
 
     [Fact]
@@ -48,16 +48,16 @@ public class ScenarioAnswerTests
         var engine = new FakeCalcEngine(honoursCancellation: false);
         var vm = NewSession(engine);
 
-        var choice = vm.ApplyScenarioAsync(vm.ScenarioPicker.Visible[0]);
+        var choice = vm.Setup.ApplyScenarioAsync(vm.Setup.ScenarioPicker.Visible[0]);
         var forScenario = await engine.QuestionAsync(0);
-        vm.Moment.DateText = "2040-06-15";
-        var typed = vm.Moment.Canonical;
+        vm.Setup.Moment.DateText = "2040-06-15";
+        var typed = vm.Setup.Moment.Canonical;
 
         forScenario.Answer(CalcResults.Moment("2030-01-01T00:00:00"));
         await choice;
 
-        Assert.Equal(typed, vm.Moment.Canonical);
-        Assert.False(vm.HasScenarioError); // refused for being old, which is no failure of the scenario's
+        Assert.Equal(typed, vm.Setup.Moment.Canonical);
+        Assert.False(vm.Setup.HasScenarioError); // refused for being old, which is no failure of the scenario's
     }
 
     [Fact]
@@ -66,16 +66,16 @@ public class ScenarioAnswerTests
         var engine = new FakeCalcEngine(honoursCancellation: false);
         var vm = NewSession(engine);
 
-        var apply = vm.Relative.ApplyAsync();
+        var apply = vm.Setup.Relative.ApplyAsync();
         var question = await engine.QuestionAsync(0);
-        vm.Moment.DateText = "2040-06-15";
-        var typed = vm.Moment.Canonical;
+        vm.Setup.Moment.DateText = "2040-06-15";
+        var typed = vm.Setup.Moment.Canonical;
 
         question.Answer(CalcResults.Moment("2030-01-01T00:00:00"));
         await apply;
 
-        Assert.Equal(typed, vm.Moment.Canonical);
-        Assert.False(vm.Relative.HasError); // refused for being old, which is no failure of the line's
+        Assert.Equal(typed, vm.Setup.Moment.Canonical);
+        Assert.False(vm.Setup.Relative.HasError); // refused for being old, which is no failure of the line's
     }
 
     [Fact]
@@ -86,8 +86,8 @@ public class ScenarioAnswerTests
         var target = NotAnExecutable();
         try
         {
-            vm.SetTarget(target);
-            vm.SelectedScenario = vm.ScenarioPicker.Visible[0];
+            vm.Setup.SetTarget(target);
+            vm.Setup.SelectedScenario = vm.Setup.ScenarioPicker.Visible[0];
             var forScenario = await engine.QuestionAsync(0);
 
             var start = vm.StartAsync();
@@ -102,7 +102,7 @@ public class ScenarioAnswerTests
 
             // It went ahead with the chosen date. The target is a text file, so the plan refuses it before
             // any core is spawned - which is what proves Start got past the wait.
-            Assert.Equal("2030-01-01T00:00:00", vm.Moment.Canonical);
+            Assert.Equal("2030-01-01T00:00:00", vm.Setup.Moment.Canonical);
             Assert.Equal("status.target_unsupported", vm.StatusKey);
         }
         finally
@@ -125,24 +125,24 @@ public class ScenarioAnswerTests
         var target = NotAnExecutable();
         try
         {
-            vm.SetTarget(target);
-            var choice = vm.ApplyScenarioAsync(vm.ScenarioPicker.Visible[0]);
+            vm.Setup.SetTarget(target);
+            var choice = vm.Setup.ApplyScenarioAsync(vm.Setup.ScenarioPicker.Visible[0]);
             var forScenario = await engine.QuestionAsync(0);
 
             await vm.StartAsync(); // gives up after the short wait
 
             Assert.Equal(SessionStatusKind.Idle, vm.StatusKind); // nothing was started
-            Assert.False(vm.CanStart);
-            Assert.Equal("setup.moment_pending", vm.StartRefusalKey);
-            Assert.False(vm.HasContract); // and no promise of the old date beside the refusal
+            Assert.False(vm.Setup.CanStart);
+            Assert.Equal("setup.moment_pending", vm.Setup.StartRefusalKey);
+            Assert.False(vm.Setup.HasContract); // and no promise of the old date beside the refusal
 
             forScenario.Answer(CalcResults.Moment("2030-01-01T00:00:00"));
             await choice;
 
             // The date landed, so Start is back, with nothing left to say against it.
-            Assert.True(vm.CanStart);
-            Assert.False(vm.HasStartRefusal);
-            Assert.Equal("2030-01-01T00:00:00", vm.Moment.Canonical);
+            Assert.True(vm.Setup.CanStart);
+            Assert.False(vm.Setup.HasStartRefusal);
+            Assert.Equal("2030-01-01T00:00:00", vm.Setup.Moment.Canonical);
         }
         finally
         {
@@ -158,27 +158,27 @@ public class ScenarioAnswerTests
         var target = NotAnExecutable();
         try
         {
-            vm.SetTarget(target);
-            Assert.True(vm.CanStart); // the shipped date is valid - the refusal below is the scenario's
+            vm.Setup.SetTarget(target);
+            Assert.True(vm.Setup.CanStart); // the shipped date is valid - the refusal below is the scenario's
 
-            vm.SelectedScenario = vm.ScenarioPicker.Visible[0];
-            await CalculatorAnswerTests.Until(() => vm.HasScenarioError, "the scenario's refusal");
+            vm.Setup.SelectedScenario = vm.Setup.ScenarioPicker.Visible[0];
+            await CalculatorAnswerTests.Until(() => vm.Setup.HasScenarioError, "the scenario's refusal");
 
             // R4-Z2: the field still holds the date from before the choice, and starting with it would
             // start a session the tester did not choose.
-            Assert.False(vm.CanStart);
-            Assert.Equal("setup.scenario_failed", vm.StartRefusalKey);
-            Assert.True(vm.HasStartRefusal);
+            Assert.False(vm.Setup.CanStart);
+            Assert.Equal("setup.scenario_failed", vm.Setup.StartRefusalKey);
+            Assert.True(vm.Setup.HasStartRefusal);
 
             // Nor does the footer go on promising that old date beside the refusal (owner, 2026-10-04).
-            Assert.True(vm.HasMomentPreview); // the field still holds a moment...
-            Assert.False(vm.HasContract); // ...that is not offered as the session's
+            Assert.True(vm.Setup.HasMomentPreview); // the field still holds a moment...
+            Assert.False(vm.Setup.HasContract); // ...that is not offered as the session's
 
-            vm.Moment.DateText = "2040-06-15";
+            vm.Setup.Moment.DateText = "2040-06-15";
 
-            Assert.True(vm.CanStart);
-            Assert.False(vm.HasStartRefusal);
-            Assert.True(vm.HasContract);
+            Assert.True(vm.Setup.CanStart);
+            Assert.False(vm.Setup.HasStartRefusal);
+            Assert.True(vm.Setup.HasContract);
         }
         finally
         {
@@ -217,17 +217,17 @@ public class ScenarioAnswerTests
         var engine = new FakeCalcEngine(args => CalcResults.Moment(
             new FakeCalcEngine.Question(args).ValueOf("--zone") == "+00:00" ? "2038-01-19T03:14:07" : "2038-01-19T04:14:07"));
         var vm = NewSession(engine);
-        var scenario = vm.ScenarioPicker.Visible[0];
+        var scenario = vm.Setup.ScenarioPicker.Visible[0];
 
-        vm.SelectedScenario = scenario;
-        await CalculatorAnswerTests.Until(() => vm.Moment.Canonical == "2038-01-19T03:14:07", "the UTC answer");
-        var zone = vm.Zones.First(z => z.BiasMinutes != 0);
-        vm.SelectedZone = zone;
-        await CalculatorAnswerTests.Until(() => vm.Moment.Canonical == "2038-01-19T04:14:07", "the answer in the new zone");
+        vm.Setup.SelectedScenario = scenario;
+        await CalculatorAnswerTests.Until(() => vm.Setup.Moment.Canonical == "2038-01-19T03:14:07", "the UTC answer");
+        var zone = vm.Setup.Zones.First(z => z.BiasMinutes != 0);
+        vm.Setup.SelectedZone = zone;
+        await CalculatorAnswerTests.Until(() => vm.Setup.Moment.Canonical == "2038-01-19T04:14:07", "the answer in the new zone");
 
         // R4-Z1: before, the field kept the UTC wall clock, which in the new zone names another instant,
         // under a selection that still claimed the scenario.
-        Assert.Same(scenario, vm.SelectedScenario);
+        Assert.Same(scenario, vm.Setup.SelectedScenario);
         Assert.Equal(ZoneLabel.OffsetFromBiasMinutes(zone.BiasMinutes), engine.Last.ValueOf("--zone"));
     }
 
@@ -239,16 +239,16 @@ public class ScenarioAnswerTests
         var engine = new FakeCalcEngine();
         var vm = NewSession(engine);
 
-        var apply = vm.Relative.ApplyAsync();
+        var apply = vm.Setup.Relative.ApplyAsync();
         var inUtc = await engine.QuestionAsync(0);
-        var zone = vm.Zones.First(z => z.BiasMinutes != 0);
-        vm.SelectedZone = zone;
+        var zone = vm.Setup.Zones.First(z => z.BiasMinutes != 0);
+        vm.Setup.SelectedZone = zone;
         var inNewZone = await engine.QuestionAsync(1);
 
         inNewZone.Answer(CalcResults.Moment("2026-10-05T01:00:00"));
         inUtc.Answer(CalcResults.Moment("2026-10-05T00:00:00"));
         await apply;
-        await CalculatorAnswerTests.Until(() => vm.Moment.Canonical == "2026-10-05T01:00:00", "the answer in the new zone");
+        await CalculatorAnswerTests.Until(() => vm.Setup.Moment.Canonical == "2026-10-05T01:00:00", "the answer in the new zone");
 
         Assert.Equal("+00:00", inUtc.ValueOf("--zone"));
         Assert.Equal(ZoneLabel.OffsetFromBiasMinutes(zone.BiasMinutes), inNewZone.ValueOf("--zone"));
@@ -266,7 +266,7 @@ public class ScenarioAnswerTests
         var engine = new FakeCalcEngine();
         var field = new MomentField();
         var requests = new MomentRequests(field, engine, () => 0, choiceQuiet: TimeSpan.FromSeconds(1));
-        var rows = NewSession(new FakeCalcEngine()).ScenarioPicker.Visible.Take(5).ToList();
+        var rows = NewSession(new FakeCalcEngine()).Setup.ScenarioPicker.Visible.Take(5).ToList();
 
         var choices = rows.Select(requests.ChooseScenarioAsync).ToList();
         var forTheFirst = await engine.QuestionAsync(0);
@@ -290,7 +290,7 @@ public class ScenarioAnswerTests
         // even comes back - the wait here is a minute, which a choice that waited would sit out.
         var engine = new FakeCalcEngine();
         var requests = new MomentRequests(new MomentField(), engine, () => 0, choiceQuiet: TimeSpan.FromMinutes(1));
-        var row = NewSession(new FakeCalcEngine()).ScenarioPicker.Visible[0];
+        var row = NewSession(new FakeCalcEngine()).Setup.ScenarioPicker.Visible[0];
 
         var choice = requests.ChooseScenarioAsync(row);
 
@@ -306,21 +306,21 @@ public class ScenarioAnswerTests
         // has rows, and the date is the one for the row it stopped on.
         var engine = new FakeCalcEngine();
         var vm = NewSession(engine);
-        var rows = vm.ScenarioPicker.Visible.Take(6).ToList();
-        var forTheLastRow = ScenarioMoment.BuildArgs(rows[^1], vm.SelectedZone.BiasMinutes);
+        var rows = vm.Setup.ScenarioPicker.Visible.Take(6).ToList();
+        var forTheLastRow = ScenarioMoment.BuildArgs(rows[^1], vm.Setup.SelectedZone.BiasMinutes);
 
         foreach (var row in rows)
         {
-            vm.SelectedScenario = row;
+            vm.Setup.SelectedScenario = row;
         }
 
         await CalculatorAnswerTests.Until(
             () => engine.Count > 0 && engine.Last.Args.SequenceEqual(forTheLastRow), "the question for the last row");
         engine.Last.Answer(CalcResults.Moment("2031-02-02T00:00:00"));
-        await CalculatorAnswerTests.Until(() => vm.Moment.Canonical == "2031-02-02T00:00:00", "the last row's date");
+        await CalculatorAnswerTests.Until(() => vm.Setup.Moment.Canonical == "2031-02-02T00:00:00", "the last row's date");
 
         Assert.True(engine.Count < rows.Count, $"{engine.Count} questions for {rows.Count} rows");
-        Assert.Same(rows[^1], vm.SelectedScenario);
+        Assert.Same(rows[^1], vm.Setup.SelectedScenario);
     }
 
     private static SessionViewModel NewSession(ICalcEngine engine)

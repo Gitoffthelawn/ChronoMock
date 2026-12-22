@@ -7,15 +7,14 @@ namespace ChronoMock.App;
 /// <summary>
 /// Turning one scenario into one moment, and nothing else.
 /// <para>
-/// This is the calculator half of the substitution panel, and it was living inside
-/// <see cref="SessionViewModel"/> - which meant the view model that drives a session also knew about
-/// <see cref="PresetUnpack"/>, <see cref="CalculatorViewModel"/> and the calculator's own failure
-/// types. That is the wrong way round: the session panel offers a scenario, the calculator computes
-/// the date, and the engine stays the single source of it either way (rule 16).
+/// This is the calculator half of the substitution panel, apart from <see cref="SetupViewModel"/> so the
+/// form does not know about <see cref="PresetUnpack"/>, <see cref="CalculatorViewModel"/> and the
+/// calculator's own failure types: the panel offers a scenario, the calculator computes the date, and the
+/// engine stays the single source of it either way (rule 16).
 /// </para>
 /// <para>
-/// The view model keeps the properties the panel binds to, so nothing in XAML moves. What moved is
-/// the computation, which is now reachable from a test without a view model at all.
+/// The form keeps the properties the panel binds to. The computation is here, reachable from a test
+/// without a view model at all.
 /// </para>
 /// </summary>
 internal static class ScenarioMoment

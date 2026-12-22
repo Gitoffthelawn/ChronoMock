@@ -20,8 +20,10 @@
 # without. The second pair came out the other way round, which is the honest way of saying the
 # analyzer costs nothing measurable here.
 
-# `SessionViewModel`. The runners-up are `MainWindow` at 68 and `CalculatorViewModel` at 67, both
-# inside the 70% band, so this is not one outlier but the shape of the GUI.
+# `CalculatorViewModel` today. The paragraphs below are the history, oldest first.
+#
+# Written for `SessionViewModel`. The runners-up were `MainWindow` at 68 and `CalculatorViewModel` at 67,
+# both inside the 70% band, so this was not one outlier but the shape of the GUI.
 #
 # 97 when this ceiling was written, which put the class ABOVE the analyzer's own default of 95 - the
 # one place in the codebase where somebody else's tool, at its factory setting, already said "too
@@ -91,12 +93,20 @@
 # moved off the UI thread through default methods on the store interface, because written as a helper
 # in this class their delegate type alone measured 83. Measured with tools/margin.ps1: 81, then
 # `SessionViewModelTests` and `LayoutGuardTests` at 80, and the tightened copy at 80 has to fail.
-CA1506: 81
+#
+# 81 to 80 on 2026-12-22, the down door. `SessionViewModel` held the form, the audit, the result, the
+# history and the running session. Each of the first four is now a part of its own, bound by its own
+# section of the screen, and the class measures 65. `SessionViewModelTests` and `LayoutGuardTests` were
+# divided the same way and are no longer near the ceiling. The 80 is `CalculatorViewModel`, with
+# `StateSheetTests` at 77 and `MainWindow` at 73 behind it (tools/margin.ps1), and the tightened copy at
+# 79 has to fail.
+CA1506: 80
 
-# `SessionViewModel.Apply`, the event fold of the session panel, and `ScanViews` in the item-name guard,
-# tied at 14 (measured 2026-10-20 with tools/margin.ps1). The analyzer's default here is 25, which nothing
-# in this codebase approaches - left at the default, the rule would never have fired and would have been a
-# gate in name only. The paragraphs below are the history, oldest first.
+# `ScanViews` in the item-name guard, with `SessionReport.Summary` and
+# `CalculatorViewModel.ResolveActivePreset` at 13 behind it (measured 2026-12-22 with tools/margin.ps1). The
+# analyzer's default here is 25, which nothing in this codebase approaches - left at the default, the rule
+# would never have fired and would have been a gate in name only. The paragraphs below are the history,
+# oldest first.
 #
 # Written at 18 for `PresetCatalog.ReadParameters`, a JSON reader that validated each field as it went, with
 # `SessionViewModel.Apply` at 15 and `SessionViewModel`'s event router at 13 behind it.

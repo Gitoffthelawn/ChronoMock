@@ -34,7 +34,7 @@ internal static class PhaseStates
             new InMemorySessionHistoryStore(),
             scenarios: new ScenarioPicker(new PresetLibrary(FakePresetSource.Failing(
                 "cannot launch 'C:\\Chrono Mock\\core\\x64\\chrono.exe': The system cannot find the file specified. (calc.launch_failed)"))));
-        Assert.True(model.EnsureScenariosAsync().IsCompletedSuccessfully);
+        Assert.True(model.Setup.EnsureScenariosAsync().IsCompletedSuccessfully);
         return model;
     }
 
@@ -42,7 +42,7 @@ internal static class PhaseStates
     public static SessionViewModel SetupScenariosEmpty()
     {
         var model = new SessionViewModel(new InMemorySessionHistoryStore());
-        Assert.True(model.EnsureScenariosAsync().IsCompletedSuccessfully);
+        Assert.True(model.Setup.EnsureScenariosAsync().IsCompletedSuccessfully);
         return model;
     }
 
@@ -51,7 +51,7 @@ internal static class PhaseStates
     {
         var model = new SessionViewModel(
             new InMemorySessionHistoryStore(), scenarios: TestCatalogues.Picker(TestCatalogues.ShippedWithFilesLeftOut()));
-        Assert.True(model.EnsureScenariosAsync().IsCompletedSuccessfully);
+        Assert.True(model.Setup.EnsureScenariosAsync().IsCompletedSuccessfully);
         return model;
     }
 
@@ -59,7 +59,7 @@ internal static class PhaseStates
     public static SessionViewModel SetupSearchingForNothing()
     {
         var model = SetupStartup();
-        model.ScenarioPicker.Filter = "nothing is called this";
+        model.Setup.ScenarioPicker.Filter = "nothing is called this";
         return model;
     }
 
@@ -67,12 +67,12 @@ internal static class PhaseStates
     public static SessionViewModel SetupWithEveryOption()
     {
         var model = SetupStartup();
-        model.ScaleDuration = true;
-        model.ScaleQpc = true;
-        model.ForceStart = true;
-        model.GeckoSandboxOff = true;
-        model.TargetArgs = "--seed 7 --headless";
-        model.WorkingFolder = @"C:\apps\data";
+        model.Setup.ScaleDuration = true;
+        model.Setup.ScaleQpc = true;
+        model.Setup.ForceStart = true;
+        model.Setup.GeckoSandboxOff = true;
+        model.Setup.TargetArgs = "--seed 7 --headless";
+        model.Setup.WorkingFolder = @"C:\apps\data";
         return model;
     }
 
@@ -82,7 +82,7 @@ internal static class PhaseStates
     public static SessionViewModel SetupWithElevatedOption()
     {
         var model = ElevatedSetup();
-        model.ReachElevatedEmbedded = true;
+        model.Setup.ReachElevatedEmbedded = true;
         return model;
     }
 
@@ -91,8 +91,8 @@ internal static class PhaseStates
     public static SessionViewModel SetupElevatedWithoutChannel()
     {
         var model = ElevatedSetup();
-        model.ReachElevatedEmbedded = true;
-        model.ReachEmbedded = false;
+        model.Setup.ReachElevatedEmbedded = true;
+        model.Setup.ReachEmbedded = false;
         return model;
     }
 
@@ -113,14 +113,14 @@ internal static class PhaseStates
             "chrono calc: step 1 overflows the representable range (calc.overflow)", 1));
         var model = WithTarget(TestCatalogues.WithShippedScenarios(scenarios => new SessionViewModel(
             new InMemorySessionHistoryStore(), calcClient: engine, scenarios: scenarios)));
-        model.SelectedScenario = model.ScenarioPicker.Visible[0];
+        model.Setup.SelectedScenario = model.Setup.ScenarioPicker.Visible[0];
         return model;
     }
 
     public static SessionViewModel SetupWithBadDate()
     {
         var model = WithTarget(SetupStartup());
-        model.Moment.DateText = "2038-02-31";
+        model.Setup.Moment.DateText = "2038-02-31";
         return model;
     }
 
@@ -131,7 +131,7 @@ internal static class PhaseStates
     public static SessionViewModel SetupAfterRepeatWithMissingZone()
     {
         var model = ResultWorks();
-        model.SelectedRecord = model.History[1] with { TzBiasMin = 999 };
+        model.History.Selected = model.History.Records[1] with { TzBiasMin = 999 };
         model.Commands.Repeat.Execute(null);
         return model;
     }
@@ -140,9 +140,9 @@ internal static class PhaseStates
     public static SessionViewModel SetupConfigured()
     {
         var model = WithTarget(SetupStartup());
-        model.ScaleDuration = true;
-        model.ScaleQpc = true;
-        model.ForceStart = true;
+        model.Setup.ScaleDuration = true;
+        model.Setup.ScaleQpc = true;
+        model.Setup.ForceStart = true;
         return model;
     }
 
@@ -158,7 +158,7 @@ internal static class PhaseStates
     /// </remarks>
     public static SessionViewModel WithTarget(SessionViewModel model)
     {
-        model.SetTarget(Path.Combine(TestPaths.RepoRoot(), "target.exe"));
+        model.Setup.SetTarget(Path.Combine(TestPaths.RepoRoot(), "target.exe"));
         return model;
     }
 
@@ -204,7 +204,7 @@ internal static class PhaseStates
         model.Apply(Ended());
         model.RecordSessionAsync().GetAwaiter().GetResult(); // the store answers at once - no thread to wait for
         // The record is stamped with the real clock, and a render that moves with it is no baseline.
-        model.History[0] = model.History[0] with { EndedAtUtc = "2026-09-09T20:31:01Z" };
+        model.History.Records[0] = model.History.Records[0] with { EndedAtUtc = "2026-09-09T20:31:01Z" };
         return model;
     }
 
@@ -224,7 +224,7 @@ internal static class PhaseStates
             ProcessCount = 1,
         });
         model.Apply(Ended());
-        model.ClearHistoryAsync().GetAwaiter().GetResult(); // the store answers at once - no thread to wait for
+        model.History.ClearAsync().GetAwaiter().GetResult(); // the store answers at once - no thread to wait for
         return model;
     }
 
@@ -674,7 +674,7 @@ internal static class PhaseStates
     public static SessionViewModel ResultWithHistoryChosen()
     {
         var model = ResultWorks();
-        model.SelectedRecord = model.History[1];
+        model.History.Selected = model.History.Records[1];
         return model;
     }
 
@@ -684,7 +684,7 @@ internal static class PhaseStates
         var model = WithTarget(start ?? new SessionViewModel(SeededHistory()));
         // The zone the heartbeats carry. No session was started here, so the started-at fact falls back to
         // the form, and a form left on UTC made the first render start a session at +00:00 and reach +02:00.
-        model.SelectedZone = TimeInputs.Zones.Single(z => z.BiasMinutes == -120);
+        model.Setup.SelectedZone = TimeInputs.Zones.Single(z => z.BiasMinutes == -120);
         model.Apply(new StateEvent
         {
             V = ProtocolJson.ProtocolVersion,

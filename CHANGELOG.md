@@ -12,6 +12,15 @@ Notable changes to Chrono Mock, newest first. The format follows
   window, which brings its own runtime, bundles it in place of 10.0.15. The installer carries the same
   window. The command line does not run on .NET and is unchanged.
 
+### Fixed
+
+- **A session could stay open for about a minute after its program had ended.** It happened now and then
+  with small programs built without a C runtime library, which end by returning from their first function.
+  Their session now ends when they do.
+- **Such a program's exit code is the one Windows gives it, also when its main thread ends first.** A
+  program that goes on working in another thread ends with that thread's code. The session reported the
+  main thread's code instead.
+
 ## [0.6.1] - 2026-12-09
 
 The program is the same as in 0.6.0. This release brings the documentation of the date library to
