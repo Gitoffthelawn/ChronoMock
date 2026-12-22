@@ -1156,7 +1156,7 @@
     "name": "r4-16c m parent is the process itself",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/identity.rs",
         "from": "u32::try_from(info.assume_init().inherited_from_unique_process_id).ok()",
         "to": "u32::try_from(info.assume_init().unique_process_id).ok()"
       }
@@ -1166,7 +1166,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_process_names_the_one_that_started_it_as_its_parent",
+    "test": "identity::tests::a_process_names_the_one_that_started_it_as_its_parent",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -1959,7 +1959,7 @@
     "name": "r4-3 N16 zero character",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/launch.rs",
         "from": "    refuse_zero_character(target)?;\n    if is_batch_script",
         "to": "    if is_batch_script"
       }
@@ -1969,7 +1969,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_zero_character_in_a_launch_is_refused_before_anything_starts",
+    "test": "launch::tests::a_zero_character_in_a_launch_is_refused_before_anything_starts",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2129,7 +2129,7 @@
     "name": "r4-6 a core_created written",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/prepare.rs",
         "from": "        write_core_created(ctl, process_created(GetCurrentProcess()).unwrap_or(0));\n",
         "to": ""
       }
@@ -2296,7 +2296,7 @@
     "name": "r4-6 e end marked",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "            mark_ended(self.ctl_addr as *mut Ctl);\n",
         "to": ""
       }
@@ -2607,7 +2607,7 @@
     "name": "r4-7 R1 scaled gap",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/coverage.rs",
         "from": "        } else if ch.module.in_every_process() || failed & ch.bit != 0 {\n            // Failed install",
         "to": "        } else if ch.module.in_every_process() {\n            // Failed install"
       }
@@ -2617,7 +2617,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_detour_that_failed_in_a_loaded_optional_module_is_reported",
+    "test": "coverage::tests::a_detour_that_failed_in_a_loaded_optional_module_is_reported",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2636,7 +2636,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_detour_that_failed_in_a_loaded_optional_module_is_reported",
+    "test": "coverage::tests::a_detour_that_failed_in_a_loaded_optional_module_is_reported",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -3090,7 +3090,7 @@
     "name": "r4-9 s6 result ignored",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/inject.rs",
         "from": "        park::Park::TargetEnded(code) => Err(PrepareError::EndedLoading(code)),",
         "to": "        park::Park::TargetEnded(_) => Ok(parking),"
       }
@@ -3150,7 +3150,7 @@
     "name": "r4-9 n19 code 259 as running",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "unsafe { GetExitCodeProcess(self.hprocess, &mut code).is_ok().then_some(code as i32) }",
         "to": "unsafe { GetExitCodeProcess(self.hprocess, &mut code).is_ok().then_some(code as i32).filter(|&c| c != 259) }"
       }
@@ -3170,7 +3170,7 @@
     "name": "r4-9 n11 registry first",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "    let launched = launched(session);\n    others(session) || launched\n",
         "to": "    let others = others(session);\n    others || launched(session)\n"
       }
@@ -3189,7 +3189,7 @@
     "name": "r4-9 n18 gap always waits",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "        if pid == 0 && writer_may_run {\n",
         "to": "        if pid == 0 {\n"
       }
@@ -3208,7 +3208,7 @@
     "name": "r4-9 n13 stranger named",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "        Some(_) => describe(pid),\n        None => (None, None),\n",
         "to": "        _ => describe(pid),\n"
       }
@@ -4268,7 +4268,7 @@
     "name": "r5-w1 a timer held at a floor says nothing",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/coverage.rs",
         "from": "        keys.push(\"timer.interval_floored\".to_string());\n",
         "to": ""
       }
@@ -4278,7 +4278,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_timer_held_at_a_floor_is_reported_apart_from_the_waits",
+    "test": "coverage::tests::a_timer_held_at_a_floor_is_reported_apart_from_the_waits",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4711,7 +4711,7 @@
     "name": "r5-w3 a deadline channel that did not stand is no gap",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/coverage.rs",
         "from": "    out.uncovered.extend(deadline_gaps(installed, scale_duration));\n",
         "to": ""
       }
@@ -4721,7 +4721,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::the_deadline_channels_are_expected_in_every_session_and_listed_only_when_they_scale",
+    "test": "coverage::tests::the_deadline_channels_are_expected_in_every_session_and_listed_only_when_they_scale",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4730,7 +4730,7 @@
     "name": "r5-w3 a covered count at the ceiling is marked exact",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/coverage.rs",
         "from": "            out.covered.push(ChannelCoverage { channel: ch.name.to_string(), calls, capped: calls_capped(calls) });",
         "to": "            out.covered.push(ChannelCoverage { channel: ch.name.to_string(), calls, capped: false });"
       }
@@ -4740,7 +4740,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_count_at_the_ceiling_is_marked_as_a_floor",
+    "test": "coverage::tests::a_count_at_the_ceiling_is_marked_as_a_floor",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4749,7 +4749,7 @@
     "name": "r5-w3 a clock behind the segment start takes fake time away",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "    let segment = now_real.saturating_sub(segment_real0).max(0).saturating_mul(m.max(0));",
         "to": "    let segment = now_real.saturating_sub(segment_real0).saturating_mul(m.max(0));"
       }
@@ -4759,7 +4759,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::the_fake_elapsed_time_saturates_and_never_goes_negative",
+    "test": "session::tests::the_fake_elapsed_time_saturates_and_never_goes_negative",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4861,7 +4861,7 @@
     "name": "r5-w4 a block too small for this layout is ours",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/prepare.rs",
         "from": "    } else if layout != CTL_LAYOUT_VERSION || mapped < ctl_size() {",
         "to": "    } else if layout != CTL_LAYOUT_VERSION {"
       }
@@ -4871,7 +4871,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_block_of_another_version_is_told_from_a_foreign_one",
+    "test": "prepare::tests::a_block_of_another_version_is_told_from_a_foreign_one",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4880,7 +4880,7 @@
     "name": "r5-w4 the machine is read past its field",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/machine.rs",
         "from": "    let at = pe.checked_add(4)?;",
         "to": "    let at = pe.checked_add(6)?;"
       }
@@ -4890,7 +4890,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::the_machine_is_read_from_a_pe_header",
+    "test": "machine::tests::the_machine_is_read_from_a_pe_header",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4899,7 +4899,7 @@
     "name": "r5-w4 a hook library of another machine passes",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/inject.rs",
         "from": "    (library != core).then(|| {",
         "to": "    (library != core && false).then(|| {"
       }
@@ -4909,7 +4909,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_hook_library_that_would_not_load_is_examined",
+    "test": "inject::tests::a_hook_library_that_would_not_load_is_examined",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -5108,8 +5108,8 @@
     "name": "r5-w5a a process that refuses to be opened is gone",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
-        "from": "            Err(e) => policy_value::open_error_means_alive(e.code()),",
+        "file": "crates/mech/src/identity.rs",
+        "from": "            Err(e) => open_error_means_alive(e.code()),",
         "to": "            Err(_) => false,"
       }
     ],
@@ -5118,7 +5118,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_process_that_refuses_to_be_opened_is_alive_until_it_ends",
+    "test": "identity::tests::a_process_that_refuses_to_be_opened_is_alive_until_it_ends",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -5565,7 +5565,7 @@
     "name": "prop-k2 P9 an argument with a space reaches the program as one argument",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/launch.rs",
         "from": "            .any(|c| c == ' ' || c == '\\t' || c == '\\n' || c == '\\x0b' || c == '\"');",
         "to": "            .any(|c| c == '\\t' || c == '\\n' || c == '\\x0b' || c == '\"');"
       }
@@ -6177,7 +6177,7 @@
     "name": "quick-exit c every family console",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/session.rs",
         "from": "        only_console(claims, &slots)\n    }",
         "to": "        only_console(claims, &slots) || true\n    }"
       }
@@ -6372,7 +6372,7 @@
     "name": "no-tls e the core does not name calls made without storage",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/coverage.rs",
         "from": "    if read_calls_without_storage(cov) > 0 {\n",
         "to": "    if read_calls_without_storage(cov) > 2 {\n"
       }
@@ -6582,7 +6582,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::the_wait_covers_the_process_a_launcher_handed_over_to",
+    "test": "launch::tests::the_wait_covers_the_process_a_launcher_handed_over_to",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6591,7 +6591,7 @@
     "name": "handed over the wait is for the launcher alone",
     "edits": [
       {
-        "file": "crates/mech/src/lib.rs",
+        "file": "crates/mech/src/launch.rs",
         "from": "        members.iter().fold(launched, |all, member| member.ended_by(deadline) && all)\n",
         "to": "        launched\n"
       }
@@ -6601,7 +6601,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::the_wait_covers_the_process_a_launcher_handed_over_to",
+    "test": "launch::tests::the_wait_covers_the_process_a_launcher_handed_over_to",
     "match": "exact",
     "build": "",
     "notHere": ""

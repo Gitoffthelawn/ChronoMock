@@ -110,11 +110,11 @@ fn rust_sources_under(dir: &Path) -> Vec<PathBuf> {
 fn emitted_keys(root: &Path) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
 
-    // Every production source of the CLI crate, FOUND rather than listed. A hand-kept list has to be
-    // extended on every file split, and forgetting is invisible: the keys of the moved code leave the
-    // set silently, and the canary below (more than twenty keys) does not notice a set that merely
-    // shrank. Measured when `main.rs` was split into modules - the list named four files and the
-    // crate had eight. A walk cannot forget.
+    // Every production source of the CLI and the mechanism crate, FOUND rather than listed. A hand-kept
+    // list has to be extended on every file split, and forgetting is invisible: the keys of the moved
+    // code leave the set silently, and the canary below (more than twenty keys) does not notice a set
+    // that merely shrank. Measured when `main.rs` was split into modules - the list named four files and
+    // the crate had eight. A walk cannot forget.
     // Scanning only the emission SITES misses most of the set: many keys are not literals where
     // the event is built (`reason_key: reason.to_string()`), they arrive through helpers whose
     // match arms hold the literal (`session_reason_key`, `jump_error_key`, `describe_reason`).
@@ -122,7 +122,7 @@ fn emitted_keys(root: &Path) -> BTreeSet<String> {
     // production code, and `is_key_shaped` plus the test-module cut carry the precision.
     let mut all = rust_sources_under(&root.join("crates/cli/src"));
     all.push(root.join("crates/proto/src/lib.rs"));
-    all.push(root.join("crates/mech/src/lib.rs"));
+    all.extend(rust_sources_under(&root.join("crates/mech/src")));
     for path in &all {
         let text = production_source(path);
         for line in text.lines() {

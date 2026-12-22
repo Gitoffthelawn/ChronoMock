@@ -25,7 +25,7 @@ use windows::Win32::System::Threading::{
     OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
 };
 
-use crate::process_created;
+use crate::identity::process_created;
 use crate::tree::{process_entries, ProcessEntry};
 
 /// One process that signed in to the session: its registry slot, its pid, the creation time its hook
@@ -177,7 +177,7 @@ impl Family {
             return;
         }
         // SAFETY: an open process handle, which the caller keeps for as long as this call.
-        let path = unsafe { crate::image_path_of(handle) };
+        let path = unsafe { crate::identity::image_path_of(handle) };
         if let Some(path) = path
             && !self.windowed_images.iter().any(|known| known.eq_ignore_ascii_case(&path))
         {

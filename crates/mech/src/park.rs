@@ -110,12 +110,12 @@ impl Parking {
     /// `thread` its main thread, with the access to queue a call on it, never resumed.
     pub(crate) unsafe fn put_on(process: HANDLE, thread: HANDLE) -> Result<Self, String> { unsafe {
         let calls = Calls::resolve().ok_or("the system does not export the calls a target's start is held with")?;
-        let parked = CreateEventW(None, true, false, None).map_err(|e| crate::win32_detail("CreateEventW", &e))?;
+        let parked = CreateEventW(None, true, false, None).map_err(|e| crate::failure::win32_detail("CreateEventW", &e))?;
         let go = match CreateEventW(None, true, false, None) {
             Ok(go) => go,
             Err(e) => {
                 let _ = CloseHandle(parked);
-                return Err(crate::win32_detail("CreateEventW", &e));
+                return Err(crate::failure::win32_detail("CreateEventW", &e));
             }
         };
         let parking = Parking { parked, go };
@@ -178,7 +178,7 @@ impl Parking {
             let set = SetEvent(held.go);
             let _ = CloseHandle(held.parked);
             let _ = CloseHandle(held.go);
-            set.map_err(|e| crate::win32_detail("SetEvent", &e))
+            set.map_err(|e| crate::failure::win32_detail("SetEvent", &e))
         }
     }
 }
@@ -203,7 +203,7 @@ unsafe fn into(process: HANDLE, own: HANDLE) -> Result<HANDLE, String> { unsafe 
     let mut there = HANDLE::default();
     DuplicateHandle(GetCurrentProcess(), own, process, &mut there, 0, false, DUPLICATE_SAME_ACCESS)
         .map(|()| there)
-        .map_err(|e| crate::win32_detail("DuplicateHandle", &e))
+        .map_err(|e| crate::failure::win32_detail("DuplicateHandle", &e))
 }}
 
 /// Close a handle of `process`'s own, which nothing there uses. With no target process the source is
