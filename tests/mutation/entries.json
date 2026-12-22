@@ -117,7 +117,7 @@
     "name": "r4-10b helper does not step out",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/flags.rs",
         "from": "    let _back = alertable.then(|| set_flag(flag, false));\n",
         "to": "    let _back = alertable.then(|| set_flag(flag, true));\n"
       }
@@ -136,7 +136,7 @@
     "name": "r4-10b helper exception leaves the flag",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/flags.rs",
         "from": "    let _back = alertable.then(|| set_flag(flag, false));\n",
         "to": "    let _back = alertable.then(|| set_flag(flag, true));\n"
       }
@@ -155,7 +155,7 @@
     "name": "r4-10b helper steps out on a wait that is not alertable",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/flags.rs",
         "from": "    let _back = alertable.then(|| set_flag(flag, false));\n",
         "to": "    let _back = Some(set_flag(flag, false));\n"
       }
@@ -174,7 +174,7 @@
     "name": "r4-10b restore always down",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/flags.rs",
         "from": "            self.flag.set(was);\n",
         "to": "            self.flag.set(false && was);\n"
       }
@@ -2149,7 +2149,7 @@
     "name": "r4-6 b ended refused",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "    if core.ended {",
         "to": "    if false {"
       }
@@ -2157,7 +2157,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_block_is_joined_only_while_its_own_session_is_alive",
+    "test": "install::tests::a_block_is_joined_only_while_its_own_session_is_alive",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2166,7 +2166,7 @@
     "name": "r4-6 b exited core refused",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "} else if !core.running {",
         "to": "} else if false {"
       }
@@ -2174,7 +2174,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_block_is_joined_only_while_its_own_session_is_alive",
+    "test": "install::tests::a_block_is_joined_only_while_its_own_session_is_alive",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2183,7 +2183,7 @@
     "name": "r4-6 b creation time compared",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "} else if core.created_now != Some(core.recorded_created) {",
         "to": "} else if false {"
       }
@@ -2191,7 +2191,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_block_is_joined_only_while_its_own_session_is_alive",
+    "test": "install::tests::a_block_is_joined_only_while_its_own_session_is_alive",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2200,7 +2200,7 @@
     "name": "r4-6 b refusal unloads",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "Err(InstallError::Refused(_)) => 0,",
         "to": "Err(InstallError::Refused(_)) => 1,"
       }
@@ -2208,7 +2208,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::only_a_refusal_before_the_detours_unloads_the_library",
+    "test": "install::tests::only_a_refusal_before_the_detours_unloads_the_library",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2217,12 +2217,12 @@
     "name": "r4-6 b and c both gone",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "    if let Some(why) = join_refusal(&look).or(late) {",
         "to": "    if let Some(why) = None.or(late) {"
       },
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/watch.rs",
         "from": "fn session_over() -> bool {\n",
         "to": "fn session_over() -> bool {\n    if true {\n        return false;\n    }\n"
       }
@@ -2242,7 +2242,7 @@
     "name": "r4-6 c children untouched",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/watch.rs",
         "from": "fn session_over() -> bool {\n",
         "to": "fn session_over() -> bool {\n    if true {\n        return false;\n    }\n"
       }
@@ -2262,7 +2262,7 @@
     "name": "r4-6 d failed wait is not death",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/watch.rs",
         "from": "_ if exit_code() == Some(STILL_ACTIVE_CODE) => CoreWait::Failed,",
         "to": "_ if exit_code() == Some(STILL_ACTIVE_CODE) => CoreWait::Gone,"
       }
@@ -2270,7 +2270,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::only_a_signalled_core_or_one_that_cannot_be_asked_is_gone",
+    "test": "watch::tests::only_a_signalled_core_or_one_that_cannot_be_asked_is_gone",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2279,7 +2279,7 @@
     "name": "r4-6 d start tried again",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/watch.rs",
         "from": "    failures < WATCHER_START_TRIES\n",
         "to": "    failures < 1\n"
       }
@@ -2287,7 +2287,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_watcher_that_failed_to_start_is_tried_again_a_bounded_number_of_times",
+    "test": "watch::tests::a_watcher_that_failed_to_start_is_tried_again_a_bounded_number_of_times",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2354,12 +2354,12 @@
     "name": "r4-6 r1 first look detaches",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/notify.rs",
         "from": "    if !SHARED_C_RUNTIMES.iter().any(|runtime| GetModuleHandleA(*runtime).is_ok()) {",
         "to": "    if true || !SHARED_C_RUNTIMES.iter().any(|runtime| GetModuleHandleA(*runtime).is_ok()) {"
       },
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/watch.rs",
         "from": "        if over_at_first_look(HANDLE(core as *mut c_void)) {\n",
         "to": "        if false && over_at_first_look(HANDLE(core as *mut c_void)) {\n"
       }
@@ -2379,7 +2379,7 @@
     "name": "r4-6 r2 end mark answers alone",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/watch.rs",
         "from": "    ended || !ours()\n",
         "to": "    !ours()\n"
       }
@@ -2387,7 +2387,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_block_with_the_end_mark_or_another_sessions_name_is_over",
+    "test": "watch::tests::a_block_with_the_end_mark_or_another_sessions_name_is_over",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2396,7 +2396,7 @@
     "name": "r4-7 N3 write_systemtime",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/clock.rs",
         "from": "        core::ptr::write_unaligned(lp, st);\n",
         "to": "        *lp = st;\n"
       }
@@ -2416,7 +2416,7 @@
     "name": "r4-7 N3 shift_filetime read",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/zone.rs",
         "from": "ft_to_i64(core::ptr::read_unaligned(src))",
         "to": "ft_to_i64(*src)"
       }
@@ -2436,7 +2436,7 @@
     "name": "r4-7 N3 h_ntdelay",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/waits.rs",
         "from": "let requested = core::ptr::read_unaligned(interval);",
         "to": "let requested = *interval;"
       }
@@ -2456,7 +2456,7 @@
     "name": "r4-7 N3 inherit_into_child",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/children.rs",
         "from": "    let info = core::ptr::read_unaligned(pi);\n",
         "to": "    let info = *pi;\n"
       }
@@ -2476,7 +2476,7 @@
     "name": "r4-7 N2 pinned",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "    pin_self();\n",
         "to": ""
       }
@@ -2496,7 +2496,7 @@
     "name": "r4-7 W7 take back after a failed enable",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/detour.rs",
         "from": "    Err(match disable() {\n",
         "to": "    let _ = &disable;\n    Err(match Ok::<(), E>(()) {\n"
       }
@@ -2504,7 +2504,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_failed_enable_takes_back_whatever_went_live",
+    "test": "detour::tests::a_failed_enable_takes_back_whatever_went_live",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2513,7 +2513,7 @@
     "name": "r4-7 S2 a loaded child counts as covered",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/children.rs",
         "from": "    !loaded || (!signed_in && slot_claims <= MAX_COV_PIDS as u32)\n",
         "to": "    let _ = (signed_in, slot_claims);\n    !loaded\n"
       }
@@ -2521,7 +2521,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_child_that_loaded_but_never_signed_in_ran_uncovered",
+    "test": "children::tests::a_child_that_loaded_but_never_signed_in_ran_uncovered",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2549,7 +2549,7 @@
     "name": "r4-7 N9 bitness never differs",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/load.rs",
         "from": "    matches!((child, own), (Some(c), Some(o)) if c != o)\n",
         "to": "    let _ = (child, own);\n    false\n"
       }
@@ -2557,7 +2557,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::only_a_known_other_machine_skips_the_injection",
+    "test": "load::tests::only_a_known_other_machine_skips_the_injection",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2590,7 +2590,7 @@
     "name": "r4-7 N1 only ready answers pass",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "    status == MH_OK || status == MH_ERROR_ALREADY_INITIALIZED\n",
         "to": "    let _ = status;\n    true\n"
       }
@@ -2598,7 +2598,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::minhook_is_ready_only_when_it_initialized_or_already_had",
+    "test": "install::tests::minhook_is_ready_only_when_it_initialized_or_already_had",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2645,7 +2645,7 @@
     "name": "r4-7 R2 batch first",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/late.rs",
         "from": "    if batch(created) {\n        return (attempted, 0);\n    }\n",
         "to": "    let _ = batch(created);\n"
       }
@@ -2653,7 +2653,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::late_detours_go_on_in_one_batch_and_one_by_one_only_when_it_fails",
+    "test": "late::tests::late_detours_go_on_in_one_batch_and_one_by_one_only_when_it_fails",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -2662,7 +2662,7 @@
     "name": "r4-7 R2 already on is live",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/late.rs",
         "from": "    matches!(answer, Ok(()) | Err(MH_STATUS::MH_ERROR_ENABLED))\n",
         "to": "    matches!(answer, Ok(()))\n"
       }
@@ -2670,7 +2670,7 @@
     "runner": "rust",
     "package": "chrono-hook",
     "target": [],
-    "test": "tests::a_detour_the_batch_already_switched_on_counts_as_live",
+    "test": "late::tests::a_detour_the_batch_already_switched_on_counts_as_live",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4249,7 +4249,7 @@
     "name": "r5-w1 a detour that fell back to the stub claims its channel",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/detour.rs",
         "from": "    site.every_caller && placed == site.at",
         "to": "    site.every_caller"
       }
@@ -4259,7 +4259,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::a_channel_is_claimed_only_by_a_detour_every_caller_passes",
+    "test": "detour::tests::a_channel_is_claimed_only_by_a_detour_every_caller_passes",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4785,7 +4785,7 @@
     "name": "r5-w3 the hook imports the precise interrupt time",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/clock.rs",
         "from": "        None => real_quit(),",
         "to": "        None => (unsafe { windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTimePrecise() }) as i64,"
       }
@@ -4802,7 +4802,7 @@
     "name": "r5-w4 a debugged child is waited for in its debugger's thread",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/children.rs",
         "from": "    if flags & DEBUG_FLAGS != 0 {\n",
         "to": "    if false && flags & DEBUG_FLAGS != 0 {\n"
       }
@@ -4822,7 +4822,7 @@
     "name": "r5-w4 a child its loader ended is counted on the real clock",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/children.rs",
         "from": "    if matches!(outcome, remote_load::Outcome::TargetEnded(_) | remote_load::Outcome::TargetEndedUnread) {\n        return;\n    }\n",
         "to": ""
       }
@@ -5881,7 +5881,7 @@
     "name": "r5-9a A11 the socket wait has no late site",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/late.rs",
         "from": "        IDX_WSAWFME => (h_wsawfme as *const () as *mut c_void, &O_WSAWFME),\n",
         "to": ""
       }
@@ -5891,7 +5891,7 @@
     "target": [
       "--lib"
     ],
-    "test": "tests::every_late_channel_has_a_site_and_the_table_holds_only_late_channels",
+    "test": "late::tests::every_late_channel_has_a_site_and_the_table_holds_only_late_channels",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6217,7 +6217,7 @@
     "name": "rust-zone a the zone of a year not hooked",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/install.rs",
         "from": "    make_hook(pending, k32, ntdll, IDX_GTZIFY, h_gtzify as *const () as *mut c_void, &O_GTZIFY);\n",
         "to": ""
       }
@@ -6237,7 +6237,7 @@
     "name": "rust-zone b the session zone by its name passed through",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/zone.rs",
         "from": "    if detached() || tzi.is_null() || !(dtzi.is_null() || names_session_zone(dtzi)) {",
         "to": "    if detached() || tzi.is_null() || !dtzi.is_null() {"
       }
@@ -6334,7 +6334,7 @@
     "name": "no-tls a the gate always says the storage is there",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/flags.rs",
         "from": "    !vector.is_null() && unsafe { !(*vector.add(_tls_index as usize)).is_null() }\n",
         "to": "    let _ = vector;\n    true\n"
       }
@@ -6353,7 +6353,7 @@
     "name": "no-tls c a thread without the storage enters a cascade",
     "edits": [
       {
-        "file": "crates/hook/src/lib.rs",
+        "file": "crates/hook/src/flags.rs",
         "from": "        Some(false) => Some(set_flag(flag, true)),\n",
         "to": "        Some(false) | None => Some(set_flag(flag, true)),\n"
       }

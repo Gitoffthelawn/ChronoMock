@@ -133,6 +133,11 @@ lto = "thin"
 # out-of-range moment), so they do not overflow in practice, and their arithmetic stays wrapping/defined.
 [profile.release.package.chrono-hook]
 overflow-checks = false
+# One unit for the hook, though not for the workspace. Rust gives each module a unit of its own, so with the
+# hook in modules a detour and the clock it reads are compiled apart. Measured 2026-12-22 on `pwall`, best
+# bursts of 12 interleaved pairs: about 2 ns dearer on a call of about 10 ns, and the library 9% larger.
+# With one unit it is as fast as it was in one file (-0.05 ns), and this crate alone builds in seconds.
+codegen-units = 1
 
 [profile.release.package.chrono-ctl]
 overflow-checks = false
