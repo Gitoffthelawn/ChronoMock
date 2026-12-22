@@ -20,11 +20,18 @@
 //! outside, which needs its path - read before it is let go, because the system no longer gives the path
 //! of a process that has ended.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, MutexGuard};
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// The probe's mode, set for it. Unset, the program runs as the test binary it is.
 const PROBE_ON: &str = "CHRONO_HELD_EXIT_PROBE";
@@ -153,14 +160,6 @@ unsafe extern "system" fn on_tls_event(_module: *mut c_void, reason: u32, _reser
 #[unsafe(link_section = ".CRT$XLM")]
 static TLS_EVENT: unsafe extern "system" fn(*mut c_void, u32, *mut c_void) = on_tls_event;
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the tests of
-/// one file run side by side.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// The windowed copy and the scratch directory it sits in, which goes when the test ends - an assertion
 /// that fails included.
 struct Scratch {
@@ -204,20 +203,13 @@ impl Drop for Outside {
 
 /// A copy of this test binary whose header names it a windowed program, in a scratch directory of its own.
 fn windowed_copy(name: &str) -> Scratch {
-    let library = PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll");
-    assert!(library.is_file(), "this test needs {} - run `cargo build --workspace` first", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let mut image = std::fs::read(&me).expect("the test binary is readable");
     let pe = u32::from_le_bytes(image[0x3C..0x40].try_into().expect("four bytes")) as usize;
     assert_eq!(&image[pe..pe + 4], b"PE\0\0", "the test binary has a PE header where its DOS header says");
     let subsystem = pe + 24 + 68;
     image[subsystem..subsystem + 2].copy_from_slice(&SUBSYSTEM_WINDOWS.to_le_bytes());
-    let dir = std::env::temp_dir().join(format!("chrono-held-exit-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let dir = scratch(&format!("held-exit-{name}"));
     let program = dir.join("windowed.exe");
     std::fs::write(&program, &image).expect("the windowed copy is written");
     Scratch { dir, program }

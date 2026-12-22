@@ -28,7 +28,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE};
 
-use crate::win32_detail;
+use crate::failure::win32_detail;
 
 /// How many times the process list is asked for, each time with room for the count the last answer
 /// gave. A job whose processes multiply faster than that is listed in part.

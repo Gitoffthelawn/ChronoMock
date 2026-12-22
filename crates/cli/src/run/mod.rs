@@ -36,7 +36,8 @@ use moment::resolve_time_spec;
 use crate::cdp;
 use crate::cli::{print_usage, Bitness};
 use crate::output::{diag, out, outln, Stream};
-use crate::report::{arguments_line, mode_label, render_evidence, render_report, CutShort, EvidenceParams, RunFacts};
+use crate::evidence::{arguments_line, EvidenceParams, render_evidence, RunFacts};
+use crate::report::{CutShort, mode_label, render_report};
 use crate::wire::{read_line_bytes, LineRead};
 use crate::zone::{format_bias, now_filetime_utc, session_zone_default};
 /// How long `chrono run` waits for ANY event from the core before calling it hung.
@@ -406,7 +407,7 @@ fn no_verdict_notice(core_code: Option<i32>) -> String {
     let tail = "this run proves nothing about the target";
     match core_code {
         Some(3) => format!("{base} - {tail}"),
-        Some(c) => format!("{base} (exit code {}) - {tail}", crate::report::exit_code_label(c)),
+        Some(c) => format!("{base} (exit code {}) - {tail}", crate::exit_status::exit_code_label(c)),
         None => format!("{base} (exit code unknown) - {tail}"),
     }
 }
@@ -765,7 +766,7 @@ fn report_core_lost(core_code: Option<i32>, caller_waits_on_target: bool) -> i32
 /// The lines `report_core_lost` prints. The core's own code is named, because it is what tells a
 /// crash from a kill, and it is the one fact about the core's end this side has.
 fn core_lost_notice(core_code: Option<i32>, caller_waits_on_target: bool) -> Vec<String> {
-    let code = core_code.map_or_else(|| "unknown".to_string(), crate::report::exit_code_label);
+    let code = core_code.map_or_else(|| "unknown".to_string(), crate::exit_status::exit_code_label);
     let mut lines = vec![format!(
         "chrono: the core stopped before it closed the session (exit code {code}), so this run proves nothing about the target"
     )];
@@ -1117,7 +1118,7 @@ mod tests {
     /// (R3-5).
     #[test]
     fn an_exit_code_outside_the_contract_becomes_the_internal_error_code() {
-        for verdict in [0, 1, 2, 3, 4, 5, 6, crate::core::SESSION_BUSY_EXIT, 10, 11, 12] {
+        for verdict in [0, 1, 2, 3, 4, 5, 6, crate::start::SESSION_BUSY_EXIT, 10, 11, 12] {
             assert_eq!(driver_exit_code(Some(verdict)), verdict);
         }
         assert_eq!(driver_exit_code(Some(-1)), 3, "a killed core must not look like a verdict");
@@ -1134,7 +1135,7 @@ mod tests {
             assert_eq!(exit_code_with_evidence(verdict, true), verdict);
             assert_eq!(exit_code_with_evidence(verdict, false), EVIDENCE_NOT_WRITTEN_EXIT, "verdict {verdict}");
         }
-        for no_verdict in [1, 2, 3, 5, 6, crate::core::SESSION_BUSY_EXIT] {
+        for no_verdict in [1, 2, 3, 5, 6, crate::start::SESSION_BUSY_EXIT] {
             assert_eq!(exit_code_with_evidence(no_verdict, false), no_verdict);
         }
         let said = evidence_lost_notice(10, "e.txt");

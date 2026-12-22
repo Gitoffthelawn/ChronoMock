@@ -15,7 +15,7 @@ use windows::Win32::System::Threading::{TerminateProcess, PROCESS_INFORMATION};
 
 use chrono_ctl::Ctl;
 
-use crate::JobOrWhy;
+use crate::launch::JobOrWhy;
 
 /// The control block's mapping and this process's view of it.
 pub(crate) struct ControlView {
@@ -124,10 +124,10 @@ mod tests {
         let path = format!(r"{system_root}\System32\PING.EXE");
         let args = ["-n".to_string(), "30".into(), "127.0.0.1".into()];
         let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded };
-        let (app, line) = crate::launch_line(&target).expect("a command line");
+        let (app, line) = crate::launch::launch_line(&target).expect("a command line");
         // SAFETY: the buffers come from `launch_line` for this target, and the handles are owned below.
         unsafe {
-            let pi = crate::create_process(&app, &line, &target, CREATE_SUSPENDED, None).expect("ping starts");
+            let pi = crate::launch::create_process(&app, &line, &target, CREATE_SUSPENDED, None).expect("ping starts");
             let mut watch = HANDLE::default();
             DuplicateHandle(GetCurrentProcess(), pi.hProcess, GetCurrentProcess(), &mut watch, 0, false, DUPLICATE_SAME_ACCESS)
                 .expect("a second handle");

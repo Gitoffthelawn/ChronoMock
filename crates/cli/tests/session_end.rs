@@ -13,9 +13,19 @@
 //! count at the end, against a reference the hook never touches. The three interrupt-time clocks joined
 //! the duration axis in R5-F4 and are let go the same way, so they are sampled beside the first three.
 
-use std::path::PathBuf;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/reference_clock.rs"]
+mod reference_clock;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::process::Command;
 use std::time::{Duration, Instant};
+
+use real_session::one_real_session_at_a_time;
+use reference_clock::real_ms;
+use scratch::scratch;
 
 /// Where the probe writes what it measured. Unset, the probe returns at once.
 const PROBE_OUT: &str = "CHRONO_SESSION_END_PROBE_OUT";
@@ -52,21 +62,6 @@ const AXES: [&str; 6] = [
     "QueryInterruptTimePrecise",
     "QueryUnbiasedInterruptTimePrecise",
 ];
-
-#[cfg_attr(target_arch = "x86", link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated"))]
-#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
-unsafe extern "system" {
-    /// The reference clock. The hook never touches it (ADR-2), so it stays real under any session.
-    fn NtQueryPerformanceCounter(counter: *mut i64, frequency: *mut i64) -> i32;
-}
-
-/// Real milliseconds by the unhooked reference clock.
-fn real_ms() -> f64 {
-    let (mut counter, mut frequency) = (0i64, 0i64);
-    // SAFETY: both pointers are to live locals.
-    unsafe { NtQueryPerformanceCounter(&mut counter, &mut frequency) };
-    counter as f64 * 1000.0 / frequency as f64
-}
 
 /// One reading of every axis in `AXES`, each in milliseconds.
 fn axes(origin: Instant) -> [f64; 6] {
@@ -143,14 +138,6 @@ struct Measured {
 /// How many numbers the probe writes, in the order `Measured` holds them.
 const NUMBERS: usize = 2 * AXES.len() + 1;
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// What the probe wrote, or why it cannot be read. The reason quotes the text, so a probe and a reader
 /// that disagree about the layout read as that, not as a probe that wrote nothing.
 fn measured(file: &std::path::Path) -> Result<Measured, String> {
@@ -178,17 +165,9 @@ fn named(values: &[f64; 6]) -> String {
 /// stood, and the session says it left it running.
 #[test]
 fn an_application_left_running_keeps_its_duration_axes_moving_forward() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
+    let _session = one_real_session_at_a_time();
     let me = std::env::current_exe().expect("the test binary knows its own path");
-    let dir = std::env::temp_dir().join(format!("chrono-session-end-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let dir = scratch("session-end");
     let probe_args = ["--ignored", "--exact", PROBE, "--test-threads", "1"];
 
     // The control first: with no session every axis moves at about the real rate and never back.

@@ -36,6 +36,33 @@ test('the files the package publishes answer, from require and from import', (t)
 // the Chrono Mock program, and nothing else in the package starts anything.
 const CONFINED = { 'node:child_process': 'lib/session.js', '@chronomock/win32-x64': 'lib/session.js' };
 
+// What every file may take from Node. A list and not any `node:` module, because Node carries its network
+// clients there too (node:https, node:net), and the package never opens a connection.
+const FROM_NODE = ['node:fs', 'node:path'];
+
+// What a file of the package requires, and what in it reaches past the package. Whole-line comments are not
+// code, so a file can write about `require` in one.
+function reach(file, source) {
+  const text = source.replace(/^\s*\/\/.*$/gm, '');
+  const required = [...text.matchAll(/require\('([^']+)'\)/g)].map(([, name]) => name);
+  const past = required.filter((name) => CONFINED[name] !== file && !FROM_NODE.includes(name) && !name.startsWith('./'));
+  if (required.length !== [...text.matchAll(/\brequire\b/g)].length) {
+    past.push('a require whose module cannot be read');
+  }
+  const other = /\bimport\s*\(|process\.env|\bfetch\s*\(|\bWebSocket\b|\bEventSource\b|getBuiltinModule/.exec(text);
+  return { required, past: other ? [...past, other[0]] : past };
+}
+
+test('a file that reaches past the package is seen, however it does', () => {
+  for (const text of ["require('node:https')", "require('https')", "require('node:net')", 'require("node:https")',
+    "const load = require; load('node:https')", "await import('node:https')", "fetch('https://example.com')",
+    "new WebSocket('wss://example.com')", "process.getBuiltinModule('node:https')", 'process.env.HOME',
+    "require('node:child_process')"]) {
+    assert.notDeepEqual(reach('lib/questions.js', text).past, [], text);
+  }
+  assert.deepEqual(reach('lib/session.js', "require('node:child_process'), require('node:fs'), require('./error.js')").past, []);
+});
+
 test('the package needs nothing but Node and, for sessions, the program package: its own files, node: modules and that one', () => {
   for (const field of ['dependencies', 'peerDependencies', 'bundleDependencies']) {
     assert.equal(manifest[field], undefined, `package.json has ${field}`);
@@ -48,16 +75,10 @@ test('the package needs nothing but Node and, for sessions, the program package:
   const confinedSeen = new Set();
   for (const file of sources) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
-    for (const [, name] of text.matchAll(/require\('([^']+)'\)/g)) {
-      required += 1;
-      if (name in CONFINED) {
-        assert.equal(file, CONFINED[name], `${file} requires ${name}`);
-        confinedSeen.add(name);
-      } else {
-        assert.ok(name.startsWith('node:') || name.startsWith('./'), `${file} requires ${name}`);
-      }
-    }
-    assert.doesNotMatch(text, /\bimport\s*\(|process\.env|\bfetch\s*\(/, `${file} reaches past the package`);
+    const found = reach(file, text);
+    assert.deepEqual(found.past, [], `${file} reaches past the package`);
+    required += found.required.length;
+    found.required.filter((name) => name in CONFINED).forEach((name) => confinedSeen.add(name));
   }
   assert.ok(required >= 10, `only ${required} requires were read`);
   assert.deepEqual([...confinedSeen].sort(), Object.keys(CONFINED).sort(), 'a confined module the sessions no longer require');

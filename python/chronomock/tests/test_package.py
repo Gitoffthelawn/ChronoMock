@@ -9,7 +9,6 @@ from __future__ import annotations
 import ast
 import inspect
 import re
-import sys
 import unittest
 
 from helpers import PACKAGE, REPO
@@ -19,27 +18,38 @@ from chronomock._questions import Questions
 
 SOURCE = PACKAGE / "src" / "chronomock"
 
+# What the package takes from Python. A list and not any module of the standard library, because the network
+# clients are there too (http.client, ftplib, smtplib, asyncio), and the package never opens a connection.
+FROM_PYTHON = {"__future__", "ctypes", "dataclasses", "datetime", "importlib", "json", "os", "pathlib", "re",
+               "subprocess", "sys", "threading", "time", "typing", "weakref"}
+
+
+def imported(code: str) -> list[str]:
+    """The top module of everything `code` imports, "." for a module of the package itself."""
+    names: list[str] = []
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, ast.Import):
+            names += [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names.append("." if node.level > 0 else str(node.module).split(".")[0])
+    return names
+
 
 class Package(unittest.TestCase):
     def test_the_package_needs_nothing_but_python_and_reads_no_environment(self):
-        imported = 0
+        read = 0
         for path in sorted(SOURCE.glob("*.py")):
             text = path.read_text(encoding="utf-8")
-            tree = ast.parse(text)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ImportFrom) and node.level > 0:
-                    imported += 1
-                    continue
-                names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
-                    [node.module] if isinstance(node, ast.ImportFrom) else [])
-                for name in names:
-                    imported += 1
-                    top = name.split(".")[0]
-                    self.assertTrue(top in sys.stdlib_module_names or top == "__future__", f"{path.name} imports {name}")
+            names = imported(text)
+            read += len(names)
+            self.assertEqual([n for n in names if n not in FROM_PYTHON | {"."}], [], f"{path.name} imports")
             reach = re.search(r"os\.environ|getenv|urllib|socket|http\.client|os\.system|os\.startfile|os\.spawn|"
                               r"os\.exec|shell=True", text)
             self.assertIsNone(reach, f"{path.name} reaches past the package: {reach and reach.group()}")
-        self.assertGreaterEqual(imported, 20, f"only {imported} imports were read")
+        self.assertGreaterEqual(read, 20, f"only {read} imports were read")
+        # What the reading is for: each of these opens a connection, and none is on the list.
+        for other in ("import ftplib", "import http.client as h", "from asyncio import open_connection", "import json, smtplib"):
+            self.assertNotEqual([n for n in imported(other) if n not in FROM_PYTHON], [], other)
 
     def test_only_a_session_starts_a_program_and_only_the_one_it_runs(self):
         # A session runs the Chrono Mock program, from the program package or the path it is given, and

@@ -1587,34 +1587,34 @@ pub(crate) mod tests {
         let dotnet = vec!["runtime.dotnet_stopwatch_qpc".to_string()];
 
         let aot = probe("aot", "Aot.exe", &exporting(0x20B, &[b"DotNetRuntimeDebugHeader"]));
-        assert_eq!(crate::report::detect_runtime_warnings(&aot, false), dotnet, "NativeAOT");
+        assert_eq!(crate::fingerprint::detect_runtime_warnings(&aot, false), dotnet, "NativeAOT");
         // Under --scale-qpc the Stopwatch axis DOES scale, so the caution must give way like every
         // other member of its family.
-        let keys = crate::report::detect_runtime_warnings(&aot, true);
+        let keys = crate::fingerprint::detect_runtime_warnings(&aot, true);
         assert_eq!(keys, vec!["qpc.scaled_render_may_distort".to_string()]);
 
         let single = synthetic_pe(0x20B, b".data\0\0\0", &apphost_data(&APPHOST_BUNDLE_SIGNATURE), None);
         let host = probe("apphost", "Single.exe", &single);
-        assert_eq!(crate::report::detect_runtime_warnings(&host, false), dotnet, "an apphost with nothing beside it");
+        assert_eq!(crate::fingerprint::detect_runtime_warnings(&host, false), dotnet, "an apphost with nothing beside it");
 
         let quiet = probe("aot-quiet", "Quiet.exe", &aot_image(0x20B, &[], AOT_HEADER_AT, &AOT_ROWS, 24));
-        assert_eq!(crate::report::detect_runtime_warnings(&quiet, false), dotnet, "NativeAOT without its debug export");
+        assert_eq!(crate::fingerprint::detect_runtime_warnings(&quiet, false), dotnet, "NativeAOT without its debug export");
 
         let framework = probe("framework", "Framework.exe", &managed(0x10B, CLR_HEADER as u32));
-        assert_eq!(crate::report::detect_runtime_warnings(&framework, false), dotnet, ".NET Framework");
+        assert_eq!(crate::fingerprint::detect_runtime_warnings(&framework, false), dotnet, ".NET Framework");
 
         // The .NET host by name alone: `dotnet app.dll` names the application only in its arguments.
         let muxer = probe("muxer", "dotnet.exe", b"not a PE, the name is the evidence");
-        assert_eq!(crate::report::detect_runtime_warnings(&muxer, false), dotnet, "dotnet.exe");
+        assert_eq!(crate::fingerprint::detect_runtime_warnings(&muxer, false), dotnet, "dotnet.exe");
 
         let go = probe("go", "Go.exe", &synthetic_pe(0, b".data\0\0\0", &go_blob(), None));
-        let keys = crate::report::detect_runtime_warnings(&go, false);
+        let keys = crate::fingerprint::detect_runtime_warnings(&go, false);
         assert_eq!(keys, vec!["runtime.go_wall_clock_unreachable".to_string()]);
 
         // And a plain executable next to nothing gets nothing, so the five above are not the report
         // saying the same thing about every file.
         let plain = probe("plain", "Plain.exe", &synthetic_pe(0x20B, b".data\0\0\0", b"ordinary data", None));
-        assert!(crate::report::detect_runtime_warnings(&plain, false).is_empty(), "a plain executable");
+        assert!(crate::fingerprint::detect_runtime_warnings(&plain, false).is_empty(), "a plain executable");
 
         let _ = std::fs::remove_dir_all(root);
     }

@@ -13,55 +13,25 @@
 //! `lpApplicationName`, which Microsoft documents as never using the search path. That failure is
 //! what corrected `--dry-run` itself, which until then declined to judge a bare name.
 
+#[path = "support/command_interpreter.rs"]
+mod command_interpreter;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
 
-/// Held by every test here that drives a REAL session. The core allows one session at a time, and
-/// the tests of one file run on parallel threads, so two real runs side by side had the second
-/// refused with "another session's core is running" - seen on the third run of this file after the
-/// second real session came in, having passed the two before it.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-/// The lock, whether or not a test holding it before has failed - a failure there says nothing
-/// about the next session, and a poisoned lock would turn one red test into several.
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The command interpreter, by full path.
-fn command_interpreter() -> String {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\System32\cmd.exe")
-}
-
-/// The library this tool injects, where the binary under test looks for it: beside itself.
-///
-/// `cargo test` never produces it. A test build compiles `chrono-hook` as a test harness, so the
-/// cdylib is not uplifted into `target/debug`, and the session below refuses before it starts
-/// anything. On a machine where somebody has run `cargo build` the file is there from that, which
-/// is why the probe below passed by hand and failed on every clean runner from the day it was
-/// written. `is_file` rather than `exists`, to ask exactly what `core::hook_dll_in` asks.
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
-/// A scratch directory for one run of this test, removed afterwards.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("chrono-dry-run-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
-}
+use command_interpreter::command_interpreter;
+use real_session::{injected_library, one_real_session_at_a_time};
+use scratch::scratch;
 
 /// The flag's whole contract. If the branch that returns before the spawn were ever moved below it,
 /// the target would run, `cmd` would create the directory, and this is what would say so.
 #[test]
 fn a_dry_run_starts_no_target() {
-    let dir = scratch("starts-nothing");
+    let dir = scratch("dry-run-starts-nothing");
     let marker = dir.join("the-target-ran");
 
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
@@ -101,20 +71,8 @@ fn a_dry_run_starts_no_target() {
 /// This one drives a real session on `cmd.exe`, which is what the tool does for a living.
 #[test]
 fn the_same_command_line_without_the_flag_does_start_the_target() {
-    // Asked before the session rather than read out of its report afterwards. Without it the
-    // failure arrives as the product's own message about an incomplete installation - the right
-    // words for a user holding half a package, and the wrong ones for whoever is running the
-    // tests, who has a complete checkout and a missing build step.
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that now.",
-        library.display()
-    );
-
     let _session = one_real_session_at_a_time();
-    let dir = scratch("starts-something");
+    let dir = scratch("dry-run-starts-something");
     let marker = dir.join("the-target-ran");
 
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
@@ -239,7 +197,7 @@ fn a_plan_refuses_what_the_run_would_refuse_and_nothing_else() {
         );
     }
 
-    let dir = scratch("not-a-program");
+    let dir = scratch("dry-run-not-a-program");
     let note = dir.join("note.txt");
     std::fs::write(&note, "a note, not a program").expect("a text file");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
@@ -277,7 +235,6 @@ fn a_plan_refuses_what_the_run_would_refuse_and_nothing_else() {
     // A library is a whole PE image, and still not a program: its header says so, and Windows
     // refuses it. The state, not only the code, because a missing file exits 2 as well.
     let library = injected_library();
-    assert!(library.is_file(), "this needs {}, which `cargo test` does not build", library.display());
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args(["run", &library.display().to_string(), "--at", "2038-01-19T03:14:07", "--dry-run", "--json"])
         .output()
@@ -295,14 +252,8 @@ fn a_plan_refuses_what_the_run_would_refuse_and_nothing_else() {
 #[test]
 fn a_real_run_of_a_file_windows_will_not_start_exits_two() {
     let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that now.",
-        library.display()
-    );
     let _session = one_real_session_at_a_time();
-    let dir = scratch("real-not-a-program");
+    let dir = scratch("dry-run-real-not-a-program");
     let note = dir.join("note.txt");
     std::fs::write(&note, "a note, not a program").expect("a text file");
     for target in [note.display().to_string(), library.display().to_string()] {
@@ -374,7 +325,7 @@ fn a_path_that_leads_to_no_file_exits_two_without_starting_anything() {
 /// A scratch catalogue: one preset, and the shipped calendars beside it. Nothing sits beside the
 /// binary under test, so it reads both from its current directory, which is this folder.
 fn catalogue_with(id: &str, market: &str, moment: &str, multiplier: i64) -> PathBuf {
-    let dir = scratch(id);
+    let dir = scratch(&format!("dry-run-{id}"));
     let presets = dir.join("presets");
     let calendars = dir.join("calendars");
     std::fs::create_dir_all(&presets).expect("a presets folder");
@@ -519,7 +470,7 @@ fn a_plan_refuses_a_moment_outside_the_session_range() {
 /// same file by full path warned of Java.
 #[test]
 fn a_bare_target_name_is_fingerprinted_where_it_is_started() {
-    let dir = scratch("bare-name");
+    let dir = scratch("dry-run-bare-name");
     std::fs::copy(command_interpreter(), dir.join("game.exe")).expect("a target to name");
     std::fs::write(dir.join("jvm.dll"), b"").expect("a runtime marker");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))

@@ -15,11 +15,21 @@
 
 #[path = "support/start_thread.rs"]
 mod start_thread;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/reference_clock.rs"]
+mod reference_clock;
+#[path = "support/scratch.rs"]
+mod scratch;
 
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use real_session::one_real_session_at_a_time;
+use reference_clock::real_ms;
+use scratch::scratch;
 
 /// The folder the probes write into. Unset, both probes return at once.
 const OUT: &str = "CHRONO_DEBUGGED_CHILD_PROBE_OUT";
@@ -79,21 +89,6 @@ unsafe extern "system" {
     fn ContinueDebugEvent(pid: u32, tid: u32, status: u32) -> i32;
     fn DebugActiveProcessStop(pid: u32) -> i32;
     fn CloseHandle(handle: usize) -> i32;
-}
-
-#[cfg_attr(target_arch = "x86", link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated"))]
-#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
-unsafe extern "system" {
-    /// The reference clock. The hook never touches it (ADR-2), so it stays real under any session.
-    fn NtQueryPerformanceCounter(counter: *mut i64, frequency: *mut i64) -> i32;
-}
-
-/// Real milliseconds by the unhooked reference clock.
-fn real_ms() -> f64 {
-    let (mut counter, mut frequency) = (0i64, 0i64);
-    // SAFETY: both pointers are to live locals.
-    unsafe { NtQueryPerformanceCounter(&mut counter, &mut frequency) };
-    counter as f64 * 1000.0 / frequency as f64
 }
 
 /// Answer the debug events of the process this thread started until `child` exits. A breakpoint the
@@ -179,26 +174,10 @@ fn probe_writes_the_wall_clock_it_reads() {
     std::fs::write(PathBuf::from(file), format!("{secs} {start}")).expect("the child writes its clock");
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 #[test]
 fn a_child_started_under_the_applications_debugger_starts_at_once_and_on_the_session_clock() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-    let dir = std::env::temp_dir().join(format!("chrono-debugged-child-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("debugged-child");
     let me = std::env::current_exe().expect("the test binary knows its own path");
 
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))

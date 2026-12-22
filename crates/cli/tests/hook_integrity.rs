@@ -17,12 +17,22 @@
 //! The same probe runs first without a session, which is the control: the functions themselves accept
 //! every buffer here, so the session demands nothing of the application that Windows does not.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/reference_clock.rs"]
+mod reference_clock;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use real_session::one_real_session_at_a_time;
+use reference_clock::real_ms;
+use scratch::scratch;
 
 /// Where the probe writes what it read. Unset, the probe returns at once.
 const PROBE_OUT: &str = "CHRONO_HOOK_INTEGRITY_PROBE_OUT";
@@ -49,9 +59,6 @@ const SESSION_BIAS: i32 = -300;
 /// Seconds between the Unix epoch and 2070-01-01, a line every reading on the session's clock is past
 /// and no real reading this century reaches.
 const SESSION_LINE: u64 = 3_155_760_000;
-
-/// The core runs one session at a time, and the tests below each run one.
-static ONE_SESSION: Mutex<()> = Mutex::new(());
 
 type Handle = *mut c_void;
 
@@ -127,8 +134,6 @@ unsafe extern "system" {
 unsafe extern "system" {
     fn NtQuerySystemTime(time: *mut u8) -> i32;
     fn NtDelayExecution(alertable: u8, interval: *const u8) -> i32;
-    /// The reference clock. The hook never touches it (ADR-2), so it stays real under any session.
-    fn NtQueryPerformanceCounter(counter: *mut i64, frequency: *mut i64) -> i32;
 }
 
 /// A buffer whose first byte stands one past an 8-byte boundary, so every value written at `odd()` is
@@ -153,14 +158,6 @@ impl Odd {
         // SAFETY: as in `read`.
         unsafe { std::ptr::write_unaligned(self.odd().cast::<T>(), value) }
     }
-}
-
-/// Real milliseconds by the unhooked reference clock.
-fn real_ms() -> f64 {
-    let (mut counter, mut frequency) = (0i64, 0i64);
-    // SAFETY: both pointers are to live locals.
-    unsafe { NtQueryPerformanceCounter(&mut counter, &mut frequency) };
-    counter as f64 * 1000.0 / frequency as f64
 }
 
 /// Spin on the unhooked clock, so no hooked wait is involved.
@@ -402,29 +399,6 @@ unsafe fn start_child(info: &mut Odd) -> i64 {
     }
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
-/// The library is built and the scratch directory `name` is empty, before a session starts.
-fn prepare(name: &str) -> PathBuf {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-    let dir = std::env::temp_dir().join(format!("chrono-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
-}
-
 /// The probe's arguments to the test harness.
 const PROBE_ARGS: [&str; 5] = ["--ignored", "--exact", PROBE, "--test-threads", "1"];
 
@@ -534,8 +508,8 @@ fn number<T: std::str::FromStr>(seen: &HashMap<String, Vec<String>>, name: &str,
 /// and on the session's clock, instead of taking the application down (R4-N3).
 #[test]
 fn every_clock_read_through_an_odd_address_answers_on_the_session_clock() {
-    let _one = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = prepare("hook-odd");
+    let _one = one_real_session_at_a_time();
+    let dir = scratch("hook-odd");
 
     // The control: Windows itself answers every one of these calls, so the probe asks nothing unusual.
     let control_file = dir.join("control.txt");
@@ -598,8 +572,8 @@ fn every_clock_read_through_an_odd_address_answers_on_the_session_clock() {
 /// (R4-N2).
 #[test]
 fn an_application_that_frees_the_hook_keeps_running_on_the_session_clock() {
-    let _one = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = prepare("hook-free");
+    let _one = one_real_session_at_a_time();
+    let dir = scratch("hook-free");
 
     // The control: alone, there is no hook to free, and the probe reads the real clock before and after.
     let control_file = dir.join("control.txt");

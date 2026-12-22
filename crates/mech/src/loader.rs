@@ -102,7 +102,7 @@ impl QuietLoader {
 unsafe fn query_mode(process: HANDLE) -> Option<u32> { unsafe {
     let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
     let entry = GetProcAddress(ntdll, s!("NtQueryInformationProcess"))?;
-    let query: crate::NtQueryInformationProcessFn = std::mem::transmute(entry);
+    let query: crate::identity::NtQueryInformationProcessFn = std::mem::transmute(entry);
     let mut mode: u32 = 0;
     let status = query(
         process,

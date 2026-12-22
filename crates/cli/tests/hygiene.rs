@@ -13,28 +13,35 @@
 //! today (the same single finding either way), so it costs nothing now and stops costing something
 //! later.
 
+#[path = "support/lexer.rs"]
+mod lexer;
+#[path = "support/production_code.rs"]
+mod production_code;
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_path.rs"]
+mod repo_path;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+#[path = "support/scratch.rs"]
+mod scratch;
+#[path = "support/tracked_files.rs"]
+mod tracked_files;
+
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use lexer::{run_end, rust_prefixed_literal, skipped_at};
+use production_code::{after_test_attribute, production_rust};
+use repo_files::{files_under, has_extension};
+use repo_path::rel;
+use repo_root::repo_root;
+use scratch::scratch;
+use tracked_files::{tracked_files, TRACKED_TREES};
 
 // ---------------------------------------------------------------------------------------------
 // Shared: what "the repository" means to these guards
 // ---------------------------------------------------------------------------------------------
-
-/// Committed trees. Not `git ls-files`: shelling out to git would make the tests depend on a git
-/// checkout, and a written list is also documentation of what the scan believes the repository is.
-/// `names.rs` scans the same trees, held to this list by a test there.
-const TRACKED_TREES: &[&str] = &[
-    "crates",
-    "gui",
-    "site",
-    "packaging",
-    "assets",
-    ".github",
-    "tests",
-    "npm",
-    "python",
-    ".cargo",
-];
 
 /// The directories at the root that are in no checkout: the maintainer's material and tools outside
 /// git (`.gitignore`), build output, and the state of git and of editors.
@@ -68,82 +75,6 @@ fn every_root_directory_is_scanned_or_outside_git() {
     );
 }
 
-/// Committed files in the root.
-const ROOT_FILES: &[&str] = &[
-    "README.md",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
-    "CODE_OF_CONDUCT.md",
-    "THIRD-PARTY-NOTICES.md",
-    "Cargo.toml",
-    "clippy.toml",
-    "deny.toml",
-    "global.json",
-];
-
-/// Build output, editor state and a Python virtual environment, which are in no checkout either.
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".venv", ".vs", ".git"];
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-}
-
-/// Every committed file under the allow-listed trees whose name ends in one of `extensions`.
-fn tracked_files(extensions: &[&str]) -> Vec<PathBuf> {
-    let root = repo_root();
-    let mut out = Vec::new();
-    for tree in TRACKED_TREES.iter().copied() {
-        // A listed tree that is not there is a list a move left behind, read as clean if skipped.
-        assert!(root.join(tree).is_dir(), "{tree} is a tracked tree and is not in the repository");
-        let mut stack = vec![root.join(tree)];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries {
-                let path = entry.expect("directory entry").path();
-                if path.is_dir() {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                    if !SKIP_DIRS.contains(&name.as_str()) {
-                        stack.push(path);
-                    }
-                } else if has_extension(&path, extensions) {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    for name in ROOT_FILES.iter().copied() {
-        let path = root.join(name);
-        if path.is_file() && has_extension(&path, extensions) {
-            out.push(path);
-        }
-    }
-    out.sort();
-    out
-}
-
-fn has_extension(path: &Path, extensions: &[&str]) -> bool {
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-    extensions.contains(&ext)
-}
-
-/// Path relative to the repository root, with forward slashes, for messages that read the same on
-/// every machine.
-fn rel(path: &Path) -> String {
-    let root = repo_root().canonicalize().expect("repo root exists");
-    let full = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    full.strip_prefix(&root)
-        .unwrap_or(&full)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// A source line with its line comment removed, so a rule can be WRITTEN ABOUT in the very file it
 /// governs. Deliberately naive about strings: a forbidden API named inside a string literal is
 /// still worth a red test.
@@ -161,6 +92,24 @@ fn code_only(line: &str) -> &str {
 // ---------------------------------------------------------------------------------------------
 // H1. The system clock is never set
 // ---------------------------------------------------------------------------------------------
+
+/// The walk every guard here reads the repository with, on a folder with one file of each kind: a source,
+/// a program of its own under `src/bin`, and build output that is in no checkout.
+#[test]
+fn the_walk_reads_every_source_and_no_build_output() {
+    let dir = scratch("hygiene-walk");
+    for file in ["a.rs", "src/deep/b.rs", "src/bin/c.rs", "src/notes.txt", "bin/d.rs", "obj/e.rs", "target/f.rs"] {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a scratch folder");
+        std::fs::write(&path, "").expect("a scratch file");
+    }
+    let found: Vec<String> = files_under(&dir, &["rs"])
+        .iter()
+        .map(|p| p.strip_prefix(&dir).expect("under the folder").to_string_lossy().replace('\\', "/"))
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(found, ["a.rs", "src/bin/c.rs", "src/deep/b.rs"]);
+}
 
 /// The mutation registry, `tests/mutation/entries.json`. Every entry quotes the code it breaks, so a
 /// name in it is a quotation and never a use - read as a consumer, it would keep alive any definition
@@ -252,83 +201,18 @@ const DETOUR_FORBIDDEN: &[&str] = &[
     ".expect(",
 ];
 
-/// Every detour in the hook, by the naming convention the file already follows.
-fn hook_detours(text: &str) -> BTreeMap<String, (usize, usize)> {
-    let mut out = BTreeMap::new();
-    let lines: Vec<&str> = text.lines().collect();
-    for (i, line) in lines.iter().enumerate() {
-        let Some(rest) = line.strip_prefix("unsafe extern \"system\" fn h_") else {
-            continue;
-        };
-        let name = format!(
-            "h_{}",
-            rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                .next()
-                .unwrap_or("")
-        );
-        let mut depth = 0i32;
-        let mut seen = false;
-        let mut end = i;
-        for (j, l) in lines.iter().enumerate().skip(i) {
-            depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
-            if l.contains('{') {
-                seen = true;
-            }
-            if seen && depth == 0 {
-                end = j;
-                break;
-            }
-        }
-        out.insert(name, (i, end));
-    }
-    out
+/// The code of the hook that ships, every file of the crate one after another. The whole folder and not
+/// one file of it, so a module added beside `lib.rs` is held to the same rule.
+fn hook_code() -> String {
+    let files = production_sources(&rust_sources_under("crates/hook/src"));
+    files.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n")
 }
 
-/// The hot path of the product: 36 detours running inside someone else's process.
-///
-/// Scoped to the detours rather than the file, because the INSTALLATION path (`DllMain`, hook
-/// registration) legitimately formats diagnostic strings - measured, all twelve `format!` calls in
-/// the hook live there. The rule is about what runs on every clock read.
-#[test]
-fn hook_detours_do_not_allocate_or_panic() {
-    let path = repo_root().join("crates/hook/src/lib.rs");
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    let detours = hook_detours(&text);
-    let lines: Vec<&str> = text.lines().collect();
-
-    let mut offenders = Vec::new();
-    for (name, (start, end)) in &detours {
-        for (offset, line) in lines[*start..=*end].iter().enumerate() {
-            let code = code_only(line);
-            for bad in DETOUR_FORBIDDEN.iter().copied() {
-                if code.contains(bad) {
-                    offenders.push(format!("{name} (line {}) uses {bad}", start + offset + 1));
-                }
-            }
-        }
-    }
-
-    // The canary, and it is doing more than usual here: it also catches a RENAMED convention. If
-    // the detours stop being called `h_*`, the scan finds nothing and would pass silently.
-    assert!(
-        detours.len() >= 30,
-        "found only {} detours in the hook - the naming convention changed and this guard went \
-         blind; fix the scan, not this number",
-        detours.len()
-    );
-    assert!(
-        offenders.is_empty(),
-        "a detour allocates or can panic, and a panic across the FFI boundary into the target is \
-         undefined behaviour: {offenders:?}"
-    );
-}
-
-/// The functions of the hook that may allocate or format, each with why (R5-A11). The scan above stops
-/// at the detour bodies, so a helper a detour calls kept its allocation out of sight - `h_cpw` reaches
-/// `begin_remote_load` and its `vec!` through `inherit_into_child`. Everything else the hook defines
-/// outside its tests is held to the detour's rule. The list only shrinks: an entry that no longer
-/// allocates is red as well.
+/// The functions of the hook that may allocate or format, each with why (R5-A11). No detour (`h_*`) is
+/// here and none may be: they run inside someone else's process on every clock read. Everything else the
+/// hook defines outside its tests is held to the same rule, because a helper a detour calls would keep
+/// its allocation out of sight - `h_cpw` reaches `begin_remote_load` and its `vec!` through
+/// `inherit_into_child`. The list only shrinks: an entry that no longer allocates is red as well.
 const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ("DllMain", "the loader's call that runs the install, before a detour is live"),
     ("install", "installs every detour at DllMain, before one of them is live"),
@@ -433,13 +317,16 @@ fn reached_from_detours(functions: &BTreeMap<(String, usize), usize>, lines: &[&
 
 #[test]
 fn the_hook_allocates_only_where_it_says_why() {
-    let path = repo_root().join("crates/hook/src/lib.rs");
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    let production = text.find("#[cfg(test)]\nmod tests").map_or(text.as_str(), |cut| &text[..cut]);
-    let functions = hook_functions(production);
+    let production = hook_code();
+    let functions = hook_functions(&production);
     let lines: Vec<&str> = production.lines().collect();
-    // The canary: a definition rule that found nothing would pass a hook that allocates everywhere.
+    // The canaries: a definition rule that found nothing would pass a hook that allocates everywhere, and
+    // detours no longer named `h_*` would leave the reach below with nowhere to start.
     assert!(functions.len() >= 100, "found only {} functions in the hook - the scan went blind", functions.len());
+    let detours: Vec<_> = functions.keys().map(|(name, _)| name).filter(|name| name.starts_with("h_")).collect();
+    assert!(detours.len() >= 45, "found only {} detours in the hook - fix the scan, not this number", detours.len());
+    let excused: Vec<_> = HOOK_MAY_ALLOCATE.iter().filter(|(name, _)| name.starts_with("h_")).collect();
+    assert!(excused.is_empty(), "a detour may not allocate, whatever the reason: {excused:?}");
 
     let allocating: BTreeSet<&str> = functions
         .iter()
@@ -524,20 +411,11 @@ fn the_logical_core_never_discards_an_error() {
 
 /// Every Rust source under `root` (a directory from the repository root), as `(path, text)`.
 fn rust_sources_under(root: &str) -> Vec<(String, String)> {
-    let mut sources = Vec::new();
-    let mut stack = vec![repo_root().join(root)];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("cannot read {root}: {e}")) {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if has_extension(&path, &["rs"]) {
-                let text = std::fs::read_to_string(&path).expect("a Rust source is readable");
-                sources.push((rel(&path), text));
-            }
-        }
-    }
-    sources
+    files_under(&repo_root().join(root), &["rs"]).iter().map(|path| (rel(path), read_source(path))).collect()
+}
+
+fn read_source(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
 /// The code that ships, out of one crate's sources (`(path, text)`): a file compiled for the tests
@@ -641,35 +519,9 @@ fn without_test_items(path: &str, text: &str) -> String {
     out.join("\n")
 }
 
-/// A Rust source with every comment and literal turned into spaces and its newlines kept, read by the
-/// same lexer as the name scan ([`skipped_at`]), so what is left is code, line for line.
+/// A Rust source with every comment and literal turned into spaces ([`lexer::code_mask`]).
 fn rust_code_mask(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = chars.clone();
-    let mut i = 0;
-    while i < chars.len() {
-        let skipped = if chars[i].is_alphanumeric() || chars[i] == '_' {
-            let end = run_end(&chars, i);
-            let word: String = chars[i..end].iter().collect();
-            let Some(after) = rust_prefixed_literal(&chars, end, &word) else {
-                i = end;
-                continue;
-            };
-            after
-        } else if let Some(end) = skipped_at(&chars, i, false) {
-            end
-        } else {
-            i += 1;
-            continue;
-        };
-        for c in &mut out[i..skipped.min(chars.len())] {
-            if *c != '\n' {
-                *c = ' ';
-            }
-        }
-        i = skipped;
-    }
-    out.into_iter().collect()
+    lexer::code_mask(text, false, false)
 }
 
 /// Whether a test item ends within `code`, given the bracket depth it entered at, which is carried on.
@@ -874,31 +726,6 @@ fn unreferenced(definitions: &[Definition], mentions: &BTreeMap<String, Vec<Site
 /// not a guard, it is a place to put things.
 const KNOWN_UNUSED: &[(&str, &str)] = &[];
 
-/// What follows `#[cfg(test)]`, with its visibility taken off.
-///
-/// 🔴 Without this, `pub(crate) mod tests` - which a module writes when a sibling's tests share its
-/// fakes - was not seen as a test module at all, and the whole of it counted as production. Its
-/// mentions kept alive whatever they named. Found 2026-10-17 in `cdp/ws.rs`, when a helper that
-/// only its tests call survived the scan and an identical one in another file did not.
-fn after_test_attribute(text: &str) -> &str {
-    let rest = text.trim_start();
-    ["pub(crate) ", "pub(super) ", "pub "]
-        .iter()
-        .find_map(|visibility| rest.strip_prefix(visibility))
-        .unwrap_or(rest)
-}
-
-fn production_rust(text: &str) -> &str {
-    let mut from = 0;
-    while let Some(hit) = text[from..].find("#[cfg(test)]") {
-        let at = from + hit;
-        if after_test_attribute(&text[at + "#[cfg(test)]".len()..]).starts_with("mod tests") {
-            return &text[..at];
-        }
-        from = at + "#[cfg(test)]".len();
-    }
-    text
-}
 
 /// The files a source compiles for tests only - each `#[cfg(test)] mod name;` - as paths from the
 /// repository root, both places the language allows (`name.rs` and `name/mod.rs`).
@@ -2132,162 +1959,6 @@ fn source_names(text: &str, csharp: bool) -> Vec<(usize, String)> {
     names
 }
 
-/// The end of the letters, digits and underscores starting at `from`.
-fn run_end(chars: &[char], from: usize) -> usize {
-    chars[from..].iter().position(|c| !(c.is_alphanumeric() || *c == '_')).map_or(chars.len(), |p| from + p)
-}
-
-/// Where a comment or a literal that starts at `i` ends, or `None` when nothing to skip starts there.
-fn skipped_at(chars: &[char], i: usize, csharp: bool) -> Option<usize> {
-    let at = |k: usize| chars.get(k).copied().unwrap_or('\0');
-    match (at(i), at(i + 1)) {
-        ('/', '/') => Some(chars[i..].iter().position(|&c| c == '\n').map_or(chars.len(), |p| i + p)),
-        ('/', '*') => Some(block_comment_end(chars, i, !csharp)),
-        ('"', _) if csharp => Some(cs_string_end(chars, i, false, false)),
-        ('"', _) => Some(escaped_end(chars, i + 1, '"')),
-        ('\'', _) => Some(char_or_lifetime_end(chars, i)),
-        ('@' | '$', _) if csharp => cs_prefixed_string_end(chars, i),
-        _ => None,
-    }
-}
-
-/// The end of a block comment, nested when the language nests them (Rust does, C# does not).
-fn block_comment_end(chars: &[char], from: usize, nested: bool) -> usize {
-    let mut depth = 0usize;
-    let mut j = from;
-    while j + 1 < chars.len() {
-        match (chars[j], chars[j + 1]) {
-            ('/', '*') if nested || depth == 0 => {
-                depth += 1;
-                j += 2;
-            }
-            ('*', '/') => {
-                depth -= 1;
-                j += 2;
-                if depth == 0 {
-                    return j;
-                }
-            }
-            _ => j += 1,
-        }
-    }
-    chars.len()
-}
-
-/// The end of a literal closed by `quote`, where a backslash escapes the next character.
-fn escaped_end(chars: &[char], from: usize, quote: char) -> usize {
-    let mut j = from;
-    while j < chars.len() {
-        match chars[j] {
-            '\\' => j += 2,
-            c if c == quote => return j + 1,
-            _ => j += 1,
-        }
-    }
-    chars.len()
-}
-
-/// A character literal - `'x'`, `'\n'`, `'\''` - or, in Rust, the quote of a lifetime or a label,
-/// which is only the quote itself: the name after it is read as a name.
-fn char_or_lifetime_end(chars: &[char], i: usize) -> usize {
-    match (chars.get(i + 1), chars.get(i + 2)) {
-        (Some('\\'), _) => escaped_end(chars, i + 1, '\''),
-        (Some(_), Some('\'')) => i + 3,
-        _ => i + 1,
-    }
-}
-
-/// A Rust literal behind a prefix that the lexer first read as a name: `r"..."`, `r#"..."#`, `br"..."`,
-/// `cr"..."`, `b"..."`, `c"..."` and `b'x'`. `None` when the name is just a name (a raw identifier
-/// such as `r#type` included).
-fn rust_prefixed_literal(chars: &[char], after: usize, prefix: &str) -> Option<usize> {
-    let next = chars.get(after).copied();
-    match prefix {
-        "r" | "br" | "cr" => {
-            let hashes = chars[after..].iter().take_while(|&&c| c == '#').count();
-            if chars.get(after + hashes) != Some(&'"') {
-                return None;
-            }
-            let mut j = after + hashes + 1;
-            while j < chars.len() {
-                if chars[j] == '"' && chars[j + 1..].iter().take(hashes).filter(|&&c| c == '#').count() == hashes {
-                    return Some(j + 1 + hashes);
-                }
-                j += 1;
-            }
-            Some(chars.len())
-        }
-        "b" | "c" if next == Some('"') => Some(escaped_end(chars, after + 1, '"')),
-        "b" if next == Some('\'') => Some(char_or_lifetime_end(chars, after)),
-        _ => None,
-    }
-}
-
-/// A C# string behind its `@` or `$` prefixes, or `None` when the prefix is something else (`@class`,
-/// a verbatim identifier).
-fn cs_prefixed_string_end(chars: &[char], i: usize) -> Option<usize> {
-    let prefix = chars[i..].iter().take_while(|&&c| c == '@' || c == '$').count();
-    if chars.get(i + prefix) != Some(&'"') {
-        return None;
-    }
-    let letters = &chars[i..i + prefix];
-    Some(cs_string_end(chars, i + prefix, letters.contains(&'@'), letters.contains(&'$')))
-}
-
-/// The end of a C# string whose opening quote is at `i`: a raw one (three quotes or more) closes on
-/// the same run of quotes, a verbatim one doubles its quotes instead of escaping them, and an
-/// interpolated one has holes, each skipped whole with whatever quotes it holds.
-fn cs_string_end(chars: &[char], i: usize, verbatim: bool, interpolated: bool) -> usize {
-    let quotes = chars[i..].iter().take_while(|&&c| c == '"').count();
-    if quotes >= 3 {
-        let mut j = i + quotes;
-        while j < chars.len() {
-            if chars[j..].iter().take_while(|&&c| c == '"').count() >= quotes {
-                return j + quotes;
-            }
-            j += 1;
-        }
-        return chars.len();
-    }
-    let mut j = i + 1;
-    while j < chars.len() {
-        match (chars[j], chars.get(j + 1).copied()) {
-            ('"', Some('"')) if verbatim => j += 2,
-            ('"', _) => return j + 1,
-            ('\\', _) if !verbatim => j += 2,
-            ('{', Some('{')) | ('}', Some('}')) if interpolated => j += 2,
-            ('{', _) if interpolated => j = cs_hole_end(chars, j + 1),
-            _ => j += 1,
-        }
-    }
-    chars.len()
-}
-
-/// The end of an interpolation hole that opened just before `from`: braces counted, and strings and
-/// characters inside it skipped whole, so their quotes and braces do not count.
-fn cs_hole_end(chars: &[char], from: usize) -> usize {
-    let mut depth = 1usize;
-    let mut j = from;
-    while j < chars.len() {
-        if let Some(end) = skipped_at(chars, j, true) {
-            j = end;
-            continue;
-        }
-        match chars[j] {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return j + 1;
-                }
-            }
-            _ => {}
-        }
-        j += 1;
-    }
-    chars.len()
-}
-
 /// The names a XAML file gives its elements and resources, each with its line. A value in braces is
 /// a markup extension (`{x:Type Button}`), not a name.
 fn xaml_names(text: &str) -> Vec<(usize, String)> {
@@ -2622,25 +2293,6 @@ fn optional_module_channels(ctl_src: &str) -> Vec<String> {
         .collect()
 }
 
-/// The body of one free function in the hook, by brace depth - the same shape scan `hook_detours`
-/// uses, so a rename shows up as an empty body rather than as a silent pass.
-fn hook_fn_body(text: &str, signature: &str) -> Option<String> {
-    let start = text.lines().position(|l| l.starts_with(signature))?;
-    let lines: Vec<&str> = text.lines().collect();
-    let mut depth = 0i32;
-    let mut seen = false;
-    for (i, l) in lines.iter().enumerate().skip(start) {
-        depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
-        if l.contains('{') {
-            seen = true;
-        }
-        if seen && depth == 0 {
-            return Some(lines[start..=i].join("\n"));
-        }
-    }
-    None
-}
-
 /// A channel whose module can arrive after `DllMain` must be installable AFTER `DllMain`.
 ///
 /// Measured 2026-09-07, which is why this guard exists at all: a video player and a flash runtime
@@ -2657,7 +2309,7 @@ fn hook_fn_body(text: &str, signature: &str) -> Option<String> {
 fn every_optional_module_channel_can_be_installed_late() {
     let root = repo_root();
     let ctl_src = std::fs::read_to_string(root.join("crates/ctl/src/lib.rs")).expect("ctl source");
-    let hook_src = std::fs::read_to_string(root.join("crates/hook/src/lib.rs")).expect("hook source");
+    let hook = hook_code();
 
     let channels = optional_module_channels(&ctl_src);
 
@@ -2673,8 +2325,11 @@ fn every_optional_module_channel_can_be_installed_late() {
         channels.len()
     );
 
-    let body = hook_fn_body(&hook_src, "fn late_site(")
+    let ((_, start), end) = hook_functions(&hook)
+        .into_iter()
+        .find(|((name, _), _)| name == "late_site")
         .expect("late_site not found in the hook - late module installation is gone, or renamed");
+    let body = hook.lines().take(end + 1).skip(start).collect::<Vec<_>>().join("\n");
 
     let missing: Vec<String> = channels
         .iter()
@@ -2747,28 +2402,16 @@ fn nothing_the_tool_writes_can_crash_it() {
         if WRITERS_OUT_OF_SCOPE.iter().any(|(exempt, _)| *exempt == name) {
             continue;
         }
-        let mut stack = vec![krate.join("src")];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue; // a crate without a src directory has no shipped code to scan
-            };
-            for entry in entries {
-                let path = entry.expect("directory entry").path();
-                if path.is_dir() {
-                    stack.push(path);
-                    continue;
-                }
-                if !has_extension(&path, &["rs"]) {
-                    continue;
-                }
-                files += 1;
-                let text = std::fs::read_to_string(&path).expect("source is readable");
-                for (number, line) in production_rust(&text).lines().enumerate() {
-                    let code = code_only(line);
-                    safe += macro_uses(code, SAFE_WRITERS).len();
-                    for bad in macro_uses(code, PANICKING_WRITERS) {
-                        offenders.push(format!("{}:{} uses {bad}", rel(&path), number + 1));
-                    }
+        if !krate.join("src").is_dir() {
+            continue; // no shipped code to scan
+        }
+        for (path, text) in rust_sources_under(&format!("crates/{name}/src")) {
+            files += 1;
+            for (number, line) in production_rust(&text).lines().enumerate() {
+                let code = code_only(line);
+                safe += macro_uses(code, SAFE_WRITERS).len();
+                for bad in macro_uses(code, PANICKING_WRITERS) {
+                    offenders.push(format!("{path}:{} uses {bad}", number + 1));
                 }
             }
         }
@@ -3243,19 +2886,7 @@ fn program_gaps(krate: &str, face: &PublicFace, listed: &[(&str, &str, &str)]) -
 /// The shipped code of a crate: each file under `src` that is not compiled for tests alone, without its
 /// test items, its comments and literals blanked.
 fn crate_code(krate: &str) -> Vec<(String, String)> {
-    let mut files = Vec::new();
-    let mut stack = vec![repo_root().join("crates").join(krate).join("src")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if has_extension(&path, &["rs"]) {
-                let text = std::fs::read_to_string(&path).expect("source is readable");
-                files.push((rel(&path), text));
-            }
-        }
-    }
+    let files = rust_sources_under(&format!("crates/{krate}/src"));
     let test_only: BTreeSet<String> = files.iter().flat_map(|(path, text)| test_only_files(path, text)).collect();
     files
         .into_iter()

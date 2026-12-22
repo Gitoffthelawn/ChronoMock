@@ -55,7 +55,7 @@ fn created_of(pid: u32) -> Option<u64> {
             pid,
         )
         .ok()?;
-        let created = crate::process_created(handle);
+        let created = crate::identity::process_created(handle);
         let _ = CloseHandle(handle);
         created
     }
@@ -90,7 +90,7 @@ pub(crate) fn process_entries() -> Result<Vec<ProcessEntry>, String> {
         // The code, not the system's sentence: `{e}` printed Windows's text in the system's language on
         // an English-only command line (R5-D3, as `win32_detail` says for the rest).
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-            .map_err(|e| crate::win32_detail("CreateToolhelp32Snapshot", &e))?;
+            .map_err(|e| crate::failure::win32_detail("CreateToolhelp32Snapshot", &e))?;
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
@@ -103,7 +103,7 @@ pub(crate) fn process_entries() -> Result<Vec<ProcessEntry>, String> {
                 break if error == ERROR_NO_MORE_FILES {
                     Ok(())
                 } else {
-                    Err(crate::win32_detail(
+                    Err(crate::failure::win32_detail(
                         "reading the process snapshot",
                         &windows::core::Error::from_hresult(error.to_hresult()),
                     ))

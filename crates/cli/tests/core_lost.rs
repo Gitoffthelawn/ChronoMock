@@ -10,10 +10,21 @@
 //! clock, waits past the guard window, and ends its own parent - the core, which started it - with exit
 //! code 1, the case that was measured. Then it exits, so the session has nothing left to follow.
 
+#[path = "support/parent_process.rs"]
+mod parent_process;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
+
+use parent_process::parent_pid;
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// Where the probe writes what it did. Unset, the probe returns at once.
 const PROBE_OUT: &str = "CHRONO_CORE_LOST_PROBE_OUT";
@@ -31,57 +42,12 @@ const CORE_KILLED_WITH: u32 = 1;
 
 const PROCESS_TERMINATE: u32 = 0x0001;
 
-/// `PROCESS_BASIC_INFORMATION`. The two 32-bit fields are pointer-wide here because the structure pads
-/// them to that on 64-bit Windows, and on 32-bit a pointer is 32 bits anyway, so one layout serves both.
-#[repr(C)]
-#[derive(Default)]
-struct BasicInformation {
-    exit_status: isize,
-    peb: usize,
-    affinity: usize,
-    base_priority: isize,
-    pid: usize,
-    parent_pid: usize,
-}
-
-#[cfg_attr(target_arch = "x86", link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated"))]
-#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
-unsafe extern "system" {
-    fn NtQueryInformationProcess(
-        process: *mut c_void,
-        class: u32,
-        information: *mut c_void,
-        length: u32,
-        returned: *mut u32,
-    ) -> i32;
-}
-
 #[cfg_attr(target_arch = "x86", link(name = "kernel32", kind = "raw-dylib", import_name_type = "undecorated"))]
 #[cfg_attr(not(target_arch = "x86"), link(name = "kernel32", kind = "raw-dylib"))]
 unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut c_void;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
     fn TerminateProcess(process: *mut c_void, code: u32) -> i32;
     fn CloseHandle(handle: *mut c_void) -> i32;
-}
-
-/// The pid of the process that started this one, when Windows says it.
-fn parent_pid() -> Option<u32> {
-    let mut info = BasicInformation::default();
-    // SAFETY: class 0 is ProcessBasicInformation, and the buffer is that structure at its own size.
-    let status = unsafe {
-        NtQueryInformationProcess(
-            GetCurrentProcess(),
-            0,
-            (&raw mut info).cast(),
-            size_of::<BasicInformation>() as u32,
-            std::ptr::null_mut(),
-        )
-    };
-    if status != 0 {
-        return None;
-    }
-    u32::try_from(info.parent_pid).ok()
 }
 
 /// End the process `pid` with `code`, and say whether it was ended.
@@ -113,26 +79,10 @@ fn probe_ends_the_core_that_started_it() {
     std::fs::write(PathBuf::from(out), format!("{} {}", core.unwrap_or(0), u8::from(ended))).expect("the probe writes its line");
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 #[test]
 fn a_core_that_stopped_before_it_closed_the_session_is_no_verdict_and_exits_3() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-    let dir = std::env::temp_dir().join(format!("chrono-core-lost-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("core-lost");
     let file = dir.join("probe.txt");
     let evidence = dir.join("evidence.txt");
 

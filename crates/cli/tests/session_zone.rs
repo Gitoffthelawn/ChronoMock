@@ -22,9 +22,17 @@
 //! So a session at +05:30 hands out the key of India's zone, which ICU maps, from the date that zone has
 //! kept +05:30 on, and its own name before it, with a warning in the report.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::OnceLock;
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// The session zone, a half-hour offset, so the bias it produces cannot be the host's by coincidence
 /// on any runner this test is expected to meet.
@@ -118,7 +126,7 @@ if ($args.Count -gt 0) {
 }
 "#;
 
-/// Windows PowerShell, by full path, for the same reason `dry_run.rs` gives for the interpreter.
+/// Windows PowerShell, by full path, for the reason `support/command_interpreter.rs` gives.
 fn windows_powershell() -> String {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
     format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe")
@@ -127,19 +135,9 @@ fn windows_powershell() -> String {
 /// The arguments that run the probe from the current directory.
 const PROBE_ARGS: &str = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File zone.ps1";
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// A scratch directory for one run of this test holding the probe, removed afterwards.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("chrono-session-zone-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+fn scratch_with_probe(name: &str) -> PathBuf {
+    let dir = scratch(&format!("session-zone-{name}"));
     std::fs::write(dir.join("zone.ps1"), PROBE).expect("the probe script");
     dir
 }
@@ -167,7 +165,7 @@ struct ZoneLines {
 /// `jump_to` after its first heartbeat when one is given (the probe then stays until its clock shows the
 /// year of the jump): the probe's line, the report on stdout, and stderr.
 fn probe_session(name: &str, at: &str, jump_to: Option<&str>) -> (String, String, String) {
-    let dir = scratch(name);
+    let dir = scratch_with_probe(name);
     let probe_args = match jump_to {
         Some(to) => format!("{PROBE_ARGS} {}", to.split_once('-').map_or(to, |(year, _)| year)),
         None => PROBE_ARGS.to_string(),
@@ -197,18 +195,10 @@ fn reached_by_the_session(seen: &str) -> bool {
 /// the name it borrows, both started with `TESTER_TZ`, after checking the control: the probe ran, read the
 /// zone, and this machine's zone is not the one whose name the session borrows.
 fn zone_lines() -> ZoneLines {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-
     // The control first: without a session the probe has to write a well-formed line that does NOT
     // carry the session key. Without it a probe that never ran, or one that always wrote the key,
     // would let the assertions below pass or fail for reasons unrelated to the hook.
-    let control = scratch("control");
+    let control = scratch_with_probe("control");
     let status = Command::new(windows_powershell())
         .args(PROBE_ARGS.split(' '))
         .current_dir(&control)
@@ -237,14 +227,6 @@ fn zone_lines() -> ZoneLines {
     let context = format!("The probe wrote {seen:?} under the session and {real:?} without it. stdout: {report} stderr: {stderr}");
     assert!(reached_by_the_session(&seen), "the session never reached the probe. {context}");
     ZoneLines { real, seen, report, context }
-}
-
-/// Held by every test here that starts the core. The core allows one session at a time, and the
-/// tests of one file run on parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The probe's session, run once by whichever test asks first: every question about the zone the
@@ -291,9 +273,7 @@ fn a_program_built_on_jiff_is_given_the_session_zone_in_tz_and_no_other_program_
     assert_eq!(field(real, "tz"), Some(TESTER_TZ), "the probe does not see the TZ it was started with. {context}");
     assert_eq!(field(seen, "tz"), Some("unset"), "a TZ of the tester's own reached a program not built on jiff. {context}");
 
-    let library = injected_library();
-    assert!(library.is_file(), "this test drives a real session and needs {}", library.display());
-    let dir = scratch("jiff");
+    let dir = scratch_with_probe("jiff");
     let file = dir.join("tz.txt");
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let out = {
@@ -418,8 +398,6 @@ fn a_jump_to_before_the_period_of_the_borrowed_name_is_said_in_the_report() {
 /// registry has, finds the session zone by itself, where Windows would answer it with a failure.
 #[test]
 fn a_session_before_the_period_of_the_borrowed_name_keeps_its_own_and_says_icu_cannot_name_it() {
-    let library = injected_library();
-    assert!(library.is_file(), "this test drives a real session and needs {}", library.display());
     let (seen, report, stderr) = {
         let _session = one_real_session_at_a_time();
         probe_session("before", BEFORE_THE_BORROWED_PERIOD, None)

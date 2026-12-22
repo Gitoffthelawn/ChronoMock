@@ -11,12 +11,16 @@
 //! Read as text, line by line, because the workflow is small and its matrix is written one key a line.
 //! A layout this reader does not understand reads as no parts at all, which the floor below reddens.
 
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
+use repo_files::files_under;
+use repo_root::repo_root;
 
 /// One part of the weekly matrix: the package it tests and the cargo target it selects.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -97,15 +101,9 @@ fn every_form_of_a_properties_module_is_read_and_nothing_else() {
     }
 }
 
-fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for path in entries.filter_map(Result::ok).map(|e| e.path()) {
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
+/// The Rust sources under `dir`, none when the crate has no such folder.
+fn rust_files(dir: &Path) -> Vec<PathBuf> {
+    if dir.is_dir() { files_under(dir, &["rs"]) } else { Vec::new() }
 }
 
 /// A crate of the workspace and where its properties stand.
@@ -129,12 +127,10 @@ fn searched_crates() -> Vec<Searched> {
     for dir in std::fs::read_dir(&crates).expect("the crates folder is readable").filter_map(Result::ok) {
         let root = dir.path();
         let Some(package) = package_name(&root.join("Cargo.toml")) else { continue };
-        let mut sources = Vec::new();
-        rust_files(&root.join("src"), &mut sources);
+        let sources = rust_files(&root.join("src"));
         let target = if root.join("src").join("lib.rs").is_file() { "--lib" } else { "--bins" };
         let in_src = sources.iter().any(|p| has_properties(p)).then(|| target.to_string());
-        let mut tests = Vec::new();
-        rust_files(&root.join("tests"), &mut tests);
+        let tests = rust_files(&root.join("tests"));
         let in_tests = tests
             .iter()
             .filter(|p| has_properties(p))

@@ -16,25 +16,16 @@
 //! page, the same with its header in the first page as the control, and one that ends by returning
 //! from its entry point.
 
-use std::path::{Path, PathBuf};
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
+use std::path::Path;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the
-/// tests of one file run on parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// A program from the system folder, by full path, because the target is never searched for on PATH.
 fn system_program(name: &str) -> String {
@@ -46,13 +37,6 @@ fn system_program(name: &str) -> String {
 /// program here ends within milliseconds, so the session is given a minute: a session that does not end
 /// fails the test with exit code 6 instead of holding the run.
 fn session(program: &str, args: Option<&str>) -> (Option<i32>, String, String) {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
     let _session = one_real_session_at_a_time();
     let mut command = Command::new(env!("CARGO_BIN_EXE_chrono"));
     command.args(["run", program, "--at", "2091-06-15T12:00:00", "--zone", "+00:00", "--timeout", "60", "--json"]);
@@ -223,8 +207,7 @@ fn write_console_program(path: &Path, pe: usize, section_align: usize, ending: E
 /// means the bytes written here are wrong, not the reading.
 #[test]
 fn a_console_program_with_its_pe_header_past_the_first_page_ends_its_session() {
-    let dir = std::env::temp_dir().join(format!("chrono-quick-exit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("the scratch folder can be made");
+    let dir = scratch("quick-exit");
     let cases = [("header-in-first-page", 0x80, 0x1000), ("header-past-first-page", 0x1100, 0x2000)];
     let mut results = Vec::new();
     for (name, pe, align) in cases {
@@ -252,8 +235,7 @@ fn a_console_program_with_its_pe_header_past_the_first_page_ends_its_session() {
 /// threads are gone: the session ends with the program's code, the same as without a session.
 #[test]
 fn a_program_that_returns_from_its_entry_point_ends_its_session() {
-    let dir = std::env::temp_dir().join(format!("chrono-quick-exit-return-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("the scratch folder can be made");
+    let dir = scratch("quick-exit-return");
     let program = dir.join("returns.exe");
     write_console_program(&program, 0x80, 0x1000, Ending::Return);
     let (code, stdout, stderr) = session(&program.to_string_lossy(), None);

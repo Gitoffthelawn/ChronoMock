@@ -43,9 +43,8 @@ fn run_scenario(name: &str, vars: &[(&str, String)], scenario: &str) {
     }
     js.push_str(scenario);
     js.push_str("\nfinish();\n");
-    let dir = std::env::temp_dir().join(format!("chrono-shim-exec-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("a scratch folder for the scenario");
-    let file = dir.join(format!("{name}.js"));
+    // A file of its own rather than one in a folder, which each run of the tests would leave behind.
+    let file = std::env::temp_dir().join(format!("chrono-shim-exec-{}-{name}.js", std::process::id()));
     std::fs::write(&file, js).expect("the scenario written");
     let spawned = Command::new("node").arg(&file).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
     let mut child = spawned.unwrap_or_else(|e| {

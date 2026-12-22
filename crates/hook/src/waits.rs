@@ -1,0 +1,391 @@
+//! The wait axis (ADR-7): delays are scaled (class A), object waits are only counted (class B). The hook's
+//! own waits, which must not be counted, go through here as well.
+
+use std::cell::Cell;
+use std::ffi::c_void;
+
+use chrono_ctl::{
+    bump_waits_at_floor, delay_hit_floor, IDX_MWFMO, IDX_MWFMOEX, IDX_NTDELAY, IDX_SCVCS, IDX_SCVSRW,
+    IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_WFMO, IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME,
+    scale_delay_deadline, scale_delay_interval, scale_wait, wait_hit_floor,
+};
+use windows::Win32::Foundation::{HANDLE, WAIT_FAILED};
+use windows::Win32::System::Threading::{WaitForMultipleObjects, WaitForSingleObject};
+
+use crate::block::{bump, live_cov};
+use crate::clock::{fake_now_and_dur_m, relative_rate};
+use crate::flags::{enter_detour, FlagRestore, set_flag, wait_runs_application};
+use crate::originals::{
+    O_MWFMO, O_MWFMOEX, O_NTDELAY, O_SCVCS, O_SCVSRW, O_SLEEP, O_SLEEPEX, O_SOAW, O_WFMO, O_WFMOEX, O_WFSO,
+    O_WFSOEX, O_WOA, O_WSAWFME, STATUS_UNSUCCESSFUL,
+};
+use crate::timers::note_absolute_due;
+use crate::watch::detached;
+
+/// `WAIT_OBJECT_0` as the raw value the trampoline returns: the first handle waited on was signalled.
+pub(crate) const WAIT_OBJECT_0_CODE: u32 = 0;
+
+/// `WAIT_TIMEOUT` as the raw value the wait returns. Spelled out because the wait goes through the
+/// `WaitForSingleObject` TRAMPOLINE (`O_WFSO`), which hands back a bare `u32`, not the typed
+/// `WAIT_EVENT` the windows crate would.
+pub(crate) const WAIT_TIMEOUT_CODE: u32 = 258;
+
+/// Wait via the ORIGINAL WaitForSingleObject (trampoline) when it is hooked, so the hook's own
+/// internal waits (the core watcher, child injection) are never counted as the target's
+/// object-wait usage (ADR-7 class B - the audit must count the app's waits, not our machinery's,
+/// rule 4). With WFSO unhooked (scale_duration off) the direct call is not counted either.
+///
+/// The trampoline alone stopped being enough when the waits moved into kernelbase: there, 64-bit
+/// WaitForSingleObject is two instructions ending in a jump to the EXPORTED WaitForSingleObjectEx,
+/// which is hooked too. Without the flag `unobserved` raises, the watcher's startup polling (a wait
+/// every 20 ms while modules may still arrive) reached the audit as waits the application never made:
+/// measured on a probe that waits on nothing, WaitForSingleObjectEx = 30.
+///
+/// # Safety
+/// `h` must be a valid handle to wait on.
+pub(crate) unsafe fn wait_raw(h: HANDLE, ms: u32) -> u32 { unsafe {
+    unobserved(|| match O_WFSO.get() {
+        Some(o) => o(h, ms),
+        None => WaitForSingleObject(h, ms).0,
+    })
+}}
+
+/// Wait on two objects through the original `WaitForMultipleObjects`, unseen by the audit - the hook's own
+/// wait, as `wait_raw` is for one.
+///
+/// # Safety
+/// Both must be valid handles to wait on.
+pub(crate) unsafe fn wait_any_raw(handles: &[HANDLE; 2], ms: u32) -> u32 { unsafe {
+    unobserved(|| match O_WFMO.get() {
+        Some(o) => o(2, handles.as_ptr(), 0, ms),
+        None => WaitForMultipleObjects(handles, false, ms).0,
+    })
+}}
+
+// Wait axis (ADR-7 class A): divide a blocking wait's timeout by the duration multiplier so
+// a thread that blocks on time wakes in lockstep with the scaled clock it reads. INFINITE and
+// 0 pass through (scale_wait). Unlike the absolute wall detours, a wait detour is RELATIVE - it
+// calls the original with a modified argument, and the original may re-enter another hooked wait
+// export on the same thread. A thread-local guard makes each app-level wait scale exactly once
+// and be counted against the export the app actually called, never an internal cascade. Both
+// Sleep and SleepEx bottom out on NtDelayExecution, so with that funnel hooked the guard is
+// load-bearing: Sleep scales at h_sleep, then re-enters h_ntdelay, which the flag makes pass
+// through unscaled. Since the two stand in kernelbase (2026-09-23) a Sleep crosses THREE detours:
+// kernelbase's Sleep reaches the exported SleepEx, and SleepEx reaches NtDelayExecution. Measured on
+// both bitnesses with every guard off (R4/10b, `tools/probes/pcascade`), Sleep(0) and SleepEx(0)
+// included. Before the move, a Sleep through the api-set never met h_sleep: it was scaled at
+// h_ntdelay and counted under that name - measured, scaled x57, NtDelayExecution +3.
+//
+// The flag is up only while the thread runs Windows' own code between two of these detours. An
+// alertable wait is where Windows runs the application's APCs, and an APC is the application's code:
+// a Sleep in it is an application call, to be scaled and counted. So the flag goes down for the
+// kernel wait itself (`wait_runs_application`) and comes back up when the wait returns into Windows'
+// code. Until R4/10b it stood through the whole call, and a Sleep(1200) inside an APC ran 1.2 s real
+// at x60 and went uncounted (R4-N7, measured on x64 and x86). The same placement settles an exception
+// that leaves an APC: it unwinds past every frame between the APC and its handler, and whether or
+// not those frames put their flags back, the flag it leaves behind is the lowered one - the state of
+// a thread outside any wait. Before, the flag stayed up and every later Sleep of that thread ran real.
+
+thread_local! {
+    static SCALING_WAIT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Record that one wait could not be divided by the full multiplier, so the audit can say so.
+///
+/// Silent partial coverage is what rule 27 calls a breach rather than a compromise, and this is
+/// exactly a partial: the wait is still shortened, just not by M. Counting it here, in the process
+/// that made the call, keeps it attributable like every other piece of per-process evidence.
+fn note_wait_at_floor() {
+    if let Some(p) = live_cov() {
+        unsafe { bump_waits_at_floor(p) }
+    }
+}
+
+/// The scaled timeout, counting the case where the floor had to hold it.
+fn scaled_wait_ms(ms: u32, m: i64) -> u32 {
+    if wait_hit_floor(ms, m) {
+        note_wait_at_floor();
+    }
+    scale_wait(ms, m)
+}
+
+/// Decide whether this wait call is the top-level app call we should scale. Returns the
+/// duration multiplier and a guard (held across the original call, so an inner cascade sees the
+/// flag set and passes through) when it is - None when this is an internal cascade (pass the
+/// original through, uncounted). A detached core gives multiplier 1 (real time). Bumps coverage
+/// only for a top-level app call, so the audit counts what the app called, not what Windows
+/// re-entered.
+fn try_enter_wait(idx: usize) -> Option<(i64, FlagRestore)> {
+    // None is an internal cascade: pass through, do not bump.
+    let guard = enter_detour(&SCALING_WAIT)?;
+    bump(idx);
+    if detached() {
+        // The core is gone, so this wait runs real - but it still cascades internally (Sleep funnels
+        // into NtDelayExecution), and without the guard the inner call counted as a second top-level
+        // call. The guard is held here too, so one application wait is one tally either way (rule 4).
+        return Some((1, guard)); // multiplier 1 = real time, unchanged
+    }
+    Some((relative_rate(), guard))
+}
+
+/// An absolute `NtDelayExecution` deadline - a wall-clock instant the application computed from the fake
+/// clock - as the real relative delay until the fake clock reaches it (R5-D2), or as an instant long past
+/// when it has already reached it (R5-D59), or `None` when the session is gone and the wall is real again.
+/// Converted in every session: before R5 it went to the kernel as it was, under `--scale-duration` too,
+/// and the kernel compares it with the real clock.
+fn absolute_delay(deadline: i64) -> Option<i64> {
+    let (fake_now, wall_m) = fake_now_and_dur_m()?;
+    note_absolute_due();
+    Some(scale_delay_deadline(deadline, fake_now, wall_m))
+}
+
+pub(crate) unsafe extern "system" fn h_sleep(ms: u32) { unsafe {
+    let o = match O_SLEEP.get() {
+        Some(o) => o,
+        None => return,
+    };
+    match try_enter_wait(IDX_SLEEP) {
+        Some((m, _guard)) => o(scaled_wait_ms(ms, m)),
+        None => o(ms),
+    }
+}}
+
+pub(crate) unsafe extern "system" fn h_sleepex(ms: u32, alertable: i32) -> u32 { unsafe {
+    let o = match O_SLEEPEX.get() {
+        Some(o) => o,
+        None => return 0,
+    };
+    match try_enter_wait(IDX_SLEEPEX) {
+        Some((m, _guard)) => o(scaled_wait_ms(ms, m), alertable),
+        None => o(ms, alertable),
+    }
+}}
+
+// NtDelayExecution is the shared funnel Sleep and SleepEx bottom out on, so hooking it makes the
+// re-entrancy guard load-bearing (a scaled Sleep re-enters here and must pass through). It also
+// catches callers that reach ntdll directly. The interval is signed 100 ns: a negative (relative) delay is
+// scaled under scale_duration, a positive (absolute deadline) one is converted in every session (R5-D2),
+// and a null passes through. It stands in every session for that reason, and without scale_duration every
+// Sleep of the application reaches it unscaled (`relative_rate`). Its original is the kernel wait of every
+// scaled wait, so this is where the flag goes down for an alertable one, whether the call came from the
+// application or down a cascade (R4-N7).
+pub(crate) unsafe extern "system" fn h_ntdelay(alertable: u8, interval: *const i64) -> i32 { unsafe {
+    let o = match O_NTDELAY.get() {
+        Some(o) => o,
+        None => return STATUS_UNSUCCESSFUL, // no trampoline: no delay happened, so do not report success
+    };
+    let kernel_wait = |interval: *const i64| wait_runs_application(&SCALING_WAIT, alertable != 0, || o(alertable, interval));
+    match try_enter_wait(IDX_NTDELAY) {
+        Some((m, _guard)) => {
+            if interval.is_null() {
+                kernel_wait(interval)
+            } else {
+                let requested = core::ptr::read_unaligned(interval);
+                let forwarded = if requested > 0 {
+                    absolute_delay(requested).unwrap_or(requested)
+                } else {
+                    if delay_hit_floor(requested, m) {
+                        note_wait_at_floor();
+                    }
+                    scale_delay_interval(requested, m)
+                };
+                kernel_wait(&forwarded as *const i64)
+            }
+        }
+        None => kernel_wait(interval),
+    }
+}}
+
+// Wait axis class B (ADR-7, option b): object waits are COUNTED but deliberately NOT scaled.
+// Shortening a wait on a real I/O / hardware / IPC handle would fake a timeout, so each detour
+// forwards the timeout untouched and the audit warns instead. The only subtlety is COUNTING: an
+// object-wait export may internally reach another hooked one (WaitForSingleObject -> ...Ex,
+// WaitForMultipleObjects -> ...Ex), so a thread-local guard counts each app-level wait once,
+// attributed to the export the app actually called - an internal cascade passes through uncounted.
+// This guard gates only counting (class B never divides), separate from class A's scaling guard -
+// the two wait families never cross-nest (Sleep/NtDelay do not call WaitForX and vice versa).
+// Measured on Win11 26200 (guard on vs off, psleep) while these stood on kernel32's stubs: the
+// cascades did not reach a hooked partner. Since they stand in kernelbase (2026-09-23) the guard
+// is load-bearing: 64-bit WaitForSingleObject there is `xor r8d, r8d` and a jump to the exported
+// WaitForSingleObjectEx, and 29 other places in kernelbase call that export directly, among them
+// GetOverlappedResult and OutputDebugStringA. The hook's own waits go through `unobserved`.
+// Detached state is irrelevant: we never modify the wait either way.
+//
+// The cascades, measured with every guard off on both bitnesses (R4/10b, `tools/probes/pcascade`):
+// WaitForSingleObject -> ...Ex, WaitForMultipleObjects -> ...Ex, WSAWaitForMultipleEvents ->
+// WaitForMultipleObjectsEx, and on 32-bit only MsgWaitForMultipleObjects -> ...Ex. Nothing else
+// reaches a hooked partner, the condition-variable waits included. So the alertable forms of
+// ...Ex, SignalObjectAndWait and MsgWaitForMultipleObjectsEx make the kernel wait themselves, and
+// they lower the flag for it the way h_ntdelay does for class A: a wait inside an APC is counted
+// as the application's, and an exception leaving the APC leaves the flag down (R4-N7). The outer
+// forms never lower it, or the cascade below them would count twice.
+
+thread_local! {
+    static OBSERVING_WAIT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Count an app-level object wait once, unless this is an internal cascade from another hooked
+/// object-wait export (then the outer call already counted it). When this is the top-level call it
+/// returns a guard, held across the forwarded original so the cascade sees the flag set.
+fn enter_observed_wait(idx: usize) -> Option<FlagRestore> {
+    // None is an internal cascade: counted at the top level already.
+    let guard = enter_detour(&OBSERVING_WAIT)?;
+    bump(idx);
+    Some(guard)
+}
+
+/// Run a call of the hook's OWN that may end in an observed wait, with the flag raised and nothing
+/// counted, so the wait it reaches passes through as a cascade would. The flag goes back to what it
+/// was, so a nested use leaves an outer wait's flag alone.
+pub(crate) fn unobserved<R>(f: impl FnOnce() -> R) -> R {
+    let _guard = set_flag(&OBSERVING_WAIT, true);
+    f()
+}
+
+pub(crate) unsafe extern "system" fn h_wfso(handle: HANDLE, ms: u32) -> u32 { unsafe {
+    let o = match O_WFSO.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_WFSO);
+    o(handle, ms)
+}}
+
+pub(crate) unsafe extern "system" fn h_wfsoex(handle: HANDLE, ms: u32, alertable: i32) -> u32 { unsafe {
+    let o = match O_WFSOEX.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_WFSOEX);
+    wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(handle, ms, alertable))
+}}
+
+pub(crate) unsafe extern "system" fn h_wfmo(count: u32, handles: *const HANDLE, wait_all: i32, ms: u32) -> u32 { unsafe {
+    let o = match O_WFMO.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_WFMO);
+    o(count, handles, wait_all, ms)
+}}
+
+pub(crate) unsafe extern "system" fn h_wfmoex(
+    count: u32,
+    handles: *const HANDLE,
+    wait_all: i32,
+    ms: u32,
+    alertable: i32,
+) -> u32 { unsafe {
+    let o = match O_WFMOEX.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_WFMOEX);
+    wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(count, handles, wait_all, ms, alertable))
+}}
+
+pub(crate) unsafe extern "system" fn h_soaw(signal: HANDLE, wait: HANDLE, ms: u32, alertable: i32) -> u32 { unsafe {
+    let o = match O_SOAW.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_SOAW);
+    wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(signal, wait, ms, alertable))
+}}
+
+// The message waits live in user32. Same class-B story (count, never scale, forward untouched), and
+// the same counting guard - MsgWaitForMultipleObjects reaches ...Ex on 32-bit (measured, R4/10b), not
+// on 64-bit. The Ex form drops fWaitAll and reorders its args (see the fn types), and takes its
+// alertable switch as the MWMO_ALERTABLE bit of its flags.
+
+/// MWMO_ALERTABLE in MsgWaitForMultipleObjectsEx's flags (winuser.h).
+const MWMO_ALERTABLE_FLAG: u32 = 0x0002;
+pub(crate) unsafe extern "system" fn h_mwfmo(
+    count: u32,
+    handles: *const HANDLE,
+    wait_all: i32,
+    ms: u32,
+    wake_mask: u32,
+) -> u32 { unsafe {
+    let o = match O_MWFMO.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_MWFMO);
+    o(count, handles, wait_all, ms, wake_mask)
+}}
+
+pub(crate) unsafe extern "system" fn h_mwfmoex(
+    count: u32,
+    handles: *const HANDLE,
+    ms: u32,
+    wake_mask: u32,
+    flags: u32,
+) -> u32 { unsafe {
+    let o = match O_MWFMOEX.get() {
+        Some(o) => o,
+        None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
+    };
+    let _g = enter_observed_wait(IDX_MWFMOEX);
+    let alertable = flags & MWMO_ALERTABLE_FLAG != 0;
+    wait_runs_application(&OBSERVING_WAIT, alertable, || o(count, handles, ms, wake_mask, flags))
+}}
+
+// The four waits added on 2026-09-08. Same shape as the family above and for the same reason: a
+// timeout on a condition variable, an address or a socket event can be a real one, so the value is
+// forwarded untouched and only the fact of the call is recorded. What changes is that a target which
+// blocks on one of these is no longer invisible to the audit.
+//
+// `enter_observed_wait` matters for WSAWaitForMultipleEvents, which reaches WaitForMultipleObjectsEx
+// (the documentation says so and R4/10b measured it on both bitnesses) - without the guard one blocked
+// thread would be counted twice. This comment used to say the condition-variable waits reach the
+// address wait underneath as well. Measured with every guard off, they reach no hooked wait at all:
+// WaitOnAddress is a kernelbase export and they wait below it.
+
+pub(crate) unsafe extern "system" fn h_scvsrw(cv: *mut c_void, lock: *mut c_void, ms: u32, flags: u32) -> i32 { unsafe {
+    let o = match O_SCVSRW.get() {
+        Some(o) => o,
+        None => return 0, // no trampoline: report the failure, never claim the sleep succeeded
+    };
+    let _g = enter_observed_wait(IDX_SCVSRW);
+    o(cv, lock, ms, flags)
+}}
+
+pub(crate) unsafe extern "system" fn h_scvcs(cv: *mut c_void, cs: *mut c_void, ms: u32) -> i32 { unsafe {
+    let o = match O_SCVCS.get() {
+        Some(o) => o,
+        None => return 0, // no trampoline: report the failure, never claim the sleep succeeded
+    };
+    let _g = enter_observed_wait(IDX_SCVCS);
+    o(cv, cs, ms)
+}}
+
+pub(crate) unsafe extern "system" fn h_woa(
+    address: *const c_void,
+    compare: *const c_void,
+    size: usize,
+    ms: u32,
+) -> i32 { unsafe {
+    let o = match O_WOA.get() {
+        Some(o) => o,
+        None => return 0, // no trampoline: report the failure, never claim the wait succeeded
+    };
+    let _g = enter_observed_wait(IDX_WOA);
+    o(address, compare, size, ms)
+}}
+
+pub(crate) unsafe extern "system" fn h_wsawfme(
+    count: u32,
+    events: *const HANDLE,
+    wait_all: i32,
+    ms: u32,
+    alertable: i32,
+) -> u32 { unsafe {
+    let o = match O_WSAWFME.get() {
+        Some(o) => o,
+        // WSA_WAIT_FAILED is WAIT_FAILED (0xFFFFFFFF) - fail the wait, never claim it was signalled.
+        None => return WAIT_FAILED.0,
+    };
+    let _g = enter_observed_wait(IDX_WSAWFME);
+    o(count, events, wait_all, ms, alertable)
+}}

@@ -13,32 +13,16 @@
 //! program and ends is the other thing a batch target is for, and the session goes on for the
 //! program it started (ADR-16).
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the
-/// tests of one file run on parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The library the session injects, beside the binary under test. `cargo test` does not build it
-/// (see `dry_run.rs`), so its absence is named rather than read as a failure of the launch.
-fn require_injected_library() {
-    let library = PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll");
-    assert!(
-        library.is_file(),
-        "this drives a real session and needs {}, which `cargo test` does not build. Run `cargo \
-         build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-}
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// A folder named the way that broke the launch, with a script in it that writes what it got. Six
 /// arguments, each read with `%~N`, which drops the quotes the launch put around it.
@@ -68,7 +52,6 @@ fn script_folder(name: &str) -> (PathBuf, PathBuf) {
 
 #[test]
 fn a_batch_script_gets_its_arguments_as_they_were_given() {
-    require_injected_library();
     let _session = one_real_session_at_a_time();
     let (dir, script) = script_folder("args");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
@@ -97,7 +80,6 @@ fn a_batch_script_gets_its_arguments_as_they_were_given() {
 /// anything starts, with the code of a target that could not be started, and the script never runs.
 #[test]
 fn a_launch_the_interpreter_would_not_run_is_refused_before_anything_starts() {
-    require_injected_library();
     let _session = one_real_session_at_a_time();
     let (dir, script) = script_folder("refused");
     for (args, why) in [("\"a\nb\"".to_string(), "line break"), ("a".repeat(8200), "8191")] {
@@ -121,13 +103,10 @@ fn a_launch_the_interpreter_would_not_run_is_refused_before_anything_starts() {
 /// after the script is gone, not the exit code.
 #[test]
 fn a_script_that_starts_a_program_and_ends_leaves_the_session_to_that_program() {
-    require_injected_library();
     let _session = one_real_session_at_a_time();
     // Ending at once takes the guard-window path, ending after a second the heartbeat's.
     for (name, before) in [("at-once", ""), ("after-a-second", "ping -n 2 127.0.0.1 >nul")] {
-        let dir = std::env::temp_dir().join(format!("chrono-starter-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let dir = scratch(&format!("starter-{name}"));
         let script = dir.join("starter.bat");
         // `start /b` returns at once and opens no window. The program waits two seconds on the
         // loopback address and writes the date it sees, by which time the script has long ended.

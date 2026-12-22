@@ -23,36 +23,26 @@
 //! are: the GUI maps `calc.X` to `calc.err.X` (CalcErrorText), which is what the second test below
 //! holds it to.
 
+#[path = "support/production_code.rs"]
+mod production_code;
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-}
+use production_code::production_rust;
+use repo_files::files_under;
+use repo_root::repo_root;
 
 /// Source text with the inline test module removed, so fixture keys invented by tests
 /// (`some.future_key`, `cleanup.something_new`) never look like production emissions.
-///
-/// The cut is anchored on `#[cfg(test)] mod tests`, not on `#[cfg(test)]` alone, and the difference
-/// is not cosmetic. A crate-root `#[cfg(test)] mod testutil;` declaration sits among the other module
-/// declarations at the TOP of `main.rs`, and cutting on the bare attribute threw the whole file away -
-/// the scanner dropped from more than fifty keys to eighteen while still passing every other check.
-/// The canary below caught it. This is the fix, not the canary's removal.
 fn production_source(path: &Path) -> String {
     let text = std::fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    let mut from = 0;
-    while let Some(hit) = text[from..].find("#[cfg(test)]") {
-        let at = from + hit;
-        let after = text[at + "#[cfg(test)]".len()..].trim_start();
-        if after.starts_with("mod tests") {
-            return text[..at].to_string();
-        }
-        from = at + "#[cfg(test)]".len();
-    }
-    text
+    production_rust(&text).to_string()
 }
 
 /// A wire key looks like `area.detail` - lowercase words joined by dots and underscores. This
@@ -94,21 +84,7 @@ fn has_key_shape(s: &str) -> bool {
 /// Every `.rs` file under `dir`, recursively. The canary is part of the helper: a walk that finds
 /// nothing looks exactly like a codebase with no keys in it.
 fn rust_sources_under(dir: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let entries =
-            std::fs::read_dir(&d).unwrap_or_else(|e| panic!("cannot read {}: {e}", d.display()));
-        for entry in entries {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-    out.sort();
+    let out = files_under(dir, &["rs"]);
     assert!(
         out.len() >= 5,
         "the walk found only {} Rust sources under {} - it is reading the wrong place",
@@ -122,11 +98,11 @@ fn rust_sources_under(dir: &Path) -> Vec<PathBuf> {
 fn emitted_keys(root: &Path) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
 
-    // Every production source of the CLI crate, FOUND rather than listed. A hand-kept list has to be
-    // extended on every file split, and forgetting is invisible: the keys of the moved code leave the
-    // set silently, and the canary below (more than twenty keys) does not notice a set that merely
-    // shrank. Measured when `main.rs` was split into modules - the list named four files and the
-    // crate had eight. A walk cannot forget.
+    // Every production source of the CLI and the mechanism crate, FOUND rather than listed. A hand-kept
+    // list has to be extended on every file split, and forgetting is invisible: the keys of the moved
+    // code leave the set silently, and the canary below (more than twenty keys) does not notice a set
+    // that merely shrank. Measured when `main.rs` was split into modules - the list named four files and
+    // the crate had eight. A walk cannot forget.
     // Scanning only the emission SITES misses most of the set: many keys are not literals where
     // the event is built (`reason_key: reason.to_string()`), they arrive through helpers whose
     // match arms hold the literal (`session_reason_key`, `jump_error_key`, `describe_reason`).
@@ -134,7 +110,7 @@ fn emitted_keys(root: &Path) -> BTreeSet<String> {
     // production code, and `is_key_shaped` plus the test-module cut carry the precision.
     let mut all = rust_sources_under(&root.join("crates/cli/src"));
     all.push(root.join("crates/proto/src/lib.rs"));
-    all.push(root.join("crates/mech/src/lib.rs"));
+    all.extend(rust_sources_under(&root.join("crates/mech/src")));
     for path in &all {
         let text = production_source(path);
         for line in text.lines() {
@@ -178,7 +154,7 @@ fn quoted_runs(line: &str) -> Vec<&str> {
     found
 }
 
-/// The functions in `report.rs` that turn a key into prose for the CLI report. A key the core emits
+/// The functions in `describe.rs` that turn a key into prose for the CLI report. A key the core emits
 /// must have an arm in one of them, or the report prints it raw. `describe_chromium_warning` holds the
 /// `chromium.*` keys `describe_warning` hands it (R4/16), and `describe_session_warning` the `session.*`
 /// ones (R5-D3), and `describe_thread_warning` the key about calls let by on a thread without thread-local
@@ -207,10 +183,10 @@ fn gloss_bodies(report: &str) -> String {
     for name in GLOSSING_FUNCTIONS {
         let start = report
             .find(&format!("fn {name}("))
-            .unwrap_or_else(|| panic!("report.rs has no `fn {name}(` - a glossing function was renamed and this guard went blind"));
+            .unwrap_or_else(|| panic!("describe.rs has no `fn {name}(` - a glossing function was renamed and this guard went blind"));
         let len = report[start..]
             .find("\n}")
-            .unwrap_or_else(|| panic!("`fn {name}` in report.rs has no closing brace in column 0"));
+            .unwrap_or_else(|| panic!("`fn {name}` in describe.rs has no closing brace in column 0"));
         let body = &report[start..start + len];
         assert!(
             !body.contains("\nfn ") && !body.contains("\npub"),
@@ -452,7 +428,7 @@ fn every_wire_key_has_a_gloss_in_the_cli_report() {
         "the scanner found only {} keys - the emission shapes changed and this guard went blind",
         emitted.len()
     );
-    let report = production_source(&root.join("crates/cli/src/report.rs"));
+    let report = production_source(&root.join("crates/cli/src/describe.rs"));
     let bodies = gloss_bodies(&report);
 
     let missing: Vec<&String> = emitted.iter().filter(|k| !has_arm(&bodies, k)).collect();
@@ -461,7 +437,7 @@ fn every_wire_key_has_a_gloss_in_the_cli_report() {
         missing.is_empty(),
         "these keys reach the wire but the CLI report has no words for them, so `chrono run` prints \
          them raw: {missing:?}\n\
-         Add an arm for each to the report.rs function its event goes through (describe_error for an \
+         Add an arm for each to the describe.rs function its event goes through (describe_error for an \
          `error` event, describe_warning for warning_keys, describe_reason for a verdict reason, \
          describe_residue for ended.residue_keys, vanish_cause for a vanish)."
     );
@@ -571,21 +547,7 @@ fn an_arm_is_a_match_pattern_not_a_mention() {
 /// Every production file with this extension under `dir`, build output left out. The canary is part of
 /// it, as for the Rust walk: a walk that finds nothing looks like a window with no texts.
 fn gui_files_under(dir: &Path, extension: &str, at_least: usize) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let entries = std::fs::read_dir(&d).unwrap_or_else(|e| panic!("cannot read {}: {e}", d.display()));
-        for entry in entries {
-            let path = entry.expect("directory entry").path();
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            if path.is_dir() && name != "bin" && name != "obj" {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == extension) {
-                out.push(path);
-            }
-        }
-    }
-    out.sort();
+    let out = files_under(dir, &[extension]);
     assert!(
         out.len() >= at_least,
         "the walk found only {} .{extension} files under {} - it is reading the wrong place",

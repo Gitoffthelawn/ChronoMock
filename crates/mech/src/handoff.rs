@@ -167,7 +167,7 @@ pub(crate) fn full_path_of(pid: u32) -> Option<String> {
     // SAFETY: the handle is closed on the way out, and limited query access is all the question needs.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let path = crate::image_path_of(handle);
+        let path = crate::identity::image_path_of(handle);
         let _ = CloseHandle(handle);
         path
     }

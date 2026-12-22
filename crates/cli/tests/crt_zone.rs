@@ -19,12 +19,18 @@
 //! tells the program's windows that the time changed when it lets the program go (ADR-30). The probe keeps a
 //! hidden window of its own and writes whether it heard that, and that it did not hear it before.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::ffi::c_void;
-use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 use windows::core::{s, w, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::{HMODULE, HWND};
@@ -273,25 +279,9 @@ fn probe_writes_the_local_time_of_each_shared_c_runtime() {
     std::fs::write(file, line).expect("the probe's file");
 }
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the tests of
-/// one file run on parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// One `name=value` field of the probe's line, or `None` when the line does not carry it.
 fn field<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     line.split('|').find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
-}
-
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
 }
 
 /// The arguments that run the probe and nothing else in this binary.
@@ -302,9 +292,7 @@ fn probe_args() -> [String; 5] {
 /// What the probe wrote, run with `run`, from a scratch file removed afterwards, its stdout, and both in one
 /// text for the messages of the assertions.
 fn probe_line(name: &str, run: impl FnOnce(&std::path::Path) -> std::process::Output) -> (String, String, String) {
-    let dir = std::env::temp_dir().join(format!("chrono-crt-zone-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let dir = scratch(&format!("crt-zone-{name}"));
     let file = dir.join("local.txt");
     let out = run(&file);
     let line = std::fs::read_to_string(&file).unwrap_or_default();
@@ -325,8 +313,6 @@ const NO_ZONE_QUERY: &str = "GetTimeZoneInformation (0 calls)";
 /// so the report does not count it.
 #[test]
 fn a_c_runtime_that_read_the_zone_before_the_hook_gives_the_session_local_time() {
-    let library = injected_library();
-    assert!(library.is_file(), "this test drives a real session and needs {}", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
 
     let (control, _, context) = probe_line("control", |file| {
@@ -365,8 +351,6 @@ fn a_c_runtime_that_read_the_zone_before_the_hook_gives_the_session_local_time()
 /// real time in the session's zone. The session ends after two heartbeats, and the probe stays.
 #[test]
 fn a_c_runtime_of_a_program_the_session_lets_go_reads_this_machines_zone_again() {
-    let library = injected_library();
-    assert!(library.is_file(), "this test drives a real session and needs {}", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let _session = one_real_session_at_a_time();
     let (seen, _, context) = probe_line("outlive", |file| {

@@ -23,8 +23,8 @@ use std::ffi::c_void;
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_PATH_NOT_FOUND,
-    NO_ERROR, WAIT_EVENT, WAIT_OBJECT_0, WIN32_ERROR,
+    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_PATH_NOT_FOUND, NO_ERROR, WAIT_EVENT,
+    WAIT_OBJECT_0, WIN32_ERROR,
 };
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
@@ -35,6 +35,8 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
 };
+
+use crate::identity::open_error_means_alive;
 
 /// The switch that opens the debugging port. `=0` lets the engine pick a free one, and discovery finds
 /// it (docs/09 section 12.9).
@@ -158,7 +160,7 @@ pub struct Recovery {
 /// registry. Needs administrator rights, which the caller has checked: without them this is `Failed`.
 pub fn set_for_session(exe_name: &str) -> PolicySet {
     // SAFETY: the pseudo-handle of the current process needs no closing and always allows the question.
-    let created = unsafe { crate::process_created(GetCurrentProcess()) };
+    let created = unsafe { crate::identity::process_created(GetCurrentProcess()) };
     let Some(created) = created else {
         return PolicySet::Failed("this process's identity could not be read, so the value could not be marked".into());
     };
@@ -269,7 +271,7 @@ fn owner_alive(pid: u32, created: u64) -> bool {
     unsafe {
         match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) {
             Ok(handle) => {
-                let read = crate::process_created(handle);
+                let read = crate::identity::process_created(handle);
                 let waited = WaitForSingleObject(handle, 0);
                 let _ = CloseHandle(handle);
                 readings_say_alive(read, created, waited)
@@ -285,14 +287,6 @@ fn owner_alive(pid: u32, created: u64) -> bool {
 /// same rule as an open that is refused. Pure, so the six cases are tested without processes.
 fn readings_say_alive(read: Option<u64>, expected: u64, waited: WAIT_EVENT) -> bool {
     read.is_none_or(|created| created == expected) && waited != WAIT_OBJECT_0
-}
-
-/// What a process that cannot be opened is taken for. "Access denied" means it exists and will not
-/// answer, so it is alive: the question decides whether to delete something, and a guess must never
-/// destroy what a live session owns. Any other failure is a pid nothing answers to. The one rule for
-/// every such question in this crate - `process_is_alive` asks it too (R5-P24).
-pub(crate) fn open_error_means_alive(code: windows::core::HRESULT) -> bool {
-    code == ERROR_ACCESS_DENIED.to_hresult()
 }
 
 fn recover_in(location: &Location, alive: impl Fn(u32, u64) -> bool) -> Recovery {
@@ -945,15 +939,6 @@ mod tests {
         assert!(scratch.key_exists(scratch.location.path.len()), "and the key that holds it stays");
     }
 
-    /// A process that cannot be opened is alive only when access was denied: it exists and will not say.
-    /// Any other failure is a pid nothing answers to.
-    #[test]
-    fn a_process_that_will_not_answer_is_alive_and_one_that_does_not_exist_is_not() {
-        use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, ERROR_NOT_FOUND};
-        assert!(open_error_means_alive(ERROR_ACCESS_DENIED.to_hresult()));
-        assert!(!open_error_means_alive(ERROR_INVALID_PARAMETER.to_hresult()), "what OpenProcess says for a pid nobody has");
-        assert!(!open_error_means_alive(ERROR_NOT_FOUND.to_hresult()));
-    }
 
     #[test]
     fn removing_twice_says_the_same_thing() {
@@ -967,7 +952,7 @@ mod tests {
     /// a recycled pid from the process that wrote the marker.
     #[test]
     fn the_owner_is_alive_only_when_the_same_process_is_running() {
-        let created = unsafe { crate::process_created(GetCurrentProcess()) }.unwrap();
+        let created = unsafe { crate::identity::process_created(GetCurrentProcess()) }.unwrap();
         assert!(owner_alive(std::process::id(), created));
         assert!(!owner_alive(std::process::id(), created + 1), "same pid, another creation time: a recycled pid");
         assert!(!owner_alive(u32::MAX - 5, created), "no such process");

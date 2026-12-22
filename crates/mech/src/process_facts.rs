@@ -129,7 +129,7 @@ pub fn process_image_name(pid: u32) -> Option<String> {
     // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let name = crate::image_name_of(process);
+        let name = crate::identity::image_name_of(process);
         let _ = CloseHandle(process);
         name
     }
@@ -142,7 +142,7 @@ pub fn process_image_path(pid: u32) -> Option<std::path::PathBuf> {
     // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let path = crate::image_path_of(process);
+        let path = crate::identity::image_path_of(process);
         let _ = CloseHandle(process);
         path.map(std::path::PathBuf::from)
     }

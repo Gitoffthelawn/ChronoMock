@@ -147,8 +147,8 @@ public class RustConstantMirrorTests
         var size = CaptureOne(ctl, @"pub const MAX_COV_PIDS: usize = ([0-9_]+);", "MAX_COV_PIDS").Replace("_", string.Empty);
         var stated = $"({size})";
 
-        var report = ReadRustSource("crates", "cli", "src", "report.rs");
-        var cli = CaptureOne(report, @"""(this session ran more processes than the audit can follow[^""]*)""", "the CLI note");
+        var describe = ReadRustSource("crates", "cli", "src", "describe.rs");
+        var cli = CaptureOne(describe, @"""(this session ran more processes than the audit can follow[^""]*)""", "the CLI note");
         Assert.True(cli.Contains(stated, StringComparison.Ordinal), $"the CLI note does not state {stated}: {cli}");
 
         foreach (var language in new[] { "en", "pl" })
@@ -175,9 +175,9 @@ public class RustConstantMirrorTests
     [Fact]
     public void The_warnings_that_undo_evidence_match_the_ones_the_cli_names()
     {
-        var report = ReadRustSource("crates", "cli", "src", "report.rs");
+        var evidence = ReadRustSource("crates", "cli", "src", "evidence.rs");
         var list = CaptureOne(
-            report,
+            evidence,
             @"WARNINGS_THAT_UNDO_EVIDENCE: \[&str; \d+\] =\s*\[([^\]]*)\];",
             "WARNINGS_THAT_UNDO_EVIDENCE");
         var rust = Regex.Matches(list, @"""([^""]+)""").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToArray();

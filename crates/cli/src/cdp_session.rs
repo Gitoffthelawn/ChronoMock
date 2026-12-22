@@ -20,7 +20,7 @@ use crate::cdp;
 use crate::output::diag;
 use crate::zone::{epoch_ms_to_wall, now_epoch_ms};
 use crate::events::{
-    emit, ended_after_launch, ended_clean, error_event, reported_sleep_ms, sleep_to_announce, SLEPT_REPORTED_MS,
+    emit, ended_after_launch, ended_clean, error_event, named_process, reported_sleep_ms, sleep_to_announce, SLEPT_REPORTED_MS,
 };
 use crate::wire::spawn_command_reader;
 use crate::cdp_attach::{Attacher, Pumped, END_WAIT};
@@ -467,7 +467,7 @@ fn port_holder(port: u16, launched: u32) -> Option<FollowedProcess> {
     let table = chrono_mech::listening_sockets().ok()?;
     let pid = holder_pid(&table.sockets, port, launched)?;
     let image = chrono_mech::process_image_name(pid);
-    Some(FollowedProcess { pid, image: image.as_deref().map(cdp::sanitise_target_text) })
+    Some(named_process(pid, image.as_deref()))
 }
 
 /// The choice behind [`port_holder`], pure over the table so it is tested without a socket.
