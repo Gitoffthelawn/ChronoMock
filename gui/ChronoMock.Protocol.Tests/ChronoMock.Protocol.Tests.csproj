@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Random properties (Searching.cs). In the test projects only, so nothing of it ships. -->
+    <PackageReference Include="CsCheck" Version="5.0.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />

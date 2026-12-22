@@ -196,7 +196,17 @@ public static class EventParser
             return null;
         }
 
-        return typeProp.GetString() switch
+        string? type;
+        try
+        {
+            type = typeProp.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // half of a surrogate pair is no text, so it names no event this build knows
+        }
+
+        return type switch
         {
             "ready" => Deserialize<ReadyEvent>(line),
             "coverage" => Deserialize<CoverageEvent>(line),

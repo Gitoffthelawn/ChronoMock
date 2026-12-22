@@ -2,7 +2,9 @@
 # seed each week.
 #
 # The properties stand beside the code they search, each in a `mod properties` (crates/*/src/search.rs
-# says what they share). On a pull request they draw 256 cases from one fixed seed (ci.yml), which
+# says what they share), and the window's in the C# test projects, each with the trait `search=weekly`
+# (gui/ChronoMock.Protocol.Tests/Searching.cs, job `window` below). On a pull request they draw 256 cases
+# from one fixed seed (ci.yml), which
 # replays every case found before and keeps a gate answering for its own change. That is the right
 # size for a gate and too small to find anything rare. This is the other half: never on a push of
 # ordinary work, a fresh seed and tens of thousands of cases a property, and red when one does not
@@ -11,7 +13,8 @@
 # A red run is a finding. proptest shrinks the failing input to the smallest it can and prints it in
 # the log, and saves the case to a proptest-regressions file beside the source - that file is in the
 # part's artifact. The next session commits it, which makes every gate replay the case, and only then
-# fixes the code (docs/PROJEKT-FUZZING-20261017.md, owner's decision of 2026-10-17).
+# fixes the code (docs/PROJEKT-FUZZING-20261017.md, owner's decision of 2026-10-17). CsCheck, on the C#
+# side, saves no case: it prints the smallest input and the seed that draws it again (`CsCheck_Seed`).
 #
 # Four states, each said rather than left to be guessed:
 #
@@ -39,7 +42,11 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: Cases a property (empty = each part's own number). The command-line part runs a quarter of it.
+        description: Cases a property (empty = each part's own number). The two parts that run the built program take a share of it.
+        required: false
+        default: ""
+      seconds:
+        description: Seconds a property of the window is searched for (empty = 60).
         required: false
         default: ""
   pull_request:
@@ -51,6 +58,7 @@ on:
       - crates/proto/src/search.rs
       - crates/mech/src/search.rs
       - crates/ctl/src/search.rs
+      - gui/ChronoMock.Protocol.Tests/Searching.cs
 
 permissions:
   contents: read
@@ -112,6 +120,14 @@ jobs:
             target: --test calc_cli
             canary: --bins
             cases: 40000
+          # A whole session a case, 1.5 s there, so it draws one for every 128 cases asked for
+          # (run_commands.rs says how): 400 sessions here, and four on a pull request.
+          - part: session commands
+            package: chrono-cli
+            target: --test run_commands
+            canary: --bins
+            cases: 51200
+            session: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,6 +149,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test -q -p $env:PACKAGE @($env:CANARY -split ' ') --no-run
           exit $LASTEXITCODE
+
+      # A session injects the hook, and `cargo test` builds that crate as a test program, never as the
+      # library (ci.yml says what that cost once).
+      - name: Build the hook
+        if: matrix.session
+        run: cargo build -q -p chrono-hook
 
       # Red is the expected answer here, and the message is checked as well as the exit code, so a
       # build failure or a missing test cannot pass for the canary.
@@ -199,5 +221,75 @@ jobs:
             search.log
             crates/*/proptest-regressions/
             crates/*/tests/*.proptest-regressions
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # The window's half: what it reads from the core, the files it keeps, and what is typed into it. CsCheck
+  # searches for a time rather than a number of cases, so no number here has to follow the speed of a
+  # property. The whole solution is asked for the trait, so a new test project is searched without a line here.
+  window:
+    name: window
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_CLI_UI_LANGUAGE: en
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the tests
+        run: dotnet build gui/ChronoMock.slnx
+
+      # Two, one in each test project, and each has to be seen failing for the reason it was asked to.
+      - name: The canaries fail when asked to
+        shell: pwsh
+        env:
+          CHRONO_SEARCH_CANARY: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $said = dotnet test --solution gui/ChronoMock.slnx --no-build --filter-method "*.The_canary_fails_only_when_asked_to" 2>&1 | Out-String
+          $seen = [regex]::Matches($said, 'the canary failed, as it was asked to').Count
+          if ($LASTEXITCODE -eq 0 -or $seen -lt 2) {
+            Write-Host $said
+            Write-Host "::error::$seen of the 2 canaries failed, so this job could not have reported a finding either."
+            exit 1
+          }
+          Write-Host "Both canaries failed as they were asked to - a finding here would be seen."
+          exit 0
+
+      - name: The search
+        shell: pwsh
+        env:
+          CsCheck_Time: ${{ inputs.seconds || (github.event_name == 'pull_request' && '2') || '60' }}
+          CHRONO_SEARCH_REPORT: ${{ github.workspace }}\searched
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force $env:CHRONO_SEARCH_REPORT | Out-Null
+          dotnet test --solution gui/ChronoMock.slnx --no-build --filter-trait "search=weekly" 2>&1 | Tee-Object -FilePath search.log
+          $code = $LASTEXITCODE
+          $drawn = @(Get-ChildItem $env:CHRONO_SEARCH_REPORT -File | Get-Content)
+          foreach ($line in $drawn) {
+            $cases, $name = $line -split ' ', 2
+            "| $name | $cases cases |" >> $env:GITHUB_STEP_SUMMARY
+          }
+          if ($code -ne 0) {
+            Write-Host "::error::A property does not hold, or none ran. A finding stands in the log above with the smallest input and its seed: write it down as a test first, then fix the code."
+            exit 1
+          }
+          Write-Host "$($drawn.Count) properties held for $env:CsCheck_Time seconds each."
+          exit 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: search-window
+          path: |
+            search.log
+            searched/
           if-no-files-found: ignore
           retention-days: 30

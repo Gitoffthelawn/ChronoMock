@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace ChronoMock.Protocol;
 
@@ -24,9 +25,30 @@ public static class ProtocolJson
     /// <summary>
     /// Shared options: omit null fields on write (the core omits <c>None</c> via serde
     /// <c>skip_serializing_if</c>), and ignore unknown fields on read (additive evolution, docs/08 section 2).
+    /// <para>
+    /// A part the types here say is always there has to be there. An answer without one is refused as a whole,
+    /// with the reason, where its reader catches that - instead of failing later in the code that uses it.
+    /// </para>
     /// </summary>
     public static JsonSerializerOptions Options { get; } = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        RespectNullableAnnotations = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireWhatIsAlwaysThere } },
     };
+
+    /// <summary>
+    /// Makes a part of a record required when its type leaves no room for its absence. The serializer's own
+    /// switch for this asks for every part, and the engine leaves out the ones that are null.
+    /// </summary>
+    private static void RequireWhatIsAlwaysThere(JsonTypeInfo type)
+    {
+        foreach (var part in type.Properties)
+        {
+            if (part.AssociatedParameter is { IsNullable: false, HasDefaultValue: false })
+            {
+                part.IsRequired = true;
+            }
+        }
+    }
 }

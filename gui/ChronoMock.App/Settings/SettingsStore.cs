@@ -136,16 +136,22 @@ public sealed class FileSettingsStore : ISettingsStore
     private static string AsText(AppSettings settings) => JsonSerializer.Serialize(settings, Options);
 
     /// <summary>The settings in the file's text, or null when this build cannot read it. The schema gates the
-    /// file: a shape a later build changed is not one to guess at.</summary>
+    /// file: a shape a later build changed is not one to guess at. Neither is a file that can be read and not
+    /// written again - a number no double holds, half of a character in what a later version added. Taken, it
+    /// would fail every change of a setting from then on.</summary>
     private static AppSettings? Parse(string text)
     {
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(text, Options) is { Schema: AppSettings.CurrentSchema } read
-                ? read
-                : null;
+            if (JsonSerializer.Deserialize<AppSettings>(text, Options) is not { Schema: AppSettings.CurrentSchema } read)
+            {
+                return null;
+            }
+
+            _ = AsText(read);
+            return read;
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
         {
             return null;
         }

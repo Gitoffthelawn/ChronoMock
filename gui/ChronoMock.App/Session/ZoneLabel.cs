@@ -17,9 +17,10 @@ public static class ZoneLabel
     public static string OffsetFromBiasMinutes(int biasMinutes)
     {
         // Windows Bias: UTC = local + Bias, so the offset a reader expects to see is the negation of the bias.
-        int offset = -biasMinutes;
+        // In a wider number, because the bias can come from the history file and the lowest one has no negation.
+        long offset = -(long)biasMinutes;
         char sign = offset >= 0 ? '+' : '-';
-        int magnitude = Math.Abs(offset);
+        long magnitude = Math.Abs(offset);
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{sign}{magnitude / 60:00}:{magnitude % 60:00}");

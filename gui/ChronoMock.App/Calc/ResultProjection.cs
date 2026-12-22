@@ -70,7 +70,7 @@ internal static class ResultProjection
             Weekday: tr(WeekdayKey(moment.Metadata.Weekday)),
             Date: t >= 0 ? moment.Iso[..t] : moment.Iso,
             Time: t >= 0 ? moment.Iso[(t + 1)..] : string.Empty,
-            Zone: OffsetLabel(moment.ZoneBiasMin),
+            Zone: ZoneLabel.FromBiasMinutes(moment.ZoneBiasMin),
             MetadataLine: MetadataLine(moment.Metadata, tr),
             SignificanceKeys: significance,
             SignificanceCalendar: significance.Count > 0
@@ -181,12 +181,4 @@ internal static class ResultProjection
     }
 
     private static string? Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>A "+HH:MM" / "-HH:MM" offset for a session bias (UTC = local + bias, so the offset is -bias).</summary>
-    private static string OffsetLabel(int biasMin)
-    {
-        var off = -biasMin;
-        var sign = off < 0 ? '-' : '+';
-        return $"UTC{sign}{Math.Abs(off) / 60:D2}:{Math.Abs(off) % 60:D2}";
-    }
 }

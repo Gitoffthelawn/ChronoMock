@@ -10,6 +10,9 @@
 //!
 //! Read as text, line by line, because the workflow is small and its matrix is written one key a line.
 //! A layout this reader does not understand reads as no parts at all, which the floor below reddens.
+//!
+//! The window's properties are C# and picked by a trait, not listed. What can go wrong there is a property
+//! drawn past the one door that asks for the trait, so that is what is read for.
 
 #[path = "support/repo_files.rs"]
 mod repo_files;
@@ -182,4 +185,83 @@ fn every_crate_with_random_properties_is_a_part_of_the_weekly_search() {
     assert!(unlisted.is_empty(), "properties no weekly part searches - add a part to search.yml: {unlisted:?}");
     assert!(stale.is_empty(), "weekly parts that name no properties - remove or correct them: {stale:?}");
     assert!(missing.is_empty(), "{missing:#?}");
+}
+
+/// Whether a file with a `mod properties` gives the `proptest!` macro a number of cases of its own.
+fn sets_cases_in_the_macro(text: &str) -> bool {
+    let configured = text.split("#![proptest_config(").skip(1).filter_map(|rest| rest.split_once(")]"));
+    text.lines().any(declares_properties) && configured.into_iter().any(|(config, _)| config.contains("cases:"))
+}
+
+/// The weekly run says how many cases through PROPTEST_CASES, which wins over a number in the macro's
+/// configuration. A property that writes one there looks like it draws a share and draws them all: a quarter
+/// of the calculator's cases was never taken, for two months, with every run green.
+#[test]
+fn a_property_that_draws_a_share_of_the_cases_is_not_left_to_the_macro() {
+    let planted = "mod properties {\n    proptest! {\n        #![proptest_config(ProptestConfig {\n            cases: few(),\n        })]\n";
+    assert!(sets_cases_in_the_macro(planted), "the check above does not see a number in the macro");
+    assert!(!sets_cases_in_the_macro(&planted.replace("cases: few()", "max_shrink_iters: 64")));
+
+    let ignored: Vec<PathBuf> = rust_files(&repo_root().join("crates"))
+        .into_iter()
+        .filter(|path| std::fs::read_to_string(path).is_ok_and(|text| sets_cases_in_the_macro(&text)))
+        .filter(|path| !path.ends_with("weekly_search.rs"))
+        .collect();
+    assert!(ignored.is_empty(), "a number of cases the weekly run replaces - use search_with: {ignored:?}");
+}
+
+/// The door every random property of the window goes through, which checks the trait as it is searched.
+const DOOR: &str = "gui/ChronoMock.Protocol.Tests/Searching.cs";
+
+/// The lines of a C# test file that draw cases with CsCheck directly.
+fn past_the_door(text: &str) -> Vec<&str> {
+    if !text.contains("using CsCheck;") {
+        return Vec::new();
+    }
+    // Sample, SampleAsync, SampleParallel and their like are all of what CsCheck runs a property with.
+    text.lines().map(str::trim).filter(|l| !l.starts_with("//") && (l.contains(".Sample") || l.contains("Check."))).collect()
+}
+
+/// The reader above, on a property that goes around the door and on what it has to leave.
+#[test]
+fn a_property_drawn_past_the_door_is_seen() {
+    assert_eq!(past_the_door("using CsCheck;\n  Gen.Int.Sample(n => n > 0);\n").len(), 1);
+    assert_eq!(past_the_door("using CsCheck;\n  gen.SampleAsync(Holds);\n  Check.Hash(h => 1);\n").len(), 2);
+    assert!(past_the_door("using CsCheck;\n  // .Sample(\n  Gen.Int.Searched(n => n > 0);\n").is_empty());
+    assert!(past_the_door("  Resampler.Sample(1);\n").is_empty(), "no CsCheck in this file");
+}
+
+/// The window's half: every property goes through the door, the workflow asks the whole solution for the
+/// trait the door requires, and it waits for the canary of every project that has the library.
+#[test]
+fn every_random_property_of_the_window_is_reached_by_the_weekly_search() {
+    let (root, workflow) = (repo_root(), workflow());
+    let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    let door = read(&root.join(DOOR));
+    for said in ["Trait = \"search\";", "Weekly = \"weekly\";", "void The_canary_fails_only_when_asked_to("] {
+        assert!(door.contains(said), "{DOOR} no longer says {said}, which search.yml goes by");
+    }
+
+    let around: Vec<String> = files_under(&root.join("gui"), &["cs"])
+        .iter()
+        .filter(|path| !path.ends_with(Path::new(DOOR).file_name().expect("a file")))
+        .flat_map(|path| past_the_door(&read(path)).into_iter().map(|l| format!("{}: {l}", path.display())).collect::<Vec<_>>())
+        .collect();
+    assert!(around.is_empty(), "properties the weekly search may never run - draw them with Searched ({DOOR}): {around:#?}");
+
+    let solution = read(&root.join("gui").join("ChronoMock.slnx"));
+    let projects: Vec<PathBuf> =
+        files_under(&root.join("gui"), &["csproj"]).into_iter().filter(|p| read(p).contains("Include=\"CsCheck\"")).collect();
+    assert!(!projects.is_empty(), "no project has CsCheck, so the window's half of search.yml searches nothing");
+    for project in &projects {
+        let name = project.file_name().and_then(|n| n.to_str()).expect("a project file");
+        assert!(solution.contains(name), "{name} is not in the solution search.yml runs");
+    }
+    for asked in [
+        "dotnet test --solution gui/ChronoMock.slnx --no-build --filter-trait \"search=weekly\"",
+        &format!("$seen -lt {}", projects.len()),
+        &format!("- {DOOR}"),
+    ] {
+        assert!(workflow.contains(asked), "search.yml does not say `{asked}`");
+    }
 }

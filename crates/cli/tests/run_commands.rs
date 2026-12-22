@@ -12,6 +12,8 @@
 
 #[path = "support/real_session.rs"]
 mod real_session;
+#[path = "support/search_with.rs"]
+mod search_with;
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -94,9 +96,9 @@ impl Steered {
     }
 
     /// Write one line to the tool's standard input.
-    fn send(&mut self, line: &str) {
+    fn send(&mut self, line: impl AsRef<[u8]>) {
         let input = self.tool.stdin.as_mut().expect("the session takes commands");
-        input.write_all(format!("{line}\n").as_bytes()).expect("the tool reads its input");
+        input.write_all(&[line.as_ref(), b"\n"].concat()).expect("the tool reads its input");
         input.flush().expect("the tool reads its input");
     }
 
@@ -106,10 +108,14 @@ impl Steered {
         let deadline = Instant::now() + LINE_WAIT;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let line = self.lines.recv_timeout(left).unwrap_or_else(|_| {
+            let line = self.lines.recv_timeout(left).unwrap_or_else(|missing| {
                 let _ = std::fs::write(&self.stop, b"");
                 let _ = self.tool.kill();
-                panic!("no {what} within {LINE_WAIT:?}. The session wrote:\n{}", self.seen.join("\n"))
+                let how = match missing {
+                    mpsc::RecvTimeoutError::Timeout => format!("within {LINE_WAIT:?}"),
+                    mpsc::RecvTimeoutError::Disconnected => "before the tool stopped writing".to_string(),
+                };
+                panic!("no {what} {how}. The session wrote:\n{}", self.seen.join("\n"))
             });
             self.seen.push(line.clone());
             let event: serde_json::Value =
@@ -168,7 +174,7 @@ fn a_session_takes_its_commands_from_standard_input_and_ends_with_it() {
     let mut session = Steered::start("steered", Stdio::piped());
     session.until("the first heartbeat", |e| is(e, "state"));
 
-    session.send(&format!(r#"{{"v":1,"type":"jump","id":21,"to":{{"kind":"absolute","local":"{JUMP}"}}}}"#));
+    session.send(format!(r#"{{"v":1,"type":"jump","id":21,"to":{{"kind":"absolute","local":"{JUMP}"}}}}"#));
     session.until("the ack of the jump", |e| answers(e, "ack", 21));
     let after = session.until("the clock after the jump", |e| is(e, "state"));
     assert!(
@@ -217,4 +223,247 @@ fn an_input_closed_before_the_session_runs_ends_it_once_it_runs() {
     let (code, seen) = session.finish();
     assert!(seen.iter().any(|line| line.contains("\"session_verdict\"")), "{}", seen.join("\n"));
     assert!(VERDICTS.contains(&code), "exit code {code}, not a verdict:\n{}", seen.join("\n"));
+}
+
+mod properties {
+    use super::*;
+    use super::search_with::search_with;
+    use proptest::prelude::*;
+    use proptest::sample::select;
+
+    /// A session a case, a second and a half of it, so a run draws few of them: two for a pull request and,
+    /// in the weekly run, as many as fit in its minutes.
+    fn session_cases() -> u32 {
+        (ProptestConfig::default().cases / 128).clamp(1, 400)
+    }
+
+    /// What one line has to be answered with. The core and the tool answer apart, each in the order the
+    /// lines came, because the tool refuses what is no command without asking the core.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Owed {
+        /// The core takes it, and the clock it shows next is the one asked for.
+        Taken(Clock),
+        /// The core refuses it, under this key when the line is wrong in one known way.
+        Refused(Option<&'static str>),
+        /// The tool refuses it as no command, naming the id only when the line does.
+        NoCommand { key: &'static str, named: bool },
+        /// Nothing: an empty line.
+        Nothing,
+    }
+
+    /// What a taken command does to the clock.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Clock {
+        Runs,
+        RunsAt(i64),
+        /// Moved, to this moment when it was named in the session's own zone.
+        Moved(Option<String>),
+    }
+
+    /// One line, with `ID` where its own id goes.
+    #[derive(Clone)]
+    struct Sent {
+        line: Vec<u8>,
+        owed: Owed,
+    }
+
+    impl std::fmt::Debug for Sent {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{} -> {:?}", String::from_utf8_lossy(&self.line), self.owed)
+        }
+    }
+
+    fn command(fields: String, owed: Owed) -> Sent {
+        Sent { line: format!(r#"{{"v":1,"id":ID,{fields}}}"#).into_bytes(), owed }
+    }
+
+    /// The fastest clock a session takes (`MULTIPLIER_MAX`), and one past it.
+    const FASTEST: i64 = 1_000_000;
+
+    fn speed() -> impl Strategy<Value = Sent> {
+        let taken = prop_oneof![select(vec![0, 1, 2, 60, FASTEST]), 1..=FASTEST];
+        let refused = select(vec![-1, -60, FASTEST + 1, i64::MAX, i64::MIN]);
+        let line = |n: i64, owed| command(format!(r#""type":"set_multiplier","multiplier":{n}"#), owed);
+        prop_oneof![
+            3 => taken.prop_map(move |n| line(n, Owed::Taken(Clock::RunsAt(n)))),
+            1 => refused.prop_map(move |n| line(n, Owed::Refused(Some("time.bad_multiplier")))),
+        ]
+    }
+
+    fn jump() -> impl Strategy<Value = Sent> {
+        let moment = (1990i32..2400, 1u32..=12, 1u32..=28, 0u32..24, 0u32..60)
+            .prop_map(|(y, mo, d, h, mi)| format!("{y}-{mo:02}-{d:02}T{h:02}:{mi:02}:00"));
+        let to = |fields: String, owed| command(format!(r#""type":"jump","to":{{{fields}}}"#), owed);
+        let bad = select(vec![
+            (r#""kind":"absolute","local":"2031-02-30T00:00:00""#, None),
+            (r#""kind":"absolute","local":"soon""#, None),
+            (r#""kind":"absolute""#, Some("moment.invalid")),
+            (r#""kind":"relative","delta":"++1d""#, Some("moment.invalid")),
+            (r#""kind":"relative","delta":"+99999999999999999999y""#, Some("moment.invalid")),
+            (r#""kind":"relative""#, Some("moment.invalid")),
+            (r#""kind":"sideways""#, Some("moment.unsupported_kind")),
+        ]);
+        prop_oneof![
+            3 => moment.clone().prop_map(move |at| {
+                to(format!(r#""kind":"absolute","local":"{at}""#), Owed::Taken(Clock::Moved(Some(at))))
+            }),
+            1 => (moment, -840i32..=840).prop_map(move |(at, bias)| {
+                to(format!(r#""kind":"absolute","local":"{at}","tz_bias_min":{bias}"#), Owed::Taken(Clock::Moved(None)))
+            }),
+            2 => select(vec!["+1d", "-1d", "+1mo", "-2w", "+3h", "-1y", "+90min"]).prop_map(move |delta| {
+                to(format!(r#""kind":"relative","delta":"{delta}""#), Owed::Taken(Clock::Moved(None)))
+            }),
+            2 => bad.prop_map(move |(fields, key)| to(fields.to_string(), Owed::Refused(key))),
+        ]
+    }
+
+    /// Lines that are no command, and one that is a command no running session takes.
+    fn other() -> impl Strategy<Value = Sent> {
+        let no_command = |line: &[u8], named| Sent {
+            line: line.to_vec(),
+            owed: Owed::NoCommand { key: "protocol.bad_command_ignored", named },
+        };
+        select(vec![
+            command(r#""type":"query","what":"state""#.into(), Owed::Taken(Clock::Runs)),
+            command(
+                r#""type":"start","target":{"path":"zq.exe","args":[]},"time":{"moment":{"kind":"absolute"},"mode":"flow"}"#.into(),
+                Owed::Refused(None),
+            ),
+            no_command(br#"{"v":1,"type":"jump","id":ID}"#, true),
+            no_command(br#"{"v":1,"type":"warp","id":ID}"#, true),
+            no_command(br#"{"v":1,"type":"end"}"#, false),
+            no_command(b"end", false),
+            no_command(b"[1,2]", false),
+            Sent {
+                line: b"{\"v\":1,\"type\":\"query\",\"id\":ID,\"what\":\"\xC3\x28\"}".to_vec(),
+                owed: Owed::NoCommand { key: "protocol.stream_unreadable", named: false },
+            },
+            Sent { line: Vec::new(), owed: Owed::Nothing },
+            Sent { line: b" \t\r".to_vec(), owed: Owed::Nothing },
+        ])
+    }
+
+    /// The line with its id in it.
+    fn numbered(line: &[u8], id: u64) -> Vec<u8> {
+        match line.windows(2).position(|two| two == b"ID") {
+            Some(at) => [&line[..at], id.to_string().as_bytes(), &line[at + 2..]].concat(),
+            None => line.to_vec(),
+        }
+    }
+
+    /// The answers of `origin` among the lines of a session: the id each names, and the key of a refusal.
+    fn answers_of(events: &[serde_json::Value], origin: &str) -> Vec<(Option<u64>, Option<String>)> {
+        let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
+        events
+            .iter()
+            .filter_map(|e| match e["type"].as_str() {
+                Some("ack") if origin == "core" => Some((e["id"].as_u64(), None)),
+                Some("error") if e["origin"] == origin => Some((e["id"].as_u64(), text(&e["key"]))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every line answered once, by the one that owes the answer, in the order the lines came.
+    fn answered_in_order(sent: &[(u64, Sent)], events: &[serde_json::Value]) -> Result<(), TestCaseError> {
+        let (mut core, mut tool) = (answers_of(events, "core").into_iter(), answers_of(events, "driver").into_iter());
+        for (id, line) in sent {
+            match &line.owed {
+                Owed::Taken(_) => prop_assert_eq!(core.next(), Some((Some(*id), None)), "{:?}", line),
+                Owed::Refused(key) => {
+                    let Some((named, Some(said))) = core.next() else {
+                        return Err(TestCaseError::fail(format!("the core did not refuse {line:?}")));
+                    };
+                    prop_assert_eq!(named, Some(*id), "{:?}", line);
+                    prop_assert!(!said.is_empty() && key.is_none_or(|key| key == said), "{:?} was refused with {}", line, said);
+                }
+                Owed::NoCommand { key, named } => {
+                    prop_assert_eq!(tool.next(), Some((named.then_some(*id), Some(key.to_string()))), "{:?}", line);
+                }
+                Owed::Nothing => {}
+            }
+        }
+        prop_assert_eq!((core.next(), tool.next()), (None, None), "an answer to no line");
+        Ok(())
+    }
+
+    /// The clocks of the session, state by state. The one that measures how long something took never
+    /// goes back, whatever was sent. The wall clock goes back only when a jump took it there, and the
+    /// state behind a jump or a change of speed shows what was asked for.
+    fn clocks_hold(sent: &[(u64, Sent)], events: &[serde_json::Value]) -> Result<(), TestCaseError> {
+        // Moments compare as text once the longer year counts as the later one.
+        let later = |wall: &str| (wall.len(), wall.to_string());
+        let (mut wall, mut elapsed, mut asked) = (None, (0, 0), &Clock::Runs);
+        for event in events {
+            match event["type"].as_str() {
+                Some("ack") => {
+                    let taken = sent.iter().find(|(id, _)| event["id"] == *id).map(|(_, line)| &line.owed);
+                    if let Some(Owed::Taken(clock)) = taken {
+                        asked = clock;
+                    }
+                }
+                Some("state") => {
+                    let now = later(event["fake"]["wall"].as_str().unwrap_or_default());
+                    match std::mem::replace(&mut asked, &Clock::Runs) {
+                        Clock::Moved(None) => {}
+                        Clock::Moved(Some(to)) => prop_assert!(now >= later(to), "a jump to {} shows {}", to, now.1),
+                        Clock::RunsAt(speed) => prop_assert_eq!(&event["multiplier"], *speed, "{}", event),
+                        Clock::Runs => prop_assert!(wall.as_ref().is_none_or(|before| now >= *before), "back from {:?}: {}", wall, event),
+                    }
+                    wall = Some(now);
+                    let ran = |key: &str| event[key].as_i64().unwrap_or(-1);
+                    let ran = (ran("elapsed_fake_ms"), ran("elapsed_real_ms"));
+                    prop_assert!(ran.0 >= elapsed.0 && ran.1 >= elapsed.1, "from {:?} ms back to {:?}", elapsed, ran);
+                    elapsed = ran;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Whatever a client sends a running session, and however fast: every line is answered once and
+    /// in order, the clocks keep their promises, and the session ends once and only when it is asked
+    /// to - by `end` or by the end of the input.
+    #[test]
+    fn any_commands_are_answered_in_order_and_the_session_outlives_them() {
+        let config = ProptestConfig {
+            cases: session_cases(),
+            max_shrink_iters: 40,
+            source_file: Some(file!()),
+            ..ProptestConfig::default()
+        };
+        let lines = proptest::collection::vec(prop_oneof![3 => speed(), 4 => jump(), 3 => other()], 1..40);
+        search_with(config, (lines, any::<bool>()), |(lines, says_end)| {
+            let sent: Vec<(u64, Sent)> = (100u64..).zip(lines).collect();
+            let mut session = Steered::start("searched", Stdio::piped());
+            session.until("the first heartbeat", |e| is(e, "state"));
+            for (id, line) in &sent {
+                session.send(numbered(&line.line, *id));
+            }
+            // Asked last, so its answer says the session is still there behind all of them.
+            session.send(r#"{"v":1,"type":"query","id":99,"what":"state"}"#);
+            session.until("the answer to the last line", |e| answers(e, "ack", 99));
+            if says_end {
+                session.send(r#"{"v":1,"type":"end","id":98}"#);
+            } else {
+                drop(session.tool.stdin.take());
+            }
+            session.until("the end of the session", |e| is(e, "ended"));
+            let (code, seen) = session.finish();
+
+            let events: Vec<serde_json::Value> = seen
+                .iter()
+                .map(|line| serde_json::from_str(line).expect("every line was JSON when it came"))
+                .filter(|e| !answers(e, "ack", 99))
+                .collect();
+            answered_in_order(&sent, &events)?;
+            clocks_hold(&sent, &events)?;
+            for once in ["session_verdict", "ended"] {
+                prop_assert_eq!(events.iter().filter(|e| is(e, once)).count(), 1, "{}", once);
+            }
+            prop_assert!(VERDICTS.contains(&code), "exit code {}", code);
+            Ok(())
+        });
+    }
 }

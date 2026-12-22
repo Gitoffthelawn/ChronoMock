@@ -63,11 +63,16 @@ public sealed class CalcClient : ICalcEngine
 
         var stdout = await RunKeyedAsync(_chronoPath(), ["calc", .. calcArgs, "--json"], _workingDirectory, ct)
             .ConfigureAwait(false);
+        return Parse(stdout);
+    }
 
+    /// <summary>One answer of the engine's, refused when a part of it is missing.</summary>
+    public static CalcResult Parse(string json)
+    {
         CalcResult? result;
         try
         {
-            result = JsonSerializer.Deserialize<CalcResult>(stdout, ProtocolJson.Options);
+            result = JsonSerializer.Deserialize<CalcResult>(json, ProtocolJson.Options);
         }
         catch (JsonException e)
         {
