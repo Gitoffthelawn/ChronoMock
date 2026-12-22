@@ -22,6 +22,9 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
     /// shown only while it answers the newest text.</summary>
     private readonly LatestAnswer _analysis = new();
     private readonly Debounce _debounce;
+
+    /// <summary>Puts the last answer on screen again, or null before the first one.</summary>
+    private Action? _showAgain;
     private bool _started;
     private string _analyzeText = "04/08/2008";
     private bool _hasAnalysis;
@@ -132,10 +135,27 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
     internal void Abandon() => _analysis.Abandon();
 
     // Null when the text in the box already has its analysis on screen - nothing to compute.
-    private Task AnalyzeAsync() => _analysis.RunAsync(
-        token => _client.EvaluateAsync(BuildAnalyzeArgs(_analyzeText, CalculatorViewModel.ZoneArgument(_zone())), token),
-        ApplyAnalysis,
-        Fail);
+    private Task AnalyzeAsync() => _analysis.RunAsync<Action>(
+        async token =>
+        {
+            // Kept with the answer: shown again after the language changed, it must not be read in a zone
+            // picked since.
+            var zone = _zone();
+            var result = await _client.EvaluateAsync(BuildAnalyzeArgs(_analyzeText, CalculatorViewModel.ZoneArgument(zone)), token);
+            return () => ApplyAnalysis(result, zone);
+        },
+        Show,
+        e => Show(() => Fail(e)));
+
+    private void Show(Action answer)
+    {
+        _showAgain = answer;
+        answer();
+    }
+
+    /// <summary>The answer on screen again in the window's new language. Nothing is asked of the engine: the
+    /// answer is the same one.</summary>
+    internal void Reword() => _showAgain?.Invoke();
 
     private void Fail(Exception e)
     {
@@ -165,7 +185,8 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
         Readings.Clear();
     }
 
-    private void ApplyAnalysis(CalcResult result)
+    /// <param name="zone">The zone the text was read in.</param>
+    private void ApplyAnalysis(CalcResult result, ZoneOption zone)
     {
         if (result.Analysis is not { } analysis)
         {
@@ -182,7 +203,7 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
         AnalysisZoneLine = analysis.Readings.Any(r => r.Instant)
             ? TextFormat.Translate(
                 Tr, AnalysisZoneKey(analysis.Readings),
-                ZoneLabel.FromBiasMinutes(analysis.ZoneBiasMin) + (_zone().IsHost ? $" ({Tr("zone.host")})" : string.Empty))
+                ZoneLabel.FromBiasMinutes(analysis.ZoneBiasMin) + (zone.IsHost ? $" ({Tr("zone.host")})" : string.Empty))
             : string.Empty;
         Readings.Clear();
         foreach (var reading in analysis.Readings)

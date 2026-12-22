@@ -11,12 +11,18 @@ namespace ChronoMock.App.Tests;
 public class LocalizationTests
 {
     [Fact]
-    public void English_and_Polish_have_the_same_key_set()
+    public void Every_language_has_the_same_keys_as_English()
     {
-        // XamlReader builds WPF objects, so load on the UI thread.
-        var en = WpfTestHost.Invoke(() => KeysOf(LocalizationService.Load("en")));
-        var pl = WpfTestHost.Invoke(() => KeysOf(LocalizationService.Load("pl")));
-        Assert.Equal(en, pl);
+        // Every file the folder holds, not a pair named here: the settings list a new one by itself, so an
+        // incomplete one would be offered with nobody comparing it.
+        var others = LocalizationService.AvailableCultures().Where(c => c != LocalizationService.DefaultCulture).ToList();
+        var english = WpfTestHost.Invoke(() => KeysOf(LocalizationService.Load(LocalizationService.DefaultCulture)));
+
+        Assert.NotEmpty(others);
+        foreach (var culture in others)
+        {
+            Assert.Equal(english, WpfTestHost.Invoke(() => KeysOf(LocalizationService.Load(culture))));
+        }
     }
 
     [Fact]
@@ -172,6 +178,9 @@ public class LocalizationTests
         // option removes: both point at the checkbox, so both quote it.
         ("embedded.elevated_host", "setup.opt_elevated_embedded"),
         ("embedded.policy_value_stale", "setup.opt_elevated_embedded"),
+        // Which tab each of the two opening choices shows in.
+        ("settings.opening_note", "nav.substitution"),
+        ("settings.opening_note", "nav.calculator"),
     ];
 
     [Fact]

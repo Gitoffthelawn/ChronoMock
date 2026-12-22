@@ -22,6 +22,7 @@ public sealed class HistoryViewModel : ObservableObject
     private string _error = string.Empty;
     private string _setAside = string.Empty;
     private string _noteKey = string.Empty;
+    private string _leftOutKey = string.Empty;
     private SessionRecord? _selected;
 
     internal HistoryViewModel(ISessionHistoryStore store)
@@ -48,8 +49,9 @@ public sealed class HistoryViewModel : ObservableObject
     /// <summary>Whether the history section is on the screen: while there is a recorded session, while it
     /// has to say where an unreadable history went - a clear that moved one leaves no rows, and the section
     /// that would say so used to go with them (R5-D73) - and while a write failed, for the same reason: a
-    /// clear or the removal of the last row that the store refused took the section and its reason away.</summary>
-    public bool ShowsSection => HasRecords || HasSetAside || HasError;
+    /// clear or the removal of the last row that the store refused took the section and its reason away. A
+    /// session that was left out says so here too, also when it would have been the first.</summary>
+    public bool ShowsSection => HasRecords || HasSetAside || HasError || WasLeftOut;
 
     /// <summary>Raw detail when the history could not be written (e.g. a read-only drive), empty
     /// otherwise. Surfaced, never swallowed (rule 6).</summary>
@@ -112,10 +114,44 @@ public sealed class HistoryViewModel : ObservableObject
     /// <summary>True while a recorded session is chosen - the actions that need one bind their IsEnabled here.</summary>
     public bool HasSelected => _selected is not null;
 
-    /// <summary>Record a session that has just ended: prepend it to the panel and persist it. A write failure
-    /// is surfaced, never swallowed (rule 6, docs/04 section 7).</summary>
+    /// <summary>Translation key for why sessions that end from now on are not saved, empty while they are. Set
+    /// by the window from the settings.</summary>
+    internal string OffKey { get; set; } = string.Empty;
+
+    /// <summary>Translation key for why the session that has just ended is not in the history, empty when it is.
+    /// Taken as the session ends, because the setting can change while its result is on the screen and what
+    /// happened to that session does not.</summary>
+    public string LeftOutKey
+    {
+        get => _leftOutKey;
+        private set
+        {
+            if (Set(ref _leftOutKey, value))
+            {
+                RaisePropertyChanged(nameof(WasLeftOut));
+                RaisePropertyChanged(nameof(ShowsSection));
+                RaisePropertyChanged(nameof(NewSessionNoteKey));
+            }
+        }
+    }
+
+    /// <summary>True when the session that has just ended was not saved.</summary>
+    public bool WasLeftOut => _leftOutKey.Length > 0;
+
+    /// <summary>Translation key for what a new session leaves behind: the note promises that the record of
+    /// this one stays, which is only true of a session that has one.</summary>
+    public string NewSessionNoteKey => WasLeftOut ? "result.new_session_note_unsaved" : "result.new_session_note";
+
+    /// <summary>Record a session that has just ended: prepend it to the panel and persist it - or say why it is
+    /// not kept. A write failure is surfaced, never swallowed (rule 6, docs/04 section 7).</summary>
     internal async Task RecordAsync(SessionRecord record)
     {
+        LeftOutKey = OffKey;
+        if (WasLeftOut)
+        {
+            return;
+        }
+
         Records.Insert(0, record);
         while (Records.Count > SessionHistoryLimits.Max)
         {
@@ -154,5 +190,6 @@ public sealed class HistoryViewModel : ObservableObject
     {
         NoteKey = string.Empty;
         SetAside = string.Empty;
+        LeftOutKey = string.Empty;
     }
 }

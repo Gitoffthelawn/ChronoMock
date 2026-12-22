@@ -94,11 +94,32 @@ public sealed class SetupViewModel : ObservableObject
         };
 
         // Ship with the same default moment the panel had before these inputs existed.
-        Moment.LoadCanonical("2038-01-19T03:14:07");
+        Moment.LoadCanonical(DefaultMomentUtc);
         Moment.Changed += (_, _) => OnMomentChanged();
 
         RecentTargets.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(HasRecentTargets));
         SeedRecentTargets(pastTargets);
+    }
+
+    /// <summary>The 32-bit time boundary, in UTC.</summary>
+    private const string DefaultMomentUtc = "2038-01-19T03:14:07";
+
+    /// <summary>
+    /// Open the form in the zone from the settings, before anybody has touched it. The suggested moment moves
+    /// with the zone, so it is still the same instant and what the screen says about it is still true. A zone
+    /// this version does not offer leaves UTC standing.
+    /// </summary>
+    internal void OpenInZone(int? biasMinutes)
+    {
+        if (Zones.FirstOrDefault(z => z.BiasMinutes == biasMinutes) is not { } zone)
+        {
+            return;
+        }
+
+        SelectedZone = zone;
+        Moment.LoadInZone(DefaultMomentUtc, fromBiasMinutes: 0, toBiasMinutes: zone.BiasMinutes);
+        _momentIsDefault = true;
+        RaisePropertyChanged(nameof(MomentIsDefault));
     }
 
     /// <summary>Raised when the USER picks a mode - not when the list follows a running session's rate
@@ -463,6 +484,27 @@ public sealed class SetupViewModel : ObservableObject
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The scenarios in the window's new language, with the chosen one still chosen. The list drops its
+    /// selection when its rows are replaced, so the same scenario is put back here - as the field and not
+    /// through the property, which would compute its date again over what the form holds.
+    /// </summary>
+    internal void Reword()
+    {
+        var chosen = _selectedScenario;
+        ScenarioPicker.Reword();
+        if (chosen is null)
+        {
+            return;
+        }
+
+        _selectedScenario = ScenarioPicker.Find(chosen.Id);
+        ScenarioExplains = _selectedScenario?.DisplayExplains ?? string.Empty;
+        ScenarioPicker.SetChosen(HasSelectedScenario);
+        RaisePropertyChanged(nameof(SelectedScenario));
+        RaisePropertyChanged(nameof(HasSelectedScenario));
     }
 
     /// <summary>Whether a scenario is chosen. The other half - the number on offer, shown only while none is

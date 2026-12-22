@@ -23,6 +23,7 @@ namespace ChronoMock.App;
 public sealed class ScenarioPicker : ObservableObject
 {
     private readonly PresetLibrary _library;
+    private IReadOnlyList<PresetInfo> _presets = [];
     private ScenarioCatalogue _catalogue = ScenarioCatalogue.Empty;
     private IReadOnlyList<ScenarioItem> _visible = [];
     private string _filter = string.Empty;
@@ -67,7 +68,8 @@ public sealed class ScenarioPicker : ObservableObject
             return;
         }
 
-        _catalogue = ScenarioCatalog.From(catalogue.Presets.Select(PresetInfo.From));
+        _presets = [.. catalogue.Presets.Select(PresetInfo.From)];
+        _catalogue = ScenarioCatalog.From(_presets);
         Status.Ready(_catalogue.Ready.Count, catalogue.Refused);
         Narrow();
         RaisePropertyChanged(nameof(ShowsCount));
@@ -77,6 +79,21 @@ public sealed class ScenarioPicker : ObservableObject
         RaisePropertyChanged(nameof(HasNeedingParameters));
         RaisePropertyChanged(nameof(ShowsParametricNote));
     }
+
+    /// <summary>
+    /// The list in the window's new language: the same scenarios under their names in it, in the order those
+    /// names give. What was typed to narrow it stays, and narrows the new names.
+    /// </summary>
+    internal void Reword()
+    {
+        Status.Reword(TranslationKeyConverter.Resolve);
+        _catalogue = ScenarioCatalog.From(_presets);
+        Narrow();
+    }
+
+    /// <summary>The offered scenario of this id, whether or not the filter shows it, or null.</summary>
+    internal ScenarioItem? Find(string id)
+        => _catalogue.Ready.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.Ordinal));
 
     /// <summary>What the tester typed to narrow the list. Empty, or only spaces, shows everything.</summary>
     public string Filter

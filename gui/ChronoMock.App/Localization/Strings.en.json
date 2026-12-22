@@ -629,6 +629,8 @@
   "history.save_failed": "Could not save to history:",
   // Followed by the full path of the file the old history was moved to (R5-D73). Said once, by the session whose record moved it.
   "history.set_aside": "This version could not read the earlier history, so it was moved aside, not deleted:",
+  "history.off": "The session that just ended was not saved, because saving sessions is turned off in Settings.",
+  "history.off_unreadable": "The session that just ended was not saved. Chrono Mock could not read your settings when it opened, so it does not know whether you want sessions saved - choose it in Settings.",
   "history.clear_title": "Clear history",
   "history.clear_confirm": "Clear all recorded sessions?",
   "history.clear_undone": "This cannot be undone. The sessions themselves already ended - this removes the records of them.",
@@ -672,6 +674,7 @@
   "result.action_clear_history": "Clear the history",
   "result.action_new_session": "New session",
   "result.new_session_note": "The setup keeps what you entered. The record of this session stays in the history - copy the summary first if you need it.",
+  "result.new_session_note_unsaved": "The setup keeps what you entered. This session was not saved to the history - copy the summary first if you need it.",
 
   // Module switch: the two halves of the product (chrono-mock 6.1/7).
   // Dialog answers. The app labels its own buttons, unlike a native message box, whose Yes and No come
@@ -703,6 +706,35 @@
   "repository.button": "GitHub",
   "repository.name": "Chrono Mock on GitHub",
   "repository.tip": "Opens github.com/donislawdev/ChronoMock in your browser: the source code, releases and issues. Chrono Mock itself still connects to nothing.",
+
+  // The settings window. Every choice works the moment it is made, so each group says WHEN its effect shows:
+  // the language at once, the zone and the calendar at the next opening, the history from the next session
+  // that ends. {0} is the engine's or Windows' own reason, a calendar's id or a file's path.
+  "settings.button": "Settings",
+  "settings.name": "Chrono Mock settings",
+  "settings.tip": "The language, the time zone and calendar Chrono Mock opens with, and the session history.",
+  "settings.title": "Settings",
+  "settings.section_language": "Language",
+  "settings.label_language": "Window language",
+  "settings.language_windows": "Same as Windows",
+  "settings.language_note": "Changes at once. If Windows is in a language that is not on this list, Chrono Mock is in English. The chrono command always answers in English.",
+  "settings.language_failed": "The language was not changed, because its file could not be read: {0}",
+  "settings.section_opening": "When Chrono Mock opens",
+  "settings.label_zone": "Time zone",
+  "settings.label_calendar": "Holiday calendar",
+  "settings.calendar_missing": "The calendar \"{0}\" is no longer available, so the calculator opens without one. Choose another.",
+  "settings.opening_note": "Takes effect the next time you open Chrono Mock: the time zone in \"Run an app\", the calendar in \"Calculator\". What is on the screen now stays as it is.",
+  "settings.section_history": "Session history",
+  "settings.keep_history": "Save finished sessions",
+  "settings.history_note": "The list of previous sessions, shown after a session ends. It stays on this computer and holds the application you ran, its arguments, the date it was given and the result. Turning this off does not delete sessions saved earlier - you can clear them in that list.",
+  "settings.restore": "Restore defaults",
+  "settings.restore_tip": "Puts every choice in this window back to how it was at first. Saved sessions stay.",
+  "settings.save_failed": "Your choice works now, but it could not be saved and will be gone when you close Chrono Mock: {0}",
+  "settings.busy": "another Chrono Mock window was saving its own settings just then. The next choice you make here saves this one too.",
+  "settings.unreadable": "Chrono Mock could not read your saved settings, so these are the defaults. If the file is damaged, your next choice here puts it aside and starts a new one.",
+  "settings.unreadable_history": "Finished sessions are not being saved, because Chrono Mock cannot tell whether you had turned that off. To save them, tick \"Save finished sessions\".",
+  "settings.set_aside": "The earlier settings could not be read, so their file was moved aside, not deleted: {0}",
+  "language.fell_back": "The language file for \"{0}\" could not be read, so Chrono Mock opened in English.\n\n{1}",
 
   // The About window. It states what the command line has always stated through `chrono license` - the
   // build, the copyright, the licence, the warranty disclaimer and every bundled component - because the

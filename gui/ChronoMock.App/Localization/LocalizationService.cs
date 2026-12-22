@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Markup;
 
 namespace ChronoMock.App.Localization;
 
@@ -26,6 +27,10 @@ public static class LocalizationService
     private const string FilePrefix = "Strings.";
     private const string FileSuffix = ".json";
     internal const string MarkerKey = "__chrono_strings_culture";
+
+    /// <summary>The language as WPF's own controls take one - the calendar draws its month and day names from
+    /// it (<c>DateInput</c>). Beside the strings, so it changes with them.</summary>
+    internal const string LanguageKey = "InterfaceLanguage";
 
     /// <summary>The window title, which is a format string until the version is filled into it.</summary>
     private const string TitleKey = "app.title";
@@ -154,7 +159,9 @@ public static class LocalizationService
             }
 
             var culture = name[FilePrefix.Length..^FileSuffix.Length];
-            if (culture.Length > 0)
+            // A name no language could have is a file somebody left here, and Load would answer it with no
+            // strings at all - it must never be offered as a language.
+            if (IsCultureTag(culture))
             {
                 cultures.Add(culture);
             }
@@ -262,6 +269,7 @@ public static class LocalizationService
         FillProductVersion(dictionary);
         RemovePrevious(app.Resources.MergedDictionaries);
         dictionary[MarkerKey] = culture;
+        dictionary[LanguageKey] = XmlLanguage.GetLanguage(FormatCultureFor(culture).IetfLanguageTag);
         app.Resources.MergedDictionaries.Add(dictionary);
     }
 

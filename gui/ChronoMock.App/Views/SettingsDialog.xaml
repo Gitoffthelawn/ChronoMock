@@ -1,0 +1,145 @@
+<ui:FluentWindow x:Class="ChronoMock.App.Views.SettingsDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:controls="clr-namespace:ChronoMock.App.Controls"
+                 xmlns:settings="clr-namespace:ChronoMock.App.Settings"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 mc:Ignorable="d"
+                 d:DataContext="{d:DesignInstance settings:SettingsViewModel}"
+                 Title="{DynamicResource settings.title}"
+                 Width="{StaticResource SettingsWidth}"
+                 SizeToContent="Height"
+                 MinHeight="0"
+                 MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height, Mode=OneTime}"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None">
+  <!--
+    What the user chooses for the window itself, as opposed to for one session. Every choice is in force the
+    moment it is made and there is no "Save": the footer only offers the way back to the defaults and the way
+    out, so closing this window can never lose or apply anything by surprise.
+
+    🔴 EACH GROUP SAYS WHEN ITS CHOICE SHOWS, because the three differ. The language changes under the
+    reader's eyes, the two opening choices wait for the next start - the form behind this window may hold
+    what somebody typed, and it is not touched - and the history counts from the next session that ends.
+
+    The background sits on the content root, never on the ui:FluentWindow (BackgroundGuardTests).
+  -->
+  <ui:FluentWindow.Resources>
+    <ResourceDictionary>
+      <!-- The parts library, merged locally for the reason SetupPhaseView gives. -->
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Themes/Parts.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </ui:FluentWindow.Resources>
+
+  <Grid Background="{DynamicResource BrushBgBase}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ui:TitleBar Grid.Row="0" ShowMaximize="False" ShowMinimize="False"
+                 Title="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}" />
+
+    <!-- It scrolls only on a screen shorter than the window, where the footer would otherwise leave it. -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="{StaticResource ScrollFormInset}" Grid.IsSharedSizeScope="True">
+
+        <Border Style="{StaticResource PartCard}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource settings.section_language}" />
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource settings.label_language}" />
+              </HeaderedContentControl.Header>
+              <ComboBox x:Name="LanguageBox" Style="{StaticResource LabelKeyCombo}"
+                        ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}"
+                        AutomationProperties.Name="{DynamicResource settings.label_language}"
+                        Width="{StaticResource SettingsFieldWidth}" />
+            </HeaderedContentControl>
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource settings.language_note}" />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource PartCard}" Margin="{StaticResource StackGapXl}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource settings.section_opening}" />
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource settings.label_zone}" />
+              </HeaderedContentControl.Header>
+              <ComboBox x:Name="StartZoneBox"
+                        ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}"
+                        ItemContainerStyle="{StaticResource ZoneComboItem}"
+                        ItemTemplate="{StaticResource ZoneRow}"
+                        AutomationProperties.Name="{DynamicResource settings.label_zone}"
+                        Width="{StaticResource SettingsFieldWidth}" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource settings.label_calendar}" />
+              </HeaderedContentControl.Header>
+              <ComboBox x:Name="StartCalendarBox" Style="{StaticResource LabelKeyCombo}"
+                        ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar}"
+                        AutomationProperties.Name="{DynamicResource settings.label_calendar}"
+                        Width="{StaticResource SettingsFieldWidth}" />
+            </HeaderedContentControl>
+            <TextBlock x:Name="StartCalendarProblem" Style="{StaticResource PartErrorNote}"
+                       Margin="{StaticResource StackGapSm}"
+                       Text="{Binding CalendarProblem}"
+                       Visibility="{Binding HasCalendarProblem, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource settings.opening_note}" />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource PartCard}" Margin="{StaticResource StackGapXl}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource settings.section_history}" />
+            <CheckBox x:Name="KeepHistoryBox" Margin="{StaticResource StackGapSm}"
+                      Content="{DynamicResource settings.keep_history}"
+                      IsChecked="{Binding KeepsHistory}" />
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
+                       Text="{DynamicResource settings.history_note}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- What went wrong, and what became of the file. Below the choices, so a message that comes up does not
+         push the list somebody is about to press, and outside the part that scrolls, so it shows on a screen
+         too short for the whole window. -->
+    <StackPanel Grid.Row="2" Margin="{StaticResource AboveFooterInset}">
+      <TextBlock x:Name="SettingsProblem" Style="{StaticResource PartErrorNote}"
+                 Margin="{StaticResource StackGapLg}"
+                 Text="{Binding Problem}"
+                 controls:Announce.Assertive="{Binding Problem}"
+                 Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
+      <TextBlock x:Name="SettingsFileNote" Style="{StaticResource PartNote}"
+                 Margin="{StaticResource StackGapLg}"
+                 Text="{Binding FileNote}"
+                 Visibility="{Binding HasFileNote, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+
+    <Border Grid.Row="3" Style="{StaticResource PartFooter}">
+      <DockPanel LastChildFill="False">
+        <Button x:Name="RestoreButton" DockPanel.Dock="Left"
+                Command="{Binding RestoreDefaults}"
+                Content="{DynamicResource settings.restore}"
+                ToolTip="{DynamicResource settings.restore_tip}" />
+        <Button x:Name="CloseButton" DockPanel.Dock="Right" Click="OnCloseClick" IsCancel="True"
+                Content="{DynamicResource dialog.close}"
+                MinWidth="{StaticResource DialogButtonMinWidth}" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</ui:FluentWindow>

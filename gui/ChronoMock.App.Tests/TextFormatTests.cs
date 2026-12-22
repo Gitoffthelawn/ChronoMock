@@ -61,7 +61,7 @@ public class TextFormatTests
         // one language only - and only to the people reading that language.
         //
         // Only keys present in both are compared here. A key missing from one language is a finding of its
-        // own, and LocalizationTests.English_and_Polish_have_the_same_key_set already makes it.
+        // own, and LocalizationTests.Every_language_has_the_same_keys_as_English already makes it.
         var english = Templates("en");
         var polish = Templates("pl");
 

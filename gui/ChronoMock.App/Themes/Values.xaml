@@ -345,6 +345,15 @@
        other direction. The three sides that face nothing keep the inset. -->
   <Thickness x:Key="ScrollFormInset">24,24,24,0</Thickness>
 
+  <!-- Around each half of the module switch. Wider than it is tall: a radio button is 120 at the least, so
+       a short English label brings its own space along and a longer Polish one ended where the next circle
+       began. -->
+  <Thickness x:Key="ModeOptionGap">12,4,12,4</Thickness>
+
+  <!-- The other end of that form where the footer follows it: the same edges, and clear of the footer's
+       line. -->
+  <Thickness x:Key="AboveFooterInset">24,0,24,24</Thickness>
+
   <!-- The component register scrolls inside this height once the About window's expander is opened. The
        cap is what keeps that window a window: the list runs to some forty components, and a dialog that
        sizes to its content would otherwise grow taller than the screen the moment somebody opened it. -->
@@ -353,6 +362,13 @@
   <!-- The About window is narrower than the main one and wider than a message box: wide enough that the
        warranty paragraph reads in three lines rather than seven, narrow enough to stay a dialog. -->
   <sys:Double x:Key="AboutWidth">520</sys:Double>
+
+  <!-- The settings window holds a form, so it is wider than About by what a label column takes. Its lists
+       are all one width whatever they hold: three lists of three widths under each other read as three
+       different kinds of thing. Wide enough for the longest zone in
+       every language, which SettingsWindowTests lays out one by one. -->
+  <sys:Double x:Key="SettingsWidth">600</sys:Double>
+  <sys:Double x:Key="SettingsFieldWidth">320</sys:Double>
 
   <!-- The message dialog is the narrowest window: a heading, a few lines of detail and two answers. Wide
        enough that a two-line question does not wrap into four, narrow enough to read as a question rather

@@ -92,8 +92,8 @@ than silently overridden, and the endpoint the tool connects to is checked to be
 the loopback host and the port it was given. Both behaviours are covered by tests.
 
 **It cleans up after itself, and cannot clean up after the target.** Chrono Mock
-leaves no persistent hooks and no registry entries. It writes the session history
-and a `diagnostics-*.log` under `%LOCALAPPDATA%\ChronoMock\`, which only your account
+leaves no persistent hooks and no registry entries. The window writes the session
+history, its settings and a `diagnostics-*.log` under `%LOCALAPPDATA%\ChronoMock\`, which only your account
 can read, whichever copy you run (or under the folder `CHRONOMOCK_DATA_DIR` names,
 when whoever starts the window sets it to a full path - a value that is not one stops
 the window at start rather than write beside it), and for a Chromium target a throwaway browser
@@ -108,7 +108,7 @@ into its own data, and no tool can undo that - the README says so before you sta
 - A way to make the audit report a channel as covered when it was not. Honest
   reporting is a function of this product rather than a nicety, so an audit that
   can be made to lie is a real vulnerability even when the substitution worked.
-- A preset, calendar or session-history file that causes code execution, or that
+- A preset, calendar, settings or session-history file that causes code execution, or that
   makes the tool write outside its own folder and `%LOCALAPPDATA%\ChronoMock\` (or the
   folder `CHRONOMOCK_DATA_DIR` names).
 - A way to reach the Chromium mode debug port from outside the machine, or for

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
 using ChronoMock.App.Localization;
+using ChronoMock.App.Settings;
 
 namespace ChronoMock.App;
 
@@ -22,16 +24,27 @@ public partial class App : Application
         // The other way a fault goes unseen: a task nobody awaited (R4-N52).
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
+        if (!OpensItsWindow)
+        {
+            return;
+        }
+
         try
         {
-            // Merge the interface strings before the first window loads, so translation keys resolve.
-            // Default culture is English - a language swap is a later slice.
+            // Merge the interface strings before the first window loads, so translation keys resolve: the
+            // language chosen in the settings, or the one Windows is shown in.
             //
-            // A damaged strings file degrades the interface instead of stopping the app: the window
-            // then shows raw keys, which is ugly and honest, rather than "cannot be opened", which
-            // is total (R3-11). Everything that matters - the target, the verdict, the coverage - is
-            // data, not translation.
-            var stringsProblem = LocalizationService.ApplyOrDegrade(this, LocalizationService.DefaultCulture);
+            // A damaged strings file degrades the interface instead of stopping the app: the window is in
+            // English, and when that file is damaged too it shows raw keys, which is ugly and honest,
+            // rather than "cannot be opened", which is total (R3-11). Everything that matters - the
+            // target, the verdict, the coverage - is data, not translation.
+            var settings = ReadSettings();
+            var wanted = LanguageChoice.Resolve(
+                settings.Current.Language, CultureInfo.CurrentUICulture, LocalizationService.AvailableCultures());
+            var languageProblem = LocalizationService.ApplyOrDegrade(this, wanted);
+            var stringsProblem = languageProblem is null || wanted == LocalizationService.DefaultCulture
+                ? languageProblem
+                : LocalizationService.ApplyOrDegrade(this, LocalizationService.DefaultCulture);
 
             // The component catalogue, behind a switch nobody reaches by accident. It is how the parts
             // library is looked at in the real toolkit, at a real display scale, rather than trusted
@@ -42,14 +55,11 @@ public partial class App : Application
                 return;
             }
 
-            var window = new MainWindow();
+            var window = new MainWindow(new WindowSettings(settings));
 
             // A program the window was opened with - "Open with", or a file dropped on the program's icon -
             // fills the target as a drop does, once the window is drawn. Nothing starts.
-            if (TakesCommandLine)
-            {
-                window.OfferOnFirstRender(e.Args);
-            }
+            window.OfferOnFirstRender(e.Args);
 
             window.Show();
 
@@ -62,6 +72,17 @@ public partial class App : Application
                     "Chrono Mock - interface strings",
                     System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Warning);
+            }
+            else if (languageProblem is not null)
+            {
+                Views.MessageDialog.Tell(
+                    window,
+                    TranslationKeyConverter.Resolve("settings.section_language"),
+                    TextFormat.Translate(
+                        TranslationKeyConverter.Resolve,
+                        "language.fell_back",
+                        LanguageChoice.NativeName(wanted),
+                        languageProblem));
             }
         }
         catch (Exception ex)
@@ -76,6 +97,23 @@ public partial class App : Application
                 "Chrono Mock - startup failed",
                 System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             Shutdown(1);
+        }
+    }
+
+    /// <summary>
+    /// The settings, which decide the language of everything after them. Damaged ones never stop the start, but
+    /// a folder that cannot be named does - and the box that says so needs words, so they are English here.
+    /// </summary>
+    private SettingsKeeper ReadSettings()
+    {
+        try
+        {
+            return new SettingsKeeper(FileSettingsStore.ForApp());
+        }
+        catch (InvalidOperationException)
+        {
+            LocalizationService.ApplyOrDegrade(this, LocalizationService.DefaultCulture);
+            throw;
         }
     }
 
@@ -100,12 +138,14 @@ public partial class App : Application
     internal const string CatalogueSwitch = "--catalogue";
 
     /// <summary>
-    /// Whether the window takes an application from the process's command line. The test host builds this
-    /// App for its resources, and WPF runs OnStartup for it with the TEST RUNNER's arguments - which the
-    /// window read as files to run and answered with a modal refusal in the middle of the test run
-    /// (measured 2026-10-27). The host turns it off before it builds the App.
+    /// Whether this App opens the application's window as it starts. The test host builds this App for its
+    /// resources, and WPF runs OnStartup for it all the same: with the TEST RUNNER's arguments, which the
+    /// window read as files to run and answered with a modal refusal in the middle of the run (measured
+    /// 2026-10-27), and with the settings and the Windows language of whoever runs the tests, which then
+    /// decided what language they started in (measured 2026-12-22). The host turns it off before it builds
+    /// the App.
     /// </summary>
-    internal static bool TakesCommandLine { get; set; } = true;
+    internal static bool OpensItsWindow { get; set; } = true;
 
     /// <summary>
     /// Open the catalogue in a plain window.

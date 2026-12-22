@@ -227,8 +227,8 @@
     "name": "r4-13 n49 without read retries",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "            catch (IOException) when (attempt < ReadAttempts)\n",
+        "file": "gui/ChronoMock.App/Session/LocalFile.cs",
+        "from": "            catch (IOException) when (attempt < Attempts)\n",
         "to": "            catch (IOException) when (attempt < 1)\n"
       }
     ],
@@ -244,7 +244,7 @@
     "name": "r4-13 n49 busy file unreadable",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
+        "file": "gui/ChronoMock.App/Session/LocalFile.cs",
         "from": "        catch (UnauthorizedAccessException)\n        {\n            // A read-denied file",
         "to": "        catch (Exception e) when (e is UnauthorizedAccessException or IOException)\n        {\n            // A read-denied file"
       }
@@ -262,7 +262,7 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "    public void Remove(SessionRecord record) => UnderGate(() =>\n",
+        "from": "    public void Remove(SessionRecord record) => _file.UnderGate(() =>\n",
         "to": "    public void Remove(SessionRecord record) => new Action(() =>\n"
       },
       {
@@ -284,7 +284,7 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "        _ = ReadFile(out var unreadable);\n        if (unreadable)\n        {\n            SetAsideUnreadableFile();\n        }\n        else if (File.Exists(FilePath))",
+        "from": "        _ = ReadFile(out var unreadable);\n        if (unreadable)\n        {\n            SayWhereItWent(_file.SetAside());\n        }\n        else if (File.Exists(FilePath))",
         "to": "        if (File.Exists(FilePath))"
       }
     ],
@@ -6042,8 +6042,8 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "            File.WriteAllLines(temp, [.. done, source]);",
-        "to": "            File.WriteAllLines(temp, done);"
+        "from": "File.WriteAllLines(scratch, [.. done, source])",
+        "to": "File.WriteAllLines(scratch, done)"
       }
     ],
     "runner": "cs",
@@ -6075,7 +6075,7 @@
     "name": "r5-6b Z5 fresh scratch swept",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
+        "file": "gui/ChronoMock.App/Session/LocalFile.cs",
         "from": "                         && File.GetLastWriteTimeUtc(scratch) < leftBefore)",
         "to": "                         && File.GetLastWriteTimeUtc(scratch) <= DateTime.UtcNow)"
       }
@@ -6093,8 +6093,8 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "        Interlocked.Exchange(ref _setAside, Path.GetFullPath(target));",
-        "to": ""
+        "from": "=> Interlocked.Exchange(ref _setAside, setAside);",
+        "to": "=> _ = setAside;"
       }
     ],
     "runner": "cs",

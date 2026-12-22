@@ -314,10 +314,14 @@ fn say(template: &str, values: &[(&str, &str)], whence: &str) -> Result<String> 
     fill(&inline(template, whence)?, values, whence)
 }
 
-/// The language the window shows. It starts in English whatever the language of the system
-/// (`gui/ChronoMock.App/App.xaml.cs` applies the default culture), and the command line speaks
-/// English, so a scenario is named on the page the way the reader finds it there, with the page's
-/// own language beside it.
+/// The language the window shows. The window of the latest release is in English whatever the language
+/// of the system, and the command line always is, so a scenario is named on the page the way the reader
+/// finds it there, with the page's own language beside it.
+///
+/// The next release opens in the language of Windows. What the site says about the window's words
+/// changes with that release, not before it: this constant, the `window` words of
+/// `site/data/catalogue.json` and the Polish pages of the documentation, which name its buttons in
+/// English.
 const WINDOW_LANGUAGE: &str = "en";
 
 /// A name as the window shows it, and the same name in the page's language when that differs.

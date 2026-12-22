@@ -49,11 +49,20 @@
          asks of anybody (a way to support it) and the place it is made (its repository). They sit here
          rather than in the panels because both modules share this strip, so neither module has to give
          up a row to them, and it is the only place a control can be permanently visible without
-         competing with the work. Support, GitHub and About are shell chrome the phases never show, so
-         they stay Click handlers on the window, not commands. -->
+         competing with the work. All four are shell chrome the phases never show, so they stay Click
+         handlers on the window, not commands. -->
     <ui:TitleBar Grid.Row="0" Title="{DynamicResource app.title}">
       <ui:TitleBar.TrailingContent>
         <StackPanel Orientation="Horizontal">
+          <!-- First, because it is the only one of the four that is part of the work: what this window
+               opens with, its language and whether it keeps a history. A word, for the reason About is one. -->
+          <Button x:Name="SettingsButton"
+                  Style="{StaticResource TitleBarActionButton}"
+                  Click="OnSettingsClick"
+                  Content="{DynamicResource settings.button}"
+                  ToolTip="{DynamicResource settings.tip}"
+                  AutomationProperties.Name="{DynamicResource settings.name}" />
+
           <!-- The tooltip says what pressing this does BEFORE it is pressed, and names the address. This
                application never opens a connection of its own, so handing a page to the browser is the
                one moment a user could feel that promise was broken - saying so first is what keeps it
@@ -105,9 +114,9 @@
          label, never colour alone (zasady/13 9), and both options are keyboard-reachable radio buttons. -->
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="{StaticResource SpaceSm}">
       <RadioButton x:Name="ModeSubstitution" GroupName="AppMode" IsChecked="True" Checked="OnModeChanged"
-                   Content="{DynamicResource nav.substitution}" Margin="{StaticResource SpaceXs}" />
+                   Content="{DynamicResource nav.substitution}" Margin="{StaticResource ModeOptionGap}" />
       <RadioButton x:Name="ModeCalculator" GroupName="AppMode" Checked="OnModeChanged"
-                   Content="{DynamicResource nav.calculator}" Margin="{StaticResource SpaceXs}" />
+                   Content="{DynamicResource nav.calculator}" Margin="{StaticResource ModeOptionGap}" />
     </StackPanel>
 
     <!-- Content cell: the substitution module and the calculator occupy the same cell, toggled by the

@@ -6,6 +6,23 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The window has settings, opened from its title bar.** They hold the language of the window, the time
+  zone and the holiday calendar it opens with, and whether finished sessions are saved to the history.
+  A choice works at once, without a Save button, and one button brings the defaults back. With the
+  history off the result of a session says that it was not saved, and sessions saved earlier stay until
+  you clear them.
+- **The window speaks Polish.** The language changes while the window is open and keeps what you have
+  typed. The command line still answers in English only.
+- **The window opens where you closed it**, at the same size, and maximized if it was. When that screen
+  is no longer connected, it opens in the middle of the main one.
+
+### Changed
+
+- **The window opens in the language Windows is shown in.** On a Polish Windows that is Polish, on any
+  other English. It used to be English everywhere. The settings can fix one language for good.
+
 ### Security
 
 - **The window package carries .NET 10.0.16.** It is the .NET security release of 2026-12-08, and the
@@ -20,6 +37,9 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **Such a program's exit code is the one Windows gives it, also when its main thread ends first.** A
   program that goes on working in another thread ends with that thread's code. The session reported the
   main thread's code instead.
+- **The calendar beside a date field names its months in the language of the window.** It took them from
+  the Windows region, so an English window on a Polish computer showed them in Polish. The first day of
+  the week still follows the region.
 
 ## [0.6.1] - 2026-12-09
 
