@@ -55,6 +55,7 @@ mod exit_status;
 mod fingerprint;
 /// Applications on Mozilla's Gecko engine and their sandbox (ADR-28).
 mod gecko;
+mod ledger;
 /// Writing to the caller without ever crashing on a reader that left.
 mod output;
 mod own_path;
@@ -76,13 +77,16 @@ mod run;
 mod search;
 /// The commands a running session takes, answered once for the native and the Chromium session.
 mod session_commands;
+mod session_end;
 /// Applications installed by Squirrel.Windows, whose starter only starts the newest version.
 mod squirrel;
+mod start;
 /// Test-only helpers shared by more than one module.
 #[cfg(test)]
 mod testutil;
 /// The engine of an elevated WebView2 host, found by the process tree (docs/09 section 12.19).
 mod unhooked_tree;
+mod vanish;
 /// One NDJSON line off the machine protocol, bounded.
 mod wire;
 /// Session zone and instant conversions (untouchable rule 2).

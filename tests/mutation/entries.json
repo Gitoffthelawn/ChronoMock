@@ -1570,7 +1570,7 @@
     "name": "r4-1b S9 native jump zone default",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/start.rs",
         "from": "tz_bias_min: Some(bias.unwrap_or(session_bias)) };",
         "to": "tz_bias_min: Some(bias.unwrap_or(0)) };"
       }
@@ -1589,7 +1589,7 @@
     "name": "r4-1b S7/S9 native start gate",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/start.rs",
         "from": "    chrono_core::session_instant(&moment).map_err(|e| (1, moment_error_key(&e)))?;\n",
         "to": ""
       }
@@ -3051,7 +3051,7 @@
     "name": "r4-9 s6 status without the key",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/start.rs",
         "from": "        0xC000_0135 => \"target.loader_dll_not_found\",\n",
         "to": ""
       }
@@ -3265,7 +3265,7 @@
     "name": "r4-9 review followed registry first",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/ledger.rs",
         "from": "    let ended = !alive(session);\n    then(session);\n    ended\n",
         "to": "    then(session);\n    !alive(session)\n"
       }
@@ -4097,7 +4097,7 @@
     "name": "r5-w1 a renderer counts as reached through any engine",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/session_end.rs",
         "from": "        .all(|c| engines.iter().any(|e| e.pid == c.parent_pid && e.context_count > 0))",
         "to": "        .all(|c| engines.iter().any(|e| e.pid == c.parent_pid))"
       }
@@ -4107,7 +4107,7 @@
     "target": [
       "--bins"
     ],
-    "test": "core::tests::a_renderer_counts_as_reached_only_through_an_engine_that_had_pages",
+    "test": "session_end::tests::a_renderer_counts_as_reached_only_through_an_engine_that_had_pages",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6197,7 +6197,7 @@
     "name": "quick-exit g children of the guard window dropped",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/vanish.rs",
         "from": "    ledger.take_ring_children(children);\n    restarted_without_admin(",
         "to": "    ledger.take_ring_children(Vec::new());\n    drop(children);\n    restarted_without_admin("
       }
@@ -6257,7 +6257,7 @@
     "name": "rust-zone c no TZ for a jiff program",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/start.rs",
         "from": "        return (Some(chrono_mech::EnvChange::Set(\"TZ\".to_string(), value)), taken);",
         "to": "        return (None, taken);"
       }
@@ -6511,7 +6511,7 @@
     "name": "own path the hook looked up beside the link",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/start.rs",
         "from": "    let exe = crate::own_path::own_exe().ok()?;\n    hook_dll_in(exe.parent()?)",
         "to": "    let exe = std::env::current_exe().ok()?;\n    hook_dll_in(exe.parent()?)"
       },
@@ -6722,7 +6722,7 @@
     "name": "copy outside a failed search said nothing",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/session_end.rs",
         "from": "search_failed.then_some(KEY_COPY_SEARCH_FAILED)",
         "to": "None"
       }
@@ -6732,7 +6732,7 @@
     "target": [
       "--bins"
     ],
-    "test": "core::tests::the_hand_off_findings_name_the_copies_or_say_the_search_failed",
+    "test": "session_end::tests::the_hand_off_findings_name_the_copies_or_say_the_search_failed",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6873,9 +6873,9 @@
     "name": "target crash no warning at the end of the session",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
-        "from": "    if target_exit.is_some_and(crate::exit_status::ended_by_crash) {",
-        "to": "    if target_exit.is_some_and(crate::exit_status::ended_by_crash) && target_exit.is_none() {"
+        "file": "crates/cli/src/session_end.rs",
+        "from": "target_crashed: target_exit.is_some_and(crate::exit_status::ended_by_crash),",
+        "to": "target_crashed: target_exit.is_some_and(crate::exit_status::ended_by_crash) && target_exit.is_none(),"
       }
     ],
     "runner": "rust",
@@ -6893,7 +6893,7 @@
     "name": "target crash a vanish said to be a single instance",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/vanish.rs",
         "from": "    } else if crashed {",
         "to": "    } else if crashed && only_console {"
       }
@@ -6903,7 +6903,7 @@
     "target": [
       "--bins"
     ],
-    "test": "core::tests::a_target_that_crashed_inside_the_guard_window_is_said_to_have_crashed",
+    "test": "vanish::tests::a_target_that_crashed_inside_the_guard_window_is_said_to_have_crashed",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6912,7 +6912,7 @@
     "name": "gecko sandbox switched off unasked",
     "edits": [
       {
-        "file": "crates/cli/src/core.rs",
+        "file": "crates/cli/src/start.rs",
         "from": "    if !gecko_sandbox {\n        env.extend(crate::gecko::sandbox_off());",
         "to": "    if !gecko_sandbox || std::hint::black_box(true) {\n        env.extend(crate::gecko::sandbox_off());"
       }

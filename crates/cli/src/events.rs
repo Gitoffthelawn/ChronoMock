@@ -13,7 +13,7 @@ use std::io::Write;
 use chronomock::calc::EvalError;
 use chrono_core::{SessionMomentError, TimeMode};
 use chronomock::filetime_utc_to_wall;
-use chrono_proto::{Clock, Command, CoveredChannel, Event, TimeModeKind, TimeSpec, PROTOCOL_VERSION};
+use chrono_proto::{Clock, Command, CoveredChannel, Event, FollowedProcess, TimeModeKind, TimeSpec, PROTOCOL_VERSION};
 /// Translation key for a relative-jump eval error (docs/08 section 10). A session has no calendar,
 /// so a business-day step needs one. A step or a base that lands outside the range a session clock
 /// can hold is `moment.out_of_range`, the same key a start that far out gets (R4-S7c) - the rest is an
@@ -115,6 +115,13 @@ pub(crate) fn emit_coverage(pid: u32, cov: &chrono_core::Coverage, extra_warning
         installed_late: cov.installed_late.clone(),
         warning_keys,
     });
+}
+
+/// A process of the target's world as the wire names it. The image name comes from the process list, text
+/// the target's side chose, so it passes the same sieve as everything else the target writes before it
+/// reaches a terminal or the panel.
+pub(crate) fn named_process(pid: u32, image: Option<&str>) -> FollowedProcess {
+    FollowedProcess { pid, image: image.map(crate::cdp::sanitise_target_text) }
 }
 
 /// The id carried by any command, so a refusal can name the command it refuses.

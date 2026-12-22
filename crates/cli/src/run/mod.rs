@@ -1118,7 +1118,7 @@ mod tests {
     /// (R3-5).
     #[test]
     fn an_exit_code_outside_the_contract_becomes_the_internal_error_code() {
-        for verdict in [0, 1, 2, 3, 4, 5, 6, crate::core::SESSION_BUSY_EXIT, 10, 11, 12] {
+        for verdict in [0, 1, 2, 3, 4, 5, 6, crate::start::SESSION_BUSY_EXIT, 10, 11, 12] {
             assert_eq!(driver_exit_code(Some(verdict)), verdict);
         }
         assert_eq!(driver_exit_code(Some(-1)), 3, "a killed core must not look like a verdict");
@@ -1135,7 +1135,7 @@ mod tests {
             assert_eq!(exit_code_with_evidence(verdict, true), verdict);
             assert_eq!(exit_code_with_evidence(verdict, false), EVIDENCE_NOT_WRITTEN_EXIT, "verdict {verdict}");
         }
-        for no_verdict in [1, 2, 3, 5, 6, crate::core::SESSION_BUSY_EXIT] {
+        for no_verdict in [1, 2, 3, 5, 6, crate::start::SESSION_BUSY_EXIT] {
             assert_eq!(exit_code_with_evidence(no_verdict, false), no_verdict);
         }
         let said = evidence_lost_notice(10, "e.txt");

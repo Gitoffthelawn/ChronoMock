@@ -192,7 +192,7 @@ impl Collector {
     pub(super) fn core_left_session_open(&self) -> bool {
         let refused_to_start = !self.opened
             && !self.errors.is_empty()
-            && self.errors.iter().all(|(key, _)| crate::core::REFUSALS_WITHOUT_ENDED.contains(&key.as_str()));
+            && self.errors.iter().all(|(key, _)| crate::start::REFUSALS_WITHOUT_ENDED.contains(&key.as_str()));
         !self.ended && !refused_to_start
     }
 

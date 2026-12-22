@@ -571,7 +571,7 @@ pub(crate) fn mode_label(mode: chrono_proto::TimeModeKind, multiplier: Option<i6
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::core::map_prepare_error;
+    use crate::start::map_prepare_error;
     use crate::evidence::{EvidenceParams, render_evidence, session_is_reliable};
 
     pub(crate) fn pid(n: u32) -> UnitId {
