@@ -45,7 +45,7 @@ public class CoreOutputPropertyTests
         => (from lines in Gen.Frequency((4, Text), (1, NotText)).Array[0, 8]
             from ended in Gen.Bool
             from piece in Gen.Int[1, 40]
-            select (lines, ended, piece)).Searched(
+            select (lines, ended, piece)).MustHold(
             drawn =>
             {
                 var (lines, ended, piece) = drawn;
@@ -125,7 +125,7 @@ public class CoreOutputPropertyTests
     [Fact]
     [Trait(Searching.Trait, Searching.Weekly)]
     public void A_damaged_event_is_whole_unknown_or_refused()
-        => Damaged(Events).Searched(line =>
+        => Damaged(Events).MustHold(line =>
         {
             try
             {
@@ -157,7 +157,7 @@ public class CoreOutputPropertyTests
     public void A_damaged_answer_of_the_engine_is_whole_or_refused()
         => (from kind in Gen.Int[0, Answers.Length - 1]
             from json in Damaged([Answers[kind].Json])
-            select (kind, json)).Searched(drawn =>
+            select (kind, json)).MustHold(drawn =>
         {
             try
             {

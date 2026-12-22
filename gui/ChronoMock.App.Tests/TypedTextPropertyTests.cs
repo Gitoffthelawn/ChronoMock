@@ -74,7 +74,7 @@ public class TypedTextPropertyTests
         => (from culture in Culture
             from date in Gen.Select(Blank, DateText, Blank, (a, d, b) => a + d + b)
             from time in Gen.Frequency((4, TimeText), (1, Blank))
-            select (culture, date, time)).Searched(typed => In(typed.culture, () =>
+            select (culture, date, time)).MustHold(typed => In(typed.culture, () =>
         {
             var read = MomentParse.Compose(typed.date, typed.time);
             if (Named(typed.date, typed.time) is not { } owed)
@@ -95,7 +95,7 @@ public class TypedTextPropertyTests
             from amount in Gen.Select(Blank, Gen.Frequency((3, Gen.ULong[0, 1UL << 33].Select(n => n.ToString("0000", CultureInfo.InvariantCulture))), (2, Nearly)), Blank,
                 (a, n, b) => a + n + b)
             from sign in Gen.OneOf("+", "-")
-            select (culture, amount, sign)).Searched(typed => In(typed.culture, () =>
+            select (culture, amount, sign)).MustHold(typed => In(typed.culture, () =>
         {
             var digits = typed.amount.Trim().TrimEnd('\0'); // .NET reads a number past these and drops them
             var number = Regex.IsMatch(digits, @"\A[0-9]+\z") && ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
@@ -114,7 +114,7 @@ public class TypedTextPropertyTests
     [Fact]
     [Trait(Searching.Trait, Searching.Weekly)]
     public void Typed_arguments_are_split_into_the_ones_they_were_written_from()
-        => Gen.Select(Argument.Array[0, 6], Gen.OneOf(" ", "  ", "\t", " \t ")).Searched(typed =>
+        => Gen.Select(Argument.Array[0, 6], Gen.OneOf(" ", "  ", "\t", " \t ")).MustHold(typed =>
             TargetArguments.Split(string.Join(typed.Item2, typed.Item1.Select(a => a.Length == 0 || a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)))
                 .SequenceEqual(typed.Item1));
 
@@ -129,7 +129,7 @@ public class TypedTextPropertyTests
     public void Any_name_is_a_target_by_its_ending_or_none_on_every_machine()
         => (from culture in Culture
             from name in Name
-            select (culture, name)).Searched(given => In(given.culture, () =>
+            select (culture, name)).MustHold(given => In(given.culture, () =>
         {
             string[] targets = [".exe", ".bat", ".cmd", ".ps1", ".lnk"];
             var file = given.name[(given.name.LastIndexOfAny(['\\', '/', ':']) + 1)..];

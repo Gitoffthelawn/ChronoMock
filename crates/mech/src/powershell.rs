@@ -13,6 +13,7 @@
 //! The profile is not skipped (`-NoProfile`), for the reason a batch script keeps its AutoRun commands
 //! (ADR-15): the script runs in the setting it has when started any other way.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::batch::{system_folder, user_path};
@@ -50,7 +51,7 @@ pub struct ScriptStart {
 
 /// Whether this is a PowerShell script: a `.ps1`, in any case.
 pub fn is_powershell_script(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("ps1"))
+    path.extension().and_then(OsStr::to_str).is_some_and(|e| e.eq_ignore_ascii_case("ps1"))
 }
 
 /// The program of the PowerShell asked for, or `None` when this computer has none that was found.

@@ -227,7 +227,7 @@ fn past_the_door(text: &str) -> Vec<&str> {
 fn a_property_drawn_past_the_door_is_seen() {
     assert_eq!(past_the_door("using CsCheck;\n  Gen.Int.Sample(n => n > 0);\n").len(), 1);
     assert_eq!(past_the_door("using CsCheck;\n  gen.SampleAsync(Holds);\n  Check.Hash(h => 1);\n").len(), 2);
-    assert!(past_the_door("using CsCheck;\n  // .Sample(\n  Gen.Int.Searched(n => n > 0);\n").is_empty());
+    assert!(past_the_door("using CsCheck;\n  // .Sample(\n  Gen.Int.MustHold(n => n > 0);\n").is_empty());
     assert!(past_the_door("  Resampler.Sample(1);\n").is_empty(), "no CsCheck in this file");
 }
 
@@ -247,7 +247,7 @@ fn every_random_property_of_the_window_is_reached_by_the_weekly_search() {
         .filter(|path| !path.ends_with(Path::new(DOOR).file_name().expect("a file")))
         .flat_map(|path| past_the_door(&read(path)).into_iter().map(|l| format!("{}: {l}", path.display())).collect::<Vec<_>>())
         .collect();
-    assert!(around.is_empty(), "properties the weekly search may never run - draw them with Searched ({DOOR}): {around:#?}");
+    assert!(around.is_empty(), "properties the weekly search may never run - draw them with MustHold ({DOOR}): {around:#?}");
 
     let solution = read(&root.join("gui").join("ChronoMock.slnx"));
     let projects: Vec<PathBuf> =

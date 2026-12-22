@@ -115,7 +115,7 @@ public sealed class StoredFilePropertyTests : IDisposable
     [Fact]
     [Trait(Searching.Trait, Searching.Weekly)]
     public void Whatever_is_in_the_history_file_the_next_session_is_recorded_and_nothing_is_lost()
-        => Left(WrittenHistory()).Searched(
+        => Left(WrittenHistory()).MustHold(
             bytes =>
             {
                 OnDisk("sessions.json", bytes);
@@ -142,7 +142,7 @@ public sealed class StoredFilePropertyTests : IDisposable
     [Fact]
     [Trait(Searching.Trait, Searching.Weekly)]
     public void Whatever_is_in_the_settings_file_a_choice_is_kept_and_nothing_is_lost()
-        => Left(Settings).Searched(
+        => Left(Settings).MustHold(
             bytes =>
             {
                 OnDisk(FileSettingsStore.FileName, bytes);

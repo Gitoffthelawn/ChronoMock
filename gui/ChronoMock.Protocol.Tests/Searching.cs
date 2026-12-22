@@ -37,7 +37,7 @@ internal static class Searching
     /// Search for a value <paramref name="holds"/> is false for or throws on. One thread always, because the
     /// properties here set the culture or change files.
     /// </summary>
-    internal static void Searched<T>(this Gen<T> gen, Func<T, bool> holds, Func<T, string>? print = null, int cases = 256)
+    internal static void MustHold<T>(this Gen<T> gen, Func<T, bool> holds, Func<T, string>? print = null, int cases = 256)
     {
         var test = TestContext.Current.Test ?? throw new InvalidOperationException("a property is searched inside a test");
         if (!test.Traits.TryGetValue(Trait, out var kinds) || !kinds.Contains(Weekly))
@@ -113,7 +113,7 @@ public sealed class SearchCanaryTests
     public void The_canary_fails_only_when_asked_to()
     {
         var asked = Environment.GetEnvironmentVariable("CHRONO_SEARCH_CANARY") is { Length: > 0 };
-        Gen.Int.Searched(_ => !asked ? true : throw new InvalidOperationException("the canary failed, as it was asked to"));
+        Gen.Int.MustHold(_ => !asked ? true : throw new InvalidOperationException("the canary failed, as it was asked to"));
     }
 
     /// <summary>What a pull request relies on: a case that does not hold is found, and one that throws counts
@@ -122,8 +122,8 @@ public sealed class SearchCanaryTests
     [Trait(Searching.Trait, Searching.Weekly)]
     public void A_case_that_does_not_hold_is_found_and_named_with_its_seed()
     {
-        var found = Assert.Throws<CsCheckException>(() => Gen.Int[0, 1000].Searched(n => n < 500));
+        var found = Assert.Throws<CsCheckException>(() => Gen.Int[0, 1000].MustHold(n => n < 500));
         Assert.Contains("CsCheck_Seed", found.Message, StringComparison.Ordinal);
-        Assert.Throws<CsCheckException>(() => Gen.Int[0, 1000].Searched(n => n < 500 ? true : throw new FormatException()));
+        Assert.Throws<CsCheckException>(() => Gen.Int[0, 1000].MustHold(n => n < 500 ? true : throw new FormatException()));
     }
 }

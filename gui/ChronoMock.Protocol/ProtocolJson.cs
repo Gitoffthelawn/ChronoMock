@@ -43,12 +43,9 @@ public static class ProtocolJson
     /// </summary>
     private static void RequireWhatIsAlwaysThere(JsonTypeInfo type)
     {
-        foreach (var part in type.Properties)
+        foreach (var part in type.Properties.Where(p => p.AssociatedParameter is { IsNullable: false, HasDefaultValue: false }))
         {
-            if (part.AssociatedParameter is { IsNullable: false, HasDefaultValue: false })
-            {
-                part.IsRequired = true;
-            }
+            part.IsRequired = true;
         }
     }
 }
