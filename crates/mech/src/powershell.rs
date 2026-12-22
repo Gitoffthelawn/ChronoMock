@@ -243,7 +243,7 @@ mod tests {
     fn windows_powershell_does_not_inherit_the_modules_of_powershell_7() {
         let package = r"c:\program files\windowsapps\microsoft.powershell_7.7.1.0_x64__8wekyb3d8bbwe";
         let own = [
-            r"C:\Users\me\Documents\PowerShell\Modules",
+            r"D:\home\Documents\PowerShell\Modules",
             r"C:\Program Files\PowerShell\Modules",
             &format!(r"{package}\Modules"),
             r"C:\Program Files\WindowsPowerShell\Modules",
@@ -282,10 +282,10 @@ mod tests {
         /// folder that holds its program.
         fn folder() -> impl Strategy<Value = (&'static str, bool)> {
             select(vec![
-                (r"C:\Users\zq\Documents\PowerShell\Modules", true),
+                (r"D:\home\Documents\PowerShell\Modules", true),
                 (r"C:\Program Files\POWERSHELL\modules\", true),
                 (r"D:\Seven\Modules", true),
-                (r"C:\Users\zq\Documents\WindowsPowerShell\Modules", false),
+                (r"D:\home\Documents\WindowsPowerShell\Modules", false),
                 (r"C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules\", false),
                 (r"D:\PowerShell\Modules\own", false),
                 (r"D:\own modules", false),
