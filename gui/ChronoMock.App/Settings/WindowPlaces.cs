@@ -3,9 +3,8 @@ using System.Windows;
 
 namespace ChronoMock.App.Settings;
 
-/// <summary>Where a window opens: its size, and its corner - null when the place it was closed at is not on
-/// any screen, so it opens in the middle instead.</summary>
-internal sealed record WindowSpot(Size Size, Point? Corner);
+/// <summary>Where a window opens: its size and its top left corner.</summary>
+internal sealed record WindowSpot(Size Size, Point Corner);
 
 /// <summary>Whether a remembered place can be used again. Screens come and go between two runs, and a window
 /// opened where a screen used to be is running with nothing to show for it.</summary>
@@ -19,7 +18,9 @@ internal static class WindowPlaces
 
     /// <summary>
     /// The spot for a window closed at <paramref name="last"/>, or null when what was remembered is no size at
-    /// all. The size never exceeds the screen it opens on and never goes under <paramref name="smallest"/>.
+    /// all. The size never exceeds the screen it opens on and never goes under <paramref name="smallest"/>. A
+    /// place that cannot be reached any more gives way to the middle of the primary screen, worked out here:
+    /// left to itself, WPF centres a window on whichever screen the mouse is on.
     /// </summary>
     /// <param name="last">What was remembered.</param>
     /// <param name="smallest">The window's minimum size.</param>
@@ -34,20 +35,28 @@ internal static class WindowPlaces
             return null;
         }
 
-        var grip = new Rect(last.Left, last.Top, last.Width, GripHeight);
+        // Asked of the size the window will have, not of the one it had: made narrower to fit the screen, it
+        // keeps its left edge, and what leaves the screen can be the very end it was to be taken by.
+        var corner = new Point(last.Left, last.Top);
         var reachable = workAreas
-            .Select(area => (Area: area, Seen: Rect.Intersect(area, grip)))
+            .Select(area => (Size: SizeOn(area), Area: area))
+            .Select(s => (s.Size, Seen: Rect.Intersect(s.Area, new Rect(corner, new Size(s.Size.Width, GripHeight)))))
             .Where(s => !s.Seen.IsEmpty && s.Seen.Width >= GripWidth && s.Seen.Height >= GripHeight / 2)
             .OrderByDescending(s => s.Seen.Width)
-            .Select(s => (Rect?)s.Area)
+            .Select(s => new WindowSpot(s.Size, corner))
             .FirstOrDefault();
+        return reachable ?? InTheMiddleOf(workAreas[0], SizeOn(workAreas[0]));
 
-        var screen = reachable ?? workAreas[0];
-        var size = new Size(
-            Math.Max(smallest.Width, Math.Min(last.Width, screen.Width)),
-            Math.Max(smallest.Height, Math.Min(last.Height, screen.Height)));
-        return new WindowSpot(size, reachable is null ? null : new Point(last.Left, last.Top));
+        Size SizeOn(Rect area) => new(
+            Math.Max(smallest.Width, Math.Min(last.Width, area.Width)),
+            Math.Max(smallest.Height, Math.Min(last.Height, area.Height)));
     }
+
+    /// <summary>The middle of a screen, or its top left corner for a window larger than the screen, so its title
+    /// bar is always on it.</summary>
+    private static WindowSpot InTheMiddleOf(Rect area, Size size) => new(size, new Point(
+        area.Left + Math.Max(0, (area.Width - size.Width) / 2),
+        area.Top + Math.Max(0, (area.Height - size.Height) / 2)));
 
     /// <summary>
     /// The screens without their taskbars, the primary one first, in WPF units. Asked of Windows directly: WPF

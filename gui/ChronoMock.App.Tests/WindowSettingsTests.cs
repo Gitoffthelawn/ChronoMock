@@ -35,14 +35,23 @@ public class WindowSettingsTests
     [InlineData(100, 1035)] // under the taskbar
     [InlineData(100, -700)] // the title bar above the screen, the rest of the window on it
     [InlineData(-32000, -32000)] // where Windows keeps a minimized one
-    public void A_window_whose_title_bar_is_on_no_screen_opens_in_the_middle_at_its_size(double left, double top)
-    {
-        var spot = WindowPlaces.Fit(At(left, top), Smallest, [Primary]);
+    public void A_window_whose_title_bar_is_on_no_screen_opens_in_the_middle_of_the_primary_one(double left, double top)
+        => Assert.Equal(
+            new WindowSpot(new Size(1200, 800), new Point(360, 120)),
+            WindowPlaces.Fit(At(left, top), Smallest, [Primary]));
 
-        Assert.NotNull(spot);
-        Assert.Null(spot.Corner);
-        Assert.Equal(new Size(1200, 800), spot.Size);
-    }
+    /// <summary>Its right end was on the screen while it was 2400 wide. Fitted to 1920 it would end at -80.</summary>
+    [Fact]
+    public void A_window_that_loses_its_reachable_end_when_it_is_fitted_opens_in_the_middle()
+        => Assert.Equal(
+            new WindowSpot(new Size(1920, 800), new Point(0, 120)),
+            WindowPlaces.Fit(At(-2000, 50, 2400), Smallest, [Primary]));
+
+    [Fact]
+    public void A_window_larger_than_the_screen_keeps_its_title_bar_on_it()
+        => Assert.Equal(
+            new Point(0, 0),
+            WindowPlaces.Fit(At(5000, 5000), Smallest, [new Rect(0, 0, 800, 300)])?.Corner);
 
     [Theory]
     [InlineData(5000, 3000, 1920, 1040)] // bigger than the screen it opens on now
@@ -71,15 +80,16 @@ public class WindowSettingsTests
     [Fact]
     public void The_window_opens_with_the_place_from_the_settings_and_remembers_it_on_closing()
     {
-        var store = new InMemorySettingsStore(new AppSettings { Window = At(60, 40, 1100, 700) });
+        // Small enough for the smallest screen the tests run on, and unlike the size a window opens at by itself.
+        var store = new InMemorySettingsStore(new AppSettings { Window = At(20, 40, 1010, 600) });
         var (left, top, startup, size) = WpfTestHost.InvokeSettled(() =>
         {
             var window = new MainWindow(new WindowSettings(new SettingsKeeper(store)));
             return (window.Left, window.Top, window.WindowStartupLocation, new Size(window.Width, window.Height));
         });
 
-        Assert.Equal((60, 40, WindowStartupLocation.Manual), (left, top, startup));
-        Assert.Equal(new Size(1100, 700), size);
+        Assert.Equal((20, 40, WindowStartupLocation.Manual), (left, top, startup));
+        Assert.Equal(new Size(1010, 600), size);
     }
 
     [Fact]

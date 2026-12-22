@@ -34,8 +34,8 @@ internal sealed class WindowSettings
     }
 
     /// <summary>
-    /// The size and the place the last window was closed at, or the middle of the screen when that place is on
-    /// none any more. The place is the one a window has when it is not maximized, so a window that opens
+    /// The size and the place the last window was closed at, or the middle of the primary screen when that place
+    /// is on none any more. The place is the one a window has when it is not maximized, so a window that opens
     /// maximized still has somewhere to go back to.
     /// </summary>
     private static void OpenWhereItWasClosed(Window window, WindowPlacement? last)
@@ -48,13 +48,9 @@ internal sealed class WindowSettings
 
         window.Width = spot.Size.Width;
         window.Height = spot.Size.Height;
-        if (spot.Corner is { } corner)
-        {
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Left = corner.X;
-            window.Top = corner.Y;
-        }
-
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = spot.Corner.X;
+        window.Top = spot.Corner.Y;
         if (last.Maximized)
         {
             window.WindowState = WindowState.Maximized;
