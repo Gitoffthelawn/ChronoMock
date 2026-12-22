@@ -11,7 +11,7 @@ use chronomock::filetime_utc_to_wall;
 
 use crate::cdp_attach::END_WAIT;
 use crate::cdp_audit::{coverage_events, covered_channels, embedded_verdict};
-use crate::core::host_origin;
+use crate::cdp_clock::shim_origin_from_state;
 use crate::embedded::{is_renderer_role, is_web_engine_subprocess, role_from_command_line};
 use crate::embedded_bridge::{EmbeddedBridge, KEY_WEB_ENGINE_UNCOVERED, Outcome, reconcile_engine_warnings};
 use crate::events::{
@@ -328,7 +328,7 @@ pub(crate) fn close_session(
     // One deadline for everything the pages are still asked at the end - the release and the last
     // counts - because a GUI gives the core two seconds after `end` (ADR-20).
     let end_by = Instant::now() + END_WAIT;
-    let origin = host_origin(&session, bridge.scale_duration());
+    let origin = shim_origin_from_state(&session.state(), bridge.scale_duration());
     if left_running {
         bridge.release_pages(origin, end_by);
     }

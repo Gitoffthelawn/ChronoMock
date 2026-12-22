@@ -1,8 +1,8 @@
-//! `chrono __core`: the hidden core mode, and the only place the mechanism layer is touched.
+//! `chrono __core`: the hidden core mode, which starts a native session and drives it.
 //!
-//! Reads commands off stdin, drives a native session, emits protocol events. It is deliberately the
-//! narrowest module in the crate that can crash someone else's process - everything above it
-//! (the driver, the calculator, the report) is pure and testable without an injection.
+//! Reads commands off stdin, drives the session, emits protocol events. With the modules it is made
+//! of (`start`, `ledger`, `vanish`, `session_end`) it is the part of this crate that can crash someone
+//! else's process - the driver, the calculator and the report never touch the target.
 //!
 //! The verdict it emits comes from the logical core, not from here: the mechanism collects the
 //! evidence and `chrono_core` judges it, which is what keeps untouchable rule 4 checkable.
@@ -234,7 +234,7 @@ pub(crate) fn core_mode() -> i32 {
 }
 
 /// The host's clock now, as the origin a page is shimmed from.
-pub(crate) fn host_origin(session: &chrono_mech::Session, scale_duration: bool) -> ShimOrigin {
+fn host_origin(session: &chrono_mech::Session, scale_duration: bool) -> ShimOrigin {
     shim_origin_from_state(&session.state(), scale_duration)
 }
 
