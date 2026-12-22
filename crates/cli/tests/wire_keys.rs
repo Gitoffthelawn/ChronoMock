@@ -711,13 +711,13 @@ const BUILT: [Built; 4] = [
     // A variant parameter's choices, by the labels the engine's `VARIANTS` table gives them.
     Built {
         prefix: "calc.variant.",
-        builder: ("gui/ChronoMock.App/Calc/CalculatorViewModel.cs", "$\"calc.variant.{"),
+        builder: ("gui/ChronoMock.App/Calc/ParamInputViewModel.cs", "$\"calc.variant.{"),
         words: |root| quoted_words_in(&read(root, "crates/dates/src/preset.rs"), &["const VARIANTS"], "];"),
     },
     // The readings of a pasted date and the landmarks a date lands on, by the core's `key()`.
     Built {
         prefix: "calc.reading.",
-        builder: ("gui/ChronoMock.App/Calc/CalculatorViewModel.cs", "$\"calc.reading.{"),
+        builder: ("gui/ChronoMock.App/Calc/ReadingRow.cs", "$\"calc.reading.{"),
         words: |root| {
             let words = quoted_words_in(&read(root, "crates/dates/src/calc.rs"), &["impl DateReading {", "fn key(&self)"], "\n    }");
             words.into_iter().filter(|w| !w.contains(' ')).collect()
@@ -725,7 +725,7 @@ const BUILT: [Built; 4] = [
     },
     Built {
         prefix: "calc.sig.",
-        builder: ("gui/ChronoMock.App/Calc/CalculatorViewModel.cs", "$\"calc.sig.{"),
+        builder: ("gui/ChronoMock.App/Calc/ReadingRow.cs", "$\"calc.sig.{"),
         words: |root| {
             let words = quoted_words_in(&read(root, "crates/dates/src/calc.rs"), &["impl Significance {", "fn key(&self)"], "\n    }");
             words.into_iter().filter(|w| !w.contains(' ')).collect()
