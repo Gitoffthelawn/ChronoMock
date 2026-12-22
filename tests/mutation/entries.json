@@ -1277,7 +1277,7 @@
     "name": "r4-17 s25 start does not wait",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
         "from": "        if (!await _moments.WhenCurrentAsync() && !_moments.IsCurrent)\n",
         "to": "        if (!await Task.FromResult(true) && !_moments.IsCurrent)\n"
       }
@@ -1294,9 +1294,9 @@
     "name": "r4-17 z2 start despite an error",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "public bool CanStart => _idle && HasTarget && Moment.IsValid && !HasScenarioError && !_momentPending;",
-        "to": "public bool CanStart => _idle && HasTarget && Moment.IsValid && !_momentPending;"
+        "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
+        "from": "public bool CanStart => IsIdle && HasTarget && Moment.IsValid && !HasScenarioError && !_momentPending;",
+        "to": "public bool CanStart => IsIdle && HasTarget && Moment.IsValid && !_momentPending;"
       }
     ],
     "runner": "cs",
@@ -1311,7 +1311,7 @@
     "name": "r4-17 z1 zone does not ask the scenario",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
         "from": "            _ = ApplyScenarioAsync(scenario);\n",
         "to": "            _ = scenario;\n"
       }
@@ -1328,7 +1328,7 @@
     "name": "r4-17 rr start after the deadline proceeds",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
         "from": "if (!await _moments.WhenCurrentAsync() && !_moments.IsCurrent)",
         "to": "if (!await _moments.WhenCurrentAsync() && _moments.ZoneBias == int.MinValue)"
       }
@@ -2907,8 +2907,8 @@
     "name": "r4-8 g1 apply does not assign",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "                LeftRunningRows = SessionReport.ProcessLines(v.LeftRunning);\n",
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
+        "from": "        LeftRunningRows = SessionReport.ProcessLines(verdict.LeftRunning);\n",
         "to": ""
       }
     ],
@@ -2924,7 +2924,7 @@
     "name": "r4-8 g2 new session inherits",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
         "from": "        LeftRunningRows = [];\n",
         "to": ""
       }
@@ -2958,8 +2958,8 @@
     "name": "r4-8 g7 apply loses incomplete",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "                RefusalIncomplete = v.FamilySearchIncomplete;\n",
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
+        "from": "        RefusalIncomplete = verdict.FamilySearchIncomplete;\n",
         "to": ""
       }
     ],
@@ -3778,7 +3778,7 @@
     "name": "wv2 a window that is not elevated asks for the option",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
         "from": "private bool WantsElevatedEmbedded => _reachElevatedEmbedded && _canReachElevated && _reachEmbedded;",
         "to": "private bool WantsElevatedEmbedded => _reachElevatedEmbedded && _reachEmbedded;"
       }
@@ -3795,7 +3795,7 @@
     "name": "wv2 the option is asked for without the channel",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
         "from": "private bool WantsElevatedEmbedded => _reachElevatedEmbedded && _canReachElevated && _reachEmbedded;",
         "to": "private bool WantsElevatedEmbedded => _reachElevatedEmbedded && _canReachElevated;"
       }
@@ -3829,9 +3829,9 @@
     "name": "wv2 a value left behind sits under the fold of the warnings",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "                    .. sv.WarningKeys.Where(w => w == LeftBehindKey),\n                    .. _result.Warnings,\n",
-        "to": "                    .. _result.Warnings,\n"
+        "file": "gui/ChronoMock.App/Session/AuditViewModel.cs",
+        "from": "            .. verdict.WarningKeys.Where(w => w == LeftBehindKey),\n            .. _result.Warnings,\n",
+        "to": "            .. _result.Warnings,\n"
       }
     ],
     "runner": "cs",
@@ -3847,14 +3847,14 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Views/SetupPhaseView.xaml",
-        "from": "          <Border Style=\"{StaticResource PartBadge}\" Margin=\"{StaticResource SpaceXs}\"\n                  Visibility=\"{Binding ReachElevatedEmbedded, Converter={StaticResource BoolToVis}}\">\n            <TextBlock Style=\"{StaticResource PartCaption}\" TextWrapping=\"NoWrap\"\n                       Text=\"{DynamicResource setup.chip_elevated_embedded}\" />\n          </Border>\n",
+        "from": "          <Border Style=\"{StaticResource PartBadge}\" Margin=\"{StaticResource SpaceXs}\"\n                  Visibility=\"{Binding Setup.ReachElevatedEmbedded, Converter={StaticResource BoolToVis}}\">\n            <TextBlock Style=\"{StaticResource PartCaption}\" TextWrapping=\"NoWrap\"\n                       Text=\"{DynamicResource setup.chip_elevated_embedded}\" />\n          </Border>\n",
         "to": ""
       }
     ],
     "runner": "cs",
     "package": "gui/ChronoMock.App.Tests",
     "target": [],
-    "test": "*LayoutGuardTests",
+    "test": "*SetupLayoutTests",
     "match": "class",
     "build": "",
     "notHere": ""
@@ -4287,9 +4287,9 @@
     "name": "r5-w1 the engines claim pages whatever the count",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "                EnginePagesReached = sv.ContextCount > 0;",
-        "to": "                EnginePagesReached = true;"
+        "file": "gui/ChronoMock.App/Session/AuditViewModel.cs",
+        "from": "        EnginePagesReached = verdict.ContextCount > 0;",
+        "to": "        EnginePagesReached = true;"
       }
     ],
     "runner": "cs",
@@ -4304,9 +4304,9 @@
     "name": "r5-w1 a works result carries no caveat",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "        => ResultIsVerdict && _result.VerdictKind == VerdictKind.Works ? [.. _result.EvidenceUndoingWarnings] : [];",
-        "to": "        => ResultIsVerdict && _result.VerdictKind == VerdictKind.Fails ? [.. _result.EvidenceUndoingWarnings] : [];"
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
+        "from": "        => LeadsWithVerdict && _result.VerdictKind == VerdictKind.Works ? [.. _result.EvidenceUndoingWarnings] : [];",
+        "to": "        => LeadsWithVerdict && _result.VerdictKind == VerdictKind.Fails ? [.. _result.EvidenceUndoingWarnings] : [];"
       }
     ],
     "runner": "cs",
@@ -4321,9 +4321,9 @@
     "name": "r5-w1 the caveats stand under any headline",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "        => ResultIsVerdict && _result.VerdictKind == VerdictKind.Works ? [.. _result.EvidenceUndoingWarnings] : [];",
-        "to": "        => ResultIsVerdict ? [.. _result.EvidenceUndoingWarnings] : [];"
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
+        "from": "        => LeadsWithVerdict && _result.VerdictKind == VerdictKind.Works ? [.. _result.EvidenceUndoingWarnings] : [];",
+        "to": "        => LeadsWithVerdict ? [.. _result.EvidenceUndoingWarnings] : [];"
       }
     ],
     "runner": "cs",
@@ -4390,14 +4390,14 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Views/ResultPhaseView.xaml",
-        "from": "Visibility=\"{Binding ResultHasEvidenceCaveats, Converter={StaticResource BoolToVis}}\" />",
+        "from": "Visibility=\"{Binding Result.HasEvidenceCaveats, Converter={StaticResource BoolToVis}}\" />",
         "to": "Visibility=\"Collapsed\" />"
       }
     ],
     "runner": "cs",
     "package": "gui/ChronoMock.App.Tests",
     "target": [],
-    "test": "ChronoMock.App.Tests.LayoutGuardTests.A_works_that_proves_nothing_about_time_shows_both_caveats_under_its_reason",
+    "test": "ChronoMock.App.Tests.ResultLayoutTests.A_works_that_proves_nothing_about_time_shows_both_caveats_under_its_reason",
     "match": "method",
     "build": "",
     "notHere": ""
@@ -5744,7 +5744,7 @@
     "runner": "cs",
     "package": "gui/ChronoMock.App.Tests",
     "target": [],
-    "test": "ChronoMock.App.Tests.SessionViewModelTests.The_summary_names_the_target_and_zone_the_session_ran_on_not_a_later_edit",
+    "test": "ChronoMock.App.Tests.SessionSummaryTests.The_summary_names_the_target_and_zone_the_session_ran_on_not_a_later_edit",
     "match": "method",
     "build": "",
     "notHere": ""
@@ -5807,8 +5807,8 @@
     "name": "r5-9b CR130 the summary loses a warning only the family verdict raised",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "                    .. sv.WarningKeys.Where(w => w != LeftBehindKey).Except(_result.Warnings),\n",
+        "file": "gui/ChronoMock.App/Session/AuditViewModel.cs",
+        "from": "            .. verdict.WarningKeys.Where(w => w != LeftBehindKey).Except(_result.Warnings),\n",
         "to": ""
       }
     ],
@@ -5990,7 +5990,7 @@
     "name": "r5-6b A8 a new session keeps the last one's facts",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
         "from": "        _result.ForgetReportFacts();",
         "to": ""
       }
@@ -6705,15 +6705,15 @@
     "name": "copy outside not on the result",
     "edits": [
       {
-        "file": "gui/ChronoMock.App/Session/SessionViewModel.cs",
-        "from": "                CopiesOutsideRows = SessionReport.ProcessLines(sv.CopiesOutside);\n",
+        "file": "gui/ChronoMock.App/Session/ResultViewModel.cs",
+        "from": "        CopiesOutsideRows = SessionReport.ProcessLines(verdict.CopiesOutside);\n",
         "to": ""
       }
     ],
     "runner": "cs",
     "package": "gui/ChronoMock.App.Tests",
     "target": [],
-    "test": "ChronoMock.App.Tests.LayoutGuardTests.The_copies_outside_the_session_stand_under_the_exit_code",
+    "test": "ChronoMock.App.Tests.ResultLayoutTests.The_copies_outside_the_session_stand_under_the_exit_code",
     "match": "method",
     "build": "",
     "notHere": ""

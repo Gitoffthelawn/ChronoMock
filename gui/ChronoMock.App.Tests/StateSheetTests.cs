@@ -726,7 +726,7 @@ public class StateSheetTests
         window.DataContext = model;
         if (window.FindName("RelativeMomentRow") is FrameworkElement row)
         {
-            row.DataContext = model.Relative;
+            row.DataContext = model.Setup.Relative;
         }
 
         return StateSheet.Write(name, (FrameworkElement)window.Content);

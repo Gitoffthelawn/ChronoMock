@@ -33,10 +33,10 @@ public class SessionEndHonestyTests
         vm.OnStreamEnded(watchdogFired: false, stopRequested: false);
 
         Assert.Equal(SessionStatusKind.CoreStopped, vm.StatusKind);
-        Assert.True(vm.IsCutShort);
-        Assert.Equal("result.headline_cut_short", vm.ResultHeadlineKey);
-        Assert.Equal(VerdictKind.Undetermined, vm.ResultKind);
-        Assert.False(vm.ResultHasReason, "the verdict's reason explains a word that is no longer the headline");
+        Assert.True(vm.Result.IsCutShort);
+        Assert.Equal("result.headline_cut_short", vm.Result.HeadlineKey);
+        Assert.Equal(VerdictKind.Undetermined, vm.Result.Kind);
+        Assert.False(vm.Result.HasReason, "the verdict's reason explains a word that is no longer the headline");
         Assert.Equal("undetermined", vm.BuildRecord().Verdict);
 
         var summary = vm.BuildSummary(Key);
@@ -46,7 +46,7 @@ public class SessionEndHonestyTests
         Assert.True(cut >= 0 && cut < verdict, $"the caveat stands above the verdict it qualifies:\n{summary}");
 
         vm.CaptureDiagnostics(["core stderr: panicked"], coreExit: -1073741819);
-        Assert.Contains("core exit: -1073741819 (0xC0000005)", vm.DiagnosticsText, StringComparison.Ordinal);
+        Assert.Contains("core exit: -1073741819 (0xC0000005)", vm.Result.DiagnosticsText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public class SessionEndHonestyTests
         vm.OnStreamEnded(watchdogFired: true, stopRequested: false);
 
         Assert.Equal(SessionStatusKind.CoreUnresponsive, vm.StatusKind);
-        Assert.True(vm.IsCutShort);
-        Assert.Equal("result.headline_cut_short", vm.ResultHeadlineKey);
+        Assert.True(vm.Result.IsCutShort);
+        Assert.Equal("result.headline_cut_short", vm.Result.HeadlineKey);
     }
 
     /// <summary>
@@ -71,14 +71,14 @@ public class SessionEndHonestyTests
         var closed = SessionStates.Ended();
         closed.OnStreamEnded(watchdogFired: false, stopRequested: true);
         Assert.Equal(SessionStatusKind.Stopped, closed.StatusKind);
-        Assert.False(closed.IsCutShort);
-        Assert.Equal("verdict.works", closed.ResultHeadlineKey);
+        Assert.False(closed.Result.IsCutShort);
+        Assert.Equal("verdict.works", closed.Result.HeadlineKey);
         Assert.DoesNotContain("report.unreliable_banner", closed.BuildSummary(Key), StringComparison.Ordinal);
 
         var killed = WorksAtTheStart();
         killed.OnStreamEnded(watchdogFired: false, stopRequested: true);
         Assert.Equal(SessionStatusKind.Stopped, killed.StatusKind);
-        Assert.True(killed.IsCutShort);
+        Assert.True(killed.Result.IsCutShort);
         Assert.StartsWith("report.unreliable_banner", killed.BuildSummary(Key), StringComparison.Ordinal);
     }
 
@@ -90,12 +90,12 @@ public class SessionEndHonestyTests
         vm.OnStreamEnded(watchdogFired: false, stopRequested: false);
 
         Assert.Equal(SessionStatusKind.Ended, vm.StatusKind);
-        Assert.False(vm.IsCutShort);
+        Assert.False(vm.Result.IsCutShort);
         Assert.Equal("works", vm.BuildRecord().Verdict);
         Assert.DoesNotContain("report.unreliable_banner", vm.BuildSummary(Key), StringComparison.Ordinal);
         Assert.DoesNotContain("report.cut_short", vm.BuildSummary(Key), StringComparison.Ordinal);
         vm.CaptureDiagnostics(["core stderr: nothing"], coreExit: 0);
-        Assert.Equal(string.Empty, vm.DiagnosticsText);
+        Assert.Equal(string.Empty, vm.Result.DiagnosticsText);
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public class SessionEndHonestyTests
         });
         vm.OnStreamEnded(watchdogFired: false, stopRequested: false);
 
-        Assert.Equal("verdict.works", vm.ResultHeadlineKey);
+        Assert.Equal("verdict.works", vm.Result.HeadlineKey);
         Assert.StartsWith("report.unreliable_banner", vm.BuildSummary(Key), StringComparison.Ordinal);
     }
 
@@ -141,7 +141,7 @@ public class SessionEndHonestyTests
         vm.Apply(new ErrorEvent { V = ProtocolJson.ProtocolVersion, Id = 1, Code = 3, Key = "target.inject_failed", Origin = "core" });
 
         Assert.Equal(SessionStatusKind.Error, vm.StatusKind);
-        Assert.Equal("verdict.works", vm.ResultHeadlineKey);
+        Assert.Equal("verdict.works", vm.Result.HeadlineKey);
         Assert.StartsWith("report.unreliable_banner", vm.BuildSummary(Key), StringComparison.Ordinal);
     }
 

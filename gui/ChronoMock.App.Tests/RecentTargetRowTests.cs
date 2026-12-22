@@ -30,14 +30,14 @@ public sealed class RecentTargetRowTests
             var (missingShown, presentShown) = await WpfTestHost.RunAsync(async () =>
             {
                 var vm = new SessionViewModel();
-                vm.SetTarget(present);
-                vm.SetTarget(gone);
-                await vm.RefreshRecentTargetsAsync();
+                vm.Setup.SetTarget(present);
+                vm.Setup.SetTarget(gone);
+                await vm.Setup.RefreshRecentTargetsAsync();
                 var view = new SetupPhaseView { DataContext = vm };
                 LayoutProbe.Settle(view);
                 var whileGone = Marked(view);
 
-                vm.SetTarget(present);
+                vm.Setup.SetTarget(present);
                 LayoutProbe.Settle(view);
                 return (whileGone, Marked(view));
             });

@@ -111,13 +111,13 @@
 
              It says Application rather than Running because the line outlives the run: the same screen
              shows a session that has ended, and "Running:" above "Session ended" contradicted itself. -->
-        <WrapPanel Visibility="{Binding HasTarget, Converter={StaticResource BoolToVis}}">
+        <WrapPanel Visibility="{Binding Setup.HasTarget, Converter={StaticResource BoolToVis}}">
           <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                      VerticalAlignment="Center"
                      Text="{DynamicResource session.application_label}" />
           <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
                      TextTrimming="CharacterEllipsis"
-                     Text="{Binding TargetName}" />
+                     Text="{Binding Setup.TargetName}" />
         </WrapPanel>
 
         <!-- A pair, drawn by PartSideBySide rather than by a margin on each clock. Named, because the layout
@@ -229,7 +229,7 @@
         <!-- THE AUDIT, in all three of its states - waiting, never coming, folded with its counts. One
              component, because the result phase shows the same block once the session is over and the
              two must not drift apart: the lists in it carry untouchable rule 4 on both screens. -->
-        <views:AuditSectionView />
+        <views:AuditSectionView DataContext="{Binding Audit}" />
       </StackPanel>
     </ScrollViewer>
 
@@ -251,15 +251,15 @@
                      controls:Announce.Polite="{Binding StatusKey}" />
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceSm}"
                   VerticalAlignment="Center"
-                  Visibility="{Binding VerdictKnown, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Result.VerdictKnown, Converter={StaticResource BoolToVis}}">
             <StackPanel Orientation="Horizontal">
               <TextBlock Style="{StaticResource PartLabel}"
-                         Text="{Binding VerdictKind, Converter={StaticResource VerdictGlyph}}"
-                         Foreground="{Binding VerdictKind, Converter={StaticResource VerdictBrush}}" />
+                         Text="{Binding Result.VerdictKind, Converter={StaticResource VerdictGlyph}}"
+                         Foreground="{Binding Result.VerdictKind, Converter={StaticResource VerdictBrush}}" />
               <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
-                         Text="{Binding VerdictLabelKey, Converter={StaticResource KeyToText}}"
-                         controls:Announce.Polite="{Binding VerdictLabelKey}"
-                         Foreground="{Binding VerdictKind, Converter={StaticResource VerdictBrush}}" />
+                         Text="{Binding Result.VerdictLabelKey, Converter={StaticResource KeyToText}}"
+                         controls:Announce.Polite="{Binding Result.VerdictLabelKey}"
+                         Foreground="{Binding Result.VerdictKind, Converter={StaticResource VerdictBrush}}" />
             </StackPanel>
           </Border>
         </WrapPanel>

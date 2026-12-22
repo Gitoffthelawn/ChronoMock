@@ -15,9 +15,8 @@ namespace ChronoMock.App;
 /// is what <see cref="LatestAnswer"/> exists to refuse.
 /// </para>
 /// <para>
-/// A type of its own beside the session view model rather than more of it (R4-D6): that class stands on its
-/// coupling ceiling, and this takes the scenario and "now, shifted" resolution off it rather than adding to
-/// it.
+/// A type of its own beside the setup form rather than more of it (R4-D6): the form says what was chosen,
+/// and which answer may still fill the field is a question of order that is tested without the form.
 /// </para>
 /// </summary>
 internal sealed class MomentRequests

@@ -7,11 +7,6 @@ namespace ChronoMock.App.Tests;
 /// What the model keeps of the family verdict's process list, and what the copied summary says about it.
 /// Pure over the view model - no window, no core.
 /// </summary>
-/// <remarks>
-/// Its own class rather than more of <see cref="SessionViewModelTests"/>, which stands ON its coupling
-/// ceiling (gui/CodeMetricsConfig.txt) - one more type in it, and this list's record is one, reddens the
-/// metrics gate.
-/// </remarks>
 public class FamilyVerdictTests
 {
     /// <summary>The identity translator: every key comes back as itself, so a summary can be read for the
@@ -46,11 +41,11 @@ public class FamilyVerdictTests
         var vm = new SessionViewModel();
         vm.Apply(Verdict([Child(10, "engine.exe", "renderer"), Child(11, null)], total: 5));
 
-        Assert.True(vm.HasUncoveredChildren);
-        Assert.Equal(2, vm.UncoveredChildren.Count);
-        Assert.Equal(5, vm.UncoveredChildrenTotal);
-        Assert.Equal(3, vm.UncoveredChildrenUnnamed);
-        Assert.True(vm.HasUnnamedUncoveredChildren);
+        Assert.True(vm.Audit.HasUncoveredChildren);
+        Assert.Equal(2, vm.Audit.UncoveredChildren.Count);
+        Assert.Equal(5, vm.Audit.UncoveredChildrenTotal);
+        Assert.Equal(3, vm.Audit.UncoveredChildrenUnnamed);
+        Assert.True(vm.Audit.HasUnnamedUncoveredChildren);
     }
 
     [Fact]
@@ -61,10 +56,10 @@ public class FamilyVerdictTests
         var vm = new SessionViewModel();
         vm.Apply(Verdict([], total: 3));
 
-        Assert.True(vm.HasUncoveredChildren);
-        Assert.Empty(vm.UncoveredChildren);
-        Assert.Equal(3, vm.UncoveredChildrenTotal);
-        Assert.Equal(3, vm.UncoveredChildrenUnnamed);
+        Assert.True(vm.Audit.HasUncoveredChildren);
+        Assert.Empty(vm.Audit.UncoveredChildren);
+        Assert.Equal(3, vm.Audit.UncoveredChildrenTotal);
+        Assert.Equal(3, vm.Audit.UncoveredChildrenUnnamed);
     }
 
     [Fact]
@@ -73,9 +68,9 @@ public class FamilyVerdictTests
         var vm = new SessionViewModel();
         vm.Apply(Verdict([Child(10, "a.exe"), Child(11, "b.exe")], total: 1));
 
-        Assert.Equal(2, vm.UncoveredChildrenTotal);
-        Assert.Equal(0, vm.UncoveredChildrenUnnamed);
-        Assert.False(vm.HasUnnamedUncoveredChildren);
+        Assert.Equal(2, vm.Audit.UncoveredChildrenTotal);
+        Assert.Equal(0, vm.Audit.UncoveredChildrenUnnamed);
+        Assert.False(vm.Audit.HasUnnamedUncoveredChildren);
     }
 
     [Fact]
@@ -92,8 +87,8 @@ public class FamilyVerdictTests
             ProcessCount = 2,
         });
 
-        Assert.False(vm.HasUncoveredChildren);
-        Assert.False(vm.HasUnnamedUncoveredChildren);
+        Assert.False(vm.Audit.HasUncoveredChildren);
+        Assert.False(vm.Audit.HasUnnamedUncoveredChildren);
         Assert.DoesNotContain("report.processes_uncovered", vm.BuildSummary(T), StringComparison.Ordinal);
     }
 
@@ -104,13 +99,13 @@ public class FamilyVerdictTests
         // session in the same window must not inherit the first one's real-clock processes (rule 4).
         var vm = SessionStates.Ended();
         PhaseStates.WithUncoveredProcesses(vm, total: 4);
-        Assert.True(vm.HasUncoveredChildren);
+        Assert.True(vm.Audit.HasUncoveredChildren);
 
         vm.BeginNewSession();
 
-        Assert.False(vm.HasUncoveredChildren);
-        Assert.Empty(vm.UncoveredChildren);
-        Assert.Equal(0, vm.UncoveredChildrenTotal);
+        Assert.False(vm.Audit.HasUncoveredChildren);
+        Assert.Empty(vm.Audit.UncoveredChildren);
+        Assert.Equal(0, vm.Audit.UncoveredChildrenTotal);
     }
 
     [Fact]
@@ -120,7 +115,7 @@ public class FamilyVerdictTests
         // a ticket about one runaway child needs. Reversal probe: drop AppendUncoveredChildren from
         // BuildSummary and this fails on the heading.
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\Host.exe");
+        vm.Setup.SetTarget(@"C:\apps\Host.exe");
         vm.Apply(new CoverageEvent
         {
             V = ProtocolJson.ProtocolVersion,

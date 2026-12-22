@@ -42,7 +42,7 @@ public partial class MainWindow : FluentWindow
         var sample = SessionPlan.DefaultTargetPath();
         if (sample is not null)
         {
-            _session.SetTarget(sample);
+            _session.Setup.SetTarget(sample);
         }
 
         // Closing the window ends the session: the core is stopped, and the hook self-detaches so the
@@ -51,7 +51,7 @@ public partial class MainWindow : FluentWindow
 
         // The scenario list is read once the window is SHOWN, not built: reading runs the engine, and a window
         // built in a test must start nothing. Loaded is raised only for a window that is shown.
-        Loaded += (_, _) => _ = _session.EnsureScenariosAsync();
+        Loaded += (_, _) => _ = _session.Setup.EnsureScenariosAsync();
     }
 
     /// <summary>How long a window closed during a session waits for it to end before it closes anyway

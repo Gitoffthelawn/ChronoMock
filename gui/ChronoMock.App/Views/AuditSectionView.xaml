@@ -13,10 +13,10 @@
     its own set of controls is a component from the start (GUI rule 9), and the second occurrence of a
     drawing is the moment it stops being markup in a view (GUI rule 5).
 
-    🔴 IT KNOWS NOTHING OF PHASES. It binds the session model like every other view and the model says which
-    of its three states applies. The one difference between the phases is where the verdict's reasoning is
+    🔴 IT KNOWS NOTHING OF PHASES. It binds the audit of the session as its DataContext, given by the host,
+    and that model says which of its three states applies. The one difference between the phases is where the verdict's reasoning is
     printed - beside the evidence while the session runs, under the headline once it is over - and that
-    choice is the model's too (AuditExplainsVerdict), not a switch on this control.
+    choice is the model's too (ExplainsVerdict), not a switch on this control.
 
     🔴 IT LOADS THE PARTS LIBRARY LOCALLY, like the phases that host it. A StaticResource is resolved while
     this control's own XAML loads, before it stands in any tree, so the phase's local merge is not visible
@@ -102,21 +102,21 @@
     <TextBlock x:Name="AuditPending" Style="{StaticResource PartNote}" TextWrapping="Wrap"
                Margin="{StaticResource StackGapXl}"
                Text="{DynamicResource session.audit_pending}"
-               Visibility="{Binding IsAuditPending, Converter={StaticResource BoolToVis}}" />
+               Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}" />
     <!-- 🔴 AND WHEN IT WILL NOT COME. A session that ended before any report - the application vanished,
          the core stopped - kept promising the list would appear once the tool had checked. It never will,
          so the place says that instead. -->
     <TextBlock x:Name="AuditNeverArrived" Style="{StaticResource PartNote}" TextWrapping="Wrap"
                Margin="{StaticResource StackGapXl}"
                Text="{DynamicResource session.audit_never_arrived}"
-               Visibility="{Binding AuditNeverArrived, Converter={StaticResource BoolToVis}}" />
+               Visibility="{Binding NeverArrived, Converter={StaticResource BoolToVis}}" />
     <!-- 🔴 AND WHEN THERE WAS NO SESSION. A start that failed before the first heartbeat got the sentence
          above on the result phase's first render - "the session ended before" - and no session had begun.
          The model tells the two apart, and this is the sentence for the second. -->
     <TextBlock x:Name="AuditNeverStarted" Style="{StaticResource PartNote}" TextWrapping="Wrap"
                Margin="{StaticResource StackGapXl}"
                Text="{DynamicResource session.audit_never_started}"
-               Visibility="{Binding AuditNeverStarted, Converter={StaticResource BoolToVis}}" />
+               Visibility="{Binding NeverStarted, Converter={StaticResource BoolToVis}}" />
 
     <!--
       THE AUDIT, folded, and absent entirely until a coverage report has arrived - an empty audit box on a
@@ -128,11 +128,11 @@
     -->
     <!-- 🔴 OPEN WHEN THE VERDICT IS WORSE THAN WORKS. A reader who sees Partial or Fails has one
          question - which clocks read the real one - and folding the answer would make them learn to open it.
-         OneWay, so they can still fold it and it stays folded (AuditStartsOpen says why a vanish and a failed
+         OneWay, so they can still fold it and it stays folded (StartsOpen says why a vanish and a failed
          start keep it folded instead). -->
     <Expander x:Name="AuditSection" Style="{StaticResource PartSection}"
               Margin="{StaticResource StackGapXl}"
-              IsExpanded="{Binding AuditStartsOpen, Mode=OneWay}"
+              IsExpanded="{Binding StartsOpen, Mode=OneWay}"
               Visibility="{Binding CoverageKnown, Converter={StaticResource BoolToVis}}">
       <Expander.Header>
         <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource session.section_audit}" />
@@ -148,10 +148,10 @@
              headline, and the model turns these off so the same sentence is not on the screen twice. -->
         <TextBlock Style="{StaticResource PartLabel}" TextWrapping="Wrap"
                    Text="{Binding VerdictReasonKey, Converter={StaticResource KeyToText}}"
-                   Visibility="{Binding AuditExplainsVerdict, Converter={StaticResource BoolToVis}}" />
+                   Visibility="{Binding ExplainsVerdict, Converter={StaticResource BoolToVis}}" />
         <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
                    Text="{Binding VerdictMeaningKey, Converter={StaticResource KeyToText}}"
-                   Visibility="{Binding AuditExplainsMeaning, Converter={StaticResource BoolToVis}}" />
+                   Visibility="{Binding ExplainsMeaning, Converter={StaticResource BoolToVis}}" />
         <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
                    Text="{Binding CoverageNoteKey, Converter={StaticResource KeyToText}}"
                    Visibility="{Binding HasCoverageNote, Converter={StaticResource BoolToVis}}" />
@@ -168,7 +168,7 @@
         <controls:TextNamedList x:Name="AuditTable" Style="{StaticResource PartTable}"
                                 Margin="{StaticResource StackGapLg}"
                                 ItemTemplate="{StaticResource AuditRowTemplate}"
-                                Visibility="{Binding HasAuditRows, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding HasRows, Converter={StaticResource BoolToVis}}">
           <controls:TextNamedList.Header>
             <ContentControl x:Name="AuditTableHeader" Style="{StaticResource PartLayoutHost}"
                             Template="{StaticResource AuditTableHeader}" />

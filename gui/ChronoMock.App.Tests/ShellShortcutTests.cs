@@ -48,11 +48,11 @@ public sealed class ShellShortcutTests
         {
             var vm = new SessionViewModel();
 
-            Assert.Equal(TargetTaken.Taken, await new TargetIntake(vm).TakeAsync(lnk));
+            Assert.Equal(TargetTaken.Taken, await new TargetIntake(vm.Setup).TakeAsync(lnk));
 
-            Assert.Equal(program, vm.TargetPath, ignoreCase: true);
-            Assert.Equal("--fast", vm.TargetArgs);
-            Assert.True(vm.HasTargetNote);
+            Assert.Equal(program, vm.Setup.TargetPath, ignoreCase: true);
+            Assert.Equal("--fast", vm.Setup.TargetArgs);
+            Assert.True(vm.Setup.HasTargetNote);
         }
         finally
         {

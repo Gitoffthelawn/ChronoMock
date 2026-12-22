@@ -79,8 +79,8 @@ public class SessionAnnouncementTests
 
         var later = Announced(vm, () => vm.Apply(Heartbeat(2)));
 
-        Assert.Contains(nameof(SessionViewModel.HasTiming), first); // the first one says there is timing
-        Assert.Contains(nameof(SessionViewModel.ResultHeadlineKey), first);
+        Assert.Contains(nameof(ResultViewModel.HasTiming), first); // the first one says there is timing
+        Assert.Contains(nameof(ResultViewModel.HeadlineKey), first);
         Assert.Equal([nameof(SessionViewModel.FakeEndPreview)], later);
         Assert.Equal("0:00:02", vm.Fake.Elapsed); // the elapsed clocks still move, on their own objects
     }
@@ -95,9 +95,9 @@ public class SessionAnnouncementTests
         // A child reporting the same channels and warnings as its parent: the audit already says all of it.
         var child = Announced(vm, () => vm.Apply(Report(1001)));
 
-        Assert.Contains(nameof(SessionViewModel.Uncovered), first); // not vacuous: the first report is said
+        Assert.Contains(nameof(AuditViewModel.Uncovered), first); // not vacuous: the first report is said
         Assert.Empty(child);
-        Assert.Equal(["QueryPerformanceCounter"], vm.Uncovered);
+        Assert.Equal(["QueryPerformanceCounter"], vm.Audit.Uncovered);
     }
 
     [Fact]
@@ -108,10 +108,10 @@ public class SessionAnnouncementTests
 
         var child = Announced(vm, () => vm.Apply(Report(1001) with { Uncovered = ["QueryPerformanceCounter", "GetTickCount"] }));
 
-        Assert.Contains(nameof(SessionViewModel.Uncovered), child);
-        Assert.DoesNotContain(nameof(SessionViewModel.Unobserved), child);
-        Assert.DoesNotContain(nameof(SessionViewModel.Warnings), child);
-        Assert.Equal(["QueryPerformanceCounter", "GetTickCount"], vm.Uncovered);
+        Assert.Contains(nameof(AuditViewModel.Uncovered), child);
+        Assert.DoesNotContain(nameof(AuditViewModel.Unobserved), child);
+        Assert.DoesNotContain(nameof(AuditViewModel.Warnings), child);
+        Assert.Equal(["QueryPerformanceCounter", "GetTickCount"], vm.Audit.Uncovered);
     }
 
     /// <summary>
@@ -180,17 +180,21 @@ public class SessionAnnouncementTests
                 }
             }
 
-            vm.PropertyChanged += (_, e) => Look(e.PropertyName ?? "?");
+            foreach (var part in PartsOf(vm))
+            {
+                part.PropertyChanged += (_, e) => Look($"{part.GetType().Name}.{e.PropertyName}");
+            }
+
             vm.JumpMoment.PropertyChanged += (_, e) => Look("JumpMoment." + e.PropertyName);
 
-            vm.SetTarget(target);
+            vm.Setup.SetTarget(target);
             var run = vm.StartAsync();
             await CalculatorAnswerTests.Until(() => vm.IsRunning, "the session running");
             vm.JumpMoment.DateText = "2038-01-20";
             vm.RequestStop();
             core.End();
             await run.WaitAsync(Limit, TestContext.Current.CancellationToken);
-            vm.SelectedRecord = vm.History[0];
+            vm.History.Selected = vm.History.Records[0];
 
             Assert.Empty(missed);
             // Not vacuous: most of the panel's commands changed their answer on the way.
@@ -198,14 +202,25 @@ public class SessionAnnouncementTests
             return 0;
         });
 
-    /// <summary>The names the view model announced while <paramref name="change"/> ran, in order.</summary>
+    /// <summary>The view model and the four it is made of - a change belongs to whichever of them holds it.</summary>
+    private static ObservableObject[] PartsOf(SessionViewModel vm) => [vm, vm.Setup, vm.Audit, vm.Result, vm.History];
+
+    /// <summary>The names the view models announced while <paramref name="change"/> ran, in order.</summary>
     private static List<string> Announced(SessionViewModel vm, Action change)
     {
         var names = new List<string>();
         void Note(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => names.Add(e.PropertyName ?? "?");
-        vm.PropertyChanged += Note;
+        foreach (var part in PartsOf(vm))
+        {
+            part.PropertyChanged += Note;
+        }
+
         change();
-        vm.PropertyChanged -= Note;
+        foreach (var part in PartsOf(vm))
+        {
+            part.PropertyChanged -= Note;
+        }
+
         return names;
     }
 }

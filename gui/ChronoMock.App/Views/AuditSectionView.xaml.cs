@@ -7,7 +7,7 @@ namespace ChronoMock.App.Views;
 /// report with its counts - shared by the session phase and the result phase.
 /// </summary>
 /// <remarks>
-/// No behaviour, like the phases that host it. It is a drawing bound to the session model, and the model
+/// No behaviour, like the phases that host it. It is a drawing bound to <see cref="AuditViewModel"/>, which
 /// says which state applies.
 /// </remarks>
 public partial class AuditSectionView : UserControl

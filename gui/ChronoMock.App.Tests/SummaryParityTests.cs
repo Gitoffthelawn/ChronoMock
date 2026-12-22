@@ -82,7 +82,7 @@ public class SummaryParityTests
     {
         var report = File.ReadAllLines(Wire("session-report.txt"));
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\app.exe");
+        vm.Setup.SetTarget(@"C:\apps\app.exe");
         foreach (var line in File.ReadAllLines(Wire("session.ndjson")))
         {
             vm.Apply(EventParser.Parse(line) ?? throw new InvalidOperationException("an event the window does not know: " + line));
@@ -117,7 +117,7 @@ public class SummaryParityTests
         Assert.True(sections.Count >= 10, $"read {sections.Count} sections - is session-report.txt the core's file?");
 
         var vm = new SessionViewModel();
-        vm.SetTarget(@"C:\apps\app.exe");
+        vm.Setup.SetTarget(@"C:\apps\app.exe");
         foreach (var line in File.ReadAllLines(Wire("session.ndjson")))
         {
             vm.Apply(EventParser.Parse(line) ?? throw new InvalidOperationException("an event the window does not know: " + line));

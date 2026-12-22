@@ -35,9 +35,9 @@ public class TargetDropTests
         var exe = TempProgram();
         try
         {
-            Assert.Equal(TargetTaken.Taken, await new TargetIntake(vm).TakeAsync(exe));
-            Assert.Equal(exe, vm.TargetPath);
-            Assert.False(vm.HasTargetNote, "a program brings no arguments, so there is nothing to note");
+            Assert.Equal(TargetTaken.Taken, await new TargetIntake(vm.Setup).TakeAsync(exe));
+            Assert.Equal(exe, vm.Setup.TargetPath);
+            Assert.False(vm.Setup.HasTargetNote, "a program brings no arguments, so there is nothing to note");
         }
         finally
         {
@@ -50,10 +50,10 @@ public class TargetDropTests
     {
         var vm = new SessionViewModel();
 
-        var taken = await new TargetIntake(vm).TakeAsync(Path.Combine(Path.GetTempPath(), $"chrono-gone-{Guid.NewGuid():N}.exe"));
+        var taken = await new TargetIntake(vm.Setup).TakeAsync(Path.Combine(Path.GetTempPath(), $"chrono-gone-{Guid.NewGuid():N}.exe"));
 
         Assert.Equal(TargetTaken.Missing, taken);
-        Assert.Null(vm.TargetPath);
+        Assert.Null(vm.Setup.TargetPath);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class TargetDropTests
     {
         var vm = new SessionViewModel();
 
-        var drop = new TargetIntake(vm).TakeAsync(OnAMissingShare());
+        var drop = new TargetIntake(vm.Setup).TakeAsync(OnAMissingShare());
 
         Assert.False(drop.IsCompleted, "the existence check must not run on the caller's thread");
         Assert.Equal(TargetTaken.Missing, await drop);
@@ -80,7 +80,7 @@ public class TargetDropTests
     public async Task Only_the_newest_drop_decides_the_target()
     {
         var vm = new SessionViewModel();
-        var intake = new TargetIntake(vm);
+        var intake = new TargetIntake(vm.Setup);
         var olderAnswer = new TaskCompletionSource<TargetIntake.Offer>(TaskCreationOptions.RunContinuationsAsynchronously);
         var newerAnswer = new TaskCompletionSource<TargetIntake.Offer>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -91,7 +91,7 @@ public class TargetDropTests
         olderAnswer.SetResult(TargetIntake.Offer.OfProgram(@"C:\apps\older.exe")); // there, and answered last
         Assert.Equal(TargetTaken.Taken, await older); // moot, so nothing to say about it
 
-        Assert.Null(vm.TargetPath);
+        Assert.Null(vm.Setup.TargetPath);
     }
 
     [Fact]
@@ -101,14 +101,14 @@ public class TargetDropTests
         var exe = TempProgram();
         try
         {
-            var intake = new TargetIntake(vm, _ => new ShortcutTarget(exe, "--level 3", @"C:\work"));
+            var intake = new TargetIntake(vm.Setup, _ => new ShortcutTarget(exe, "--level 3", @"C:\work"));
 
             Assert.Equal(TargetTaken.Taken, await intake.TakeAsync(@"C:\Users\tester\Desktop\app.lnk"));
 
-            Assert.Equal(exe, vm.TargetPath);
-            Assert.Equal("--level 3", vm.TargetArgs);
-            Assert.Equal(@"C:\work", vm.WorkingFolder);
-            Assert.Equal("setup.from_shortcut", vm.TargetNoteKey);
+            Assert.Equal(exe, vm.Setup.TargetPath);
+            Assert.Equal("--level 3", vm.Setup.TargetArgs);
+            Assert.Equal(@"C:\work", vm.Setup.WorkingFolder);
+            Assert.Equal("setup.from_shortcut", vm.Setup.TargetNoteKey);
         }
         finally
         {
@@ -123,12 +123,12 @@ public class TargetDropTests
         var exe = TempProgram();
         try
         {
-            await new TargetIntake(vm, _ => new ShortcutTarget(exe, string.Empty, string.Empty)).TakeAsync(@"C:\app.lnk");
-            Assert.True(vm.HasTargetNote);
+            await new TargetIntake(vm.Setup, _ => new ShortcutTarget(exe, string.Empty, string.Empty)).TakeAsync(@"C:\app.lnk");
+            Assert.True(vm.Setup.HasTargetNote);
 
-            vm.SetTarget(@"C:\apps\other.exe");
+            vm.Setup.SetTarget(@"C:\apps\other.exe");
 
-            Assert.False(vm.HasTargetNote);
+            Assert.False(vm.Setup.HasTargetNote);
         }
         finally
         {
@@ -143,10 +143,10 @@ public class TargetDropTests
     public async Task A_shortcut_to_anything_but_a_program_is_refused(string leadsTo)
     {
         var vm = new SessionViewModel();
-        var intake = new TargetIntake(vm, _ => new ShortcutTarget(leadsTo, string.Empty, string.Empty));
+        var intake = new TargetIntake(vm.Setup, _ => new ShortcutTarget(leadsTo, string.Empty, string.Empty));
 
         Assert.Equal(TargetTaken.NotAProgram, await intake.TakeAsync(@"C:\app.lnk"));
-        Assert.Null(vm.TargetPath);
+        Assert.Null(vm.Setup.TargetPath);
     }
 
     [Fact]
@@ -154,8 +154,8 @@ public class TargetDropTests
     {
         var vm = new SessionViewModel();
 
-        Assert.Equal(TargetTaken.NotAProgram, await new TargetIntake(vm, _ => null).TakeAsync(@"C:\app.lnk"));
-        Assert.Null(vm.TargetPath);
+        Assert.Equal(TargetTaken.NotAProgram, await new TargetIntake(vm.Setup, _ => null).TakeAsync(@"C:\app.lnk"));
+        Assert.Null(vm.Setup.TargetPath);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class TargetDropTests
         var vm = new SessionViewModel();
         var gone = Path.Combine(Path.GetTempPath(), $"chrono-gone-{Guid.NewGuid():N}.exe");
 
-        var taken = await new TargetIntake(vm, _ => new ShortcutTarget(gone, string.Empty, string.Empty)).TakeAsync(@"C:\app.lnk");
+        var taken = await new TargetIntake(vm.Setup, _ => new ShortcutTarget(gone, string.Empty, string.Empty)).TakeAsync(@"C:\app.lnk");
 
         Assert.Equal(TargetTaken.Missing, taken);
         Assert.Equal("target.program_missing", TargetIntake.RefusalKey(taken));
@@ -199,7 +199,7 @@ public class TargetDropTests
                 var window = new MainWindow();
                 await window.OfferStartupTargetAsync(new[] { exe });
                 var session = (SessionViewModel)window.DataContext;
-                return (session.TargetPath, session.IsIdle);
+                return (session.Setup.TargetPath, session.IsIdle);
             });
 
             Assert.Equal(exe, target);
@@ -244,16 +244,16 @@ public class TargetDropTests
                 var window = new MainWindow();
                 var session = (SessionViewModel)window.DataContext;
                 window.OfferOnFirstRender(new[] { exe });
-                var notYet = session.TargetPath;
+                var notYet = session.Setup.TargetPath;
 
                 Rendered(window);
                 await TargetBecomes(session, exe);
-                var afterFirst = session.TargetPath;
+                var afterFirst = session.Setup.TargetPath;
 
-                session.SetTarget(picked);
+                session.Setup.SetTarget(picked);
                 Rendered(window);
                 await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
-                return (notYet, afterFirst, session.TargetPath);
+                return (notYet, afterFirst, session.Setup.TargetPath);
             });
 
             Assert.NotEqual(exe, before);
@@ -277,7 +277,7 @@ public class TargetDropTests
     private static async Task TargetBecomes(SessionViewModel session, string program)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (session.TargetPath != program && DateTime.UtcNow < deadline)
+        while (session.Setup.TargetPath != program && DateTime.UtcNow < deadline)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
         }

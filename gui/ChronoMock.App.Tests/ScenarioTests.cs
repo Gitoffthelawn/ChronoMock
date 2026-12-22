@@ -19,7 +19,7 @@ public class ScenarioTests
     {
         var vm = new SessionViewModel(
             new InMemorySessionHistoryStore(), scenarios: TestCatalogues.Picker(TestCatalogues.Shipped()));
-        await vm.EnsureScenariosAsync();
+        await vm.Setup.EnsureScenariosAsync();
         return vm;
     }
 
@@ -61,13 +61,13 @@ public class ScenarioTests
         var vm = new SessionViewModel();
 
         // Nothing is read until the window asks - a view model built in a test starts nothing.
-        Assert.True(vm.ScenarioPicker.Status.IsReading);
-        await vm.EnsureScenariosAsync();
+        Assert.True(vm.Setup.ScenarioPicker.Status.IsReading);
+        await vm.Setup.EnsureScenariosAsync();
 
-        Assert.Empty(vm.ScenarioPicker.Visible);
-        Assert.False(vm.ScenarioPicker.HasScenarios);
-        Assert.False(vm.ScenarioPicker.HasNeedingParameters);
-        Assert.True(vm.ScenarioPicker.Status.IsEmpty, "no scenarios is said, not hidden (R4/18)");
+        Assert.Empty(vm.Setup.ScenarioPicker.Visible);
+        Assert.False(vm.Setup.ScenarioPicker.HasScenarios);
+        Assert.False(vm.Setup.ScenarioPicker.HasNeedingParameters);
+        Assert.True(vm.Setup.ScenarioPicker.Status.IsEmpty, "no scenarios is said, not hidden (R4/18)");
     }
 
     [Fact]
@@ -75,16 +75,16 @@ public class ScenarioTests
     {
         // Otherwise the panel would keep naming a scenario whose moment is no longer in the field.
         var vm = await Panel();
-        var scenario = vm.ScenarioPicker.Visible.First(s => s.Id == "year-rollover");
+        var scenario = vm.Setup.ScenarioPicker.Visible.First(s => s.Id == "year-rollover");
 
-        vm.SelectedScenario = scenario;
-        Assert.NotNull(vm.SelectedScenario);
-        Assert.Equal(scenario.DisplayExplains, vm.ScenarioExplains);
+        vm.Setup.SelectedScenario = scenario;
+        Assert.NotNull(vm.Setup.SelectedScenario);
+        Assert.Equal(scenario.DisplayExplains, vm.Setup.ScenarioExplains);
 
-        vm.Moment.LoadCanonical("2030-01-01T00:00:00");
+        vm.Setup.Moment.LoadCanonical("2030-01-01T00:00:00");
 
-        Assert.Null(vm.SelectedScenario);
-        Assert.Equal(string.Empty, vm.ScenarioExplains);
+        Assert.Null(vm.Setup.SelectedScenario);
+        Assert.Equal(string.Empty, vm.Setup.ScenarioExplains);
     }
 
     /// <summary>
@@ -98,28 +98,28 @@ public class ScenarioTests
         var vm = new SessionViewModel(
             new InMemorySessionHistoryStore(), scenarios: TestCatalogues.Picker(TestCatalogues.Shipped()));
         var announced = new List<string>();
-        vm.ScenarioPicker.PropertyChanged += (_, e) => announced.Add(e.PropertyName ?? string.Empty);
+        vm.Setup.ScenarioPicker.PropertyChanged += (_, e) => announced.Add(e.PropertyName ?? string.Empty);
 
         // Not read yet: neither the choice nor a count - the "reading" line has the cell.
-        Assert.False(vm.HasSelectedScenario);
-        Assert.False(vm.ScenarioPicker.ShowsCount);
+        Assert.False(vm.Setup.HasSelectedScenario);
+        Assert.False(vm.Setup.ScenarioPicker.ShowsCount);
 
-        await vm.EnsureScenariosAsync();
-        Assert.True(vm.ScenarioPicker.ShowsCount);
+        await vm.Setup.EnsureScenariosAsync();
+        Assert.True(vm.Setup.ScenarioPicker.ShowsCount);
         Assert.Contains(nameof(ScenarioPicker.ShowsCount), announced);
 
         announced.Clear();
-        vm.SelectedScenario = vm.ScenarioPicker.Visible.First(s => s.Id == "year-rollover");
+        vm.Setup.SelectedScenario = vm.Setup.ScenarioPicker.Visible.First(s => s.Id == "year-rollover");
 
-        Assert.True(vm.HasSelectedScenario);
-        Assert.False(vm.ScenarioPicker.ShowsCount);
+        Assert.True(vm.Setup.HasSelectedScenario);
+        Assert.False(vm.Setup.ScenarioPicker.ShowsCount);
         Assert.Contains(nameof(ScenarioPicker.ShowsCount), announced);
 
         // And back, through the path that clears it rather than the setter.
         announced.Clear();
-        vm.Moment.LoadCanonical("2030-01-01T00:00:00");
+        vm.Setup.Moment.LoadCanonical("2030-01-01T00:00:00");
 
-        Assert.True(vm.ScenarioPicker.ShowsCount);
+        Assert.True(vm.Setup.ScenarioPicker.ShowsCount);
         Assert.Contains(nameof(ScenarioPicker.ShowsCount), announced);
     }
 
@@ -129,40 +129,40 @@ public class ScenarioTests
         // No CalcClient injected: the panel reports it instead of leaving the old date and going quiet.
         var vm = await Panel();
 
-        vm.SelectedScenario = vm.ScenarioPicker.Visible.First();
+        vm.Setup.SelectedScenario = vm.Setup.ScenarioPicker.Visible.First();
 
-        Assert.True(vm.HasScenarioError);
-        Assert.Equal("scenario.engine_missing", vm.ScenarioErrorKey);
+        Assert.True(vm.Setup.HasScenarioError);
+        Assert.Equal("scenario.engine_missing", vm.Setup.ScenarioErrorKey);
     }
 
     [Fact]
     public async Task Choosing_a_scenario_never_starts_a_session_nor_changes_the_time_mode()
     {
         var vm = await Panel();
-        var mode = vm.SelectedMode;
+        var mode = vm.Setup.SelectedMode;
 
-        vm.SelectedScenario = vm.ScenarioPicker.Visible.First();
+        vm.Setup.SelectedScenario = vm.Setup.ScenarioPicker.Visible.First();
 
         Assert.Equal(SessionStatusKind.Idle, vm.StatusKind); // rule 7: fills the form, never starts
-        Assert.Same(mode, vm.SelectedMode); // "when" and "how fast" are separate axes
+        Assert.Same(mode, vm.Setup.SelectedMode); // "when" and "how fast" are separate axes
     }
 
     [Fact]
     public async Task Pressing_enter_in_the_filter_chooses_the_first_scenario_it_left_standing()
     {
         var vm = await Panel();
-        var wholeCatalogueFirst = vm.ScenarioPicker.Visible[0];
+        var wholeCatalogueFirst = vm.Setup.ScenarioPicker.Visible[0];
 
         // Narrow so the first STANDING hit is not the first of the whole list, or the test could not tell
         // the behaviour from "always pick index 0 of the catalogue". The guard makes a bad narrowing loud
         // rather than a false pass.
-        var narrowed = vm.ScenarioPicker.Visible[^1];
-        vm.ScenarioPicker.Filter = narrowed.DisplayName;
-        Assert.NotSame(wholeCatalogueFirst, vm.ScenarioPicker.Visible[0]);
+        var narrowed = vm.Setup.ScenarioPicker.Visible[^1];
+        vm.Setup.ScenarioPicker.Filter = narrowed.DisplayName;
+        Assert.NotSame(wholeCatalogueFirst, vm.Setup.ScenarioPicker.Visible[0]);
 
-        vm.ChooseFirstScenario();
+        vm.Setup.ChooseFirstScenario();
 
-        Assert.Same(vm.ScenarioPicker.Visible[0], vm.SelectedScenario);
+        Assert.Same(vm.Setup.ScenarioPicker.Visible[0], vm.Setup.SelectedScenario);
     }
 
     [Fact]
@@ -171,12 +171,12 @@ public class ScenarioTests
         // It goes through SelectedScenario, so it fills the explanation line and starts nothing (rule 7) -
         // the keyboard and the mouse must not be two different ways of choosing.
         var vm = await Panel();
-        var first = vm.ScenarioPicker.Visible[0];
+        var first = vm.Setup.ScenarioPicker.Visible[0];
 
-        vm.ChooseFirstScenario();
+        vm.Setup.ChooseFirstScenario();
 
-        Assert.Same(first, vm.SelectedScenario);
-        Assert.Equal(first.DisplayExplains, vm.ScenarioExplains);
+        Assert.Same(first, vm.Setup.SelectedScenario);
+        Assert.Equal(first.DisplayExplains, vm.Setup.ScenarioExplains);
         Assert.Equal(SessionStatusKind.Idle, vm.StatusKind);
     }
 
@@ -187,15 +187,15 @@ public class ScenarioTests
         // list showing nothing must not undo it - a search box that silently changed what the target is
         // about to see would be the exact fault the picker's design avoids.
         var vm = await Panel();
-        vm.SelectedScenario = vm.ScenarioPicker.Visible.First(s => s.Id == "year-rollover");
-        var chosen = vm.SelectedScenario;
+        vm.Setup.SelectedScenario = vm.Setup.ScenarioPicker.Visible.First(s => s.Id == "year-rollover");
+        var chosen = vm.Setup.SelectedScenario;
 
-        vm.ScenarioPicker.Filter = "no scenario is called this";
-        Assert.Empty(vm.ScenarioPicker.Visible);
+        vm.Setup.ScenarioPicker.Filter = "no scenario is called this";
+        Assert.Empty(vm.Setup.ScenarioPicker.Visible);
 
-        vm.ChooseFirstScenario();
+        vm.Setup.ChooseFirstScenario();
 
-        Assert.Same(chosen, vm.SelectedScenario);
+        Assert.Same(chosen, vm.Setup.SelectedScenario);
     }
 
     [Fact]

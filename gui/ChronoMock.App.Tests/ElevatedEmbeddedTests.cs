@@ -13,9 +13,6 @@ namespace ChronoMock.App.Tests;
 /// without the tester meaning it is held here: off by default, unusable from a window that is not elevated,
 /// never ticked without the channel it rides on, and never sent to the core in any of those cases.
 /// </summary>
-/// <remarks>
-/// A class of its own, not <c>SessionViewModelTests</c>: that one stands on its size ceiling.
-/// </remarks>
 public class ElevatedEmbeddedTests
 {
     private static TimeSpec AnyTime() => new()
@@ -35,8 +32,8 @@ public class ElevatedEmbeddedTests
     [Fact]
     public void The_option_is_off_by_default_in_every_window()
     {
-        Assert.False(new SessionViewModel().ReachElevatedEmbedded);
-        Assert.False(Elevated().ReachElevatedEmbedded);
+        Assert.False(new SessionViewModel().Setup.ReachElevatedEmbedded);
+        Assert.False(Elevated().Setup.ReachElevatedEmbedded);
     }
 
     /// <summary>A window that is not elevated cannot use the option: it is greyed, and the line that says
@@ -46,9 +43,9 @@ public class ElevatedEmbeddedTests
     {
         var vm = new SessionViewModel();
 
-        Assert.False(vm.CanReachElevatedEmbedded);
-        Assert.True(vm.ElevatedEmbeddedUnavailable);
-        Assert.False(vm.ElevatedEmbeddedEnabled);
+        Assert.False(vm.Setup.CanReachElevatedEmbedded);
+        Assert.True(vm.Setup.ElevatedEmbeddedUnavailable);
+        Assert.False(vm.Setup.ElevatedEmbeddedEnabled);
     }
 
     [Fact]
@@ -56,9 +53,9 @@ public class ElevatedEmbeddedTests
     {
         var vm = Elevated();
 
-        Assert.True(vm.CanReachElevatedEmbedded);
-        Assert.False(vm.ElevatedEmbeddedUnavailable);
-        Assert.True(vm.ElevatedEmbeddedEnabled);
+        Assert.True(vm.Setup.CanReachElevatedEmbedded);
+        Assert.False(vm.Setup.ElevatedEmbeddedUnavailable);
+        Assert.True(vm.Setup.ElevatedEmbeddedEnabled);
     }
 
     /// <summary>The option rides on the channel, so turning the channel off turns it off - unticked, not
@@ -68,20 +65,20 @@ public class ElevatedEmbeddedTests
     public void Turning_the_channel_off_unticks_the_option_and_announces_it()
     {
         var vm = Elevated();
-        vm.ReachElevatedEmbedded = true;
+        vm.Setup.ReachElevatedEmbedded = true;
         var announced = new List<string?>();
-        vm.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+        vm.Setup.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
 
-        vm.ReachEmbedded = false;
+        vm.Setup.ReachEmbedded = false;
 
-        Assert.False(vm.ReachElevatedEmbedded);
-        Assert.False(vm.ElevatedEmbeddedEnabled);
-        Assert.Contains(nameof(SessionViewModel.ElevatedEmbeddedEnabled), announced);
-        Assert.Contains(nameof(SessionViewModel.ReachElevatedEmbedded), announced);
+        Assert.False(vm.Setup.ReachElevatedEmbedded);
+        Assert.False(vm.Setup.ElevatedEmbeddedEnabled);
+        Assert.Contains(nameof(SetupViewModel.ElevatedEmbeddedEnabled), announced);
+        Assert.Contains(nameof(SetupViewModel.ReachElevatedEmbedded), announced);
 
-        vm.ReachEmbedded = true;
-        Assert.False(vm.ReachElevatedEmbedded, "turning the channel back on does not tick what was unticked");
-        Assert.True(vm.ElevatedEmbeddedEnabled);
+        vm.Setup.ReachEmbedded = true;
+        Assert.False(vm.Setup.ReachElevatedEmbedded, "turning the channel back on does not tick what was unticked");
+        Assert.True(vm.Setup.ElevatedEmbeddedEnabled);
     }
 
     /// <summary>Greying out is enough only if the value is held too: a tick the form kept from before
@@ -92,23 +89,23 @@ public class ElevatedEmbeddedTests
         // What Start asks is what the record keeps, and the record is built from the same value.
         bool Asked(SessionViewModel vm)
         {
-            vm.SetTarget(APeFile());
+            vm.Setup.SetTarget(APeFile());
             return vm.BuildRecord().ElevatedEmbedded;
         }
 
         // A window that is not elevated, ticked from code (a binding, a replayed record): nothing is asked.
         var bare = new SessionViewModel();
-        bare.ReachElevatedEmbedded = true;
+        bare.Setup.ReachElevatedEmbedded = true;
         Assert.False(Asked(bare));
 
         // An elevated window with the box ticked asks.
         var elevated = Elevated();
-        elevated.ReachElevatedEmbedded = true;
+        elevated.Setup.ReachElevatedEmbedded = true;
         Assert.True(Asked(elevated));
 
         // And not once the channel it rides on is off, even if the tick were put back by code.
-        elevated.ReachEmbedded = false;
-        elevated.ReachElevatedEmbedded = true;
+        elevated.Setup.ReachEmbedded = false;
+        elevated.Setup.ReachElevatedEmbedded = true;
         Assert.False(Asked(elevated));
 
         // Unticked, it is never asked.
@@ -165,12 +162,12 @@ public class ElevatedEmbeddedTests
         var left = WithWarnings("embedded.debug_port_open", "embedded.policy_value_left");
         Assert.Equal(
             ["embedded.policy_value_left", "wait.object_waits_not_scaled", "embedded.debug_port_open"],
-            left.Warnings);
+            left.Audit.Warnings);
 
         var plain = WithWarnings("embedded.debug_port_open", "embedded.policy_value_removed");
         Assert.Equal(
             ["wait.object_waits_not_scaled", "embedded.debug_port_open", "embedded.policy_value_removed"],
-            plain.Warnings);
+            plain.Audit.Warnings);
     }
 
     /// <summary>A record from before the field existed reads as off, which is what it did, and a record
@@ -216,11 +213,11 @@ public class ElevatedEmbeddedTests
             var store = new InMemorySessionHistoryStore();
             store.Append(record);
             var vm = new SessionViewModel(store, canReachElevated: elevated);
-            vm.SelectedRecord = vm.History[0];
+            vm.History.Selected = vm.History.Records[0];
 
             vm.Commands.Repeat.Execute(null);
 
-            Assert.Equal(expected, vm.ReachElevatedEmbedded);
+            Assert.Equal(expected, vm.Setup.ReachElevatedEmbedded);
         }
     }
 }

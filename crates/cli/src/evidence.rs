@@ -49,7 +49,7 @@ pub(crate) fn arguments_line(args: &[String], record: bool) -> String {
 /// substitution took effect on the channels it covers, and it stands - but the file a tester cites
 /// claims more: that what the application did came from the session clock. A Go program reads its
 /// wall clock where no hook reaches, and a session in which no process ever read a clock the session
-/// substitutes proves nothing about time at all. Mirrored by the window (`SessionViewModel.IsReliable`).
+/// substitutes proves nothing about time at all. Mirrored by the window (`SessionResult.IsReliable`).
 pub(crate) const WARNINGS_THAT_UNDO_EVIDENCE: [&str; 2] =
     ["runtime.go_wall_clock_unreachable", "coverage.session_clock_never_read"];
 

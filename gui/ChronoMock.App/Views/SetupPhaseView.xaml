@@ -57,26 +57,26 @@
         <StackPanel Orientation="Horizontal">
           <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                      VerticalAlignment="Center"
-                     Text="{Binding SelectedMode.LabelKey, Converter={StaticResource KeyToText}}" />
+                     Text="{Binding Setup.SelectedMode.LabelKey, Converter={StaticResource KeyToText}}" />
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding ScaleDuration, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.ScaleDuration, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_duration}" />
           </Border>
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding ScaleQpc, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.ScaleQpc, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_qpc}" />
           </Border>
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding ForceStart, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.ForceStart, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_force}" />
           </Border>
           <!-- Shown when the default is turned OFF: reaching the pages is every session's behaviour, so
                a chip that said so would say nothing. -->
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding LeavesEmbeddedPages, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.LeavesEmbeddedPages, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_no_embedded}" />
           </Border>
@@ -84,14 +84,14 @@
                that runs as administrator. It starts folded away with the rest of this section, and a repeated
                session ticks it again, so the header is where a tester sees that this session will do it. -->
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding ReachElevatedEmbedded, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.ReachElevatedEmbedded, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_elevated_embedded}" />
           </Border>
           <!-- Off by default and folded away with the rest of this section, so the header says when a
                session will start the web engine with its hidden-window slowdown switched off (R4-N28). -->
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding KeepBackgroundTimers, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.KeepBackgroundTimers, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_keep_timers}" />
           </Border>
@@ -99,7 +99,7 @@
                that lasts as long as the application, folded away with the rest of this section, so the header
                says when a session will do it. -->
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding GeckoSandboxOff, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.GeckoSandboxOff, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_gecko_sandbox}" />
           </Border>
@@ -108,12 +108,12 @@
                them, and a summary that grew with them would push the rate off the right-hand edge. Neither
                shows on a default session, so the header reads exactly as it did before they moved in. -->
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding HasTargetArgs, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.HasTargetArgs, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_args}" />
           </Border>
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding HasWorkingFolder, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.HasWorkingFolder, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_cwd}" />
           </Border>
@@ -177,20 +177,20 @@
             <TextBlock Style="{StaticResource PartInfoHint}" ToolTip="{DynamicResource setup.intro}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Margin="{StaticResource StackGapSm}">
-            <ComboBox ItemsSource="{Binding RecentTargets}" SelectedItem="{Binding SelectedTarget}"
+            <ComboBox ItemsSource="{Binding Setup.RecentTargets}" SelectedItem="{Binding Setup.SelectedTarget}"
                       ItemContainerStyle="{StaticResource RecentTargetRow}"
                       ItemTemplate="{StaticResource RecentTargetRowTemplate}"
                       ToolTip="{DynamicResource setup.tip_recent}"
                       AutomationProperties.Name="{DynamicResource setup.label_target}"
                       MaxWidth="{StaticResource TargetBoxMaxWidth}"
                       app:ComboBoxBehavior.OpenedCommand="{Binding Commands.RefreshRecentTargets}"
-                      Visibility="{Binding HasRecentTargets, Converter={StaticResource BoolToVis}}" />
+                      Visibility="{Binding Setup.HasRecentTargets, Converter={StaticResource BoolToVis}}" />
             <!-- 🔴 The accent sits HERE until there is a target, and on Start afterwards. On an empty
                  screen the one thing that has to happen was the quietest control on it, while the loudest
                  was a Start nobody could press. One suggested control at a time, always the next step. -->
             <Button Content="{DynamicResource action.choose_target}"
                     ToolTip="{DynamicResource tip.choose_target}"
-                    app:PartState.IsSuggested="{Binding ShowsDropHint}"
+                    app:PartState.IsSuggested="{Binding Setup.ShowsDropHint}"
                     Command="{Binding Commands.ChooseTarget}"
                     Margin="{StaticResource SpaceXs}" />
             <!-- 🔴 Beside the button, not on a reserved row under it. It empties out the moment an
@@ -200,15 +200,15 @@
             <TextBlock Style="{StaticResource PartNote}" VerticalAlignment="Center"
                        Margin="{StaticResource SpaceMd}"
                        Text="{DynamicResource target.drop_hint}"
-                       Visibility="{Binding ShowsDropHint, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Setup.ShowsDropHint, Converter={StaticResource BoolToVis}}" />
           </StackPanel>
           <!-- How the target was filled, when that brought more than the target (R5-D80): a shortcut's
                arguments and working folder land in a folded section, and this says where. Under the row,
                not beside it - the sentence is longer than the room the drop hint leaves. -->
           <TextBlock x:Name="TargetNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
-                     Text="{Binding TargetNoteKey, Converter={StaticResource KeyToText}}"
-                     controls:Announce.Polite="{Binding TargetNoteKey}"
-                     Visibility="{Binding HasTargetNote, Converter={StaticResource BoolToVis}}" />
+                     Text="{Binding Setup.TargetNoteKey, Converter={StaticResource KeyToText}}"
+                     controls:Announce.Polite="{Binding Setup.TargetNoteKey}"
+                     Visibility="{Binding Setup.HasTargetNote, Converter={StaticResource BoolToVis}}" />
         </StackPanel>
       </Border>
 
@@ -231,12 +231,12 @@
           <Grid>
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        TextTrimming="CharacterEllipsis"
-                       Text="{Binding MomentPreview}"
-                       Visibility="{Binding HasMomentPreview, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Setup.MomentPreview}"
+                       Visibility="{Binding Setup.HasMomentPreview, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource PartFieldMessage}" TextWrapping="NoWrap"
                        TextTrimming="CharacterEllipsis"
-                       Text="{Binding Moment.ActiveErrorKey, Converter={StaticResource KeyToText}}"
-                       Visibility="{Binding Moment.HasError, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Setup.Moment.ActiveErrorKey, Converter={StaticResource KeyToText}}"
+                       Visibility="{Binding Setup.Moment.HasError, Converter={StaticResource BoolToVis}}" />
           </Grid>
         </Expander.Tag>
 
@@ -254,7 +254,7 @@
               <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_at}" />
             </HeaderedContentControl.Header>
             <StackPanel Orientation="Horizontal">
-              <controls:MomentInput DataContext="{Binding Moment}" />
+              <controls:MomentInput DataContext="{Binding Setup.Moment}" />
               <Button Content="{DynamicResource action.today}" ToolTip="{DynamicResource tip.today}"
                       Command="{Binding Commands.Today}"
                       Margin="{StaticResource SpaceXs}" />
@@ -269,11 +269,11 @@
                    trusts. It stops as soon as the date stops being the shipped one. -->
               <Grid>
                 <TextBlock Style="{StaticResource PartFieldMessage}"
-                           Text="{Binding Moment.ActiveErrorKey, Converter={StaticResource KeyToText}}"
-                           Visibility="{Binding Moment.HasError, Converter={StaticResource BoolToVis}}" />
+                           Text="{Binding Setup.Moment.ActiveErrorKey, Converter={StaticResource KeyToText}}"
+                           Visibility="{Binding Setup.Moment.HasError, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Style="{StaticResource PartNote}" TextWrapping="NoWrap"
                            Text="{DynamicResource setup.default_moment_note}"
-                           Visibility="{Binding MomentIsDefault, Converter={StaticResource BoolToVis}}" />
+                           Visibility="{Binding Setup.MomentIsDefault, Converter={StaticResource BoolToVis}}" />
               </Grid>
             </HeaderedContentControl.Tag>
           </HeaderedContentControl>
@@ -282,7 +282,7 @@
             <HeaderedContentControl.Header>
               <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_zone}" />
             </HeaderedContentControl.Header>
-            <ComboBox ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}"
+            <ComboBox ItemsSource="{Binding Setup.Zones}" SelectedItem="{Binding Setup.SelectedZone}"
                       ItemContainerStyle="{StaticResource ZoneComboItem}"
                       ItemTemplate="{StaticResource ZoneRow}"
                       IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.zone}"
@@ -291,7 +291,7 @@
           </HeaderedContentControl>
 
           <HeaderedContentControl x:Name="ShiftRow" Style="{StaticResource PartFormRow}"
-                                  DataContext="{Binding Relative}">
+                                  DataContext="{Binding Setup.Relative}">
             <HeaderedContentControl.Header>
               <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_shift}" />
             </HeaderedContentControl.Header>
@@ -315,8 +315,8 @@
                context, not the row's (the row rebinds itself to Relative). -->
           <TextBlock Style="{StaticResource PartFieldMessage}"
                      Margin="{StaticResource StackGapSm}"
-                     Text="{Binding Relative.ErrorKey, Converter={StaticResource KeyToText}}"
-                     Visibility="{Binding Relative.HasError, Converter={StaticResource BoolToVis}}" />
+                     Text="{Binding Setup.Relative.ErrorKey, Converter={StaticResource KeyToText}}"
+                     Visibility="{Binding Setup.Relative.HasError, Converter={StaticResource BoolToVis}}" />
         </StackPanel>
       </Expander>
 
@@ -351,18 +351,18 @@
                  one at a time, and never nothing. -->
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        TextTrimming="CharacterEllipsis"
-                       Text="{Binding SelectedScenario.DisplayName}"
-                       Visibility="{Binding HasSelectedScenario, Converter={StaticResource BoolToVis}}" />
+                       Text="{Binding Setup.SelectedScenario.DisplayName}"
+                       Visibility="{Binding Setup.HasSelectedScenario, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
-                       Visibility="{Binding ScenarioPicker.ShowsCount, Converter={StaticResource BoolToVis}}">
-              <Run Text="{DynamicResource setup.scenario_available}" /><Run Text=" " /><Run Text="{Binding ScenarioPicker.Available, Mode=OneWay}" />
+                       Visibility="{Binding Setup.ScenarioPicker.ShowsCount, Converter={StaticResource BoolToVis}}">
+              <Run Text="{DynamicResource setup.scenario_available}" /><Run Text=" " /><Run Text="{Binding Setup.ScenarioPicker.Available, Mode=OneWay}" />
             </TextBlock>
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                        Text="{DynamicResource scenario.list_reading}"
-                       Visibility="{Binding ScenarioPicker.Status.IsReading, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Setup.ScenarioPicker.Status.IsReading, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                        Text="{DynamicResource setup.scenario_unavailable}"
-                       Visibility="{Binding ScenarioPicker.Status.HasFailed, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Setup.ScenarioPicker.Status.HasFailed, Converter={StaticResource BoolToVis}}" />
           </Grid>
         </Expander.Tag>
 
@@ -370,13 +370,13 @@
              lives on the list's own tooltip now (tip.scenario), rather than as a paragraph standing over it. -->
         <StackPanel>
           <controls:SearchBox Margin="{StaticResource StackGapSm}"
-                              Text="{Binding ScenarioPicker.Filter, UpdateSourceTrigger=PropertyChanged}"
+                              Text="{Binding Setup.ScenarioPicker.Filter, UpdateSourceTrigger=PropertyChanged}"
                               Placeholder="{DynamicResource scenario.filter_placeholder}"
                               ClearHint="{DynamicResource scenario.clear_filter}"
                               SubmitCommand="{Binding Commands.ChooseFirstScenario}" />
           <Grid Margin="{StaticResource StackGapSm}">
-            <ListBox ItemsSource="{Binding ScenarioPicker.Visible}"
-                     SelectedItem="{Binding SelectedScenario}"
+            <ListBox ItemsSource="{Binding Setup.ScenarioPicker.Visible}"
+                     SelectedItem="{Binding Setup.SelectedScenario}"
                      ItemTemplate="{StaticResource ScenarioRow}"
                      ItemContainerStyle="{StaticResource ScenarioRowContainer}"
                      ToolTip="{DynamicResource tip.scenario}" />
@@ -386,25 +386,25 @@
                        Margin="{StaticResource SpaceMd}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        Text="{DynamicResource scenario.no_matches}"
-                       Visibility="{Binding ScenarioPicker.HasNoMatches, Converter={StaticResource BoolToVis}}" />
+                       Visibility="{Binding Setup.ScenarioPicker.HasNoMatches, Converter={StaticResource BoolToVis}}" />
             <!-- The same idea for a list that is not there: reading, could not be read, empty - in the well,
                  where the list would be (R4/18). The part the calculator shows in its list's place. -->
-            <controls:CatalogueStatusView DataContext="{Binding ScenarioPicker.Status}"
+            <controls:CatalogueStatusView DataContext="{Binding Setup.ScenarioPicker.Status}"
                                           Margin="{StaticResource SpaceMd}" VerticalAlignment="Center" />
           </Grid>
 
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
-                     Text="{Binding ScenarioExplains}"
-                     Visibility="{Binding HasSelectedScenario, Converter={StaticResource BoolToVis}}" />
+                     Text="{Binding Setup.ScenarioExplains}"
+                     Visibility="{Binding Setup.HasSelectedScenario, Converter={StaticResource BoolToVis}}" />
           <TextBlock Style="{StaticResource PartFieldMessage}" Margin="{StaticResource StackGapSm}"
-                     Text="{Binding ScenarioErrorKey, Converter={StaticResource KeyToText}}"
-                     Visibility="{Binding HasScenarioError, Converter={StaticResource BoolToVis}}" />
+                     Text="{Binding Setup.ScenarioErrorKey, Converter={StaticResource KeyToText}}"
+                     Visibility="{Binding Setup.HasScenarioError, Converter={StaticResource BoolToVis}}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
-                     Visibility="{Binding ScenarioPicker.ShowsParametricNote, Converter={StaticResource BoolToVis}}">
-            <Run Text="{Binding ScenarioPicker.NeedingParameters, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource setup.scenario_parametric}" />
+                     Visibility="{Binding Setup.ScenarioPicker.ShowsParametricNote, Converter={StaticResource BoolToVis}}">
+            <Run Text="{Binding Setup.ScenarioPicker.NeedingParameters, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource setup.scenario_parametric}" />
           </TextBlock>
           <!-- How many preset files the engine left out (R4/18, D2) - the same part as under the calculator's list. -->
-          <controls:CatalogueLeftOutNote DataContext="{Binding ScenarioPicker.Status}" Margin="{StaticResource StackGapSm}" />
+          <controls:CatalogueLeftOutNote DataContext="{Binding Setup.ScenarioPicker.Status}" Margin="{StaticResource StackGapSm}" />
         </StackPanel>
       </Expander>
 
@@ -432,7 +432,7 @@
             <HeaderedContentControl.Header>
               <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_mode}" />
             </HeaderedContentControl.Header>
-            <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}"
+            <ComboBox ItemsSource="{Binding Setup.Modes}" SelectedItem="{Binding Setup.SelectedMode}"
                       Style="{StaticResource LabelKeyCombo}"
                       IsEnabled="{Binding CanEditTime}" ToolTip="{DynamicResource tip.mode}"
                       AutomationProperties.Name="{DynamicResource setup.label_mode}"
@@ -443,10 +443,10 @@
                "Scale QPC too" and "Run even if it does not work" - two of our vocabulary and an acronym,
                and one that never says what "it" is. The tooltips beside them were already right, which is
                the point: the explanation existed and only the label had to catch up. -->
-          <CheckBox Content="{DynamicResource setup.opt_duration}" IsChecked="{Binding ScaleDuration}"
+          <CheckBox Content="{DynamicResource setup.opt_duration}" IsChecked="{Binding Setup.ScaleDuration}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.scale_duration}"
                     Margin="{StaticResource StackGapSm}" />
-          <CheckBox Content="{DynamicResource setup.opt_qpc}" IsChecked="{Binding ScaleQpc}"
+          <CheckBox Content="{DynamicResource setup.opt_qpc}" IsChecked="{Binding Setup.ScaleQpc}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.scale_qpc}"
                     Margin="{StaticResource StackGapSm}" />
           <!-- 🔴 The cost, where the decision is made rather than a hover away from it. Both of these
@@ -455,7 +455,7 @@
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
                      Text="{DynamicResource setup.opt_qpc_note}" />
 
-          <CheckBox Content="{DynamicResource setup.opt_force}" IsChecked="{Binding ForceStart}"
+          <CheckBox Content="{DynamicResource setup.opt_force}" IsChecked="{Binding Setup.ForceStart}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.force}"
                     Margin="{StaticResource StackGapSm}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
@@ -464,7 +464,7 @@
           <!-- The one option that is ON by default: reaching the web pages inside the application is the
                coverage promise (docs/09), and what turning it off buys is that no debugging port opens in
                the application for the session. That cost stands under the box like the two above. -->
-          <CheckBox Content="{DynamicResource setup.opt_embedded}" IsChecked="{Binding ReachEmbedded}"
+          <CheckBox Content="{DynamicResource setup.opt_embedded}" IsChecked="{Binding Setup.ReachEmbedded}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.embedded}"
                     Margin="{StaticResource StackGapSm}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
@@ -475,22 +475,22 @@
                unless this window is elevated too: the box says what it needs, in the place the cost would
                stand, instead of vanishing and leaving no way to learn it exists. It rides on the box above,
                so it greys out with it. -->
-          <CheckBox Content="{DynamicResource setup.opt_elevated_embedded}" IsChecked="{Binding ReachElevatedEmbedded}"
-                    IsEnabled="{Binding ElevatedEmbeddedEnabled}" ToolTip="{DynamicResource tip.elevated_embedded}"
+          <CheckBox Content="{DynamicResource setup.opt_elevated_embedded}" IsChecked="{Binding Setup.ReachElevatedEmbedded}"
+                    IsEnabled="{Binding Setup.ElevatedEmbeddedEnabled}" ToolTip="{DynamicResource tip.elevated_embedded}"
                     Margin="{StaticResource StackGapSm}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
                      Text="{DynamicResource setup.opt_elevated_embedded_note}"
-                     Visibility="{Binding CanReachElevatedEmbedded, Converter={StaticResource BoolToVis}}" />
+                     Visibility="{Binding Setup.CanReachElevatedEmbedded, Converter={StaticResource BoolToVis}}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
                      Text="{DynamicResource setup.opt_elevated_embedded_unavailable}"
-                     Visibility="{Binding ElevatedEmbeddedUnavailable, Converter={StaticResource BoolToVis}}" />
+                     Visibility="{Binding Setup.ElevatedEmbeddedUnavailable, Converter={StaticResource BoolToVis}}" />
 
           <!-- R4-N28: a web engine slows the timers of a minimized or hidden window to about once a second,
                which takes the speed-up away from them. OFF by default, because the application then also
                works at full pace while hidden, and that cost stands under the box like the ones above. It
                does not ride on the box that reaches the pages: it is for a Chromium or Electron application
                as much as for the web pages inside one. -->
-          <CheckBox Content="{DynamicResource setup.opt_keep_timers}" IsChecked="{Binding KeepBackgroundTimers}"
+          <CheckBox Content="{DynamicResource setup.opt_keep_timers}" IsChecked="{Binding Setup.KeepBackgroundTimers}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.keep_timers}"
                     Margin="{StaticResource StackGapSm}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
@@ -500,7 +500,7 @@
                cannot enter. OFF by default, because the application then runs without that sandbox until it
                closes, and that cost stands under the box like the ones above. Not tied to the target: a Gecko
                application started through a launcher elsewhere is not recognised beforehand. -->
-          <CheckBox Content="{DynamicResource setup.opt_gecko_sandbox}" IsChecked="{Binding GeckoSandboxOff}"
+          <CheckBox Content="{DynamicResource setup.opt_gecko_sandbox}" IsChecked="{Binding Setup.GeckoSandboxOff}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.gecko_sandbox}"
                     Margin="{StaticResource StackGapSm}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
@@ -529,7 +529,7 @@
               <HeaderedContentControl.Header>
                 <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_args}" />
               </HeaderedContentControl.Header>
-              <TextBox Text="{Binding TargetArgs, UpdateSourceTrigger=PropertyChanged}"
+              <TextBox Text="{Binding Setup.TargetArgs, UpdateSourceTrigger=PropertyChanged}"
                        ToolTip="{DynamicResource tip.target_args}"
                        AutomationProperties.Name="{DynamicResource setup.label_args}"
                        HorizontalAlignment="Left" Width="{StaticResource LaunchFieldWidth}" />
@@ -540,7 +540,7 @@
                 <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_cwd}" />
               </HeaderedContentControl.Header>
               <StackPanel Orientation="Horizontal">
-                <TextBox Text="{Binding WorkingFolder, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Text="{Binding Setup.WorkingFolder, UpdateSourceTrigger=PropertyChanged}"
                          ToolTip="{DynamicResource tip.working_folder}"
                          AutomationProperties.Name="{DynamicResource setup.label_cwd}"
                          Width="{StaticResource LaunchFieldWidth}" />
@@ -576,7 +576,7 @@
   -->
   <Border Grid.Row="1" Style="{StaticResource PartFooter}">
     <StackPanel>
-      <WrapPanel Visibility="{Binding HasContract, Converter={StaticResource BoolToVis}}">
+      <WrapPanel Visibility="{Binding Setup.HasContract, Converter={StaticResource BoolToVis}}">
         <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                    VerticalAlignment="Center"
                    Text="{DynamicResource moment.preview_label}" />
@@ -585,7 +585,7 @@
              dominated, so the one sentence the whole screen exists to produce read as evenly grey as the
              help text above it. One peak per screen, and this is it. -->
         <TextBlock Style="{StaticResource PartHeading}" Margin="{StaticResource SpaceXs}"
-                   Text="{Binding MomentPreview}" />
+                   Text="{Binding Setup.MomentPreview}" />
         <!-- 🔴 The rate, and deliberately NOT the option chips beside it in the speed header. This
              sentence is about the CLOCK the application will read: the instant and the rate are what it
              sees, while scaling durations or QPC is how the rate is delivered to it. Printing all three
@@ -594,7 +594,7 @@
                    VerticalAlignment="Center"
                    Text="{DynamicResource setup.contract_speed}" />
         <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
-                   Text="{Binding SelectedMode.LabelKey, Converter={StaticResource KeyToText}}" />
+                   Text="{Binding Setup.SelectedMode.LabelKey, Converter={StaticResource KeyToText}}" />
       </WrapPanel>
 
       <!-- What "Set up again" could NOT fill in: a zone or a speed this version no longer offers, so the
@@ -602,8 +602,8 @@
            Set up again now leaves that screen for this one - the sentence has to follow the form it is
            about (rule 6). -->
       <TextBlock x:Name="HistoryLoadNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
-                 Text="{Binding HistoryNoteKey, Converter={StaticResource KeyToText}}"
-                 Visibility="{Binding HasHistoryNote, Converter={StaticResource BoolToVis}}" />
+                 Text="{Binding History.NoteKey, Converter={StaticResource KeyToText}}"
+                 Visibility="{Binding History.HasNote, Converter={StaticResource BoolToVis}}" />
 
       <!-- 🔴 EVERY REFUSAL, not just the first one. This was bound to "no application chosen", so with an
            application picked and an unreadable date the footer printed nothing: the contract line above is
@@ -628,8 +628,8 @@
                 HorizontalAlignment="Left" />
         <TextBlock Grid.Column="1" x:Name="StartRefusal" Style="{StaticResource PartErrorNote}"
                    Margin="{StaticResource FooterReasonGap}" VerticalAlignment="Center"
-                   Text="{Binding StartRefusalKey, Converter={StaticResource KeyToText}}"
-                   Visibility="{Binding HasStartRefusal, Converter={StaticResource BoolToVis}}" />
+                   Text="{Binding Setup.StartRefusalKey, Converter={StaticResource KeyToText}}"
+                   Visibility="{Binding Setup.HasStartRefusal, Converter={StaticResource BoolToVis}}" />
       </Grid>
     </StackPanel>
   </Border>

@@ -26,26 +26,26 @@ internal enum TargetTaken
 /// the shell opens. Two offers in that time are answered in the order they were MADE, not in the order their
 /// looks return, the rule R4/17 gave every answer that arrives late.
 ///
-/// Out of <see cref="SessionViewModel"/>, which stands on its coupling ceiling: it hands the model strings,
-/// never a shortcut.
+/// Beside <see cref="SetupViewModel"/> rather than in it: the form is handed strings and never learns what a
+/// shortcut is.
 /// </remarks>
 internal sealed class TargetIntake
 {
-    private readonly SessionViewModel _session;
+    private readonly SetupViewModel _setup;
     private readonly Func<string, ShortcutTarget?> _readShortcut;
 
     /// <summary>Counts offers, so only the newest one decides the target.</summary>
     private int _offers;
 
-    public TargetIntake(SessionViewModel session)
-        : this(session, ShellShortcut.Read)
+    public TargetIntake(SetupViewModel setup)
+        : this(setup, ShellShortcut.Read)
     {
     }
 
     /// <summary>For a test, which decides what a shortcut says without making one.</summary>
-    internal TargetIntake(SessionViewModel session, Func<string, ShortcutTarget?> readShortcut)
+    internal TargetIntake(SetupViewModel setup, Func<string, ShortcutTarget?> readShortcut)
     {
-        _session = session;
+        _setup = setup;
         _readShortcut = readShortcut;
     }
 
@@ -80,15 +80,15 @@ internal sealed class TargetIntake
         }
 
         // A session started while the look ran keeps the target it started with - the target is start-only.
-        if (_session.IsIdle)
+        if (_setup.IsIdle)
         {
             if (offer.Shortcut is { } link)
             {
-                _session.SetTargetFromShortcut(link.Program, link.Arguments, link.WorkingFolder);
+                _setup.SetTargetFromShortcut(link.Program, link.Arguments, link.WorkingFolder);
             }
             else
             {
-                _session.SetTarget(offer.Program);
+                _setup.SetTarget(offer.Program);
             }
         }
 

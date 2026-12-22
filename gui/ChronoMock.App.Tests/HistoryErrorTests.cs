@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
 using System.Windows;
 using System.Windows.Automation;
@@ -25,17 +24,17 @@ public sealed class HistoryErrorTests
     {
         var vm = new SessionViewModel(new RefusingHistoryStore());
         var told = new List<bool>();
-        ((INotifyPropertyChanged)vm).PropertyChanged += (_, e) =>
+        vm.History.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SessionViewModel.ShowsHistorySection))
+            if (e.PropertyName == nameof(HistoryViewModel.ShowsSection))
             {
-                told.Add(vm.ShowsHistorySection);
+                told.Add(vm.History.ShowsSection);
             }
         };
 
-        await vm.ClearHistoryAsync();
+        await vm.History.ClearAsync();
 
-        Assert.Equal((false, Refusal, true), (vm.HasHistory, vm.HistoryError, vm.ShowsHistorySection));
+        Assert.Equal((false, Refusal, true), (vm.History.HasRecords, vm.History.Error, vm.History.ShowsSection));
         Assert.True(told.Count > 0 && told[^1], $"the section was last told it shows: {string.Join(", ", told)}");
     }
 
@@ -55,7 +54,7 @@ public sealed class HistoryErrorTests
                 var line = LayoutProbe.FindNamed(view, "HistoryError")!;
                 Assert.False(section.IsExpanded);
 
-                await vm.ClearHistoryAsync();
+                await vm.History.ClearAsync();
                 OffScreenWindow.Settle();
 
                 Assert.True(section.IsVisible && section.IsExpanded && line.IsVisible);

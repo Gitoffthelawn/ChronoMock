@@ -12,10 +12,9 @@ namespace ChronoMock.App;
 /// <see cref="SessionResult"/> and the <see cref="SessionSetup"/> it was started with, so each one is tested
 /// without a view model, a window or a core process.
 /// <para>
-/// They lived in <see cref="SessionViewModel"/>, which reached three thousand lines and stood on its
-/// coupling ceiling with them - a string builder, a culture, a file path and the wire records of engines
-/// and processes are what composing a report needs, and none of them is what projecting a session onto a
-/// panel needs.
+/// Apart from <see cref="SessionViewModel"/> because a string builder, a culture, a file path and the wire
+/// records of engines and processes are what composing a report needs, and none of them is what projecting a
+/// session onto a panel needs.
 /// </para>
 /// </summary>
 internal static class SessionReport
@@ -125,7 +124,7 @@ internal static class SessionReport
         }
 
         // What the session went on for after the application closed, under the line that says it closed -
-        // where the CLI report puts it, for the reason SessionViewModel.FollowedRows gives.
+        // where the CLI report puts it, for the reason ResultViewModel.FollowedRows gives.
         AppendList(sb, translate, "report.followed", r.FollowedRows, translateItems: false);
         // The copies the application most likely passed its work to, where the CLI report puts them (ADR-4).
         AppendList(sb, translate, "report.copies_outside", r.CopiesOutsideRows, translateItems: false);

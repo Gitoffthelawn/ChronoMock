@@ -26,8 +26,7 @@ namespace ChronoMock.App.Tests;
 /// is the point of this paragraph. Widening is safe, which is what lets one view serve every size (a fresh
 /// window per size cost 55 s for the two sweeps, measured).
 ///
-/// The empty states stay in <see cref="LayoutGuardTests"/>: this class adds the filled ones, and a new class
-/// rather than new tests there, because that class stands on its coupling ceiling.
+/// The empty states stay in <see cref="LayoutGuardTests"/>: this class adds the filled ones.
 /// </remarks>
 public sealed class FilledScreenSweepTests
 {
@@ -233,9 +232,9 @@ public sealed class FilledScreenSweepTests
                     LocalizationService.Apply(Application.Current, culture);
                     var session = PhaseStates.SetupStartup();
                     var setup = new SetupPhaseView { DataContext = session };
-                    foreach (var zone in session.Zones.ToList())
+                    foreach (var zone in session.Setup.Zones.ToList())
                     {
-                        session.SelectedZone = zone;
+                        session.Setup.SelectedZone = zone;
                         LayoutProbe.Settle(setup, LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
                         found.AddRange(Cut(setup).Select(c => $"{culture} setup, {zone.Label}: {c}"));
                         measured++;

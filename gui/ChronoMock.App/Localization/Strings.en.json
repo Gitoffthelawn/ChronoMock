@@ -442,7 +442,7 @@
   "audit.engines_note": "Pages put on the session clock through them are the page rows in the table. The port is where your own DevTools would attach to those pages.",
   "audit.engines_note_none": "The session attached to them, but none of their pages was put on the session clock this way. The port is where your own DevTools would attach to those pages.",
   // The read count on a covered or observed channel, in prose so it does not read like the speed multiplier
-  // the raw count sat beside - built in code (SessionViewModel.FormatChannel), P6.
+  // the raw count sat beside - built in code (SessionReport), P6.
   "coverage.reads": "{0} - read {1} times",
   "coverage.reads_one": "{0} - read once",
   "coverage.reads_at_least": "{0} - read at least {1} times",

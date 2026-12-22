@@ -45,7 +45,7 @@ public class SessionRunTests
     private static SessionViewModel ViewModel(ISessionHistoryStore store, FakeCoreConnection core)
     {
         var vm = new SessionViewModel(store, connect: core.Connector);
-        vm.SetTarget(Target);
+        vm.Setup.SetTarget(Target);
         return vm;
     }
 
@@ -104,8 +104,8 @@ public class SessionRunTests
                 ? [atSixty, Works, new EndedEvent { V = ProtocolJson.ProtocolVersion, Clean = true }]
                 : []);
         var vm = ViewModel(new InMemorySessionHistoryStore(), core);
-        var flow = vm.Modes.Single(m => m.Mode == "flow");
-        vm.SelectedMode = flow;
+        var flow = vm.Setup.Modes.Single(m => m.Mode == "flow");
+        vm.Setup.SelectedMode = flow;
 
         var run = vm.StartAsync();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -116,11 +116,11 @@ public class SessionRunTests
 
         core.End();
         await run.WaitAsync(Limit, TestContext.Current.CancellationToken);
-        Assert.Equal(60, vm.SelectedMode.Multiplier); // the live speed moved the list - not vacuous
+        Assert.Equal(60, vm.Setup.SelectedMode.Multiplier); // the live speed moved the list - not vacuous
 
         vm.BeginNewSession();
 
-        Assert.Same(flow, vm.SelectedMode);
+        Assert.Same(flow, vm.Setup.SelectedMode);
         Assert.DoesNotContain(core.Sent, c => c is SetMultiplierCommand); // the restore sends nothing
     }
 
@@ -183,11 +183,11 @@ public class SessionRunTests
         core.End();
         await run.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
-        Assert.Equal((movedTo, true), (vm.HistorySetAside, vm.HasHistorySetAside));
+        Assert.Equal((movedTo, true), (vm.History.SetAside, vm.History.HasSetAside));
 
         vm.BeginNewSession();
 
-        Assert.Equal((string.Empty, false), (vm.HistorySetAside, vm.HasHistorySetAside));
+        Assert.Equal((string.Empty, false), (vm.History.SetAside, vm.History.HasSetAside));
     }
 
     /// <summary>
@@ -202,9 +202,9 @@ public class SessionRunTests
         const string movedTo = @"C:\Users\tester\AppData\Local\ChronoMock\history\sessions.json.unreadable-20261020-190000";
         var vm = new SessionViewModel(new SetAsideHistoryStore(movedTo));
 
-        await vm.ClearHistoryAsync();
+        await vm.History.ClearAsync();
 
-        Assert.Equal((movedTo, false, true), (vm.HistorySetAside, vm.HasHistory, vm.ShowsHistorySection));
+        Assert.Equal((movedTo, false, true), (vm.History.SetAside, vm.History.HasRecords, vm.History.ShowsSection));
     }
 
     [Fact]
@@ -222,11 +222,11 @@ public class SessionRunTests
         Assert.Empty(core.Sent); // nothing was launched
         Assert.Empty(store.Load()); // nothing ran, so nothing is recorded
         Assert.True(core.LetGo);
-        Assert.Contains("chrono: the hook library is not next to the core", vm.DiagnosticsText, StringComparison.Ordinal);
+        Assert.Contains("chrono: the hook library is not next to the core", vm.Result.DiagnosticsText, StringComparison.Ordinal);
         // The core ran and never said ready, and the block says which core that was (R5/6b, D2).
         Assert.Contains(
             "  core:      no handshake, " + AppPaths.SubstitutionCores.CoreForTarget(Target) + "\n",
-            vm.DiagnosticsText,
+            vm.Result.DiagnosticsText,
             StringComparison.Ordinal);
     }
 
@@ -244,12 +244,12 @@ public class SessionRunTests
         var vm = new SessionViewModel(
             new InMemorySessionHistoryStore(),
             connect: path => throw new FileNotFoundException("the core is not where the layout says", path));
-        vm.SetTarget(Target);
+        vm.Setup.SetTarget(Target);
 
         await vm.StartAsync().WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         Assert.Equal(SessionStatusKind.Error, vm.StatusKind);
-        var block = vm.DiagnosticsText;
+        var block = vm.Result.DiagnosticsText;
         Assert.Contains("  core:      did not start, " + corePath + "\n", block, StringComparison.Ordinal);
         Assert.Contains(
             "  error:     System.IO.FileNotFoundException: the core is not where the layout says",
@@ -318,9 +318,9 @@ public class SessionRunTests
 
         Assert.Contains(
             $"  core:      {ready.CoreVersion}, {ready.Bitness}, {AppPaths.SubstitutionCores.CoreForTarget(Target)}\n",
-            vm.DiagnosticsText,
+            vm.Result.DiagnosticsText,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("  error:", vm.DiagnosticsText, StringComparison.Ordinal);
+        Assert.DoesNotContain("  error:", vm.Result.DiagnosticsText, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -344,7 +344,7 @@ public class SessionRunTests
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
-        Assert.True(vm.IsRunning, $"the session never ran ({vm.StatusKey}: {vm.LastError})");
+        Assert.True(vm.IsRunning, $"the session never ran ({vm.StatusKey}: {vm.Result.LastError})");
         core.GoAway();
         var pressed = Record.Exception(() => vm.SendMultiplier(60));
         core.End();
@@ -374,7 +374,7 @@ public class SessionRunTests
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
-        Assert.True(vm.IsRunning, $"the session never ran ({vm.StatusKey}: {vm.LastError})");
+        Assert.True(vm.IsRunning, $"the session never ran ({vm.StatusKey}: {vm.Result.LastError})");
         var finished = await vm.FinishForCloseAsync(Limit);
         await run.WaitAsync(Limit, TestContext.Current.CancellationToken);
 

@@ -4,8 +4,7 @@ namespace ChronoMock.App.Tests;
 
 /// <summary>
 /// What the setup form asks of the core: the moment, the zone, the rate and the scaling options mapped to
-/// the wire time. Moved here from SessionViewModelTests when the start setup became its own record (R5-D62)
-/// - the session plan is built from that record, so the record is what these hold.
+/// the wire time. The session plan is built from the record the form gives, so the record is what these hold.
 /// </summary>
 public class SessionSetupTests
 {
@@ -13,12 +12,12 @@ public class SessionSetupTests
     public void The_form_maps_the_inputs_to_the_wire()
     {
         var vm = new SessionViewModel();
-        vm.Moment.DateText = "2040-06-15";
-        vm.Moment.TimeText = "08:30";
-        vm.SelectedZone = vm.Zones.First(z => z.BiasMinutes == 300); // UTC-05:00
-        vm.SelectedMode = vm.Modes.First(m => m.Mode == "frozen");
+        vm.Setup.Moment.DateText = "2040-06-15";
+        vm.Setup.Moment.TimeText = "08:30";
+        vm.Setup.SelectedZone = vm.Setup.Zones.First(z => z.BiasMinutes == 300); // UTC-05:00
+        vm.Setup.SelectedMode = vm.Setup.Modes.First(m => m.Mode == "frozen");
 
-        var time = vm.LiveSetup.Time();
+        var time = vm.Setup.Current.Time();
 
         Assert.Equal("absolute", time.Moment.Kind);
         Assert.Equal("2040-06-15T08:30:00", time.Moment.Local); // canonicalised to the 'T' form
@@ -34,11 +33,11 @@ public class SessionSetupTests
     {
         // The toggle (chrono-mock 11.1 pt 4) flows to the wire so a duration-based target - a countdown,
         // an animation - can be sped up with the multiplier, not just the wall clock.
-        var vm = new SessionViewModel { ScaleDuration = true };
-        Assert.True(vm.LiveSetup.Time().ScaleDuration);
+        var vm = new SessionViewModel { Setup = { ScaleDuration = true } };
+        Assert.True(vm.Setup.Current.Time().ScaleDuration);
 
-        vm.ScaleDuration = false;
-        Assert.False(vm.LiveSetup.Time().ScaleDuration);
+        vm.Setup.ScaleDuration = false;
+        Assert.False(vm.Setup.Current.Time().ScaleDuration);
     }
 
     [Fact]
@@ -46,11 +45,11 @@ public class SessionSetupTests
     {
         // The QPC toggle (A3, ADR-2 reversal) flows to the wire so a QPC-based timer (Python monotonic,
         // .NET Stopwatch, Java nanoTime) accelerates with the multiplier too. Separate from scale_duration.
-        var vm = new SessionViewModel { ScaleQpc = true };
-        Assert.True(vm.LiveSetup.Time().ScaleQpc);
-        Assert.False(vm.LiveSetup.Time().ScaleDuration); // independent of scale_duration
+        var vm = new SessionViewModel { Setup = { ScaleQpc = true } };
+        Assert.True(vm.Setup.Current.Time().ScaleQpc);
+        Assert.False(vm.Setup.Current.Time().ScaleDuration); // independent of scale_duration
 
-        vm.ScaleQpc = false;
-        Assert.False(vm.LiveSetup.Time().ScaleQpc);
+        vm.Setup.ScaleQpc = false;
+        Assert.False(vm.Setup.Current.Time().ScaleQpc);
     }
 }

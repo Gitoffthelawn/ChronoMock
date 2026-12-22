@@ -30,7 +30,7 @@ public class SessionCloseTests
     {
         // A Start waiting for its date when the window closes resumes afterwards, and must not go on.
         var vm = new SessionViewModel();
-        vm.SetTarget(Path.Combine(Path.GetTempPath(), $"chrono-missing-{Guid.NewGuid():N}.exe"));
+        vm.Setup.SetTarget(Path.Combine(Path.GetTempPath(), $"chrono-missing-{Guid.NewGuid():N}.exe"));
 
         await vm.FinishForCloseAsync(Limit);
         await vm.StartAsync();
@@ -56,7 +56,7 @@ public class SessionCloseTests
             "the core for the sample target is not built - build the release cores first");
         var store = new InMemorySessionHistoryStore();
         var vm = new SessionViewModel(store);
-        vm.SetTarget(target);
+        vm.Setup.SetTarget(target);
 
         var start = vm.StartAsync();
         var finished = await vm.FinishForCloseAsync(Limit);
@@ -83,7 +83,7 @@ public class SessionCloseTests
         var (finished, idle, recordedAtClose, ranFor) = await WpfTestHost.RunAsync(async () =>
         {
             var vm = new SessionViewModel(store);
-            vm.SetTarget(target);
+            vm.Setup.SetTarget(target);
             var start = vm.StartAsync();
             var clock = Stopwatch.StartNew();
             while (!vm.IsRunning && clock.Elapsed < TimeSpan.FromSeconds(20))
@@ -91,7 +91,7 @@ public class SessionCloseTests
                 await Task.Delay(50, TestContext.Current.CancellationToken);
             }
 
-            Assert.True(vm.IsRunning, $"the session never ran ({vm.StatusKey}: {vm.LastError})");
+            Assert.True(vm.IsRunning, $"the session never ran ({vm.StatusKey}: {vm.Result.LastError})");
             clock.Restart();
             var done = await vm.FinishForCloseAsync(Limit);
             // Read BEFORE the start is awaited - the window closes when the finish returns, not later.
