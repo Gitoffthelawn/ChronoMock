@@ -20,8 +20,13 @@
 //! checkout, so it cannot be checked here, and a test that silently skipped would be worse than one
 //! that does not claim the ground at all.
 
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use repo_root::repo_root;
 
 /// Crates in the lockfile that are NOT in the shipped binaries, each with the reason.
 ///
@@ -261,10 +266,6 @@ fn the_copyright_is_said_alike_wherever_it_is_written() {
         cli.contains("res.set(\"LegalCopyright\", &copyright);"),
         "build.rs no longer sets the version resource's LegalCopyright from the copyright line"
     );
-}
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
 
 fn register() -> serde_json::Value {

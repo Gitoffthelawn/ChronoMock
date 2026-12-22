@@ -9,26 +9,14 @@
 //! engine is named on the command line, because a machine can lack the program association of the `.js`
 //! extension while the engine is there (measured on the development machine 2026-11-11).
 
+#[path = "support/real_session.rs"]
+mod real_session;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the tests of
-/// one file run on parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
+use real_session::one_real_session_at_a_time;
 
 /// The script host from the system folder, by full path, because the target is never searched for on PATH.
 fn script_host() -> String {
@@ -102,13 +90,6 @@ impl Drop for OutsideCopy {
 /// One session over the script host running `args`, with the protocol on stdout: its exit code, stdout
 /// and stderr. `extra` goes on the command line after the target's arguments.
 fn session(args: &str, extra: &[&str]) -> (Option<i32>, String, String) {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args(["run", &script_host(), "--at", "2091-06-15T12:00:00", "--zone", "+00:00", "--json", "--args", args])
         .args(extra)

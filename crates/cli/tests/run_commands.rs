@@ -10,15 +10,16 @@
 //! the clock, until the file the variable names exists, so the session stays open while the commands go
 //! in, and the application is still running when the session ends.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{mpsc, Mutex, MutexGuard};
+use std::sync::{mpsc, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Held by every session here. The core allows one session at a time, and the tests of one file run on
-/// parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
+use real_session::one_real_session_at_a_time;
 
 /// The file whose existence lets the probe go. Unset, the probe returns at once.
 const PROBE_STOP: &str = "CHRONO_RUN_COMMANDS_PROBE_STOP";
@@ -54,14 +55,6 @@ fn probe_waits_until_the_test_lets_it_go() {
     let _ = std::fs::remove_file(&stop);
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// A session of `chrono run` on the probe, steered from standard input, with its lines arriving on a
 /// channel and the file that lets the probe go.
 struct Steered {
@@ -74,14 +67,7 @@ struct Steered {
 
 impl Steered {
     fn start(name: &str, input: Stdio) -> Steered {
-        let one_at_a_time = REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let library = injected_library();
-        assert!(
-            library.is_file(),
-            "this test drives a real session and needs {}, which `cargo test` does not build. \
-             Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-            library.display()
-        );
+        let one_at_a_time = one_real_session_at_a_time();
         let me = std::env::current_exe().expect("the test binary knows its own path");
         let stop = std::env::temp_dir().join(format!("chrono-run-commands-{name}-{}", std::process::id()));
         let _ = std::fs::remove_file(&stop);

@@ -5,39 +5,28 @@
 //! stays where it was, so a pipeline that keeps that file as the proof of the run would have kept the
 //! proof of an earlier one under exit code 0.
 
+#[path = "support/command_interpreter.rs"]
+mod command_interpreter;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// The command interpreter, by full path (see `dry_run.rs` for why a bare name will not do).
-fn command_interpreter() -> String {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\System32\cmd.exe")
-}
-
-/// The library the core injects, beside the binary under test. `cargo test` does not build it.
-fn injected_library_is_built() {
-    let library = PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll");
-    assert!(
-        library.is_file(),
-        "this test starts the core and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI does that before the tests.",
-        library.display()
-    );
-}
+use command_interpreter::command_interpreter;
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// The old evidence file is held with no sharing, the way an editor can hold it: the session runs,
 /// the rename over the old file fails, the old file stays as it was, the new evidence stays in the
 /// scratch file the run names, and the exit code says the evidence is not where it was asked for.
 #[test]
 fn a_session_whose_evidence_cannot_replace_the_old_file_ends_with_exit_code_8() {
-    injected_library_is_built();
-    let dir = std::env::temp_dir().join(format!("chrono-evidence-held-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("evidence-held");
     let evidence = dir.join("evidence.txt");
     std::fs::write(&evidence, "an earlier run").expect("the old evidence");
     let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&evidence).expect("held");

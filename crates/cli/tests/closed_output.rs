@@ -11,17 +11,18 @@
 //! gives with somebody reading, because a closed output changes what reaches the caller, not what
 //! the tool found.
 
-use std::path::PathBuf;
+#[path = "support/command_interpreter.rs"]
+mod command_interpreter;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::process::{Command, Output, Stdio};
-use std::sync::{Mutex, MutexGuard};
 
-/// Held by every test here that starts the core. The core allows one session at a time, and tests
-/// of one file run on parallel threads (the same lock as in `dry_run.rs`, for the same reason).
-static CORE: Mutex<()> = Mutex::new(());
-
-fn one_core_at_a_time() -> MutexGuard<'static, ()> {
-    CORE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+use command_interpreter::command_interpreter;
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// A pipe nobody reads: the write end goes to the child, the read end is dropped before it starts.
 fn closed_pipe() -> std::io::PipeWriter {
@@ -46,26 +47,6 @@ fn run_with(closed: Closed, args: &[&str]) -> Output {
         Closed::Stderr => command.stdout(Stdio::piped()).stderr(closed_pipe()),
     };
     command.output().expect("the tool must run")
-}
-
-/// The command interpreter, by full path (see `dry_run.rs` for why a bare name will not do).
-fn command_interpreter() -> String {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\System32\cmd.exe")
-}
-
-/// The library the core injects, beside the binary under test. `cargo test` does not build it.
-fn injected_library_is_built() {
-    let library = PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll");
-    assert!(
-        library.is_file(),
-        "this test starts the core and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI does that before the tests.",
-        library.display()
-    );
 }
 
 fn describe(out: &Output) -> String {
@@ -127,8 +108,7 @@ fn a_closed_standard_error_leaves_a_refusal_its_exit_code() {
 /// detail - not the driver's 3 for a core that died, and not a panic in the driver itself.
 #[test]
 fn the_core_keeps_its_exit_code_when_its_standard_error_is_closed() {
-    injected_library_is_built();
-    let _core = one_core_at_a_time();
+    let _core = one_real_session_at_a_time();
     let missing = std::env::temp_dir().join("chrono-closed-output-no-such-dir").join("missing.exe");
     let missing = missing.display().to_string();
     let out = run_with(Closed::Stderr, &["run", &missing, "--at", "2030-01-01T00:00:00", "--zone", "+00:00"]);
@@ -140,11 +120,8 @@ fn the_core_keeps_its_exit_code_when_its_standard_error_is_closed() {
 /// the proof it got that far, since nothing it printed can be read.
 #[test]
 fn a_session_runs_to_its_end_when_nobody_reads_its_output() {
-    injected_library_is_built();
-    let _core = one_core_at_a_time();
-    let dir = std::env::temp_dir().join(format!("chrono-closed-output-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let _core = one_real_session_at_a_time();
+    let dir = scratch("closed-output");
     let evidence = dir.join("evidence.txt");
 
     let out = run_with(

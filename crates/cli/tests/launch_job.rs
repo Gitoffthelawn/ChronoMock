@@ -12,10 +12,21 @@
 //! thread still sleeps - inside the core's `prepare`. With the probe variable set, the callback writes its
 //! pid and ends the core that started it. The target must then be gone within a few seconds.
 
+#[path = "support/parent_process.rs"]
+mod parent_process;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+use parent_process::parent_pid;
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// Where the callback writes its pid and the core's. Unset, the callback does nothing.
 const PROBE_OUT: &str = "CHRONO_LAUNCH_JOB_PROBE_OUT";
@@ -35,34 +46,9 @@ const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const WAIT_OBJECT_0: u32 = 0;
 
-/// `PROCESS_BASIC_INFORMATION`, pointer-wide fields as in `core_lost.rs`.
-#[repr(C)]
-#[derive(Default)]
-struct BasicInformation {
-    exit_status: isize,
-    peb: usize,
-    affinity: usize,
-    base_priority: isize,
-    pid: usize,
-    parent_pid: usize,
-}
-
-#[cfg_attr(target_arch = "x86", link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated"))]
-#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
-unsafe extern "system" {
-    fn NtQueryInformationProcess(
-        process: *mut c_void,
-        class: u32,
-        information: *mut c_void,
-        length: u32,
-        returned: *mut u32,
-    ) -> i32;
-}
-
 #[cfg_attr(target_arch = "x86", link(name = "kernel32", kind = "raw-dylib", import_name_type = "undecorated"))]
 #[cfg_attr(not(target_arch = "x86"), link(name = "kernel32", kind = "raw-dylib"))]
 unsafe extern "system" {
-    fn GetCurrentProcess() -> *mut c_void;
     fn GetCurrentProcessId() -> u32;
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
     fn TerminateProcess(process: *mut c_void, code: u32) -> i32;
@@ -101,25 +87,6 @@ unsafe extern "system" fn on_process_start(_module: *mut c_void, reason: u32, _r
             }
         }
     }
-}
-
-/// The pid of the process that started this one, when Windows says it.
-fn parent_pid() -> Option<u32> {
-    let mut info = BasicInformation::default();
-    // SAFETY: class 0 is ProcessBasicInformation, and the buffer is that structure at its own size.
-    let status = unsafe {
-        NtQueryInformationProcess(
-            GetCurrentProcess(),
-            0,
-            (&raw mut info).cast(),
-            size_of::<BasicInformation>() as u32,
-            std::ptr::null_mut(),
-        )
-    };
-    if status != 0 {
-        return None;
-    }
-    u32::try_from(info.parent_pid).ok()
 }
 
 /// The full path of the executable behind a process handle.
@@ -165,26 +132,10 @@ fn outlives(pid: u32, image: &Path, ms: u32) -> bool {
     }
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 #[test]
 fn a_target_the_core_was_still_starting_ends_with_the_core() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-    let dir = std::env::temp_dir().join(format!("chrono-launch-job-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("launch-job");
     let file = dir.join("probe.txt");
     let stdout_path = dir.join("stdout.txt");
     let stderr_path = dir.join("stderr.txt");

@@ -6,8 +6,16 @@
 //! window keep nothing of its own in an installed folder. Every refusal of the script comes before WiX is
 //! looked for, so all of this runs on a machine without WiX.
 
-use std::path::{Path, PathBuf};
+#[path = "support/powershell.rs"]
+mod powershell;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
+use std::path::Path;
 use std::process::Command;
+
+use powershell::{active_powershell, powershell_literal, pwsh};
+use repo_root::repo_root;
 
 /// The product's identity in Windows Installer, for good. Every machine that has the program finds the
 /// version it has through it, so a new one would leave the old install beside the new one on every one of
@@ -18,61 +26,14 @@ const UPGRADE_CODE: &str = "5F0CEAC5-75A7-4EE1-8C4B-B20E1012999D";
 /// puts code of its own into the package.
 const WIX_NAMESPACE: &str = "http://wixtoolset.org/schemas/v4/wxs";
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
-
 fn read(relative: &str) -> String {
     let path = repo_root().join(relative);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{} must be readable: {e}", path.display()))
 }
 
-/// A PowerShell script without its comments, so a word in the explanation of a line never counts as the
-/// line. Drops `#` lines and `<# ... #>` blocks, which is every comment form the packaging scripts use.
-fn active_powershell(text: &str) -> String {
-    let mut out = Vec::new();
-    let mut in_block = false;
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        if in_block {
-            in_block = !trimmed.contains("#>");
-            continue;
-        }
-        if trimmed.starts_with("<#") {
-            in_block = !trimmed.contains("#>");
-            continue;
-        }
-        if !trimmed.starts_with('#') {
-            out.push(line);
-        }
-    }
-    out.join("\n")
-}
-
 /// A YAML or C# file without its whole-line comments, for the same reason.
 fn without_line_comments(text: &str, marker: &str) -> String {
     text.lines().filter(|l| !l.trim_start().starts_with(marker)).collect::<Vec<_>>().join("\n")
-}
-
-/// The value a PowerShell script assigns to a variable in one quoted literal, e.g. `$Name = 'value'`.
-fn powershell_literal(script: &str, variable: &str) -> String {
-    let prefix = format!("${variable} = '");
-    let line = active_powershell(script)
-        .lines()
-        .map(str::trim_start)
-        .find(|l| l.starts_with(&prefix))
-        .map(str::to_string)
-        .unwrap_or_else(|| panic!("the script assigns no literal to ${variable}"));
-    line[prefix.len()..].split('\'').next().expect("a closing quote").to_string()
-}
-
-/// pwsh, found on this process's PATH, so it can then be run with a PATH of its own.
-fn pwsh() -> PathBuf {
-    let path = std::env::var_os("PATH").expect("a PATH");
-    std::env::split_paths(&path)
-        .map(|dir| dir.join("pwsh.exe"))
-        .find(|candidate| candidate.is_file())
-        .expect("PowerShell 7 (pwsh) must be on PATH - the packaging scripts run on it (untouchable rule 19)")
 }
 
 struct Run {

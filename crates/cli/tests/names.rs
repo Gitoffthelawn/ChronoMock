@@ -37,25 +37,20 @@
 //! line changed by a single character, fires the scan again. The ceiling on how many there are only
 //! comes down.
 
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_path.rs"]
+mod repo_path;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+#[path = "support/tracked_files.rs"]
+mod tracked_files;
+
 use std::path::{Path, PathBuf};
 
-/// Committed trees: the list of `hygiene.rs`, which a test there holds to every directory at the
-/// root, and [`the_trees_are_the_hygiene_scans_trees`] holds this one to. A file outside them is not
-/// in anyone's checkout.
-const TRACKED_TREES: &[&str] = &["crates", "gui", "site", "packaging", "assets", ".github", "tests", "npm", "python", ".cargo"];
-
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".venv", ".vs", ".git"];
-
-/// Committed files in the root. The README is here because that is where the rule was broken most
-/// publicly.
-const ROOT_FILES: &[&str] = &[
-    "README.md",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
-    "CODE_OF_CONDUCT.md",
-    "THIRD-PARTY-NOTICES.md",
-];
+use repo_path::rel;
+use repo_root::repo_root;
+use tracked_files::tracked_files;
 
 /// Text the rule applies to: everything a reader of the repository can see, the sources of the
 /// packages included.
@@ -154,90 +149,16 @@ fn allowed_in(relative: &str) -> Vec<u64> {
         .collect()
 }
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
-
-fn rel(path: &Path) -> String {
-    path.strip_prefix(repo_root())
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// This file names the canary token in order to test with it, and carries the hint texts. Scanning it
 /// would find its own material - the one shape a guard must never mistake for a finding.
 fn is_this_file(path: &Path) -> bool {
     path.file_name().and_then(|n| n.to_str()) == Some("names.rs")
 }
 
-fn scanned_files() -> Vec<PathBuf> {
-    let root = repo_root();
-    let mut out = Vec::new();
-    for tree in TRACKED_TREES.iter().copied() {
-        // A listed tree that is not there is a list a move left behind, read as clean if skipped.
-        assert!(root.join(tree).is_dir(), "{tree} is a tracked tree and is not in the repository");
-        let mut stack = vec![root.join(tree)];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                    if !SKIP_DIRS.contains(&name.as_str()) {
-                        stack.push(path);
-                    }
-                } else if has_scanned_extension(&path) && !is_this_file(&path) {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    for name in ROOT_FILES.iter().copied() {
-        let path = root.join(name);
-        if path.is_file() {
-            out.push(path);
-        }
-    }
-    out.sort();
-    out
-}
-
-/// The trees of `hygiene.rs`, read out of its source: `const TRACKED_TREES: &[&str] = &[ ... ];`.
-fn hygiene_trees() -> Vec<String> {
-    let source = include_str!("hygiene.rs");
-    let start = source.find("const TRACKED_TREES: &[&str] = &[").expect("hygiene.rs declares TRACKED_TREES");
-    let list = &source[start..];
-    let list = &list[list.find('[').map_or(0, |at| at + 1)..];
-    let list = &list[list.find('[').map_or(0, |at| at + 1)..list.find("];").expect("the list ends")];
-    list.split('"').skip(1).step_by(2).map(str::to_string).collect()
-}
-
-/// This scan reads the trees the hygiene scans read, which a test there holds to every directory at
-/// the root - so a tree added there and not here is caught, and rule 26 cannot fall out of reach of
-/// a new tree as `npm/` and `.cargo/` once did.
-#[test]
-fn the_trees_are_the_hygiene_scans_trees() {
-    let mut ours: Vec<String> = TRACKED_TREES.iter().map(|t| (*t).to_string()).collect();
-    let mut theirs = hygiene_trees();
-    assert!(theirs.len() >= 9, "read only {theirs:?} from hygiene.rs - fix the reading");
-    ours.sort();
-    theirs.sort();
-    assert_eq!(ours, theirs, "names.rs scans other trees than hygiene.rs");
-}
-
-fn has_scanned_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|ext| SCANNED_EXTENSIONS.contains(&ext))
-}
-
 /// The rule itself, over every committed file a reader can see.
 #[test]
 fn no_application_we_measured_on_is_named_anywhere_in_the_repository() {
-    let files = scanned_files();
+    let files: Vec<PathBuf> = tracked_files(SCANNED_EXTENSIONS).into_iter().filter(|p| !is_this_file(p)).collect();
     let mut offenders: Vec<String> = Vec::new();
     for path in &files {
         let Ok(text) = std::fs::read_to_string(path) else {

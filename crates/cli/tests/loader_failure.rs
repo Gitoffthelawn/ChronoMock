@@ -15,18 +15,18 @@
 //! A third session runs the same broken copy as a CHILD of the application under test, which the hook
 //! loads itself into and reads the end of the way the core reads its own target's (R5-A7, R5-F8).
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// One real session at a time: the core allows one, and the two tests here would otherwise race for it.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// `CREATE_DEFAULT_ERROR_MODE`: the child gets the default error mode instead of this process's (MS
 /// Learn, process creation flags). The default shows Windows's error window - the case that hung.
@@ -101,28 +101,6 @@ fn probe_starts_a_child_and_writes_how_it_ended() {
     std::thread::sleep(PAST_THE_GUARD);
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-    let dir = std::env::temp_dir().join(format!("chrono-loader-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
-}
-
 /// `chrono run` on `target`, started with the default error mode.
 fn run_with_default_error_mode(target: &Path, args: &str, env: Option<(&str, &Path)>) -> (std::process::Output, Duration) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_chrono"));
@@ -192,8 +170,8 @@ fn rename_an_import(image: &mut [u8], to: &str) -> Option<String> {
 
 #[test]
 fn a_target_whose_library_is_missing_is_named_at_once_without_a_window() {
-    let _session = one_session_at_a_time();
-    let dir = scratch("missing");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("loader-missing");
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let mut image = std::fs::read(&me).expect("the test binary is readable");
     let renamed = rename_an_import(&mut image, MISSING_LIBRARY).expect("the test binary has an import to rename");
@@ -218,8 +196,8 @@ fn a_target_whose_library_is_missing_is_named_at_once_without_a_window() {
 
 #[test]
 fn an_application_runs_with_the_error_mode_it_inherited() {
-    let _session = one_session_at_a_time();
-    let dir = scratch("mode");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("loader-mode");
     let file = dir.join("mode.txt");
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let (out, _) = run_with_default_error_mode(
@@ -249,8 +227,8 @@ fn an_application_runs_with_the_error_mode_it_inherited() {
 /// turned a `works` session into `partial` over a program that never ran.
 #[test]
 fn a_child_windows_ends_while_loading_it_is_not_reported_as_running_on_the_real_clock() {
-    let _session = one_session_at_a_time();
-    let dir = scratch("child");
+    let _session = one_real_session_at_a_time();
+    let dir = scratch("loader-child");
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let mut image = std::fs::read(&me).expect("the test binary is readable");
     let renamed = rename_an_import(&mut image, MISSING_LIBRARY).expect("the test binary has an import to rename");

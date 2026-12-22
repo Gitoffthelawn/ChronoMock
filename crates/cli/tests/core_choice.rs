@@ -13,11 +13,16 @@
 //! 64-bit test build only, the one CI runs: a 32-bit one would need the 64-bit core the other way round.
 #![cfg(target_pointer_width = "64")]
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The core allows one session at a time, and the tests of one file run on parallel threads.
-static REAL_SESSION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// The folder of the 32-bit debug build beside the 64-bit one this test was built with, found from the
 /// binary under test so that a moved target folder moves it too.
@@ -93,9 +98,8 @@ fn plan(dir: &Path) -> serde_json::Value {
 
 #[test]
 fn a_32_bit_target_runs_on_the_32_bit_core_beside_the_64_bit_one() {
-    let _one = REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let dir = std::env::temp_dir().join(format!("chrono-core-choice-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _one = one_real_session_at_a_time();
+    let dir = scratch("core-choice");
     let built = Path::new(env!("CARGO_BIN_EXE_chrono")).parent().expect("the binary has a folder").to_path_buf();
     copy_core(&built, &dir);
     copy_core(&x86_build(), &dir.join("x86"));

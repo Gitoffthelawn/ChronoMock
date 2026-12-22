@@ -15,13 +15,16 @@
 
 #[path = "support/start_thread.rs"]
 mod start_thread;
+#[path = "support/real_session.rs"]
+mod real_session;
 
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use real_session::one_real_session_at_a_time;
 
 use windows::core::{s, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -94,14 +97,6 @@ fn probe_reports_the_thread_that_started_it() {
         std::process::exit((20 + held) as i32);
     }
     std::process::exit(0);
-}
-
-/// Held by every test here that starts the core. The core allows one session at a time, and the tests of
-/// one file run side by side.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// This binary's environment with the probe's mode added, as `CreateProcessW` takes it: sorted by name
@@ -228,18 +223,8 @@ fn the_probe_tells_a_process_started_by_a_remote_thread() {
     );
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// One session on the probe in `mode`, and the report.
 fn session_on_probe(mode: &str) -> (String, String) {
-    let library = injected_library();
-    assert!(library.is_file(), "this test needs {} - run `cargo build --workspace` first", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args([

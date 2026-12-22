@@ -9,9 +9,16 @@
 //! Whether a real Gecko application is then covered is measured on one (tools/probes/gecko-start),
 //! which CI does not have.
 
-use std::path::{Path, PathBuf};
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
+use std::path::Path;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// The variables Gecko reads, in the order the core sets them (`gecko::SANDBOX_VARIABLES`).
 const VARIABLES: [&str; 7] = [
@@ -48,25 +55,6 @@ fn probe_writes_the_sandbox_variables_it_was_given() {
         .map(|name| format!("{name}={}", std::env::var(name).unwrap_or_else(|_| "unset".to_string())))
         .collect();
     std::fs::write(file, seen.join("|")).expect("the probe's file");
-}
-
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono")).parent().expect("the binary under test lives in a directory").join("chrono_hook.dll")
-}
-
-/// The core allows one session at a time, and the tests of one file run on parallel threads.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("chrono-gecko-sandbox-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
 }
 
 /// What one run of the probe saw: the line it wrote, the session's report, and both for messages.
@@ -116,9 +104,8 @@ fn set_to(written: &str, name: &str) -> Option<String> {
 /// never ran or always wrote them cannot pass this.
 #[test]
 fn asked_for_the_variables_reach_the_program_and_the_report_says_so() {
-    assert!(injected_library().is_file(), "this test drives a real session and needs {}", injected_library().display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
-    let dir = scratch("asked");
+    let dir = scratch("gecko-sandbox-asked");
     let control = run_probe(&me, &dir, None);
     for name in VARIABLES {
         assert_eq!(set_to(&control.written, name).as_deref(), Some("unset"), "the probe without a session. {}", control.context);
@@ -141,9 +128,8 @@ fn asked_for_the_variables_reach_the_program_and_the_report_says_so() {
 /// which is how the core tells a Gecko application, and the same copy without it gets no such word.
 #[test]
 fn a_gecko_program_run_as_it_is_keeps_its_sandbox_and_the_report_says_its_pages_stay_real() {
-    assert!(injected_library().is_file(), "this test drives a real session and needs {}", injected_library().display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
-    let dir = scratch("as-it-is");
+    let dir = scratch("gecko-sandbox-as-it-is");
     let program = dir.join("gecko-probe.exe");
     std::fs::copy(&me, &program).expect("a copy of the probe");
 

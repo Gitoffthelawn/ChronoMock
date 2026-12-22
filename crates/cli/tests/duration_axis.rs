@@ -17,8 +17,19 @@
 //! test read kernel32's copy with and without the fix. Resolving the api-set lands exactly where an
 //! importer lands, and the probe refuses to run if that address turns out to be kernel32's.
 
-use std::path::{Path, PathBuf};
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/reference_clock.rs"]
+mod reference_clock;
+#[path = "support/scratch.rs"]
+mod scratch;
+
+use std::path::Path;
 use std::process::Command;
+
+use real_session::one_real_session_at_a_time;
+use reference_clock::real_ms;
+use scratch::scratch;
 
 /// Where the probe writes what it measured. Unset, the probe returns at once, so running the ignored
 /// tests by hand does nothing.
@@ -33,21 +44,6 @@ unsafe extern "system" {
     fn LoadLibraryA(name: *const core::ffi::c_char) -> *mut core::ffi::c_void;
     fn GetModuleHandleA(name: *const core::ffi::c_char) -> *mut core::ffi::c_void;
     fn GetProcAddress(module: *mut core::ffi::c_void, name: *const core::ffi::c_char) -> *mut core::ffi::c_void;
-}
-
-#[cfg_attr(target_arch = "x86", link(name = "ntdll", kind = "raw-dylib", import_name_type = "undecorated"))]
-#[cfg_attr(not(target_arch = "x86"), link(name = "ntdll", kind = "raw-dylib"))]
-unsafe extern "system" {
-    /// The reference clock. The hook never touches it (ADR-2), so it stays real under any session.
-    fn NtQueryPerformanceCounter(counter: *mut i64, frequency: *mut i64) -> i32;
-}
-
-/// Real milliseconds by the unhooked reference clock.
-fn real_ms() -> f64 {
-    let (mut counter, mut frequency) = (0i64, 0i64);
-    // SAFETY: both pointers are to live locals.
-    unsafe { NtQueryPerformanceCounter(&mut counter, &mut frequency) };
-    counter as f64 * 1000.0 / frequency as f64
 }
 
 /// How far the api-set tick count moves per real millisecond, over a 300 ms window spun on the reference
@@ -85,14 +81,6 @@ fn probe_reads_the_tick_count_through_the_api_set() {
     while real_ms() - settle < 400.0 {}
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// The probe's result: api-set tick milliseconds per real millisecond, or `None` if it wrote nothing.
 fn ratio(file: &Path) -> Option<f64> {
     std::fs::read_to_string(file).ok()?.trim().parse().ok()
@@ -102,17 +90,9 @@ fn ratio(file: &Path) -> Option<f64> {
 /// bar is 10 so that a loaded runner cannot fail it while a real clock (about 1) always does.
 #[test]
 fn a_tick_count_read_through_the_api_set_follows_the_session_speed() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
+    let _session = one_real_session_at_a_time();
     let me = std::env::current_exe().expect("the test binary knows its own path");
-    let dir = std::env::temp_dir().join(format!("chrono-duration-axis-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let dir = scratch("duration-axis");
     let probe_args = ["--ignored", "--exact", PROBE, "--test-threads", "1"];
 
     // The control first: the same probe with no session must see the real clock. Without it a probe

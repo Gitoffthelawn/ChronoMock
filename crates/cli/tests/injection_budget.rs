@@ -24,11 +24,15 @@
 //! (`chrono_ctl::inject::signed_in_after_all`): the core does not call it a hook that did not load, and
 //! the hook does not call a child on the session's clock one that ran on the real clock.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+
 use std::ffi::c_void;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+
+use real_session::one_real_session_at_a_time;
 
 /// The probe's mode, set for it. Unset, the probe returns at once and its TLS callback does nothing.
 const PROBE_ON: &str = "CHRONO_INJECTION_BUDGET_PROBE";
@@ -188,21 +192,8 @@ fn probe_starts_slowly_or_starts_a_slow_child() {
     std::process::exit(tenths.saturating_mul(10).saturating_add(answer));
 }
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the tests of
-/// one file run side by side.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// One session on the probe in `mode`: its report, its errors, its exit code and how long it took.
 fn session_on_probe(mode: &str) -> (String, String, Option<i32>, Duration) {
-    let library = std::path::PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll");
-    assert!(library.is_file(), "this test needs {} - run `cargo build --workspace` first", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let began = Instant::now();
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))

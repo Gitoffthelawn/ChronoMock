@@ -15,31 +15,30 @@
 
 #[path = "support/lexer.rs"]
 mod lexer;
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_path.rs"]
+mod repo_path;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+#[path = "support/scratch.rs"]
+mod scratch;
+#[path = "support/tracked_files.rs"]
+mod tracked_files;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use lexer::{run_end, rust_prefixed_literal, skipped_at};
+use repo_files::{files_under, has_extension};
+use repo_path::rel;
+use repo_root::repo_root;
+use scratch::scratch;
+use tracked_files::{tracked_files, TRACKED_TREES};
 
 // ---------------------------------------------------------------------------------------------
 // Shared: what "the repository" means to these guards
 // ---------------------------------------------------------------------------------------------
-
-/// Committed trees. Not `git ls-files`: shelling out to git would make the tests depend on a git
-/// checkout, and a written list is also documentation of what the scan believes the repository is.
-/// `names.rs` scans the same trees, held to this list by a test there.
-const TRACKED_TREES: &[&str] = &[
-    "crates",
-    "gui",
-    "site",
-    "packaging",
-    "assets",
-    ".github",
-    "tests",
-    "npm",
-    "python",
-    ".cargo",
-];
 
 /// The directories at the root that are in no checkout: the maintainer's material and tools outside
 /// git (`.gitignore`), build output, and the state of git and of editors.
@@ -73,82 +72,6 @@ fn every_root_directory_is_scanned_or_outside_git() {
     );
 }
 
-/// Committed files in the root.
-const ROOT_FILES: &[&str] = &[
-    "README.md",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
-    "CODE_OF_CONDUCT.md",
-    "THIRD-PARTY-NOTICES.md",
-    "Cargo.toml",
-    "clippy.toml",
-    "deny.toml",
-    "global.json",
-];
-
-/// Build output, editor state and a Python virtual environment, which are in no checkout either.
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", "__pycache__", ".venv", ".vs", ".git"];
-
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-}
-
-/// Every committed file under the allow-listed trees whose name ends in one of `extensions`.
-fn tracked_files(extensions: &[&str]) -> Vec<PathBuf> {
-    let root = repo_root();
-    let mut out = Vec::new();
-    for tree in TRACKED_TREES.iter().copied() {
-        // A listed tree that is not there is a list a move left behind, read as clean if skipped.
-        assert!(root.join(tree).is_dir(), "{tree} is a tracked tree and is not in the repository");
-        let mut stack = vec![root.join(tree)];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries {
-                let path = entry.expect("directory entry").path();
-                if path.is_dir() {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                    if !SKIP_DIRS.contains(&name.as_str()) {
-                        stack.push(path);
-                    }
-                } else if has_extension(&path, extensions) {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    for name in ROOT_FILES.iter().copied() {
-        let path = root.join(name);
-        if path.is_file() && has_extension(&path, extensions) {
-            out.push(path);
-        }
-    }
-    out.sort();
-    out
-}
-
-fn has_extension(path: &Path, extensions: &[&str]) -> bool {
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-    extensions.contains(&ext)
-}
-
-/// Path relative to the repository root, with forward slashes, for messages that read the same on
-/// every machine.
-fn rel(path: &Path) -> String {
-    let root = repo_root().canonicalize().expect("repo root exists");
-    let full = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    full.strip_prefix(&root)
-        .unwrap_or(&full)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
 /// A source line with its line comment removed, so a rule can be WRITTEN ABOUT in the very file it
 /// governs. Deliberately naive about strings: a forbidden API named inside a string literal is
 /// still worth a red test.
@@ -166,6 +89,24 @@ fn code_only(line: &str) -> &str {
 // ---------------------------------------------------------------------------------------------
 // H1. The system clock is never set
 // ---------------------------------------------------------------------------------------------
+
+/// The walk every guard here reads the repository with, on a folder with one file of each kind: a source,
+/// a program of its own under `src/bin`, and build output that is in no checkout.
+#[test]
+fn the_walk_reads_every_source_and_no_build_output() {
+    let dir = scratch("hygiene-walk");
+    for file in ["a.rs", "src/deep/b.rs", "src/bin/c.rs", "src/notes.txt", "bin/d.rs", "obj/e.rs", "target/f.rs"] {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a scratch folder");
+        std::fs::write(&path, "").expect("a scratch file");
+    }
+    let found: Vec<String> = files_under(&dir, &["rs"])
+        .iter()
+        .map(|p| p.strip_prefix(&dir).expect("under the folder").to_string_lossy().replace('\\', "/"))
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(found, ["a.rs", "src/bin/c.rs", "src/deep/b.rs"]);
+}
 
 /// The mutation registry, `tests/mutation/entries.json`. Every entry quotes the code it breaks, so a
 /// name in it is a quotation and never a use - read as a consumer, it would keep alive any definition
@@ -529,20 +470,11 @@ fn the_logical_core_never_discards_an_error() {
 
 /// Every Rust source under `root` (a directory from the repository root), as `(path, text)`.
 fn rust_sources_under(root: &str) -> Vec<(String, String)> {
-    let mut sources = Vec::new();
-    let mut stack = vec![repo_root().join(root)];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("cannot read {root}: {e}")) {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if has_extension(&path, &["rs"]) {
-                let text = std::fs::read_to_string(&path).expect("a Rust source is readable");
-                sources.push((rel(&path), text));
-            }
-        }
-    }
-    sources
+    files_under(&repo_root().join(root), &["rs"]).iter().map(|path| (rel(path), read_source(path))).collect()
+}
+
+fn read_source(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
 /// The code that ships, out of one crate's sources (`(path, text)`): a file compiled for the tests
@@ -2570,28 +2502,16 @@ fn nothing_the_tool_writes_can_crash_it() {
         if WRITERS_OUT_OF_SCOPE.iter().any(|(exempt, _)| *exempt == name) {
             continue;
         }
-        let mut stack = vec![krate.join("src")];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue; // a crate without a src directory has no shipped code to scan
-            };
-            for entry in entries {
-                let path = entry.expect("directory entry").path();
-                if path.is_dir() {
-                    stack.push(path);
-                    continue;
-                }
-                if !has_extension(&path, &["rs"]) {
-                    continue;
-                }
-                files += 1;
-                let text = std::fs::read_to_string(&path).expect("source is readable");
-                for (number, line) in production_rust(&text).lines().enumerate() {
-                    let code = code_only(line);
-                    safe += macro_uses(code, SAFE_WRITERS).len();
-                    for bad in macro_uses(code, PANICKING_WRITERS) {
-                        offenders.push(format!("{}:{} uses {bad}", rel(&path), number + 1));
-                    }
+        if !krate.join("src").is_dir() {
+            continue; // no shipped code to scan
+        }
+        for (path, text) in rust_sources_under(&format!("crates/{name}/src")) {
+            files += 1;
+            for (number, line) in production_rust(&text).lines().enumerate() {
+                let code = code_only(line);
+                safe += macro_uses(code, SAFE_WRITERS).len();
+                for bad in macro_uses(code, PANICKING_WRITERS) {
+                    offenders.push(format!("{path}:{} uses {bad}", number + 1));
                 }
             }
         }
@@ -3066,19 +2986,7 @@ fn program_gaps(krate: &str, face: &PublicFace, listed: &[(&str, &str, &str)]) -
 /// The shipped code of a crate: each file under `src` that is not compiled for tests alone, without its
 /// test items, its comments and literals blanked.
 fn crate_code(krate: &str) -> Vec<(String, String)> {
-    let mut files = Vec::new();
-    let mut stack = vec![repo_root().join("crates").join(krate).join("src")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if has_extension(&path, &["rs"]) {
-                let text = std::fs::read_to_string(&path).expect("source is readable");
-                files.push((rel(&path), text));
-            }
-        }
-    }
+    let files = rust_sources_under(&format!("crates/{krate}/src"));
     let test_only: BTreeSet<String> = files.iter().flat_map(|(path, text)| test_only_files(path, text)).collect();
     files
         .into_iter()

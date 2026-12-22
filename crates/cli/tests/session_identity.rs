@@ -20,11 +20,18 @@
 //! it for the first time after the end. Its hook starts watching the core from the first detour, not
 //! when it joins, so that first read used to come back on the session's clock.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// Where the probe writes what it read. Unset, the probe returns at once.
 const PROBE_OUT: &str = "CHRONO_SESSION_IDENTITY_PROBE_OUT";
@@ -63,10 +70,6 @@ const SECOND_AT: &str = "2088-01-01T00:00:00";
 /// Seconds between the Unix epoch and 2070-01-01, a line every reading on a session's clock here is
 /// past and no real reading this century reaches.
 const SESSION_LINE: u64 = 3_155_760_000;
-
-/// The core runs one session at a time, and the two tests below each run one. Taken by both, so the
-/// harness running them in parallel does not make one refuse the other.
-static ONE_SESSION: Mutex<()> = Mutex::new(());
 
 #[cfg_attr(target_arch = "x86", link(name = "kernel32", kind = "raw-dylib", import_name_type = "undecorated"))]
 #[cfg_attr(not(target_arch = "x86"), link(name = "kernel32", kind = "raw-dylib"))]
@@ -167,14 +170,6 @@ fn probe_starts_a_child_after_its_session_ends() {
     append(&out, if child.is_ok() { "parent-after" } else { "parent-spawn-failed" });
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// What the probe wrote for one role.
 struct Reading {
     seconds: u64,
@@ -198,21 +193,6 @@ fn drain(stream: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<
         }
         String::from_utf8_lossy(&bytes).into_owned()
     })
-}
-
-/// The library is built and the scratch directory `name` is empty, before a session starts.
-fn prepare(name: &str) -> PathBuf {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
-    let dir = std::env::temp_dir().join(format!("chrono-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
 }
 
 /// `chrono run` on this test binary's probe at `at`, ending after `ticks` heartbeats, in `--json`.
@@ -244,8 +224,8 @@ fn is_real(child: &Reading, real_now: u64) -> bool {
 /// real clock and without the hook, while its own start was on the session's clock.
 #[test]
 fn a_child_started_after_its_session_ended_runs_on_the_real_clock() {
-    let _one = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = prepare("session-identity");
+    let _one = one_real_session_at_a_time();
+    let dir = scratch("session-identity");
     let file = dir.join("probe.txt");
 
     // The probe inherits the tool's error stream, so `output()` returns once the probe and its child are
@@ -296,8 +276,8 @@ fn coverage_pids(stdout: &str) -> Vec<u64> {
 /// later child: the child runs on the real clock and is not in the second session's coverage.
 #[test]
 fn a_second_session_neither_adopts_the_first_ones_application_nor_calls_its_end_a_death() {
-    let _one = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = prepare("session-takeover");
+    let _one = one_real_session_at_a_time();
+    let dir = scratch("session-takeover");
     let first_file = dir.join("first.txt");
     let second_file = dir.join("second.txt");
 
@@ -367,8 +347,8 @@ fn a_second_session_neither_adopts_the_first_ones_application_nor_calls_its_end_
 /// one after the end - not the session's date until its watcher happens to run.
 #[test]
 fn a_process_that_read_no_clock_in_its_session_reads_the_real_clock_after_it() {
-    let _one = ONE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = prepare("session-late-read");
+    let _one = one_real_session_at_a_time();
+    let dir = scratch("session-late-read");
     let file = dir.join("probe.txt");
 
     // The probe waits on this mutex until the core has gone, so its one read comes after the end however

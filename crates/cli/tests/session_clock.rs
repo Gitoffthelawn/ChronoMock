@@ -12,34 +12,22 @@
 //! file outside the repository, which is why it can run on every clean runner - the C probes that
 //! found this live in `tools/`, which CI does not have.
 
-use std::path::PathBuf;
+#[path = "support/command_interpreter.rs"]
+mod command_interpreter;
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::process::Command;
+
+use command_interpreter::command_interpreter;
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// A year no machine running this test will have on its real clock, so seeing it proves the
 /// session reached the target and cannot be a coincidence of today's date.
 const SESSION_YEAR: &str = "2091";
-
-/// The command interpreter, by full path (`dry_run.rs` explains why a bare name is not enough).
-fn command_interpreter() -> String {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\System32\cmd.exe")
-}
-
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
-/// A scratch directory for one run of this test, removed afterwards.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("chrono-session-clock-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
-    dir
-}
 
 /// What `%DATE%` expanded to in `dir`, written there by the interpreter under test.
 fn written_date(dir: &std::path::Path) -> String {
@@ -54,18 +42,12 @@ fn written_date(dir: &std::path::Path) -> String {
 /// year would fail this for a reason that has nothing to do with the clock, and the message says so.
 #[test]
 fn a_target_that_reads_the_clock_through_the_api_set_sees_the_session_date() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
+    let _session = one_real_session_at_a_time();
 
     // The control first: the same command with no session must NOT show the session year, and must
     // show something. Without it a written file that always contained the year, or a probe that
     // never expands `%DATE%`, would pass the assertion below forever.
-    let control = scratch("control");
+    let control = scratch("session-clock-control");
     let status = Command::new(command_interpreter())
         .args(["/c", "echo %DATE%>date.txt"])
         .current_dir(&control)
@@ -77,7 +59,7 @@ fn a_target_that_reads_the_clock_through_the_api_set_sees_the_session_date() {
     assert!(!real.contains(SESSION_YEAR), "the real clock already says {SESSION_YEAR}: {real}");
     let _ = std::fs::remove_dir_all(&control);
 
-    let dir = scratch("session");
+    let dir = scratch("session-clock-session");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args([
             "run",

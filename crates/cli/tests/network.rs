@@ -60,9 +60,19 @@
 
 #[path = "support/lexer.rs"]
 mod lexer;
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_path.rs"]
+mod repo_path;
+#[path = "support/repo_root.rs"]
+mod repo_root;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use repo_files::files_under;
+use repo_path::rel;
+use repo_root::repo_root;
 
 // ---------------------------------------------------------------------------------------------
 // What the scan reads
@@ -72,8 +82,6 @@ use std::path::{Path, PathBuf};
 /// same reason `hygiene.rs` writes its list: `tools/` and `docs/` exist on the maintainer's
 /// machine and in no checkout, so a scan that walked the root would be green in CI and red here.
 const SCANNED_TREES: &[&str] = &["crates", "gui"];
-
-const SKIP_DIRS: &[&str] = &["target", "obj", "bin", "node_modules", ".vs", ".git"];
 
 const SCANNED_EXTENSIONS: &[&str] = &["rs", "cs"];
 
@@ -548,54 +556,8 @@ fn findings(source: &str, rel: &str) -> Vec<Finding> {
 // Reading the workspace
 // ---------------------------------------------------------------------------------------------
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
-
-fn rel(path: &Path) -> String {
-    let root = repo_root().canonicalize().expect("repo root exists");
-    let full = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    full.strip_prefix(&root)
-        .unwrap_or(&full)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
-fn is_skipped(path: &Path) -> bool {
-    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-    SKIP_DIRS.contains(&name.as_str())
-}
-
-fn has_scanned_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| SCANNED_EXTENSIONS.contains(&e))
-}
-
 fn scanned_files() -> Vec<PathBuf> {
-    let root = repo_root();
-    let mut out = Vec::new();
-    for tree in SCANNED_TREES.iter().copied() {
-        let mut stack = vec![root.join(tree)];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries {
-                let path = entry.expect("directory entry").path();
-                // Flattened into two conditions on purpose. The nested form reads the same and
-                // sits exactly on the nesting ceiling, which would freeze this walk at its
-                // current shape for no reason worth paying.
-                if path.is_dir() && !is_skipped(&path) {
-                    stack.push(path);
-                } else if has_scanned_extension(&path) {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    out.sort();
-    out
+    SCANNED_TREES.iter().flat_map(|tree| files_under(&repo_root().join(tree), SCANNED_EXTENSIONS)).collect()
 }
 
 /// This file names every rule it enforces, so it would report itself as the violation.

@@ -7,8 +7,16 @@
 //! one are all copies of this binary, each writing down where it runs from, so only the newest one writing
 //! passes - and the report says the starter was skipped.
 
-use std::path::{Path, PathBuf};
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
+use std::path::Path;
 use std::process::Command;
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// Set for the probe, naming the file it writes. Unset, the probe returns at once.
 const PROBE_FILE: &str = "CHRONO_SQUIRREL_PROBE_FILE";
@@ -31,17 +39,11 @@ fn probe_writes_where_it_runs_from() {
     std::fs::write(file, format!("{}|{}", exe.display(), cwd.display())).expect("the probe's file");
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono")).parent().expect("the binary under test lives in a directory").join("chrono_hook.dll")
-}
-
 #[test]
 fn a_session_on_a_starter_runs_the_newest_version_in_its_own_folder_and_says_so() {
-    assert!(injected_library().is_file(), "this test drives a real session and needs {}", injected_library().display());
+    let _session = one_real_session_at_a_time();
     let me = std::env::current_exe().expect("the test binary knows its own path");
-    let dir = std::env::temp_dir().join(format!("chrono-squirrel-starter-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = scratch("squirrel-starter");
     for folder in ["app-1.9.0", "app-1.10.0"] {
         std::fs::create_dir_all(dir.join(folder)).expect("a version folder");
         std::fs::copy(&me, dir.join(folder).join("Tool.exe")).expect("the program of that version");

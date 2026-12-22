@@ -10,8 +10,22 @@
 //! `core.hook_dll_missing` before the target is started at all. The last test keeps every lookup of the
 //! program's own path going through the one function that follows a link.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use real_session::{injected_library, one_real_session_at_a_time};
+use repo_files::files_under;
+use repo_root::repo_root;
+use scratch::scratch;
 
 /// Where the probe writes that it ran. Unset, the probe returns at once.
 const PROBE_FILE: &str = "CHRONO_LINKED_START_PROBE_OUT";
@@ -22,10 +36,6 @@ const PROBE: &str = "probe_runs_under_the_linked_session";
 /// How long the probe lives, in real milliseconds. Past the guard window (300 ms, ADR-4), so a target this
 /// short is not taken for one that handed its work to another process.
 const PROBE_LIVES_MS: u64 = 1_000;
-
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
 
 /// A scratch copy of the package, a link to its program in another folder, and a third folder to start
 /// from, so neither the package nor the repository is the current directory. Removed when dropped.
@@ -43,35 +53,28 @@ impl Drop for Layout {
 }
 
 fn layout(name: &str) -> Layout {
-    let root = std::env::temp_dir().join(format!("chrono-linked-start-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = scratch(&format!("linked-start-{name}"));
     let package = root.join("package");
     let links = root.join("links");
     let elsewhere = root.join("elsewhere");
     for dir in [&package, &links, &elsewhere] {
         std::fs::create_dir_all(dir).expect("a scratch folder");
     }
-    let built = PathBuf::from(env!("CARGO_BIN_EXE_chrono"));
-    std::fs::copy(&built, package.join("chrono.exe")).expect("this build's chrono.exe");
-    let hook = built.parent().expect("the binary under test lives in a folder").join("chrono_hook.dll");
-    assert!(
-        hook.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build (dry_run.rs has the whole story)",
-        hook.display()
-    );
-    std::fs::copy(&hook, package.join("chrono_hook.dll")).expect("this build's hook");
-    let catalogue = repo().join("crates").join("dates").join("catalogue");
+    std::fs::copy(env!("CARGO_BIN_EXE_chrono"), package.join("chrono.exe")).expect("this build's chrono.exe");
+    std::fs::copy(injected_library(), package.join("chrono_hook.dll")).expect("this build's hook");
+    let catalogue = repo_root().join("crates").join("dates").join("catalogue");
     for kind in ["calendars", "presets"] {
         copy_catalogue(&catalogue.join(kind), &package.join(kind));
     }
-    let link = links.join("chrono.exe");
-    if let Err(e) = std::os::windows::fs::symlink_file(package.join("chrono.exe"), &link) {
+    // Made before the link, so a machine that cannot make one is not left with the folder either.
+    let place = Layout { root, link: links.join("chrono.exe"), package, elsewhere };
+    if let Err(e) = std::os::windows::fs::symlink_file(place.package.join("chrono.exe"), &place.link) {
         panic!(
             "a symbolic link could not be made ({e}). Windows lets an account make one with Developer Mode on or \
              with administrator rights, and this one has neither, so the case is not measured here. CI runs it"
         );
     }
-    Layout { root, package, link, elsewhere }
+    place
 }
 
 fn copy_catalogue(from: &Path, to: &Path) {
@@ -117,6 +120,7 @@ fn chrono_started_through_a_link_reads_the_calendars_beside_the_program() {
 
 #[test]
 fn a_session_started_through_a_link_finds_the_hook_beside_the_program() {
+    let _session = one_real_session_at_a_time();
     let place = layout("session");
     let file = place.root.join("probe.txt");
     let me = std::env::current_exe().expect("the test binary knows its own path");
@@ -161,9 +165,8 @@ fn probe_runs_under_the_linked_session() {
 /// skipped, and the program's code after such an item is read like the rest.
 #[test]
 fn the_program_asks_for_its_own_path_only_through_the_function_that_follows_a_link() {
-    let src = repo().join("crates").join("cli").join("src");
-    let mut files = Vec::new();
-    collect_sources(&src, &mut files);
+    let src = repo_root().join("crates").join("cli").join("src");
+    let files = files_under(&src, &["rs"]);
     let mut test_modules = Vec::new();
     let mut programs = Vec::new();
     for path in &files {
@@ -254,15 +257,4 @@ fn module_home(path: &Path) -> PathBuf {
     let folder = path.parent().expect("a source file lives in a folder");
     let owns_its_folder = path.file_name().is_some_and(|name| name == "main.rs" || name == "lib.rs" || name == "mod.rs");
     if owns_its_folder { folder.to_path_buf() } else { folder.join(path.file_stem().expect("a source file has a name")) }
-}
-
-fn collect_sources(dir: &Path, into: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).expect("a source folder").flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_sources(&path, into);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            into.push(path);
-        }
-    }
 }

@@ -8,18 +8,13 @@
 //! The target is this test binary itself, as in `session_end.rs`: the ignored probe below reads the clock,
 //! outlives the guard window and the first look at the family, and ends with 259.
 
-use std::path::PathBuf;
+#[path = "support/real_session.rs"]
+mod real_session;
+
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-/// Held by every test here that starts the core. The core allows one session at a time, and the tests of
-/// one file run side by side.
-static REAL_SESSION: Mutex<()> = Mutex::new(());
-
-fn one_real_session_at_a_time() -> MutexGuard<'static, ()> {
-    REAL_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+use real_session::one_real_session_at_a_time;
 
 /// Set for the probe, so it ends with the code. Unset, the probe returns at once.
 const PROBE_ON: &str = "CHRONO_TARGET_EXIT_PROBE";
@@ -106,24 +101,9 @@ fn probe_crashes_and_leaves_a_helper_running() {
     std::process::exit(ACCESS_VIOLATION);
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 #[test]
 fn an_application_that_ends_with_259_has_that_code_on_the_report() {
     let _session = one_real_session_at_a_time();
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this test drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args([
@@ -158,8 +138,6 @@ fn an_application_that_ends_with_259_has_that_code_on_the_report() {
 #[test]
 fn an_application_that_crashed_is_said_to_have_crashed() {
     let _session = one_real_session_at_a_time();
-    let library = injected_library();
-    assert!(library.is_file(), "this test needs {} - run `cargo build --workspace` first", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args([
@@ -189,8 +167,6 @@ fn an_application_that_crashed_is_said_to_have_crashed() {
 #[test]
 fn an_application_that_crashed_before_a_stop_is_said_to_have_crashed() {
     let _session = one_real_session_at_a_time();
-    let library = injected_library();
-    assert!(library.is_file(), "this test needs {} - run `cargo build --workspace` first", library.display());
     let me = std::env::current_exe().expect("the test binary knows its own path");
     // Stopped after four heartbeats: after the probe crashed at about 1.5 s, while its helper still runs.
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))

@@ -23,14 +23,16 @@
 //! are: the GUI maps `calc.X` to `calc.err.X` (CalcErrorText), which is what the second test below
 //! holds it to.
 
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-}
+use repo_files::files_under;
+use repo_root::repo_root;
 
 /// Source text with the inline test module removed, so fixture keys invented by tests
 /// (`some.future_key`, `cleanup.something_new`) never look like production emissions.
@@ -94,21 +96,7 @@ fn has_key_shape(s: &str) -> bool {
 /// Every `.rs` file under `dir`, recursively. The canary is part of the helper: a walk that finds
 /// nothing looks exactly like a codebase with no keys in it.
 fn rust_sources_under(dir: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let entries =
-            std::fs::read_dir(&d).unwrap_or_else(|e| panic!("cannot read {}: {e}", d.display()));
-        for entry in entries {
-            let path = entry.expect("directory entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-    out.sort();
+    let out = files_under(dir, &["rs"]);
     assert!(
         out.len() >= 5,
         "the walk found only {} Rust sources under {} - it is reading the wrong place",
@@ -571,21 +559,7 @@ fn an_arm_is_a_match_pattern_not_a_mention() {
 /// Every production file with this extension under `dir`, build output left out. The canary is part of
 /// it, as for the Rust walk: a walk that finds nothing looks like a window with no texts.
 fn gui_files_under(dir: &Path, extension: &str, at_least: usize) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let entries = std::fs::read_dir(&d).unwrap_or_else(|e| panic!("cannot read {}: {e}", d.display()));
-        for entry in entries {
-            let path = entry.expect("directory entry").path();
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            if path.is_dir() && name != "bin" && name != "obj" {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == extension) {
-                out.push(path);
-            }
-        }
-    }
-    out.sort();
+    let out = files_under(dir, &[extension]);
     assert!(
         out.len() >= at_least,
         "the walk found only {} .{extension} files under {} - it is reading the wrong place",

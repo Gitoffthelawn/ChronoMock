@@ -16,32 +16,19 @@
 //! and `chcp` did not change what the interpreter wrote into a pipe - measured), so this does not
 //! lean on a bad byte: none of the target's output may reach the protocol at all.
 
+#[path = "support/command_interpreter.rs"]
+mod command_interpreter;
+#[path = "support/real_session.rs"]
+mod real_session;
+
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+
+use command_interpreter::command_interpreter;
+use real_session::one_real_session_at_a_time;
 
 /// `CREATE_NO_WINDOW` from the Windows API, spelled out so the test needs no bindings crate.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// The command interpreter, by full path (see `dry_run.rs` for why a bare name will not do).
-fn command_interpreter() -> String {
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\System32\cmd.exe")
-}
-
-/// The library the core injects, beside the binary under test. `cargo test` does not build it.
-fn injected_library_is_built() {
-    let library = PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll");
-    assert!(
-        library.is_file(),
-        "this test starts the core and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI does that before the tests.",
-        library.display()
-    );
-}
 
 fn describe(out: &Output) -> String {
     format!(
@@ -54,7 +41,7 @@ fn describe(out: &Output) -> String {
 
 #[test]
 fn a_console_target_neither_reads_the_commands_nor_writes_into_the_events() {
-    injected_library_is_built();
+    let _session = one_real_session_at_a_time();
     let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
         .args([
             "run",

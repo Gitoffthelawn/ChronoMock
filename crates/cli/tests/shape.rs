@@ -18,7 +18,15 @@
 //! 🔴 The reason the third one is here and not left to common sense: a threshold configured but
 //! never run is a gate nobody runs, and a gate that has vanished cannot fail to announce itself.
 
-use std::path::{Path, PathBuf};
+#[path = "support/repo_files.rs"]
+mod repo_files;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
+use std::path::Path;
+
+use repo_files::files_under;
+use repo_root::repo_root;
 
 /// The shape lints, recorded here as well as in the root manifest.
 ///
@@ -40,14 +48,6 @@ const SHAPE_LINTS: &[&str] = &["too_many_lines", "cognitive_complexity", "excess
 /// width axis is not a ratchet in this project and this count is one instead. Pinned exactly rather
 /// than bounded: a count left standing above the truth grants a free allow nobody decided to grant.
 const ARGUMENT_ALLOWS: usize = 5;
-
-fn repo_root() -> PathBuf {
-    // Duplicated from tests/hygiene.rs on purpose. Integration tests are separate binaries, and a
-    // shared module would be a third file to keep in step for four lines of path arithmetic.
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-}
 
 fn manifest(path: &Path) -> toml::Table {
     let text = std::fs::read_to_string(path)
@@ -258,31 +258,9 @@ fn step_code_around(workflow: &str, needle: &str) -> String {
         .join("\n")
 }
 
-/// Every `.rs` file under `crates/`, with build output skipped.
-fn rust_sources() -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![repo_root().join("crates")];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if path.file_name().and_then(|n| n.to_str()) != Some("target") {
-                    stack.push(path);
-                }
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
-                out.push(path);
-            }
-        }
-    }
-    out
-}
-
 #[test]
 fn the_argument_escape_hatch_only_ever_gets_rarer() {
-    let files = rust_sources();
+    let files = files_under(&repo_root().join("crates"), &["rs"]);
     assert!(
         files.len() >= 30,
         "the escape-hatch scan read only {} files, and an empty scan counts zero of anything",

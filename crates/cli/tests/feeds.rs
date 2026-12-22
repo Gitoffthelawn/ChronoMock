@@ -8,12 +8,16 @@
 //! release folders built here: this build's chrono.exe with the version of the newest release in two archives
 //! and a copy of pwsh.exe as the installer.
 
+#[path = "support/powershell.rs"]
+mod powershell;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
+use powershell::{active_powershell, powershell_literal, pwsh};
+use repo_root::repo_root;
 
 fn read(relative: &str) -> String {
     let path = repo_root().join(relative);
@@ -23,40 +27,6 @@ fn read(relative: &str) -> String {
 /// A file without its whole-line comments, so a word in the explanation of a line never counts as the line.
 fn active(text: &str, marker: &str) -> String {
     text.lines().filter(|l| !l.trim_start().starts_with(marker)).collect::<Vec<_>>().join("\n")
-}
-
-/// A PowerShell script without its comments: `#` lines and `<# ... #>` blocks, every form the packaging
-/// scripts use.
-fn active_powershell(text: &str) -> String {
-    let mut out = Vec::new();
-    let mut in_block = false;
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        if in_block {
-            in_block = !trimmed.contains("#>");
-            continue;
-        }
-        if trimmed.starts_with("<#") {
-            in_block = !trimmed.contains("#>");
-            continue;
-        }
-        if !trimmed.starts_with('#') {
-            out.push(line);
-        }
-    }
-    out.join("\n")
-}
-
-/// The value a PowerShell script assigns to a variable in one quoted literal, e.g. `$Name = 'value'`.
-fn powershell_literal(script: &str, variable: &str) -> String {
-    let prefix = format!("${variable} = '");
-    let line = active_powershell(script)
-        .lines()
-        .map(str::trim_start)
-        .find(|l| l.starts_with(&prefix))
-        .map(str::to_string)
-        .unwrap_or_else(|| panic!("the script assigns no literal to ${variable}"));
-    line[prefix.len()..].split('\'').next().expect("a closing quote").to_string()
 }
 
 /// The entries of the top-level `Installers:` list of a WinGet installer manifest, each as its own lines,
@@ -227,15 +197,6 @@ fn the_program_paths_are_the_staged_ones() {
     assert_eq!(powershell_literal(&feeds, "appZipExe"), r"ChronoMock\ChronoMock.exe");
     assert_eq!(powershell_literal(&feeds, "cliZipExe"), r"chrono-cli\chrono.exe");
     assert_eq!(powershell_literal(&feeds, "cliX86Exe"), r"chrono-cli\x86\chrono.exe");
-}
-
-/// pwsh, found on this process's PATH.
-fn pwsh() -> PathBuf {
-    let path = std::env::var_os("PATH").expect("a PATH");
-    std::env::split_paths(&path)
-        .map(|dir| dir.join("pwsh.exe"))
-        .find(|candidate| candidate.is_file())
-        .expect("PowerShell 7 (pwsh) must be on PATH - the packaging scripts run on it (untouchable rule 19)")
 }
 
 struct Run {

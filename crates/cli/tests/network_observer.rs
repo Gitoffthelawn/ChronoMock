@@ -12,11 +12,18 @@
 //! are set. The count has to be exactly three - fewer means a path is missed, more means one of them
 //! is counted twice.
 
+#[path = "support/real_session.rs"]
+mod real_session;
+#[path = "support/scratch.rs"]
+mod scratch;
+
 use std::ffi::c_void;
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
 use std::process::Command;
 use std::ptr::{null, null_mut};
+
+use real_session::one_real_session_at_a_time;
+use scratch::scratch;
 
 /// Where the probe writes how many of its three connections succeeded. Unset, the probe returns at
 /// once, so running the ignored tests by hand does nothing.
@@ -198,14 +205,6 @@ fn probe_connects_three_ways() {
     std::thread::sleep(std::time::Duration::from_millis(600));
 }
 
-/// The injected library, which `cargo test` does not build (`dry_run.rs` has the whole story).
-fn injected_library() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_chrono"))
-        .parent()
-        .expect("the binary under test lives in a directory")
-        .join("chrono_hook.dll")
-}
-
 /// The highest `connect` count and whether `source.network_at_start` was raised, over every coverage
 /// event on the session's stdout. The highest, because the session reports each process twice, once
 /// after the opening guard window and once at the end.
@@ -234,21 +233,13 @@ fn observed(stdout: &str) -> (Option<u64>, bool) {
 /// caution for them.
 #[test]
 fn every_way_to_connect_reaches_the_connection_observer() {
-    let library = injected_library();
-    assert!(
-        library.is_file(),
-        "this probe drives a real session and needs {}, which `cargo test` does not build. \
-         Run `cargo build --workspace` first - CI and tools/gates.ps1 both do that.",
-        library.display()
-    );
+    let _session = one_real_session_at_a_time();
     // Nothing accepts: the system completes a loopback connection into the backlog on its own, and the
     // listener is closed when the test ends.
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a loopback listener");
     let port = listener.local_addr().expect("the listener has an address").port().to_string();
     let me = std::env::current_exe().expect("the test binary knows its own path");
-    let dir = std::env::temp_dir().join(format!("chrono-network-observer-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let dir = scratch("network-observer");
     let probe_args = ["--ignored", "--exact", PROBE, "--test-threads", "1"];
 
     // The control first: the probe with no session must make all three connections. Without it a
