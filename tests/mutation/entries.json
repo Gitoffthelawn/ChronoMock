@@ -284,7 +284,7 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "        _ = ReadFile(out var unreadable);\n        if (unreadable)\n        {\n            SetAsideUnreadableFile();\n        }\n        else if (File.Exists(FilePath))",
+        "from": "        _ = ReadFile(out var unreadable);\n        if (unreadable)\n        {\n            SayWhereItWent(_file.SetAside());\n        }\n        else if (File.Exists(FilePath))",
         "to": "        if (File.Exists(FilePath))"
       }
     ],
@@ -6093,8 +6093,8 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "=> Interlocked.Exchange(ref _setAside, _file.SetAside());",
-        "to": "=> _file.SetAside();"
+        "from": "=> Interlocked.Exchange(ref _setAside, setAside);",
+        "to": "=> _ = setAside;"
       }
     ],
     "runner": "cs",

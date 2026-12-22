@@ -1052,7 +1052,7 @@ public sealed class CalculatorViewModel : ObservableObject
         return args;
     }
 
-    private Task RecomputeAsync() => _result.RunAsync<CalcResult?>(
+    private Task RecomputeAsync() => _result.RunAsync<Action>(
         // A Specific base that is not a well-formed moment yet must not spawn a broken --base: the
         // MomentInput shows the precise inline reason, and the result is cleared rather than left stale
         // (rule 6). Today and Now carry no base text, so they always compute. The arguments are built
@@ -1061,13 +1061,17 @@ public sealed class CalculatorViewModel : ObservableObject
         {
             if (IsSpecificBase && !Base.IsValid)
             {
-                return null;
+                return ClearResult;
             }
 
+            // Kept with the answer: shown again after the language changed, it must not take the name of a
+            // mask typed since.
+            var mask = _customFormatMask;
             _askedClock = ClockStamp();
-            return await _client.EvaluateAsync(BuildCurrentArgs(), token);
+            var result = await _client.EvaluateAsync(BuildCurrentArgs(), token);
+            return () => ApplyResult(result, mask);
         },
-        result => Answer(result is null ? ClearResult : () => ApplyResult(result)),
+        Answer,
         e => Answer(() =>
         {
             if (e is CalcException calc)
@@ -1182,7 +1186,8 @@ public sealed class CalculatorViewModel : ObservableObject
             : detail;
     }
 
-    private void ApplyResult(CalcResult result)
+    /// <param name="mask">The custom format this result was asked with.</param>
+    private void ApplyResult(CalcResult result, string mask)
     {
         // Guard the nested non-nullable pieces too, not just Moment (M-11, tied to L-11): System.Text.Json
         // does not enforce non-nullability, so an incomplete/other-schema payload can leave Formats or
@@ -1193,12 +1198,12 @@ public sealed class CalculatorViewModel : ObservableObject
             return;
         }
 
-        Show(ResultProjection.From(moment, Calendars, Tr));
+        Show(ResultProjection.From(moment, Calendars, Tr), mask);
     }
 
     /// <summary>Put a result column on screen - a computed moment's, or the empty one. One method for both,
     /// so every line the result writes is also a line the clear clears (R4-N43).</summary>
-    private void Show(ResultLines lines)
+    private void Show(ResultLines lines, string mask)
     {
         HasError = false;
         Error = string.Empty;
@@ -1222,7 +1227,7 @@ public sealed class CalculatorViewModel : ObservableObject
         HasSignificance = Significance.Count > 0;
         SignificanceCalendar = lines.SignificanceCalendar;
         ShowFormats(lines.Formats);
-        CustomFormatRow.Rename(_customFormatMask);
+        CustomFormatRow.Rename(mask);
         CustomFormatRow.Show(lines.CustomFormat, lines.CustomFormat.Length > 0);
         HasCustomFormat = lines.CustomFormat.Length > 0;
         CustomFormatWarning = lines.CustomFormatWarning;
@@ -1236,8 +1241,8 @@ public sealed class CalculatorViewModel : ObservableObject
     /// (rule 15), the values are data, and format NAMES (US, PL, FILETIME, RFC 1123) are proper nouns that
     /// the Polish text keeps as they are. A null value is a moment outside what that format can hold.
     /// <para>
-    /// The rows are updated in place when the same labels come back, which is every result but the first
-    /// after a clear or a language switch (R4-Z4).
+    /// The rows are updated in place when the same formats come back, which is every result but the first after
+    /// a clear (R4-Z4), and after a language switch too: a Copy waiting for a fresh result holds its row.
     /// </para>
     /// </summary>
     private void ShowFormats(IReadOnlyList<FormatValue> fresh)
@@ -1248,20 +1253,18 @@ public sealed class CalculatorViewModel : ObservableObject
             return;
         }
 
-        var labels = fresh.Select(row => Tr(row.LabelKey)).ToArray();
-        if (!Formats.Select(row => row.Label).SequenceEqual(labels, StringComparer.Ordinal))
+        if (!Formats.Select(row => row.LabelKey).SequenceEqual(fresh.Select(row => row.LabelKey), StringComparer.Ordinal))
         {
             ClearFormats();
-            for (var i = 0; i < fresh.Count; i++)
+            foreach (var row in fresh)
             {
-                Formats.Add(new FormatRow(labels[i], fresh[i].Value ?? Tr("calc.out_of_range"), fresh[i].Value is not null, CommandCopy.Sibling()));
+                Formats.Add(new FormatRow(string.Empty, string.Empty, hasValue: false, CommandCopy.Sibling()) { LabelKey = row.LabelKey });
             }
-
-            return;
         }
 
         for (var i = 0; i < fresh.Count; i++)
         {
+            Formats[i].Rename(Tr(fresh[i].LabelKey));
             Formats[i].Show(fresh[i].Value ?? Tr("calc.out_of_range"), fresh[i].Value is not null);
         }
     }
@@ -1271,7 +1274,7 @@ public sealed class CalculatorViewModel : ObservableObject
     /// why), an engine refusal, or a preset still waiting for a parameter. Nothing of the result before it
     /// may stay - see <see cref="Show"/>.
     /// </summary>
-    private void ClearResult() => Show(ResultLines.Empty);
+    private void ClearResult() => Show(ResultLines.Empty, string.Empty);
 
     /// <summary>Take the format rows off the screen. A press that is still waiting holds its row, so the
     /// row is told it has no value first - the press then copies nothing rather than a value from a result

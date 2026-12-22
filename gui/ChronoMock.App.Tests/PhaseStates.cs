@@ -234,7 +234,7 @@ internal static class PhaseStates
     /// </summary>
     public static SessionViewModel ResultWithHistoryLeftOut()
     {
-        var model = ResultRunning();
+        var model = ResultRunning(new SessionViewModel());
         model.History.OffKey = "history.off_unreadable";
         model.Apply(new SessionVerdictEvent
         {

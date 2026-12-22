@@ -691,7 +691,9 @@
   "settings.restore": "Przywróć domyślne",
   "settings.restore_tip": "Przywraca wszystkie wybory w tym oknie do stanu początkowego. Zapisane sesje zostają.",
   "settings.save_failed": "Twój wybór działa, ale nie udało się go zapisać i zniknie po zamknięciu Chrono Mock: {0}",
-  "settings.unreadable": "Chrono Mock nie mógł odczytać Twoich zapisanych ustawień, więc to są ustawienia domyślne, a zakończone sesje nie są zapisywane. Jeśli plik jest uszkodzony, następny wybór w tym oknie odłoży go na bok i zacznie nowy.",
+  "settings.busy": "inne okno Chrono Mock zapisywało w tej samej chwili swoje ustawienia. Następny wybór w tym oknie zapisze też ten.",
+  "settings.unreadable": "Chrono Mock nie mógł odczytać Twoich zapisanych ustawień, więc to są ustawienia domyślne. Jeśli plik jest uszkodzony, następny wybór w tym oknie odłoży go na bok i zacznie nowy.",
+  "settings.unreadable_history": "Zakończone sesje nie są zapisywane, bo nie wiadomo, czy wcześniej tego nie wyłączono. Żeby je zapisywać, zaznacz „Zapisuj zakończone sesje”.",
   "settings.set_aside": "Nie udało się odczytać wcześniejszych ustawień, więc ich plik został odłożony, nie usunięty: {0}",
   "language.fell_back": "Nie udało się odczytać pliku języka „{0}”, więc Chrono Mock otworzył się po angielsku.\n\n{1}",
 

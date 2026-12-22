@@ -160,6 +160,34 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void What_a_later_version_added_to_the_window_place_survives_a_choice_and_a_close()
+    {
+        OnDisk("{ \"schema\": 1, \"window\": { \"left\": 1, \"top\": 2, \"width\": 1000, \"height\": 700, \"snapped\": \"left\" } }");
+
+        Store.Change(s => s with { Language = "pl" });
+        Store.Remember(new WindowPlacement { Left = 5, Top = 6, Width = 1100, Height = 800 });
+
+        Assert.Contains("\"snapped\": \"left\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
+        Assert.Equal(1100, Store.Load().Settings.Window?.Width);
+    }
+
+    /// <summary>Another window is between its read and its write. A choice written now would be lost under that
+    /// write, or lose the choice in it.</summary>
+    [Fact]
+    public void While_another_window_is_saving_nothing_is_written_and_the_choice_is_refused()
+    {
+        Store.Change(s => s with { Language = "pl" });
+        var before = File.ReadAllText(FilePath);
+        using (new HeldMutex(FileSettingsStore.GateName))
+        {
+            Assert.Throws<FileBusyException>(() => Store.Change(s => s with { KeepHistory = false }));
+            Store.Remember(new WindowPlacement { Width = 1000, Height = 700 });
+        }
+
+        Assert.Equal(before, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
     public void Settings_held_by_another_program_read_as_not_readable_and_are_not_touched()
     {
         Store.Change(s => s with { KeepHistory = false });

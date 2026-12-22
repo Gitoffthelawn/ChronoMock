@@ -70,7 +70,8 @@ public partial class MainWindow : FluentWindow
     /// it is well under half a second.</summary>
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(10);
 
-    /// <summary>Where closing stands: the window is open, ending its session before it closes, or done.</summary>
+    /// <summary>Where closing stands: the window is open, finishing what must be over before it closes, or
+    /// done.</summary>
     private CloseStage _closeStage;
 
     private enum CloseStage
@@ -86,8 +87,12 @@ public partial class MainWindow : FluentWindow
     /// every close during a session took 3.05 s - and the application then exited before the session reached
     /// the history: zero of three were recorded. Now a close with a session running is put off, the session
     /// ends as a Stop ends it (the panel says "Stopping"), and the window closes itself once it is over or
-    /// once <see cref="CloseWait"/> has passed. A second close in the meantime changes nothing. A close with
-    /// no session to end is not delayed at all.
+    /// once <see cref="CloseWait"/> has passed. A second close in the meantime changes nothing.
+    /// <para>
+    /// The place of the window is written in the same wait and beside the end of the session, not before it: a
+    /// settings file somebody else holds then costs neither a window that does not answer nor time the session
+    /// needs. With no session that write is all there is to wait for, a few milliseconds.
+    /// </para>
     /// <para>
     /// Not raised when Windows ends the user's session: the documentation for Closing says logging off
     /// skips it, and an application shutdown ignores a cancel. A session cut off that way ends as before - the
@@ -101,11 +106,6 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        if (_closeStage == CloseStage.Open)
-        {
-            _settings.Remember(this);
-        }
-
         _calculator.Abandon();
         _presets.Abandon();
         if (_closeStage == CloseStage.Finishing)
@@ -114,7 +114,7 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        var finishing = _session.FinishForCloseAsync(CloseWait);
+        var finishing = Task.WhenAll(_session.FinishForCloseAsync(CloseWait), _settings.RememberAsync(this));
         if (finishing.IsCompleted)
         {
             _closeStage = CloseStage.Done;
@@ -126,7 +126,7 @@ public partial class MainWindow : FluentWindow
         _ = CloseOnceFinishedAsync(finishing);
     }
 
-    private async Task CloseOnceFinishedAsync(Task<bool> finishing)
+    private async Task CloseOnceFinishedAsync(Task finishing)
     {
         try
         {

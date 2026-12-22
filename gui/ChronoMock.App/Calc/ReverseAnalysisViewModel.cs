@@ -135,9 +135,16 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
     internal void Abandon() => _analysis.Abandon();
 
     // Null when the text in the box already has its analysis on screen - nothing to compute.
-    private Task AnalyzeAsync() => _analysis.RunAsync(
-        token => _client.EvaluateAsync(BuildAnalyzeArgs(_analyzeText, CalculatorViewModel.ZoneArgument(_zone())), token),
-        result => Show(() => ApplyAnalysis(result)),
+    private Task AnalyzeAsync() => _analysis.RunAsync<Action>(
+        async token =>
+        {
+            // Kept with the answer: shown again after the language changed, it must not be read in a zone
+            // picked since.
+            var zone = _zone();
+            var result = await _client.EvaluateAsync(BuildAnalyzeArgs(_analyzeText, CalculatorViewModel.ZoneArgument(zone)), token);
+            return () => ApplyAnalysis(result, zone);
+        },
+        Show,
         e => Show(() => Fail(e)));
 
     private void Show(Action answer)
@@ -178,7 +185,8 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
         Readings.Clear();
     }
 
-    private void ApplyAnalysis(CalcResult result)
+    /// <param name="zone">The zone the text was read in.</param>
+    private void ApplyAnalysis(CalcResult result, ZoneOption zone)
     {
         if (result.Analysis is not { } analysis)
         {
@@ -195,7 +203,7 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
         AnalysisZoneLine = analysis.Readings.Any(r => r.Instant)
             ? TextFormat.Translate(
                 Tr, AnalysisZoneKey(analysis.Readings),
-                ZoneLabel.FromBiasMinutes(analysis.ZoneBiasMin) + (_zone().IsHost ? $" ({Tr("zone.host")})" : string.Empty))
+                ZoneLabel.FromBiasMinutes(analysis.ZoneBiasMin) + (zone.IsHost ? $" ({Tr("zone.host")})" : string.Empty))
             : string.Empty;
         Readings.Clear();
         foreach (var reading in analysis.Readings)

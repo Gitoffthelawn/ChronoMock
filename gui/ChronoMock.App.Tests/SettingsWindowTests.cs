@@ -18,19 +18,24 @@ public class SettingsWindowTests
     /// <summary>A store that refuses, or that found a file it could not read.</summary>
     private sealed class Store(SettingsRead read, Exception? refuses = null, string setAside = "") : ISettingsStore
     {
+        private string _setAside = setAside;
+
         public AppSettings Saved { get; private set; } = read.Settings;
+
+        /// <summary>What a write fails with, or null while writes go through.</summary>
+        public Exception? Refuses { get; set; } = refuses;
 
         public SettingsRead Load() => read;
 
         public string Change(Func<AppSettings, AppSettings> change)
         {
-            if (refuses is not null)
+            if (Refuses is not null)
             {
-                throw refuses;
+                throw Refuses;
             }
 
             Saved = change(Saved);
-            return setAside;
+            return Interlocked.Exchange(ref _setAside, string.Empty); // the file is moved once
         }
 
         public void Remember(WindowPlacement placement) => Saved = Saved with { Window = placement };
@@ -42,11 +47,11 @@ public class SettingsWindowTests
 
     private static SettingsViewModel Model(
         ISettingsStore store, ICalendarSource? calendars = null, Func<string?, string?>? speak = null)
-    {
-        var keeper = new SettingsKeeper(store);
-        return new SettingsViewModel(
-            keeper, new CalendarChoices(calendars, keeper.Current.StartCalendar), speak ?? (_ => null));
-    }
+        => Model(new SettingsKeeper(store), calendars, speak);
+
+    private static SettingsViewModel Model(
+        SettingsKeeper keeper, ICalendarSource? calendars = null, Func<string?, string?>? speak = null)
+        => new(keeper, new CalendarChoices(calendars, keeper.Current.StartCalendar), speak ?? (_ => null));
 
     /// <summary>Run a flow the way the window does, and wait until what it chose is written.</summary>
     private static Task<T> OnWindowAsync<T>(Func<Task<T>> flow) => WpfTestHost.RunAsync(flow);
@@ -177,6 +182,81 @@ public class SettingsWindowTests
         });
     }
 
+    /// <summary>Each choice is written on its own, so a later one that got through used to take the failure off
+    /// the screen with the earlier one still in this window only.</summary>
+    [Fact]
+    public async Task A_choice_that_could_not_be_saved_is_saved_with_the_next_one()
+    {
+        var store = new Store(new SettingsRead(AppSettings.Default, Readable: true), new FileBusyException("settings.json"));
+        await OnWindowAsync(async () =>
+        {
+            var model = Model(store);
+            model.KeepsHistory = false;
+            await Until(() => model.HasProblem);
+            Assert.Contains(TranslationKeyConverter.Resolve("settings.busy"), model.Problem, StringComparison.Ordinal);
+
+            store.Refuses = null;
+            model.SelectedZone = model.Zones.Single(z => z.BiasMinutes == 300);
+            await Until(() => !model.HasProblem);
+            return true;
+        });
+
+        Assert.Equal(new AppSettings { KeepHistory = false, StartZoneBiasMin = 300 }, store.Saved);
+    }
+
+    /// <summary>Closed and opened again, the settings window knows what became of the choices made in the one
+    /// before it.</summary>
+    [Fact]
+    public async Task What_happened_to_the_file_is_still_said_in_the_next_settings_window()
+    {
+        var store = Unreadable(@"C:\settings.json.unreadable-1");
+        store.Refuses = new IOException("the disk is full");
+        await OnWindowAsync(async () =>
+        {
+            var keeper = new SettingsKeeper(store);
+            var first = Model(keeper);
+            var unreadable = first.FileNote;
+            first.SelectedZone = first.Zones.Single(z => z.BiasMinutes == 300);
+            await Until(() => first.HasProblem);
+            Assert.Equal(unreadable, first.FileNote); // nothing was saved, so nothing has got better
+            first.Abandon();
+
+            var second = Model(keeper);
+            Assert.Equal(unreadable, second.FileNote);
+            Assert.Contains("the disk is full", second.Problem, StringComparison.Ordinal);
+
+            store.Refuses = null;
+            second.SelectedCalendar = second.Calendars.Single(c => c.Id == "us-federal");
+            await Until(() => second.FileNote.Contains("unreadable-1", StringComparison.Ordinal));
+            Assert.Equal(string.Empty, second.Problem);
+
+            await keeper.ChangeAsync(s => s with { Language = "pl" });
+            Assert.Contains("unreadable-1", second.FileNote, StringComparison.Ordinal);
+            Assert.Contains("unreadable-1", Model(keeper).FileNote, StringComparison.Ordinal);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Sessions_are_said_not_to_be_saved_only_while_they_are_not()
+    {
+        var store = Unreadable(@"C:\settings.json.unreadable-1");
+        await OnWindowAsync(async () =>
+        {
+            var notSaved = TranslationKeyConverter.Resolve("settings.unreadable_history");
+            var model = Model(store);
+            Assert.Contains(notSaved, model.FileNote, StringComparison.Ordinal);
+
+            model.KeepsHistory = true;
+            Assert.DoesNotContain(notSaved, model.FileNote, StringComparison.Ordinal);
+            await Until(() => model.FileNote.Contains("unreadable-1", StringComparison.Ordinal));
+
+            model.KeepsHistory = false; // chosen, so there is nothing to explain
+            Assert.DoesNotContain(notSaved, model.FileNote, StringComparison.Ordinal);
+            return true;
+        });
+    }
+
     [Fact]
     public async Task Settings_that_cannot_be_read_say_so_until_the_first_choice_moves_them_aside()
     {
@@ -232,7 +312,7 @@ public class SettingsWindowTests
     public async Task Choices_are_written_in_the_order_they_were_made_and_a_closing_window_waits_for_them()
     {
         var store = Holding(AppSettings.Default);
-        await OnWindowAsync(() =>
+        await OnWindowAsync(async () =>
         {
             var keeper = new SettingsKeeper(store);
             for (var i = 1; i <= 50; i++)
@@ -241,8 +321,8 @@ public class SettingsWindowTests
                 _ = keeper.ChangeAsync(s => s with { StartZoneBiasMin = bias });
             }
 
-            keeper.Remember(new WindowPlacement { Width = 900, Height = 600 });
-            return Task.FromResult(true);
+            await keeper.RememberAsync(new WindowPlacement { Width = 900, Height = 600 });
+            return true;
         });
 
         Assert.Equal(50, store.Saved.StartZoneBiasMin);

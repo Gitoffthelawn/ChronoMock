@@ -26,6 +26,10 @@ public sealed class FormatRow : ObservableObject
         Copy = copy ?? new CopyOutcome();
     }
 
+    /// <summary>The format this row shows, as the translation key of its label. Empty for the custom format,
+    /// which has a mask for a name.</summary>
+    internal string LabelKey { get; init; } = string.Empty;
+
     public string Label { get => _label; private set => Set(ref _label, value); }
 
     /// <summary>What the row's last copy did, shown on its Copy button (R5-D81).</summary>
@@ -37,7 +41,8 @@ public sealed class FormatRow : ObservableObject
     /// is none. Gates the row's Copy.</summary>
     public bool HasValue { get => _hasValue; private set => Set(ref _hasValue, value); }
 
-    /// <summary>Name the row anew - the custom format's row, whose name is the mask that made its value.</summary>
+    /// <summary>Name the row anew: a format's in another language, the custom format's after the mask that made
+    /// its value.</summary>
     internal void Rename(string label) => Label = label;
 
     /// <summary>Show a new value in this row, or the marker when there is none.</summary>

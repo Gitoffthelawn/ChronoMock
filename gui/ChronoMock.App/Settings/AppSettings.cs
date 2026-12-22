@@ -58,6 +58,11 @@ public sealed record AppSettings
     internal AppSettings WithDefaultChoices()
         => this with { Language = null, StartZoneBiasMin = null, StartCalendar = null, KeepHistory = null };
 
+    /// <summary>These settings with the place the window was closed at, keeping what a later version said about
+    /// the one before it.</summary>
+    internal AppSettings ClosedAt(WindowPlacement placement)
+        => this with { Window = placement with { FromLaterVersions = Window?.FromLaterVersions } };
+
     /// <summary>Whether every choice the settings window offers is at its default.</summary>
     [JsonIgnore]
     internal bool HasDefaultChoices
@@ -76,4 +81,8 @@ public sealed record WindowPlacement
     [JsonPropertyName("height")] public double Height { get; init; }
 
     [JsonPropertyName("maximized")] public bool Maximized { get; init; }
+
+    /// <summary>What a later version wrote about the place, carried as <see cref="AppSettings.FromLaterVersions"/>
+    /// is.</summary>
+    [JsonExtensionData] public IDictionary<string, JsonElement>? FromLaterVersions { get; init; }
 }

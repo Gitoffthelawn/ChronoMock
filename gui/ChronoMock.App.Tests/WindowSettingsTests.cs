@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Interop;
 using ChronoMock.App.Calc;
 using ChronoMock.App.Settings;
 
@@ -78,7 +80,7 @@ public class WindowSettingsTests
     }
 
     [Fact]
-    public void The_window_opens_with_the_place_from_the_settings_and_remembers_it_on_closing()
+    public void The_window_opens_with_the_place_from_the_settings()
     {
         // Small enough for the smallest screen the tests run on, and unlike the size a window opens at by itself.
         var store = new InMemorySettingsStore(new AppSettings { Window = At(20, 40, 1010, 600) });
@@ -90,6 +92,71 @@ public class WindowSettingsTests
 
         Assert.Equal((20, 40, WindowStartupLocation.Manual), (left, top, startup));
         Assert.Equal(new Size(1010, 600), size);
+    }
+
+    /// <summary>A store whose file somebody else holds, until it is let go or for longer than a close waits.</summary>
+    private sealed class HeldStore(ManualResetEventSlim letGo) : ISettingsStore
+    {
+        public WindowPlacement? Saved { get; private set; }
+
+        public SettingsRead Load() => new(new AppSettings { Window = At(20, 40, 1010, 600) }, Readable: true);
+
+        public string Change(Func<AppSettings, AppSettings> change) => string.Empty;
+
+        public void Remember(WindowPlacement placement)
+        {
+            if (letGo.Wait(TimeSpan.FromSeconds(8)))
+            {
+                Saved = placement;
+            }
+        }
+    }
+
+    /// <summary>The place is written while the window still answers, and a file that stays held costs the place,
+    /// never the close.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_closing_window_waits_for_its_place_without_holding_its_thread(bool letGo)
+    {
+        using var held = new ManualResetEventSlim();
+        var store = new HeldStore(held);
+        await WpfTestHost.RunAsync(async () =>
+        {
+            var window = new MainWindow(new WindowSettings(new SettingsKeeper(store)));
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.SetResult();
+            new WindowInteropHelper(window).EnsureHandle(); // a place on the desktop, with nothing shown
+
+            var clock = Stopwatch.StartNew();
+            window.Close();
+            var heldTheThread = clock.Elapsed;
+            Assert.False(closed.Task.IsCompleted);
+            window.Close(); // a second press changes nothing
+            Assert.False(closed.Task.IsCompleted);
+            if (letGo)
+            {
+                held.Set();
+            }
+
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
+            Assert.True(heldTheThread < TimeSpan.FromSeconds(2), $"the window did not answer for {heldTheThread.TotalSeconds:F1} s");
+            return true;
+        });
+
+        if (letGo)
+        {
+            Assert.NotNull(store.Saved);
+            Assert.Equal((20, 40, 1010, 600), Rounded(store.Saved));
+        }
+        else
+        {
+            Assert.Null(store.Saved);
+            held.Set();
+        }
+
+        static (int, int, int, int) Rounded(WindowPlacement place)
+            => ((int)Math.Round(place.Left), (int)Math.Round(place.Top), (int)Math.Round(place.Width), (int)Math.Round(place.Height));
     }
 
     [Fact]

@@ -131,7 +131,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
     public FileSessionHistoryStore(string directory, string? besideExe = null)
     {
         _directory = directory;
-        _file = new LocalFile(directory, FileName, WriteMutexName, WriteMutexWait, ImportedName);
+        _file = new LocalFile(directory, FileName, WriteMutexName, WriteMutexWait, HeldGate.GoAhead, ImportedName);
         _besideExe = besideExe;
     }
 
@@ -301,8 +301,8 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         {
             // Set aside instead of written over (rule 7). Their log survives, they can see where it went,
             // and this session still gets recorded.
-            SetAsideUnreadableFile();
-            existing = [];
+            SayWhereItWent(_file.WriteOverUnreadable(AsText([record])));
+            return;
         }
 
         var sessions = new List<SessionRecord>(existing) { record };
@@ -314,8 +314,8 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         Write(sessions);
     }
 
-    /// <summary>Move the unreadable history out of the way and remember where it went, for the panel.</summary>
-    private void SetAsideUnreadableFile() => Interlocked.Exchange(ref _setAside, _file.SetAside());
+    /// <summary>Remember where the unreadable history went, for the panel.</summary>
+    private void SayWhereItWent(string setAside) => Interlocked.Exchange(ref _setAside, setAside);
 
     public void Remove(SessionRecord record) => _file.UnderGate(() =>
     {
@@ -339,7 +339,7 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         _ = ReadFile(out var unreadable);
         if (unreadable)
         {
-            SetAsideUnreadableFile();
+            SayWhereItWent(_file.SetAside());
         }
         else if (File.Exists(FilePath))
         {
@@ -347,9 +347,10 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         }
     });
 
-    private void Write(IReadOnlyList<SessionRecord> sessions)
-        => _file.Write(JsonSerializer.Serialize(
-            new HistoryFile { Schema = Schema, Stability = "unstable", Sessions = sessions }, Options));
+    private void Write(IReadOnlyList<SessionRecord> sessions) => _file.Write(AsText(sessions));
+
+    private static string AsText(IReadOnlyList<SessionRecord> sessions) => JsonSerializer.Serialize(
+        new HistoryFile { Schema = Schema, Stability = "unstable", Sessions = sessions }, Options);
 
     private sealed record HistoryFile
     {

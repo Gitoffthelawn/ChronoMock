@@ -3,6 +3,22 @@ using System.IO; // The WPF SDK trims System.IO from implicit usings (Path colli
 
 namespace ChronoMock.App;
 
+/// <summary>What a change does when another instance still holds the gate after the wait.</summary>
+internal enum HeldGate
+{
+    /// <summary>Goes ahead without it. For a change nobody can make again: the wait is long beside a write, so
+    /// one that runs out means something is wrong rather than busy, and losing the change to be tidy would be
+    /// the very failure the gate is there against.</summary>
+    GoAhead,
+
+    /// <summary>Changes nothing and throws <see cref="FileBusyException"/>. For a change somebody can repeat,
+    /// where going ahead could undo what the other instance is writing.</summary>
+    Refuse,
+}
+
+/// <summary>Another instance was changing the file for longer than this one waits, so nothing was changed.</summary>
+internal sealed class FileBusyException(string path) : IOException($"another instance is changing '{path}'");
+
 /// <summary>
 /// One file of the window's own, in the per-user folder (<see cref="WritableFolder"/>): how it is read while
 /// somebody else holds it, replaced whole, changed by one instance at a time, and moved out of the way when this
@@ -23,22 +39,24 @@ internal sealed class LocalFile
     private readonly string _name;
     private readonly string _gateName;
     private readonly TimeSpan _gateWait;
+    private readonly HeldGate _whenHeld;
     private readonly string[] _scratchOf;
 
     /// <param name="directory">The folder the file lives in, made on the first write.</param>
     /// <param name="name">The file's name.</param>
     /// <param name="gateName">The named mutex every instance takes to change it.</param>
-    /// <param name="gateWait">How long to wait for the other instance. The change goes ahead after it: the wait
-    /// is long beside a write, so one that runs out means something is wrong rather than busy, and losing the
-    /// change to be tidy would be the very failure the gate is there against.</param>
+    /// <param name="gateWait">How long to wait for the other instance.</param>
+    /// <param name="whenHeld">What a change does when that wait runs out.</param>
     /// <param name="besides">Other files of the same folder written through <see cref="Replace"/>, whose
     /// left-behind scratch files go with this one's.</param>
-    internal LocalFile(string directory, string name, string gateName, TimeSpan gateWait, params string[] besides)
+    internal LocalFile(
+        string directory, string name, string gateName, TimeSpan gateWait, HeldGate whenHeld, params string[] besides)
     {
         _directory = directory;
         _name = name;
         _gateName = gateName;
         _gateWait = gateWait;
+        _whenHeld = whenHeld;
         _scratchOf = [name, .. besides];
     }
 
@@ -121,6 +139,8 @@ internal sealed class LocalFile
     /// that session (R4-N49).
     /// </para>
     /// </summary>
+    /// <exception cref="FileBusyException">The gate stayed held, and this file's changes do not go ahead without
+    /// it (<see cref="HeldGate.Refuse"/>).</exception>
     internal void UnderGate(Action change)
     {
         using var gate = new Mutex(initiallyOwned: false, _gateName);
@@ -142,6 +162,10 @@ internal sealed class LocalFile
             if (held)
             {
                 SweepLeftScratch();
+            }
+            else if (_whenHeld == HeldGate.Refuse)
+            {
+                throw new FileBusyException(FullPath);
             }
 
             change();
@@ -216,6 +240,48 @@ internal sealed class LocalFile
 
         File.Move(FullPath, target);
         return Path.GetFullPath(target);
+    }
+
+    /// <summary>
+    /// Write <paramref name="text"/> where a file this build cannot read stands, and answer where that one was
+    /// moved. The new file is whole on disk before the old one moves, so a full disk moves nothing, and an old
+    /// file whose place the new one did not take is put back: a missing file reads as "nothing was ever saved
+    /// here", which is not what the old one said.
+    /// </summary>
+    internal string WriteOverUnreadable(string text) => WriteOverUnreadable(scratch => File.WriteAllText(scratch, text));
+
+    /// <inheritdoc cref="WriteOverUnreadable(string)"/>
+    internal string WriteOverUnreadable(Action<string> writeScratch)
+    {
+        var aside = string.Empty;
+        try
+        {
+            Replace(FullPath, scratch =>
+            {
+                writeScratch(scratch);
+                aside = SetAside();
+            });
+            return aside;
+        }
+        catch (Exception e) when (aside.Length > 0)
+        {
+            PutBack(aside, e);
+            throw;
+        }
+    }
+
+    /// <summary>Move a set-aside file back, never over one that has taken its place since. When it cannot go
+    /// back, the failure being reported says where it is.</summary>
+    private void PutBack(string aside, Exception failure)
+    {
+        try
+        {
+            File.Move(aside, FullPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"{failure.Message} The earlier file is now '{aside}'.", failure);
+        }
     }
 
     /// <summary>Replace the file with <paramref name="text"/>, making its folder when there is none yet.</summary>

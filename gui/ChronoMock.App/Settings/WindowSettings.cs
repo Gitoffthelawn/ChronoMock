@@ -57,13 +57,14 @@ internal sealed class WindowSettings
         }
     }
 
-    /// <summary>Remember where a closing window stands. A window that was never shown stands nowhere.</summary>
-    internal void Remember(Window window)
+    /// <summary>Remember where a closing window stands: read here, written in the background. A window that was
+    /// never shown stands nowhere.</summary>
+    internal Task RememberAsync(Window window)
     {
         var place = window.RestoreBounds;
-        if (!place.IsEmpty)
-        {
-            _keeper.Remember(new WindowPlacement
+        return place.IsEmpty
+            ? Task.CompletedTask
+            : _keeper.RememberAsync(new WindowPlacement
             {
                 Left = place.Left,
                 Top = place.Top,
@@ -71,7 +72,6 @@ internal sealed class WindowSettings
                 Height = place.Height,
                 Maximized = window.WindowState == WindowState.Maximized,
             });
-        }
     }
 
     /// <summary>Show the settings window over its owner.</summary>

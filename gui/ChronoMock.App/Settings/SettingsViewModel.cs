@@ -26,8 +26,6 @@ public sealed class SettingsViewModel : ObservableObject
     private readonly CalendarChoices _calendars;
     private readonly Func<string?, string?> _speak;
     private string _languageRefusal = string.Empty;
-    private SettingsWrite _written = new(string.Empty, string.Empty);
-    private bool _changedHere;
 
     /// <param name="keeper">The settings in force.</param>
     /// <param name="calendars">The calendars to offer - a list of this window's own, so reading it here does
@@ -40,6 +38,7 @@ public sealed class SettingsViewModel : ObservableObject
         _calendars = calendars;
         _speak = speak;
         _calendars.PropertyChanged += OnCalendarsChanged;
+        _keeper.Changed += OnKeeperChanged;
         Languages =
         [
             new LanguageOption(null, "settings.language_windows"),
@@ -148,15 +147,25 @@ public sealed class SettingsViewModel : ObservableObject
     /// could not be written. Empty when nothing did.</summary>
     public string Problem => _languageRefusal.Length > 0
         ? TextFormat.Translate(TranslationKeyConverter.Resolve, "settings.language_failed", _languageRefusal)
-        : Said("settings.save_failed", _written.Error);
+        : Said("settings.save_failed", TranslationKeyConverter.Resolve(_keeper.SaveError));
 
     public bool HasProblem => Problem.Length > 0;
 
-    /// <summary>What the reader should know about the settings file: that it could not be read, until the first
-    /// choice made here, and then where it went.</summary>
-    public string FileNote => _keeper.Readable || _changedHere
-        ? Said("settings.set_aside", _written.SetAside)
-        : TranslationKeyConverter.Resolve("settings.unreadable");
+    /// <summary>What the reader should know about the settings file: that it could not be read, until a choice
+    /// has moved it aside, and then where it went. A line of its own about the sessions, while they are not
+    /// saved for that reason alone.</summary>
+    public string FileNote
+    {
+        get
+        {
+            var file = _keeper.SetAside.Length > 0 || _keeper.Readable
+                ? Said("settings.set_aside", _keeper.SetAside)
+                : TranslationKeyConverter.Resolve("settings.unreadable");
+            return _keeper.IsHistoryOffUnread
+                ? file + Environment.NewLine + TranslationKeyConverter.Resolve("settings.unreadable_history")
+                : file;
+        }
+    }
 
     public bool HasFileNote => FileNote.Length > 0;
 
@@ -166,8 +175,13 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>Read the calendars, as the window opens.</summary>
     internal Task LoadCalendarsAsync() => _calendars.LoadAsync();
 
-    /// <summary>The window is closing: a list still being read has nobody to show it to.</summary>
-    internal void Abandon() => _calendars.Abandon();
+    /// <summary>The window is closing: a list still being read has nobody to show it to, and neither has what
+    /// the keeper says from here on. It lives longer than this window.</summary>
+    internal void Abandon()
+    {
+        _keeper.Changed -= OnKeeperChanged;
+        _calendars.Abandon();
+    }
 
     private void Restore()
     {
@@ -192,18 +206,9 @@ public sealed class SettingsViewModel : ObservableObject
         return _languageRefusal.Length == 0;
     }
 
-    private void Keep(Func<AppSettings, AppSettings> change) => _ = KeepAsync(change);
+    private void Keep(Func<AppSettings, AppSettings> change) => _ = _keeper.ChangeAsync(change);
 
-    private async Task KeepAsync(Func<AppSettings, AppSettings> change)
-    {
-        var writing = _keeper.ChangeAsync(change);
-        _changedHere = true;
-        RaiseEverything();
-        var written = await writing;
-        // Where the file went is said once, by the write that moved it, and must outlive the next choice.
-        _written = written.SetAside.Length > 0 ? written : written with { SetAside = _written.SetAside };
-        RaiseEverything();
-    }
+    private void OnKeeperChanged(object? sender, EventArgs e) => RaiseEverything();
 
     private void OnCalendarsChanged(object? sender, PropertyChangedEventArgs e) => RaiseEverything();
 

@@ -49,7 +49,7 @@ public sealed class InMemorySettingsStore : ISettingsStore
         return string.Empty;
     }
 
-    public void Remember(WindowPlacement placement) => _settings = _settings with { Window = placement };
+    public void Remember(WindowPlacement placement) => _settings = _settings.ClosedAt(placement);
 }
 
 /// <summary>File store: one JSON file, <c>settings/settings.json</c> in the per-user folder.</summary>
@@ -60,8 +60,8 @@ public sealed class FileSettingsStore : ISettingsStore
     /// <summary>The named mutex every instance takes to change the settings, scoped to the user's session.</summary>
     internal const string GateName = @"Local\ChronoMock.Settings";
 
-    /// <summary>How long a change waits for another instance's. Shorter than the history's, because the last
-    /// write of a run happens while its window is closing.</summary>
+    /// <summary>How long a change waits for another instance's, before it is refused. Shorter than the history's,
+    /// because the last write of a run happens while its window is closing.</summary>
     private static readonly TimeSpan GateWait = TimeSpan.FromSeconds(1);
 
     private static readonly JsonSerializerOptions Options = new()
@@ -72,7 +72,7 @@ public sealed class FileSettingsStore : ISettingsStore
 
     private readonly LocalFile _file;
 
-    public FileSettingsStore(string directory) => _file = new LocalFile(directory, FileName, GateName, GateWait);
+    public FileSettingsStore(string directory) => _file = new LocalFile(directory, FileName, GateName, GateWait, HeldGate.Refuse);
 
     /// <summary>The store for the running application (<see cref="WritableFolder"/>).</summary>
     public static FileSettingsStore ForApp() => new(WritableFolder.ForApp("settings"));
@@ -98,12 +98,15 @@ public sealed class FileSettingsStore : ISettingsStore
         _file.UnderGate(() =>
         {
             var now = _file.Read(Parse, out var unreadable);
+            var changed = AsText(change(now ?? Without(unreadable)));
             if (unreadable)
             {
-                setAside = _file.SetAside();
+                setAside = _file.WriteOverUnreadable(changed);
             }
-
-            Write(change(now ?? Without(unreadable)));
+            else
+            {
+                _file.Write(changed);
+            }
         });
         return setAside;
     }
@@ -117,7 +120,7 @@ public sealed class FileSettingsStore : ISettingsStore
                 var now = _file.Read(Parse, out var unreadable);
                 if (!unreadable)
                 {
-                    Write((now ?? AppSettings.Default) with { Window = placement });
+                    _file.Write(AsText((now ?? AppSettings.Default).ClosedAt(placement)));
                 }
             });
         }
@@ -130,7 +133,7 @@ public sealed class FileSettingsStore : ISettingsStore
     /// <summary>What to go by when the file gave no settings: whether it was there matters.</summary>
     private static AppSettings Without(bool unreadable) => unreadable ? AppSettings.Unread : AppSettings.Default;
 
-    private void Write(AppSettings settings) => _file.Write(JsonSerializer.Serialize(settings, Options));
+    private static string AsText(AppSettings settings) => JsonSerializer.Serialize(settings, Options);
 
     /// <summary>The settings in the file's text, or null when this build cannot read it. The schema gates the
     /// file: a shape a later build changed is not one to guess at.</summary>
