@@ -730,7 +730,7 @@
   "settings.restore": "Restore defaults",
   "settings.restore_tip": "Puts every choice in this window back to how it was at first. Saved sessions stay.",
   "settings.save_failed": "Your choice works now, but it could not be saved and will be gone when you close Chrono Mock: {0}",
-  "settings.busy": "another Chrono Mock window was saving its settings at the same moment. The next choice you make here saves this one too.",
+  "settings.busy": "another Chrono Mock window was saving its own settings just then. The next choice you make here saves this one too.",
   "settings.unreadable": "Chrono Mock could not read your saved settings, so these are the defaults. If the file is damaged, your next choice here puts it aside and starts a new one.",
   "settings.unreadable_history": "Finished sessions are not being saved, because Chrono Mock cannot tell whether you had turned that off. To save them, tick \"Save finished sessions\".",
   "settings.set_aside": "The earlier settings could not be read, so their file was moved aside, not deleted: {0}",
