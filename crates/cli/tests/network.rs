@@ -58,6 +58,9 @@
 //! Every check is pointed at code it must reject, and at clean code it must not. A guard nobody has
 //! watched fail is indistinguishable from a guard that reads nothing.
 
+#[path = "support/lexer.rs"]
+mod lexer;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -506,25 +509,18 @@ const SILENT_CRATES: &[&str] = &[
 /// One finding: what kind of rule was broken, the name that broke it, and the line.
 type Finding = (&'static str, String, usize);
 
-/// A source line with its line comment removed, so a rule can be WRITTEN ABOUT in prose without
-/// being reported. `chrono-hook` explains ws2_32 at length in comments and must not fail for it.
-fn code_only(line: &str) -> &str {
-    let trimmed = line.trim_start();
-    if trimmed.starts_with("//") || trimmed.starts_with("///") || trimmed.starts_with("*") {
-        return "";
-    }
-    match line.find("//") {
-        Some(cut) => &line[..cut],
-        None => line,
-    }
+/// A source without its comments, line for line, so a rule can be WRITTEN ABOUT in prose without being
+/// reported. `chrono-hook` explains ws2_32 at length in comments and must not fail for it. The literals
+/// stay: a library loaded by its name is named in one.
+fn without_comments(source: &str, rel: &str) -> String {
+    lexer::code_mask(source, rel.ends_with(".cs"), true)
 }
 
 /// Every finding in one file. A pure function over text so the canary can point it at code that is
 /// not in the repository at all.
 fn findings(source: &str, rel: &str) -> Vec<Finding> {
     let mut out = Vec::new();
-    for (number, raw) in source.lines().enumerate() {
-        let line = code_only(raw);
+    for (number, line) in without_comments(source, rel).lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
@@ -662,8 +658,7 @@ fn the_injected_library_and_the_core_layers_open_nothing() {
             continue;
         };
         read += 1;
-        for (number, raw) in text.lines().enumerate() {
-            let line = code_only(raw);
+        for (number, line) in without_comments(&text, &name).lines().enumerate() {
             // Naming ws2_32 is granted to the hook and the control section, because intercepting
             // the target's connect is what the audit is for. Opening one is not, and these are the
             // spellings that would do it.
@@ -777,11 +772,11 @@ fn every_registered_exception_still_names_live_code() {
             stale.push(format!("{file} is gone but still holds a {kind} permission"));
             continue;
         }
-        let text = std::fs::read_to_string(&path).expect("registered file is read");
+        let code = without_comments(&std::fs::read_to_string(&path).expect("registered file is read"), file);
         let still_uses = WATCHED
             .iter()
             .filter(|(_, k)| *k == kind)
-            .any(|(name, _)| text.lines().any(|l| code_only(l).contains(name)));
+            .any(|(name, _)| code.contains(name));
         if !still_uses {
             stale.push(format!("{file} no longer uses anything of kind '{kind}'"));
         }
@@ -815,6 +810,10 @@ const BAD_CODE: &[(&str, &str, &str)] = &[
     ("spawning a process", "Command::new(\"curl\").arg(url).spawn()?;", "unregistered"),
     ("spawning one from the window", "Process.Start(psi);", "unregistered"),
     ("handing a URL to the shell", "psi.UseShellExecute = true;", "unregistered"),
+    // A line that begins with `*` is an assignment through a reference, not the inside of a comment.
+    ("a socket stored through a reference", "*slot = TcpStream::connect(addr)?;", "unregistered"),
+    ("a client after an address in the same line", "Get(\"https://a.example\", new HttpClient());", "forbidden"),
+    ("a socket after a comment in the same line", "/* why */ let s = TcpStream::connect(addr)?;", "unregistered"),
 ];
 
 #[test]
