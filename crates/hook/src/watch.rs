@@ -13,32 +13,27 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use chrono_ctl::{Ctl, read_ended};
 use chrono_ctl::inject::STILL_ACTIVE_CODE;
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, Thread32First, Thread32Next, THREADENTRY32,
-};
-use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Threading::{
-    CreateThread, ExitProcess, GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId,
-    GetExitCodeProcess, GetExitCodeThread, GetThreadTimes, INFINITE, OpenThread, THREAD_CREATION_FLAGS,
+    CreateThread, ExitProcess, GetCurrentThread, GetExitCodeProcess, INFINITE, OpenThread, THREAD_CREATION_FLAGS,
     THREAD_QUERY_LIMITED_INFORMATION, THREAD_SYNCHRONIZE,
 };
-use windows::core::s;
 
 use crate::log;
 use crate::block::{CORE_PID, ctl_ptr, DETACHED, still_ours};
-use crate::clock::ft_to_i64;
 use crate::duration::release_duration_axes;
 use crate::late::{late_pending, late_scan};
 use crate::notify::{after_let_go, after_let_go_thread};
+use crate::threads::{main_thread_id, program_left, thread_exit_code, trust_thread_flags, Left};
 use crate::waits::{wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
 
 /// A SYNCHRONIZE handle to the core process, which the watcher waits on.
 static CORE_HANDLE: OnceLock<usize> = OnceLock::new();
 
 static WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
-/// The program's main thread, opened in `install` to be waited on and asked how it ended, and never closed.
-/// Unset when it could not be found or opened, and the watcher then waits on the core alone.
+/// The program's main thread, opened in `install` to be waited on and asked how it ended. The watcher takes
+/// it over when it starts. Unset when it could not be found or opened, and the watcher then waits on the
+/// core alone.
 static MAIN_THREAD: OnceLock<usize> = OnceLock::new();
 
 /// How long the watcher sleeps between two looks, while a target is still starting up.
@@ -102,19 +97,16 @@ fn late_poll_interval(tries: u32) -> u32 {
 /// case pays no timed wait at all. A target that never loads one of them keeps looking for the whole
 /// session, backing off to one look a second (`late_poll_interval`).
 ///
-/// The same wait takes in the program's main thread. The watcher is a thread of the program's process,
-/// and Windows ends a process when its last thread ends, so a program that ends by returning from its
-/// entry point, without `ExitProcess`, would run on as long as the session did, with the session waiting
-/// for it to end (measured on a program built that way: until the timeout). Once the main thread has
-/// ended, the watcher asks whether it is the last thread left, and when it is, it ends the process with
-/// the main thread's code (`let_program_end`). Until then it asks again at the late interval, which a
-/// program that ends its main thread first and lives on in its other threads pays once a second.
+/// The same wait takes in the program: its main thread, and once that has ended, another of its threads
+/// (`Program`). The watcher is a thread of the program's process, and Windows ends a process when its last
+/// thread ends, so a program that ends by returning from its entry point, without `ExitProcess`, would run
+/// on as long as the session did, with the session waiting for it to end (measured on a program built that
+/// way: until the timeout). When nothing of the program is left, the watcher ends the process as Windows
+/// would have (`let_program_end`).
 unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
-    // The code the program's main thread ended with, once it has.
-    let mut main_ended_with: Option<u32> = None;
+    let mut program = Program { running: MAIN_THREAD.get().map(|&m| HANDLE(m as *mut c_void)), ended_with: None };
     if let Some(&h) = CORE_HANDLE.get() {
         let handle = HANDLE(h as *mut c_void);
-        let mut main = MAIN_THREAD.get().map(|&m| HANDLE(m as *mut c_void));
         let mut tries: u32 = 0;
         let mut said = false;
         loop {
@@ -123,28 +115,21 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
             // pulls in early may already be there, and sleeping before the first look would hand
             // back a whole interval for nothing.
             late_scan();
-            let polling = late_pending() || main_ended_with.is_some();
+            let polling = late_pending() || program.asking();
             let interval = if polling { late_poll_interval(tries) } else { INFINITE };
             tries = tries.saturating_add(1);
-            let mut result = match main {
-                Some(m) => wait_any_raw(&[handle, m], interval),
+            let mut result = match program.running {
+                Some(thread) => wait_any_raw(&[handle, thread], interval),
                 None => wait_raw(handle, interval),
             };
-            if let Some(m) = main
-                && matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE)
-            {
-                // The main thread ended, or the two-object wait failed: the core alone from here, and
-                // the core's own state is read on the next wait, not from this one.
-                main = None;
-                if result == WAIT_SECOND_OBJECT_CODE {
-                    main_ended_with = thread_exit_code(m);
-                }
-                result = WAIT_TIMEOUT_CODE;
+            let waited_on_two = program.running.is_some();
+            if program.after_wait(result) {
+                program.look();
             }
-            if let Some(code) = main_ended_with
-                && last_thread_left()
-            {
-                let_program_end(code);
+            if waited_on_two && matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE) {
+                // The thread ended, or the two-object wait failed: the core's own state is read on the
+                // next wait, not from this one.
+                result = WAIT_TIMEOUT_CODE;
             }
             match read_core_wait(result, || core_exit_code(handle)) {
                 CoreWait::Running => {}
@@ -166,61 +151,67 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     // the hook's own and holds no lock.
     after_let_go();
     // The process's code if the program's threads ended while the core went, and this one is the last.
-    main_ended_with.unwrap_or(0)
+    program.ended_with.unwrap_or(0)
 }}
 
-/// `WAIT_OBJECT_0 + 1` as the raw value the two-object wait returns: the program's main thread ended.
+/// What the watcher knows of the program whose process it is in.
+///
+/// It waits on one thread of the program at a time, and looks for another when that one ends. So a program
+/// that ends its main thread first and lives on in its other threads costs one list of the machine's
+/// threads each time the thread waited on ends, and nothing in between.
+struct Program {
+    /// A thread of the program that ran when it was last looked at.
+    running: Option<HANDLE>,
+    /// The code the last thread waited on ended with, once one has.
+    ended_with: Option<u32>,
+}
+
+impl Program {
+    /// Whether a thread waited on has ended and what is left of the program is still to be found out.
+    fn asking(&self) -> bool {
+        self.running.is_none() && self.ended_with.is_some()
+    }
+
+    /// Take in the result of one wait. `true` when it is time to look at what is left of the program: at
+    /// once when its main thread ends, which is how a program without `ExitProcess` ends, and after one
+    /// interval from there on, so threads that come and go do not have the machine's threads listed without
+    /// a pause.
+    fn after_wait(&mut self, result: u32) -> bool {
+        let Some(thread) = self.running.take_if(|_| matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE))
+        else {
+            return self.asking() && result == WAIT_TIMEOUT_CODE;
+        };
+        if result == WAIT_FAILED_CODE {
+            // The handle may be no thread of ours any more, so it is let be and not closed.
+            return false;
+        }
+        let main_thread = self.ended_with.is_none();
+        self.ended_with = thread_exit_code(thread).or(self.ended_with);
+        let _ = unsafe { CloseHandle(thread) };
+        main_thread && self.asking()
+    }
+
+    /// Look at what is left of the program, and end its process when that is nothing.
+    fn look(&mut self) {
+        match program_left() {
+            Left::Runs(thread) => self.running = Some(thread),
+            Left::Nothing => let_program_end(self.ended_with.unwrap_or(0)),
+            Left::Unsure => {}
+        }
+    }
+}
+
+/// `WAIT_OBJECT_0 + 1` as the raw value the two-object wait returns: the program's thread ended.
 const WAIT_SECOND_OBJECT_CODE: u32 = 1;
 
 /// `WAIT_FAILED` as the raw value a wait returns.
 const WAIT_FAILED_CODE: u32 = u32::MAX;
 
-/// The code thread `thread` ended with, or `None` when the handle cannot say.
-fn thread_exit_code(thread: HANDLE) -> Option<u32> {
-    let mut code: u32 = 0;
-    unsafe { GetExitCodeThread(thread, &mut code) }.ok().map(|()| code)
-}
-
-/// `ThreadAmILastThread`, the class of `NtQueryInformationThread` that answers whether the calling thread
-/// is the last one in its process (phnt `ntpsapi.h`). The system's own way to end a process with its last
-/// thread asks the same.
-const THREAD_AM_I_LAST_THREAD: u32 = 12;
-
-/// `NtQueryInformationThread` as ntdll exports it: the thread, the class, the buffer and its size, and
-/// where the size written goes.
-type NtQueryInformationThreadFn = unsafe extern "system" fn(HANDLE, u32, *mut c_void, u32, *mut u32) -> i32;
-
-/// Whether the thread running this is the last one left in its process. `false` when the system cannot be
-/// asked, which leaves the program running, as it did before the watcher asked at all.
-fn last_thread_left() -> bool {
-    unsafe {
-        let Some(query) =
-            GetModuleHandleA(s!("ntdll.dll")).ok().and_then(|ntdll| GetProcAddress(ntdll, s!("NtQueryInformationThread")))
-        else {
-            return false;
-        };
-        let query = std::mem::transmute::<unsafe extern "system" fn() -> isize, NtQueryInformationThreadFn>(query);
-        let mut last: u32 = 0;
-        let asked = query(
-            GetCurrentThread(),
-            THREAD_AM_I_LAST_THREAD,
-            (&raw mut last).cast(),
-            size_of::<u32>() as u32,
-            std::ptr::null_mut(),
-        );
-        asked >= 0 && last != 0
-    }
-}
-
-/// End the process for a program whose own threads are all gone, the main thread with `code`, as Windows
-/// ends it when its last thread ends. Through `ExitProcess`, so the libraries are told the process is
-/// ending, this one among them, which marks the exit for the core as for any other.
-///
-/// The code is the main thread's, where Windows gives the code of the thread that ended last. The two
-/// differ only for a program whose main thread ended before its other threads, and the code of those is
-/// not known here.
+/// End the process for a program whose own threads are all gone, the last one with `code`, as Windows ends
+/// it when its last thread ends and with the same code. Through `ExitProcess`, so the libraries are told
+/// the process is ending, this one among them, which marks the exit for the core as for any other.
 fn let_program_end(code: u32) -> ! {
-    log("[chrono_hook] the program's threads have all ended - ending its process with its main thread's code");
+    log("[chrono_hook] the program's threads have all ended - ending its process with the last one's code");
     unsafe { ExitProcess(code) }
 }
 
@@ -395,40 +386,6 @@ fn over_at_first_look(core: HANDLE) -> bool {
     block_over || read_core_wait(unsafe { wait_raw(core, 0) }, || core_exit_code(core)) == CoreWait::Gone
 }
 
-/// The id of this process's main thread: the oldest of its threads but the one running this, because the
-/// main thread is created with the process and every other thread after it. `None` when the threads
-/// cannot be listed, or when the creation time of one of them cannot be read: that one could be the main
-/// thread, and the oldest of the rest would then be another thread, whose end the watcher would take for
-/// the program's and whose queue the zone read would go to. Without an id the watcher waits on the core
-/// alone and the zone read is reported as not made, which is the safe direction. A thread that ended
-/// between the listing and the question counts as unreadable too.
-///
-/// # Safety
-/// Called from `install` only.
-unsafe fn main_thread_id() -> Option<u32> { unsafe {
-    let pid = GetCurrentProcessId();
-    let own = GetCurrentThreadId();
-    let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0).ok()?;
-    let mut entry = THREADENTRY32 { dwSize: size_of::<THREADENTRY32>() as u32, ..Default::default() };
-    let mut oldest: Option<(u64, u32)> = None;
-    let mut unreadable = false;
-    let mut listed = Thread32First(snapshot, &mut entry).is_ok();
-    while listed {
-        if entry.th32OwnerProcessID == pid && entry.th32ThreadID != own {
-            match thread_created(entry.th32ThreadID) {
-                Some(created) if oldest.is_none_or(|(at, _)| created < at) => {
-                    oldest = Some((created, entry.th32ThreadID));
-                }
-                Some(_) => {}
-                None => unreadable = true,
-            }
-        }
-        listed = Thread32Next(snapshot, &mut entry).is_ok();
-    }
-    let _ = CloseHandle(snapshot);
-    if unreadable { None } else { oldest.map(|(_, id)| id) }
-}}
-
 /// Remember the session this process joined and what its watcher waits on: the core's pid, which
 /// `still_ours` compares on every anchor read (R2-S6), the core's handle, and the program's main thread,
 /// opened to be waited on and asked how it ended (`watcher_proc`). The watcher reads them once, when it
@@ -444,28 +401,66 @@ pub(crate) unsafe fn remember_core_and_main_thread(core_pid: u32, core: Option<H
     }
     let main = main_thread_id();
     if let Some(thread) = main.and_then(|id| OpenThread(THREAD_SYNCHRONIZE | THREAD_QUERY_LIMITED_INFORMATION, false, id).ok()) {
+        trust_thread_flags(thread);
         let _ = MAIN_THREAD.set(thread.0 as usize);
     }
     main
-}}
-
-/// When thread `id` was created, in FILETIME units, or `None` when it cannot be read.
-///
-/// # Safety
-/// Called from `main_thread_id` only, inside `install`.
-unsafe fn thread_created(id: u32) -> Option<u64> { unsafe {
-    let thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, id).ok()?;
-    let (mut created, mut exited, mut kernel, mut user) =
-        (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-    let read = GetThreadTimes(thread, &mut created, &mut exited, &mut kernel, &mut user).is_ok();
-    let _ = CloseHandle(thread);
-    read.then(|| ft_to_i64(created) as u64)
 }}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use windows::Win32::Foundation::WAIT_FAILED;
+    use windows::Win32::System::Threading::WaitForSingleObject;
+
+    unsafe extern "system" fn ends_with(code: *mut c_void) -> u32 {
+        code as usize as u32
+    }
+
+    /// A thread of this process that has ended with `code`.
+    fn ended_thread(code: u32) -> HANDLE {
+        let with = Some(code as usize as *const c_void);
+        let thread = unsafe { CreateThread(None, 0, Some(ends_with), with, THREAD_CREATION_FLAGS(0), None) };
+        let thread = thread.expect("a thread can be started");
+        assert_eq!(unsafe { WaitForSingleObject(thread, 10_000) }.0, WAIT_OBJECT_0_CODE);
+        thread
+    }
+
+    /// A program whose main thread ends is looked at once, and one that lives on in other threads after an
+    /// interval each time one of them ends, so threads that come and go cost one look per interval. The code
+    /// is the last thread's, which is the one Windows gives a process whose last thread ends.
+    #[test]
+    fn the_program_is_looked_at_when_its_thread_ends_and_keeps_the_last_threads_code() {
+        let mut program = Program { running: Some(ended_thread(7)), ended_with: None };
+        assert!(!program.after_wait(WAIT_TIMEOUT_CODE), "nothing ended, and the threads were to be listed");
+        assert!(!program.asking());
+        assert!(program.after_wait(WAIT_SECOND_OBJECT_CODE), "the main thread ended and nobody looked");
+        assert_eq!((program.running, program.ended_with), (None, Some(7)));
+
+        // Nothing could be said: asked again after an interval, and not when the core went.
+        assert!(program.asking());
+        assert!(!program.after_wait(WAIT_OBJECT_0_CODE), "the core went, and the threads were to be listed");
+        assert!(program.after_wait(WAIT_TIMEOUT_CODE), "an interval passed and nobody looked");
+
+        // Another thread of the program was found, and it ends too.
+        program.running = Some(ended_thread(9));
+        assert!(!program.after_wait(WAIT_TIMEOUT_CODE), "a thread runs, and the threads were to be listed");
+        assert!(!program.after_wait(WAIT_SECOND_OBJECT_CODE), "a later thread's end was looked at without a pause");
+        assert_eq!((program.running, program.ended_with), (None, Some(9)));
+        assert!(program.after_wait(WAIT_TIMEOUT_CODE));
+    }
+
+    /// A wait that fails before any thread was seen to end says nothing about the program, so it runs on and
+    /// the watcher waits on the core alone.
+    #[test]
+    fn a_failed_wait_on_the_main_thread_is_not_its_end() {
+        let thread = ended_thread(7);
+        let mut program = Program { running: Some(thread), ended_with: None };
+        assert!(!program.after_wait(WAIT_FAILED_CODE));
+        assert_eq!((program.running, program.ended_with, program.asking()), (None, None, false));
+        assert!(!program.after_wait(WAIT_TIMEOUT_CODE), "a program nobody saw end was to be looked at");
+        let _ = unsafe { CloseHandle(thread) };
+    }
 
     /// A failed wait is not the core's death while the core's exit code says it runs (R4-N6). Only a
     /// signalled handle, or a failure the exit code cannot explain, lets the process go.
