@@ -38,7 +38,7 @@ use crate::events::{
 use crate::output::diag;
 use crate::pe::is_windowed_program;
 use crate::policy_session::{PolicySession, KEY_LEFT};
-use crate::report::detect_runtime_warnings;
+use crate::fingerprint::detect_runtime_warnings;
 use crate::session_commands::{apply_command, JumpTo, SessionClock};
 use crate::wire::{read_protocol_line, spawn_command_reader};
 pub(crate) fn core_mode() -> i32 {
@@ -814,7 +814,7 @@ const KEY_HANDED_OFF_UNCOVERED: &str = "target.handed_off_uncovered";
 /// outside the session (ADR-31).
 const KEY_RESTARTED_WITHOUT_ADMIN: &str = "target.restarted_without_admin";
 
-/// The target vanished inside the guard window with the exit code of a crash (`report::ended_by_crash`).
+/// The target vanished inside the guard window with the exit code of a crash (`exit_status::ended_by_crash`).
 /// It used to be reported as a suspected single-instance application, whose remedy - close the copy that
 /// is running - does nothing for a program that crashes.
 const KEY_TARGET_CRASHED: &str = "target.crashed";
@@ -954,7 +954,7 @@ fn with_target_exit(mut ended: Event, code: Option<i32>) -> Event {
 /// once, and a family that ended without vanishing goes on to its report, which has to name them.
 fn vanish_reason_key(session: &mut chrono_mech::Session, ledger: &mut SessionLedger, restarts_without_admin: bool) -> Option<&'static str> {
     let children = session.poll_uncovered_children();
-    let crashed = session.exit_code().is_some_and(crate::report::ended_by_crash);
+    let crashed = session.exit_code().is_some_and(crate::exit_status::ended_by_crash);
     let reason = vanish_reason(session.pid, &children, chrono_mech::process_is_alive, session.family_only_console(), crashed);
     ledger.take_ring_children(children);
     restarted_without_admin(reason, restarts_without_admin)
@@ -1165,7 +1165,7 @@ pub(crate) fn close_session(
     session_warnings.extend(pages.session_warnings(left_running));
     // First, as the policy value left behind is: the panel shows the list through a window shorter
     // than the list, and a crash is what the tester has to read before anything about the clock.
-    if target_exit.is_some_and(crate::report::ended_by_crash) {
+    if target_exit.is_some_and(crate::exit_status::ended_by_crash) {
         session_warnings.insert(0, KEY_SESSION_TARGET_CRASHED.to_string());
     }
     place_policy_keys(&mut session_warnings, policy_keys);

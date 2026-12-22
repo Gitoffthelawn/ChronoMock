@@ -43,12 +43,16 @@ mod cdp_session;
 mod cli;
 /// `chrono __core` - the hidden core mode.
 mod core;
+mod describe;
 /// Embedded web engines (WebView2, Qt WebEngine): what a native session can say about them.
 mod embedded;
 /// The bridge a native session holds to the pages inside its application (docs/09 section 12).
 mod embedded_bridge;
 /// Writing protocol events, and the shapes both mechanisms share.
 mod events;
+mod evidence;
+mod exit_status;
+mod fingerprint;
 /// Applications on Mozilla's Gecko engine and their sandbox (ADR-28).
 mod gecko;
 /// Writing to the caller without ever crashing on a reader that left.

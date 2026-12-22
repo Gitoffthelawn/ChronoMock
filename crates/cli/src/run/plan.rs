@@ -30,7 +30,9 @@ use crate::cdp;
 use crate::cli::Bitness;
 use crate::output::{diag, out, outln};
 use crate::policy_session::value_name_for;
-use crate::report::{describe_warning, detect_runtime_warnings, mode_label};
+use crate::describe::describe_warning;
+use crate::fingerprint::detect_runtime_warnings;
+use crate::report::mode_label;
 use crate::zone::format_bias;
 
 pub(crate) const PLAN_SCHEMA: &str = "chronomock.plan/1";

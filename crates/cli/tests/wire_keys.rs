@@ -23,6 +23,8 @@
 //! are: the GUI maps `calc.X` to `calc.err.X` (CalcErrorText), which is what the second test below
 //! holds it to.
 
+#[path = "support/production_code.rs"]
+mod production_code;
 #[path = "support/repo_files.rs"]
 mod repo_files;
 #[path = "support/repo_root.rs"]
@@ -31,30 +33,16 @@ mod repo_root;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use production_code::production_rust;
 use repo_files::files_under;
 use repo_root::repo_root;
 
 /// Source text with the inline test module removed, so fixture keys invented by tests
 /// (`some.future_key`, `cleanup.something_new`) never look like production emissions.
-///
-/// The cut is anchored on `#[cfg(test)] mod tests`, not on `#[cfg(test)]` alone, and the difference
-/// is not cosmetic. A crate-root `#[cfg(test)] mod testutil;` declaration sits among the other module
-/// declarations at the TOP of `main.rs`, and cutting on the bare attribute threw the whole file away -
-/// the scanner dropped from more than fifty keys to eighteen while still passing every other check.
-/// The canary below caught it. This is the fix, not the canary's removal.
 fn production_source(path: &Path) -> String {
     let text = std::fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    let mut from = 0;
-    while let Some(hit) = text[from..].find("#[cfg(test)]") {
-        let at = from + hit;
-        let after = text[at + "#[cfg(test)]".len()..].trim_start();
-        if after.starts_with("mod tests") {
-            return text[..at].to_string();
-        }
-        from = at + "#[cfg(test)]".len();
-    }
-    text
+    production_rust(&text).to_string()
 }
 
 /// A wire key looks like `area.detail` - lowercase words joined by dots and underscores. This
@@ -166,7 +154,7 @@ fn quoted_runs(line: &str) -> Vec<&str> {
     found
 }
 
-/// The functions in `report.rs` that turn a key into prose for the CLI report. A key the core emits
+/// The functions in `describe.rs` that turn a key into prose for the CLI report. A key the core emits
 /// must have an arm in one of them, or the report prints it raw. `describe_chromium_warning` holds the
 /// `chromium.*` keys `describe_warning` hands it (R4/16), and `describe_session_warning` the `session.*`
 /// ones (R5-D3), and `describe_thread_warning` the key about calls let by on a thread without thread-local
@@ -195,10 +183,10 @@ fn gloss_bodies(report: &str) -> String {
     for name in GLOSSING_FUNCTIONS {
         let start = report
             .find(&format!("fn {name}("))
-            .unwrap_or_else(|| panic!("report.rs has no `fn {name}(` - a glossing function was renamed and this guard went blind"));
+            .unwrap_or_else(|| panic!("describe.rs has no `fn {name}(` - a glossing function was renamed and this guard went blind"));
         let len = report[start..]
             .find("\n}")
-            .unwrap_or_else(|| panic!("`fn {name}` in report.rs has no closing brace in column 0"));
+            .unwrap_or_else(|| panic!("`fn {name}` in describe.rs has no closing brace in column 0"));
         let body = &report[start..start + len];
         assert!(
             !body.contains("\nfn ") && !body.contains("\npub"),
@@ -440,7 +428,7 @@ fn every_wire_key_has_a_gloss_in_the_cli_report() {
         "the scanner found only {} keys - the emission shapes changed and this guard went blind",
         emitted.len()
     );
-    let report = production_source(&root.join("crates/cli/src/report.rs"));
+    let report = production_source(&root.join("crates/cli/src/describe.rs"));
     let bodies = gloss_bodies(&report);
 
     let missing: Vec<&String> = emitted.iter().filter(|k| !has_arm(&bodies, k)).collect();
@@ -449,7 +437,7 @@ fn every_wire_key_has_a_gloss_in_the_cli_report() {
         missing.is_empty(),
         "these keys reach the wire but the CLI report has no words for them, so `chrono run` prints \
          them raw: {missing:?}\n\
-         Add an arm for each to the report.rs function its event goes through (describe_error for an \
+         Add an arm for each to the describe.rs function its event goes through (describe_error for an \
          `error` event, describe_warning for warning_keys, describe_reason for a verdict reason, \
          describe_residue for ended.residue_keys, vanish_cause for a vanish)."
     );

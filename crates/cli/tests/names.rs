@@ -20,7 +20,7 @@
 //! it only avoids writing the names down. A 64-bit collision would show up as a false positive on
 //! one word, which a person then reads and dismisses.
 //!
-//! WHAT MAY BE NAMED, and this is the line the code already drew for itself in `report.rs`: engines,
+//! WHAT MAY BE NAMED, and this is the line the code already drew for itself in `fingerprint.rs`: engines,
 //! runtimes and protocols. `Chromium`, `Electron`, `.NET`, `Java`, `Python`, `Unity` are what the
 //! product's own features and warnings are defined in terms of, and a warning that will not say
 //! which runtime it is about cannot be acted on. What may never be named is the application someone

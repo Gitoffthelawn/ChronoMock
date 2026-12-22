@@ -3070,7 +3070,7 @@
     "name": "r4-9 s6 explanation removed",
     "edits": [
       {
-        "file": "crates/cli/src/report.rs",
+        "file": "crates/cli/src/describe.rs",
         "from": "        \"target.loader_bad_image\" => {\n",
         "to": "        \"target.loader_bad_image_gone\" => {\n"
       }
@@ -3759,7 +3759,7 @@
     "name": "wv2 the left-behind explanation is missing from the report",
     "edits": [
       {
-        "file": "crates/cli/src/report.rs",
+        "file": "crates/cli/src/describe.rs",
         "from": "        \"embedded.policy_value_left\" => POLICY_VALUE_LEFT,\n        \"embedded.policy_value_recovered\" => {",
         "to": "        \"embedded.policy_value_recovered\" => {"
       }
@@ -4154,7 +4154,7 @@
     "name": "r5-w1 a works session that proves nothing is reliable evidence",
     "edits": [
       {
-        "file": "crates/cli/src/report.rs",
+        "file": "crates/cli/src/evidence.rs",
         "from": "    if r.warnings.iter().any(|w| WARNINGS_THAT_UNDO_EVIDENCE.contains(&w.as_str())) {",
         "to": "    if false && r.warnings.iter().any(|w| WARNINGS_THAT_UNDO_EVIDENCE.contains(&w.as_str())) {"
       }
@@ -4164,7 +4164,7 @@
     "target": [
       "--bins"
     ],
-    "test": "report::tests::a_works_session_that_proves_nothing_about_time_is_flagged_as_unreliable_evidence",
+    "test": "evidence::tests::a_works_session_that_proves_nothing_about_time_is_flagged_as_unreliable_evidence",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4173,7 +4173,7 @@
     "name": "r5-w1 the evidence file writes the arguments unasked",
     "edits": [
       {
-        "file": "crates/cli/src/report.rs",
+        "file": "crates/cli/src/evidence.rs",
         "from": "        (n, false) => format!(\"{n}, left out (--report-args writes them word for word)\"),",
         "to": "        (n, false) => format!(\"{n} - {args:?}\"),"
       }
@@ -4183,7 +4183,7 @@
     "target": [
       "--bins"
     ],
-    "test": "report::tests::the_evidence_file_names_the_run_and_keeps_the_arguments_out_unless_asked",
+    "test": "evidence::tests::the_evidence_file_names_the_run_and_keeps_the_arguments_out_unless_asked",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -4338,7 +4338,7 @@
     "name": "r5-w1 the cli flags a warning the window does not",
     "edits": [
       {
-        "file": "crates/cli/src/report.rs",
+        "file": "crates/cli/src/evidence.rs",
         "from": "pub(crate) const WARNINGS_THAT_UNDO_EVIDENCE: [&str; 2] =\n    [\"runtime.go_wall_clock_unreachable\", \"coverage.session_clock_never_read\"];",
         "to": "pub(crate) const WARNINGS_THAT_UNDO_EVIDENCE: [&str; 3] =\n    [\"runtime.go_wall_clock_unreachable\", \"coverage.session_clock_never_read\", \"wait.timeout_collapsed\"];"
       }
@@ -6854,7 +6854,7 @@
     "name": "target crash a crash read as an ordinary exit",
     "edits": [
       {
-        "file": "crates/cli/src/report.rs",
+        "file": "crates/cli/src/exit_status.rs",
         "from": "    windows_error || runtime_error || status == STATUS_BREAKPOINT",
         "to": "    windows_error && runtime_error && status == STATUS_BREAKPOINT"
       }
@@ -6874,8 +6874,8 @@
     "edits": [
       {
         "file": "crates/cli/src/core.rs",
-        "from": "    if target_exit.is_some_and(crate::report::ended_by_crash) {",
-        "to": "    if target_exit.is_some_and(crate::report::ended_by_crash) && target_exit.is_none() {"
+        "from": "    if target_exit.is_some_and(crate::exit_status::ended_by_crash) {",
+        "to": "    if target_exit.is_some_and(crate::exit_status::ended_by_crash) && target_exit.is_none() {"
       }
     ],
     "runner": "rust",

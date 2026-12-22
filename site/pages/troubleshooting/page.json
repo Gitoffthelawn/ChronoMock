@@ -1,5 +1,5 @@
 {
-  "//": "What to do when a session does not start, the application closes at once or it shows the real date. Part of the documentation (site/data/docs.json), so English and Polish only. The entries follow the sentences of the report (crates/cli/src/report.rs) and of the window (Strings.en.json), each with the key the report gives.",
+  "//": "What to do when a session does not start, the application closes at once or it shows the real date. Part of the documentation (site/data/docs.json), so English and Polish only. The entries follow the sentences of the report (crates/cli/src/describe.rs) and of the window (Strings.en.json), each with the key the report gives.",
   "id": "troubleshooting",
   "order": 94,
   "nav": false,

@@ -15,6 +15,8 @@
 
 #[path = "support/lexer.rs"]
 mod lexer;
+#[path = "support/production_code.rs"]
+mod production_code;
 #[path = "support/repo_files.rs"]
 mod repo_files;
 #[path = "support/repo_path.rs"]
@@ -30,6 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use lexer::{run_end, rust_prefixed_literal, skipped_at};
+use production_code::{after_test_attribute, production_rust};
 use repo_files::{files_under, has_extension};
 use repo_path::rel;
 use repo_root::repo_root;
@@ -723,31 +726,6 @@ fn unreferenced(definitions: &[Definition], mentions: &BTreeMap<String, Vec<Site
 /// not a guard, it is a place to put things.
 const KNOWN_UNUSED: &[(&str, &str)] = &[];
 
-/// What follows `#[cfg(test)]`, with its visibility taken off.
-///
-/// 🔴 Without this, `pub(crate) mod tests` - which a module writes when a sibling's tests share its
-/// fakes - was not seen as a test module at all, and the whole of it counted as production. Its
-/// mentions kept alive whatever they named. Found 2026-10-17 in `cdp/ws.rs`, when a helper that
-/// only its tests call survived the scan and an identical one in another file did not.
-fn after_test_attribute(text: &str) -> &str {
-    let rest = text.trim_start();
-    ["pub(crate) ", "pub(super) ", "pub "]
-        .iter()
-        .find_map(|visibility| rest.strip_prefix(visibility))
-        .unwrap_or(rest)
-}
-
-fn production_rust(text: &str) -> &str {
-    let mut from = 0;
-    while let Some(hit) = text[from..].find("#[cfg(test)]") {
-        let at = from + hit;
-        if after_test_attribute(&text[at + "#[cfg(test)]".len()..]).starts_with("mod tests") {
-            return &text[..at];
-        }
-        from = at + "#[cfg(test)]".len();
-    }
-    text
-}
 
 /// The files a source compiles for tests only - each `#[cfg(test)] mod name;` - as paths from the
 /// repository root, both places the language allows (`name.rs` and `name/mod.rs`).
