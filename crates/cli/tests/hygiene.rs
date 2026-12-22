@@ -198,83 +198,18 @@ const DETOUR_FORBIDDEN: &[&str] = &[
     ".expect(",
 ];
 
-/// Every detour in the hook, by the naming convention the file already follows.
-fn hook_detours(text: &str) -> BTreeMap<String, (usize, usize)> {
-    let mut out = BTreeMap::new();
-    let lines: Vec<&str> = text.lines().collect();
-    for (i, line) in lines.iter().enumerate() {
-        let Some(rest) = line.strip_prefix("unsafe extern \"system\" fn h_") else {
-            continue;
-        };
-        let name = format!(
-            "h_{}",
-            rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                .next()
-                .unwrap_or("")
-        );
-        let mut depth = 0i32;
-        let mut seen = false;
-        let mut end = i;
-        for (j, l) in lines.iter().enumerate().skip(i) {
-            depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
-            if l.contains('{') {
-                seen = true;
-            }
-            if seen && depth == 0 {
-                end = j;
-                break;
-            }
-        }
-        out.insert(name, (i, end));
-    }
-    out
+/// The code of the hook that ships, every file of the crate one after another. The whole folder and not
+/// one file of it, so a module added beside `lib.rs` is held to the same rule.
+fn hook_code() -> String {
+    let files = production_sources(&rust_sources_under("crates/hook/src"));
+    files.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n")
 }
 
-/// The hot path of the product: 36 detours running inside someone else's process.
-///
-/// Scoped to the detours rather than the file, because the INSTALLATION path (`DllMain`, hook
-/// registration) legitimately formats diagnostic strings - measured, all twelve `format!` calls in
-/// the hook live there. The rule is about what runs on every clock read.
-#[test]
-fn hook_detours_do_not_allocate_or_panic() {
-    let path = repo_root().join("crates/hook/src/lib.rs");
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    let detours = hook_detours(&text);
-    let lines: Vec<&str> = text.lines().collect();
-
-    let mut offenders = Vec::new();
-    for (name, (start, end)) in &detours {
-        for (offset, line) in lines[*start..=*end].iter().enumerate() {
-            let code = code_only(line);
-            for bad in DETOUR_FORBIDDEN.iter().copied() {
-                if code.contains(bad) {
-                    offenders.push(format!("{name} (line {}) uses {bad}", start + offset + 1));
-                }
-            }
-        }
-    }
-
-    // The canary, and it is doing more than usual here: it also catches a RENAMED convention. If
-    // the detours stop being called `h_*`, the scan finds nothing and would pass silently.
-    assert!(
-        detours.len() >= 30,
-        "found only {} detours in the hook - the naming convention changed and this guard went \
-         blind; fix the scan, not this number",
-        detours.len()
-    );
-    assert!(
-        offenders.is_empty(),
-        "a detour allocates or can panic, and a panic across the FFI boundary into the target is \
-         undefined behaviour: {offenders:?}"
-    );
-}
-
-/// The functions of the hook that may allocate or format, each with why (R5-A11). The scan above stops
-/// at the detour bodies, so a helper a detour calls kept its allocation out of sight - `h_cpw` reaches
-/// `begin_remote_load` and its `vec!` through `inherit_into_child`. Everything else the hook defines
-/// outside its tests is held to the detour's rule. The list only shrinks: an entry that no longer
-/// allocates is red as well.
+/// The functions of the hook that may allocate or format, each with why (R5-A11). No detour (`h_*`) is
+/// here and none may be: they run inside someone else's process on every clock read. Everything else the
+/// hook defines outside its tests is held to the same rule, because a helper a detour calls would keep
+/// its allocation out of sight - `h_cpw` reaches `begin_remote_load` and its `vec!` through
+/// `inherit_into_child`. The list only shrinks: an entry that no longer allocates is red as well.
 const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ("DllMain", "the loader's call that runs the install, before a detour is live"),
     ("install", "installs every detour at DllMain, before one of them is live"),
@@ -379,13 +314,16 @@ fn reached_from_detours(functions: &BTreeMap<(String, usize), usize>, lines: &[&
 
 #[test]
 fn the_hook_allocates_only_where_it_says_why() {
-    let path = repo_root().join("crates/hook/src/lib.rs");
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    let production = text.find("#[cfg(test)]\nmod tests").map_or(text.as_str(), |cut| &text[..cut]);
-    let functions = hook_functions(production);
+    let production = hook_code();
+    let functions = hook_functions(&production);
     let lines: Vec<&str> = production.lines().collect();
-    // The canary: a definition rule that found nothing would pass a hook that allocates everywhere.
+    // The canaries: a definition rule that found nothing would pass a hook that allocates everywhere, and
+    // detours no longer named `h_*` would leave the reach below with nowhere to start.
     assert!(functions.len() >= 100, "found only {} functions in the hook - the scan went blind", functions.len());
+    let detours: Vec<_> = functions.keys().map(|(name, _)| name).filter(|name| name.starts_with("h_")).collect();
+    assert!(detours.len() >= 45, "found only {} detours in the hook - fix the scan, not this number", detours.len());
+    let excused: Vec<_> = HOOK_MAY_ALLOCATE.iter().filter(|(name, _)| name.starts_with("h_")).collect();
+    assert!(excused.is_empty(), "a detour may not allocate, whatever the reason: {excused:?}");
 
     let allocating: BTreeSet<&str> = functions
         .iter()
@@ -2377,25 +2315,6 @@ fn optional_module_channels(ctl_src: &str) -> Vec<String> {
         .collect()
 }
 
-/// The body of one free function in the hook, by brace depth - the same shape scan `hook_detours`
-/// uses, so a rename shows up as an empty body rather than as a silent pass.
-fn hook_fn_body(text: &str, signature: &str) -> Option<String> {
-    let start = text.lines().position(|l| l.starts_with(signature))?;
-    let lines: Vec<&str> = text.lines().collect();
-    let mut depth = 0i32;
-    let mut seen = false;
-    for (i, l) in lines.iter().enumerate().skip(start) {
-        depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
-        if l.contains('{') {
-            seen = true;
-        }
-        if seen && depth == 0 {
-            return Some(lines[start..=i].join("\n"));
-        }
-    }
-    None
-}
-
 /// A channel whose module can arrive after `DllMain` must be installable AFTER `DllMain`.
 ///
 /// Measured 2026-09-07, which is why this guard exists at all: a video player and a flash runtime
@@ -2412,7 +2331,7 @@ fn hook_fn_body(text: &str, signature: &str) -> Option<String> {
 fn every_optional_module_channel_can_be_installed_late() {
     let root = repo_root();
     let ctl_src = std::fs::read_to_string(root.join("crates/ctl/src/lib.rs")).expect("ctl source");
-    let hook_src = std::fs::read_to_string(root.join("crates/hook/src/lib.rs")).expect("hook source");
+    let hook = hook_code();
 
     let channels = optional_module_channels(&ctl_src);
 
@@ -2428,8 +2347,11 @@ fn every_optional_module_channel_can_be_installed_late() {
         channels.len()
     );
 
-    let body = hook_fn_body(&hook_src, "fn late_site(")
+    let ((_, start), end) = hook_functions(&hook)
+        .into_iter()
+        .find(|((name, _), _)| name == "late_site")
         .expect("late_site not found in the hook - late module installation is gone, or renamed");
+    let body = hook.lines().take(end + 1).skip(start).collect::<Vec<_>>().join("\n");
 
     let missing: Vec<String> = channels
         .iter()
