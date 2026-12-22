@@ -7,8 +7,9 @@
 //! callbacks read the real clock. The README says so under its limits.
 //!
 //! The modules, by what they answer:
-//! - the session: `prepare` and `inject` start one, `session` is the live one, `lock` keeps it the only one,
-//!   `coverage` reads what the hook covered, `held` releases what a failed start leaves, `failure` words it
+//! - the session: `prepare`, `block` and `inject` start one, `session` is the live one, `lock` keeps it the
+//!   only one, `coverage` reads what the hook covered, `held` releases what a failed start leaves, `failure`
+//!   words it
 //! - its processes: `launch` with `batch`, `environment`, `stdio` and `job` starts them, `identity`, `tree`
 //!   and `family` tell them apart, `handoff` and `ending` see to their end
 //! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
@@ -20,6 +21,7 @@
 //! the VM or requires explicit consent.
 
 mod batch;
+mod block;
 mod clocks;
 mod coverage;
 mod ending;
@@ -50,6 +52,7 @@ mod tree;
 mod zone_name;
 
 pub use batch::{batch_launch_problem, is_batch_script};
+pub use block::Reclaimed;
 pub use clocks::{host_tz_bias_min, slept_since_boot, unbiased_interrupt_time};
 pub use ending::FamilyEnd;
 pub use environment::{current_environment, environment_block, EnvChange};
@@ -65,7 +68,7 @@ pub use policy::webview2_arguments_policy_present;
 pub use policy_value::{
     recover_stale, set_for_session, stale_value_present, PolicyRemoval, PolicySet, PolicyValue, Recovery,
 };
-pub use prepare::{prepare, Prepared, Reclaimed};
+pub use prepare::{prepare, Prepared};
 pub use process_facts::{
     process_elevated, process_has_any_module, process_has_module, process_image_name, process_image_path, ModuleProbe,
 };

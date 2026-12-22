@@ -2129,8 +2129,8 @@
     "name": "r4-6 a core_created written",
     "edits": [
       {
-        "file": "crates/mech/src/prepare.rs",
-        "from": "        write_core_created(ctl, process_created(GetCurrentProcess()).unwrap_or(0));\n",
+        "file": "crates/mech/src/block.rs",
+        "from": "    write_core_created(ctl, process_created(GetCurrentProcess()).unwrap_or(0));\n",
         "to": ""
       }
     ],
@@ -2608,8 +2608,8 @@
     "edits": [
       {
         "file": "crates/mech/src/coverage.rs",
-        "from": "        } else if ch.module.in_every_process() || failed & ch.bit != 0 {\n            // Failed install",
-        "to": "        } else if ch.module.in_every_process() {\n            // Failed install"
+        "from": "    let hook_failed = !stands && (ch.module.in_every_process() || failed & ch.bit != 0);",
+        "to": "    let hook_failed = !stands && ch.module.in_every_process();"
       }
     ],
     "runner": "rust",
@@ -4269,7 +4269,7 @@
     "edits": [
       {
         "file": "crates/mech/src/coverage.rs",
-        "from": "        keys.push(\"timer.interval_floored\".to_string());\n",
+        "from": "        (read_timers_at_floor(cov) > 0, \"timer.interval_floored\"),\n",
         "to": ""
       }
     ],
@@ -4712,8 +4712,8 @@
     "edits": [
       {
         "file": "crates/mech/src/coverage.rs",
-        "from": "    out.uncovered.extend(deadline_gaps(installed, scale_duration));\n",
-        "to": ""
+        "from": "        return if stands { Row::Absent } else { Row::Uncovered };",
+        "to": "        return Row::Absent;"
       }
     ],
     "runner": "rust",
@@ -4731,8 +4731,8 @@
     "edits": [
       {
         "file": "crates/mech/src/coverage.rs",
-        "from": "            out.covered.push(ChannelCoverage { channel: ch.name.to_string(), calls, capped: calls_capped(calls) });",
-        "to": "            out.covered.push(ChannelCoverage { channel: ch.name.to_string(), calls, capped: false });"
+        "from": "capped: calls_capped(calls) }",
+        "to": "capped: false }"
       }
     ],
     "runner": "rust",
@@ -4861,7 +4861,7 @@
     "name": "r5-w4 a block too small for this layout is ours",
     "edits": [
       {
-        "file": "crates/mech/src/prepare.rs",
+        "file": "crates/mech/src/block.rs",
         "from": "    } else if layout != CTL_LAYOUT_VERSION || mapped < ctl_size() {",
         "to": "    } else if layout != CTL_LAYOUT_VERSION {"
       }
@@ -4871,7 +4871,7 @@
     "target": [
       "--lib"
     ],
-    "test": "prepare::tests::a_block_of_another_version_is_told_from_a_foreign_one",
+    "test": "block::tests::a_block_of_another_version_is_told_from_a_foreign_one",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -6373,8 +6373,8 @@
     "edits": [
       {
         "file": "crates/mech/src/coverage.rs",
-        "from": "    if read_calls_without_storage(cov) > 0 {\n",
-        "to": "    if read_calls_without_storage(cov) > 2 {\n"
+        "from": "        (read_calls_without_storage(cov) > 0,",
+        "to": "        (read_calls_without_storage(cov) > 2,"
       }
     ],
     "runner": "rust",

@@ -2,10 +2,9 @@
 
 use chrono_core::{ChannelCoverage, Coverage};
 use chrono_ctl::{
-    calls_capped, CH_GTC, CH_GTC64, ChannelCategory, CHANNELS, Cov, DEADLINE_CHANNELS, IDX_TIMEGETTIME,
-    MAX_COV_PIDS, read_calls, read_calls_without_storage, read_failed_channels, read_late_installed,
-    read_timers_at_floor, read_uninjected_children, read_waits_at_floor, read_zone_not_read_again,
-    SUBSYSTEM_CONSOLE,
+    calls_capped, read_calls, read_calls_without_storage, read_failed_channels, read_late_installed, read_timers_at_floor,
+    read_uninjected_children, read_waits_at_floor, read_zone_not_read_again, ChannelCategory, ChannelDef, Cov, CHANNELS,
+    CH_GTC, CH_GTC64, DEADLINE_CHANNELS, IDX_TIMEGETTIME, MAX_COV_PIDS, SUBSYSTEM_CONSOLE,
 };
 
 /// Whether the audit should say that network timeouts inside this process follow the session speed.
@@ -32,61 +31,56 @@ fn network_timeouts_follow_session(installed: u64, connected: bool, scale_durati
     scale_duration && connected && installed & (CH_GTC64 | CH_GTC) != 0
 }
 
-/// The warnings for scaled waits and timers that could not be divided by the full multiplier and ran
-/// at a floor instead, so part of this application did NOT accelerate: a wait at this tool's 1 ms
-/// (`wait.timeout_collapsed`), a timer at Windows' 10 ms window-timer minimum or at the 1 ms period
-/// floor (`timer.interval_floored`, R5 D8). Said out loud rather than left as an unexplained
-/// difference in behaviour - the honest half of the floors themselves, which exist because the
-/// alternative (an interval truncated to zero) turned a polling loop into a spin and a periodic timer
-/// into a one-shot. Coverage first, and name what is left over (rule 27, rule 4).
-///
-/// Its own function so `gather_coverage` stays under its pinned complexity ceiling.
-///
-/// # Safety
-/// `cov` must point to a live, correctly aligned `Cov`.
-unsafe fn floor_warning_keys(cov: *const Cov) -> Vec<String> { unsafe {
-    let mut keys = Vec::new();
-    if read_waits_at_floor(cov) > 0 {
-        keys.push("wait.timeout_collapsed".to_string());
-    }
-    if read_timers_at_floor(cov) > 0 {
-        keys.push("timer.interval_floored".to_string());
-    }
-    // The same kind of leftover from another cause: waits and timers on a thread without thread-local
-    // storage, which the hook passes through unscaled because it cannot tell a cascade there (2026-10-28).
-    if read_calls_without_storage(cov) > 0 {
-        keys.push("wait.thread_without_storage".to_string());
-    }
-    keys
-}}
-
-/// The warning for a process whose shared C runtimes the hook could not have read the zone again (ADR-27):
-/// a library that asked for the time while the process started may have left it with this machine's zone.
-/// Its own function so `gather_coverage` stays under its pinned complexity ceiling.
-///
-/// # Safety
-/// `cov` must point to a live, correctly aligned `Cov`.
-unsafe fn zone_warning_keys(cov: *const Cov) -> Vec<String> { unsafe {
-    if read_zone_not_read_again(cov) { vec!["session.c_runtime_zone_kept".to_string()] } else { Vec::new() }
-}}
-
-/// Whether `ch` is a deadline channel in a session that does not scale durations (R5-D2). The deadline
-/// channels stand in EVERY session, but without scale_duration they convert only an absolute deadline:
-/// their calls are mostly relative waits and timers the session leaves real, so listing them as substituted
-/// would claim every `Sleep` was. They are reported only when they did NOT stand (`deadline_gaps`).
-fn deadline_only(ch: &chrono_ctl::ChannelDef, scale_duration: bool) -> bool {
-    !scale_duration && DEADLINE_CHANNELS & ch.bit != 0
+/// Where one channel goes in a process's report.
+enum Row {
+    /// Substituted, with its count.
+    Covered,
+    /// Counted and left real on purpose, with its count. Never an input to the verdict.
+    Observed,
+    /// Asked for, and the hook could not switch it on: a gap, which the verdict counts.
+    Uncovered,
+    /// An observer the hook could not switch on. It used to leave no line at all, so a watch the session
+    /// promised was quietly not running while the report read as complete. Apart from `Uncovered`, because
+    /// that is a verdict input and a failed observer must not turn the session into a partial one.
+    Unobserved,
+    /// Nothing to report: the session did not ask for it, or this process cannot call it.
+    Absent,
 }
 
-/// The deadline channels that did not stand in a session that does not scale durations - its absolute
-/// deadlines then ran on the real clock, a gap the audit names in every session (R5-D2). Its own function
-/// so `gather_coverage` stays under its pinned complexity ceiling.
-fn deadline_gaps(installed: u64, scale_duration: bool) -> Vec<String> {
-    CHANNELS
-        .iter()
-        .filter(|ch| deadline_only(ch, scale_duration) && installed & ch.bit == 0)
-        .map(|ch| ch.name.to_string())
-        .collect()
+/// Where channel `ch` goes in the report of a process whose hook says these channels stand (`installed`) and
+/// these could not be switched on (`failed`). Pure, so every kind of channel is tested without a session.
+fn row_of(ch: &ChannelDef, installed: u64, failed: u64, scale_duration: bool, scale_qpc: bool) -> Row {
+    let stands = installed & ch.bit != 0;
+    // The deadline channels stand in EVERY session (R5-D2), but without scale_duration they convert only
+    // an absolute deadline: their calls are mostly relative waits and timers the session leaves real, so
+    // listing them as substituted would claim every `Sleep` was. One that does not stand is a gap in any
+    // session, whose absolute deadlines then ran on the real clock.
+    if !scale_duration && DEADLINE_CHANNELS & ch.bit != 0 {
+        return if stands { Row::Absent } else { Row::Uncovered };
+    }
+    let asked_for = match ch.category {
+        ChannelCategory::Wall | ChannelCategory::Zone => true,
+        // Watched in every session, whatever it scales.
+        ChannelCategory::SpawnObserved | ChannelCategory::SourceObserved => true,
+        ChannelCategory::Duration | ChannelCategory::WaitObserved | ChannelCategory::TimerObserved => scale_duration,
+        // Its OWN opt-in, because the two carry different risks. Off, it is left real on purpose, which is
+        // the ADR-2 default and no gap.
+        ChannelCategory::Qpc => scale_qpc,
+    };
+    // A channel that does not stand is the hook's failure when its module is in every process (kernelbase
+    // included, since kernel32 is built on it), or when the hook found an optional module loaded and could
+    // not detour it. An optional module with no failure recorded is simply not loaded in this process (a
+    // console app never loads user32), so the app cannot call the channel at all, and naming it would fake
+    // a partial verdict (rule 4: never claim a gap the target could not hit). One that arrives after
+    // startup is the late scan's to find (ADR-10), and a detour that fails there is recorded the same way.
+    let hook_failed = !stands && (ch.module.in_every_process() || failed & ch.bit != 0);
+    match (asked_for, ch.category.observed()) {
+        (true, false) if stands => Row::Covered,
+        (true, true) if stands => Row::Observed,
+        (true, false) if hook_failed => Row::Uncovered,
+        (true, true) if hook_failed => Row::Unobserved,
+        _ => Row::Absent,
+    }
 }
 
 /// Build one process's coverage from its `Cov` section: the install bitmask and the
@@ -102,141 +96,94 @@ pub(crate) unsafe fn gather_coverage(
     scale_qpc: bool,
 ) -> Coverage { unsafe {
     let mut out = Coverage::default();
-    // Track which KIND of observed channel actually ran, so the audit names the right reason: an
-    // object wait left real (class B), a multimedia timer left real (class C, winmm/ADR-2), or a
-    // direct NtCreateUserProcess left un-injected (ADR-3).
-    let mut any_wait_observed = false;
-    let mut any_timer_observed = false;
-    let mut any_spawn_observed = false;
-    let mut any_source_observed = false;
-    // Channels the hook tried and could not switch on - the one way to tell a failed detour in an
-    // optional module from a module the application never loaded. Read only for a channel that is not
-    // installed, so one that failed at startup and went live on the late scan is simply covered.
+    // The kinds of observed channel this process really called, each of which has a warning of its own.
+    let mut called = Vec::new();
     let failed = read_failed_channels(cov);
-    out.uncovered.extend(deadline_gaps(installed, scale_duration));
-    for (idx, ch) in CHANNELS.iter().enumerate().filter(|(_, ch)| !deadline_only(ch, scale_duration)) {
-        // The duration axis and the TIME observers are opt-in: with scale_duration off, their channels
-        // are not expected. The spawn observer (NtCreateUserProcess) is NOT opt-in - process creation
-        // is watched regardless - so it is absent from this gate.
-        if matches!(
-            ch.category,
-            ChannelCategory::Duration | ChannelCategory::WaitObserved | ChannelCategory::TimerObserved
-        ) && !scale_duration
-        {
-            continue;
-        }
-        // The QPC axis rides its OWN opt-in, not scale_duration (the two carry different risks), so it
-        // is expected only when the session asked for it. Off, it is not a gap - the channel is
-        // deliberately left real, which is the ADR-2 default.
-        if ch.category == ChannelCategory::Qpc && !scale_qpc {
-            continue;
-        }
-        // Observed channels (class B object waits, class C multimedia timer, direct NtCreateUserProcess)
-        // are counted but never modified: their own bucket, so they never sway the verdict. A failed
-        // install just means we are not observing it - not a verdict-affecting gap, so it goes nowhere.
-        if ch.category.observed() {
-            if installed & ch.bit != 0 {
-                let calls = read_calls(cov, idx);
-                if calls > 0 {
-                    match ch.category {
-                        ChannelCategory::WaitObserved => any_wait_observed = true,
-                        ChannelCategory::TimerObserved => any_timer_observed = true,
-                        ChannelCategory::SpawnObserved => any_spawn_observed = true,
-                        ChannelCategory::SourceObserved => any_source_observed = true,
-                        _ => {}
-                    }
+    let counted = |idx: usize, ch: &ChannelDef| {
+        let calls = read_calls(cov, idx);
+        ChannelCoverage { channel: ch.name.to_string(), calls, capped: calls_capped(calls) }
+    };
+    for (idx, ch) in CHANNELS.iter().enumerate() {
+        match row_of(ch, installed, failed, scale_duration, scale_qpc) {
+            Row::Covered => out.covered.push(counted(idx, ch)),
+            Row::Observed => {
+                let row = counted(idx, ch);
+                if row.calls > 0 {
+                    called.push(ch.category);
                 }
-                out.observed.push(ChannelCoverage { channel: ch.name.to_string(), calls, capped: calls_capped(calls) });
-            } else if ch.module.in_every_process() || failed & ch.bit != 0 {
-                // "Wanted and not installed" in a module every process has, or one the hook says it
-                // could not switch on: either way the hook failed. That used to produce no line at
-                // all: not covered, not uncovered, absent - so a watch the session promised was
-                // quietly not running while the report read as complete. It goes in its own bucket
-                // rather than `uncovered`, which is a verdict input and would turn a failed observer
-                // into a Partial session.
-                out.unobserved.push(ch.name.to_string());
+                out.observed.push(row);
             }
-            continue;
-        }
-        if installed & ch.bit != 0 {
-            let calls = read_calls(cov, idx);
-            out.covered.push(ChannelCoverage { channel: ch.name.to_string(), calls, capped: calls_capped(calls) });
-        } else if ch.module.in_every_process() || failed & ch.bit != 0 {
-            // Failed install, and a real coverage gap: the module is in every process (kernelbase
-            // included, since kernel32 is built on it), or it is an optional one the hook found loaded
-            // and could not detour. An optional module with no failure recorded is simply not loaded
-            // in this process (a console app or service never loads user32), so the app cannot call
-            // the channel at all - not a gap, so it goes nowhere rather than faking a partial verdict
-            // (rule 4: never claim a gap the target could not hit). One that arrives after startup is
-            // the late scan's to find (ADR-10), and a detour that fails there is recorded the same way.
-            out.uncovered.push(ch.name.to_string());
+            Row::Uncovered => out.uncovered.push(ch.name.to_string()),
+            Row::Unobserved => out.unobserved.push(ch.name.to_string()),
+            Row::Absent => {}
         }
     }
-    // Separate warnings by observed kind, so the tester knows WHICH time source ran real: an object
-    // wait (a real timeout left intact, class B) or a multimedia timer (winmm/audio left unscaled per
-    // ADR-2, class C). Each fires only when that kind actually ran under acceleration (calls > 0).
-    if any_wait_observed {
-        out.warning_keys.push("wait.object_waits_not_scaled".to_string());
-    }
-    out.warning_keys.extend(floor_warning_keys(cov));
-    out.warning_keys.extend(zone_warning_keys(cov));
-    if any_timer_observed {
-        out.warning_keys.push("timer.multimedia_not_scaled".to_string());
-    }
-    // The target READ the winmm millisecond clock and we SCALED it (partial ADR-2 reversal). Named for
-    // the same reason the QPC opt-in is named: the coverage has a cost. winmm is also the audio path, and
-    // a media application that positions its buffers from this clock can shift under acceleration. The
-    // scheduler timeSetEvent is untouched, so this is about reading, not about when sound is queued.
-    if scale_duration && read_calls(cov, IDX_TIMEGETTIME) > 0 {
-        out.warning_keys.push("clock.timegettime_scaled_audio_may_shift".to_string());
-    }
-    // A child this process spawned through the COVERED CreateProcess* path could not be followed into
-    // (R2-S2). Distinct from the observed NtCreateUserProcess warning below, which is about a spawn path
-    // we deliberately do not inject through: here we tried and it did not take, so one process of this
-    // family really did run on the real clock, and the family count is one short of the truth.
-    if read_uninjected_children(cov) > 0 {
-        out.warning_keys.push("inheritance.child_not_injected".to_string());
-    }
-    // A direct NtCreateUserProcess ran: its child was NOT injected (ADR-3, observed), so warn that the
-    // child may run with real time - honest, since real targets spawn through the covered CreateProcess*.
-    if any_spawn_observed {
-        out.warning_keys
-            .push("inheritance.ntcreateuserprocess_child_maybe_uncovered".to_string());
-    }
-    // A network connection ran: the target may read time from a SERVER, which no local hook covers. Warn
-    // honestly (rule 4) - the local-coverage verdict can be `works` while the real time source is remote
-    // and unsubstituted.
-    if any_source_observed {
-        out.warning_keys.push("source.network_at_start".to_string());
-    }
-    if network_timeouts_follow_session(installed, any_source_observed, scale_duration) {
-        out.warning_keys.push("wait.network_timeouts_scaled".to_string());
-    }
-    // At least one channel was hooked only after its module turned up, which for a runtime that pulls
-    // in winmm or ws2_32 during startup is the ordinary case rather than the exotic one - measured on
-    // four of nine processes across six real targets.
-    //
     // The INTERSECTION, not the late mask alone. The hook writes the two masks in sequence and this is
     // what makes any order of those two stores safe to read: a channel counts as late only once it is
     // also installed, so a half-written pair can under-report for one sample but can never warn about
     // a channel the report does not list.
-    //
-    // Warned even when the counter is zero, and that is the point rather than an oversight: calls made
-    // before the hook landed were never counted, so we cannot tell an idle channel from one that was
-    // busy in the window. Claiming otherwise is exactly what untouchable rule 4 forbids.
-    //
-    // The channels are NAMED as well. The warning alone said "a channel" while a runtime that loads
-    // winmm or ws2_32 brings several at once, and the reader had every row of the audit to guess from.
     let late = read_late_installed(cov) & installed;
-    if late != 0 {
-        out.warning_keys.push("coverage.channel_installed_late".to_string());
-        out.installed_late = CHANNELS
-            .iter()
-            .filter(|ch| late & ch.bit != 0)
-            .map(|ch| ch.name.to_string())
-            .collect();
-    }
+    out.installed_late = CHANNELS.iter().filter(|ch| late & ch.bit != 0).map(|ch| ch.name.to_string()).collect();
+    out.warning_keys = warning_keys(cov, installed, scale_duration, &called, late != 0);
     out
+}}
+
+/// What the report of one process has to warn about, in the order the report lists it. `called` holds the
+/// kinds of observed channel the process called, `any_late` says that a channel was hooked only after its
+/// module turned up.
+///
+/// # Safety
+/// `cov` must point to a live, correctly aligned `Cov`.
+unsafe fn warning_keys(
+    cov: *const Cov,
+    installed: u64,
+    scale_duration: bool,
+    called: &[ChannelCategory],
+    any_late: bool,
+) -> Vec<String> { unsafe {
+    let connected = called.contains(&ChannelCategory::SourceObserved);
+    let warnings = [
+        // An object wait ran with its real timeout (class B).
+        (called.contains(&ChannelCategory::WaitObserved), "wait.object_waits_not_scaled"),
+        // Waits and timers that could not be divided by the full multiplier and ran at a floor instead, so
+        // part of this application did NOT accelerate: a wait at this tool's 1 ms, a timer at Windows'
+        // 10 ms window-timer minimum or at the 1 ms period floor (R5 D8). Said out loud rather than left as
+        // an unexplained difference in behaviour - the honest half of the floors themselves, which exist
+        // because an interval truncated to zero turned a polling loop into a spin and a periodic timer into
+        // a one-shot (rule 27, rule 4).
+        (read_waits_at_floor(cov) > 0, "wait.timeout_collapsed"),
+        (read_timers_at_floor(cov) > 0, "timer.interval_floored"),
+        // The same kind of leftover from another cause: waits and timers on a thread without thread-local
+        // storage, which the hook passes through unscaled because it cannot tell a cascade there (2026-10-28).
+        (read_calls_without_storage(cov) > 0, "wait.thread_without_storage"),
+        // The hook could not have the shared C runtimes read the zone again (ADR-27): a library that asked
+        // for the time while the process started may have left them with this machine's zone.
+        (read_zone_not_read_again(cov), "session.c_runtime_zone_kept"),
+        // A multimedia timer ran unscaled (class C, winmm and audio, ADR-2).
+        (called.contains(&ChannelCategory::TimerObserved), "timer.multimedia_not_scaled"),
+        // The target READ the winmm millisecond clock and we SCALED it (partial ADR-2 reversal). Named for
+        // the same reason the QPC opt-in is named: the coverage has a cost. winmm is also the audio path, and
+        // a media application that positions its buffers from this clock can shift under acceleration. The
+        // scheduler timeSetEvent is untouched, so this is about reading, not about when sound is queued.
+        (scale_duration && read_calls(cov, IDX_TIMEGETTIME) > 0, "clock.timegettime_scaled_audio_may_shift"),
+        // A child this process spawned through the COVERED CreateProcess* path could not be followed into
+        // (R2-S2): one process of this family really did run on the real clock, and the family count is one
+        // short of the truth.
+        (read_uninjected_children(cov) > 0, "inheritance.child_not_injected"),
+        // A direct NtCreateUserProcess ran, a spawn path we deliberately do not inject through (ADR-3), so
+        // its child may run on the real clock.
+        (called.contains(&ChannelCategory::SpawnObserved), "inheritance.ntcreateuserprocess_child_maybe_uncovered"),
+        // A network connection ran: the target may read time from a SERVER, which no local hook covers, while
+        // the local verdict says `works`.
+        (connected, "source.network_at_start"),
+        (network_timeouts_follow_session(installed, connected, scale_duration), "wait.network_timeouts_scaled"),
+        // At least one channel was hooked only after its module turned up, which for a runtime that pulls in
+        // winmm or ws2_32 during startup is the ordinary case - measured on four of nine processes across six
+        // real targets. Warned even when the counter is zero, and that is the point: calls made before the
+        // hook landed were never counted, so an idle channel cannot be told from one that was busy then.
+        (any_late, "coverage.channel_installed_late"),
+    ];
+    warnings.into_iter().filter(|(on, _)| *on).map(|(_, key)| key.to_string()).collect()
 }}
 
 /// How many slot claims went unserved, given the number of claims made. Pure, so the arithmetic is
