@@ -108,14 +108,15 @@ public class RustTimeoutMirrorTests
     [Fact]
     public void The_native_prepare_budget_is_shorter_than_the_client_watchdog()
     {
-        var mech = ReadRustSource("crates", "mech", "src", "lib.rs");
+        var prepare = ReadRustSource("crates", "mech", "src", "prepare.rs");
+        var load = ReadRustSource("crates", "mech", "src", "inject.rs");
         // Shared with the hook since R5-A7, so it lives beside the control block's contract.
         var shared = ReadRustSource("crates", "ctl", "src", "inject.rs");
         var inject = CaptureSeconds(shared, @"const INJECT_TIMEOUT_MS: u32 = ([\d_]+);", "INJECT_TIMEOUT_MS", 1000);
-        var guard = CaptureSeconds(mech, @"const GUARD_MS: u32 = ([\d_]+);", "GUARD_MS", 1000);
-        var grace = CaptureSeconds(mech, @"const EXIT_GRACE_MS: u32 = ([\d_]+);", "EXIT_GRACE_MS", 1000);
+        var guard = CaptureSeconds(prepare, @"const GUARD_MS: u32 = ([\d_]+);", "GUARD_MS", 1000);
+        var grace = CaptureSeconds(prepare, @"const EXIT_GRACE_MS: u32 = ([\d_]+);", "EXIT_GRACE_MS", 1000);
         Assert.True(
-            Regex.IsMatch(mech, @"budget_left_ms\(spent\)"),
+            Regex.IsMatch(load, @"budget_left_ms\(spent\)"),
             "the core no longer gives the load what the start left of the budget, so a start and a load "
                 + "can each take the whole budget and this sum no longer bounds the silence");
 
