@@ -111,7 +111,7 @@
   "setup.chip_elevated_embedded": "dotarcie do stron administratora",
   "setup.chip_keep_timers": "ukryte okna w tempie",
   "setup.chip_gecko_sandbox": "piaskownica Gecko wyłączona",
-  "setup.chip_allow_script": "start zablokowanego skryptu",
+  "setup.chip_allow_script": "start mimo blokady",
   "setup.chip_keep_window": "okno skryptu zostaje",
   // The launch fields moved into this section, so its folded header says they are set without printing
   // values that have no length limit.

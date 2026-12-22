@@ -111,7 +111,7 @@
   "setup.chip_elevated_embedded": "administrator pages reached",
   "setup.chip_keep_timers": "hidden windows keep speed",
   "setup.chip_gecko_sandbox": "Gecko sandbox off",
-  "setup.chip_allow_script": "blocked script started",
+  "setup.chip_allow_script": "starts even if blocked",
   "setup.chip_keep_window": "script window stays open",
   // The launch fields moved into this section, so its folded header says they are set without printing
   // values that have no length limit.
