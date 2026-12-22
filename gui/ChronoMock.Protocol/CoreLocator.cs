@@ -1,7 +1,7 @@
 namespace ChronoMock.Protocol;
 
 /// <summary>
-/// Resolves which core executable to launch for a given target, by the target's PE bitness. The
+/// Resolves which core executable runs a session of one bitness. The
 /// base-directory strategy is pluggable so a dev checkout (cargo target dirs) and a shipped portable
 /// layout (both cores side by side) differ only here.
 /// </summary>
@@ -12,20 +12,9 @@ public sealed class CoreLocator
     public CoreLocator(Func<PeReader.Machine, string> resolveCorePath)
         => _resolveCorePath = resolveCorePath;
 
-    /// <summary>
-    /// Path to the core executable whose bitness matches the target at <paramref name="targetExePath"/>.
-    /// Throws when the target's bitness cannot be read - an honest error, never a guessed default.
-    /// </summary>
-    public string CoreForTarget(string targetExePath)
-    {
-        var machine = PeReader.ReadMachine(targetExePath);
-        if (machine is PeReader.Machine.Unknown)
-        {
-            throw new InvalidOperationException($"cannot determine the bitness of '{targetExePath}'");
-        }
-
-        return _resolveCorePath(machine);
-    }
+    /// <summary>Path to the core of one bitness. Throws for a bitness there is no core of, an unread one among
+    /// them - an honest error, never a guessed default.</summary>
+    public string CoreFor(PeReader.Machine machine) => _resolveCorePath(machine);
 
     /// <summary>Dev-checkout factory: the cores are the cargo build outputs under <paramref name="repoRoot"/>.
     /// Both are named by their explicit target triple, because <c>target/release/</c> is written only by a

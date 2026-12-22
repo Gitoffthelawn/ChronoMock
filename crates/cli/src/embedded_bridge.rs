@@ -924,6 +924,9 @@ mod tests {
             keep_background_timers: false,
             gecko_sandbox: true,
             console: Default::default(),
+            powershell: Default::default(),
+            allow_script: false,
+            keep_window: false,
         }
     }
 

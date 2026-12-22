@@ -66,6 +66,36 @@ pub struct TargetSpec {
     /// than guessed at. Ignored for a Chromium target, whose browser gets no standard handles.
     #[serde(default)]
     pub console: TargetConsole,
+    /// Which PowerShell runs a `.ps1` target (ADR-32). A client from before this field existed gets
+    /// `auto`, and a value this build does not know makes the whole `start` unreadable. Ignored for any
+    /// other target, like the field after it.
+    #[serde(default)]
+    pub powershell: PowerShellChoice,
+    /// Start a `.ps1` the execution policy of Windows blocks, by lifting the policy for that one process.
+    /// Off by default, and a blocked script is then refused (`target.script_blocked`). Changes no setting
+    /// of the computer, and does nothing against a policy set by Group Policy.
+    #[serde(default)]
+    pub allow_script: bool,
+    /// Leave the window of a script - a `.ps1`, a `.bat` or a `.cmd` - open once the script has ended, so
+    /// what it wrote can be read. The session then lasts until that window is closed. Only with
+    /// `console: new`, and ignored for a target that is not a script.
+    #[serde(default)]
+    pub keep_window: bool,
+}
+
+/// Which PowerShell runs a script (see [`TargetSpec::powershell`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PowerShellChoice {
+    /// PowerShell 7 for a script that asks for it in its `#requires` line, Windows PowerShell otherwise.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// Windows PowerShell 5.1.
+    #[serde(rename = "5")]
+    Five,
+    /// PowerShell 7.
+    #[serde(rename = "7")]
+    Seven,
 }
 
 /// The two places a console program's console can be (see [`TargetSpec::console`]).
@@ -520,6 +550,11 @@ mod tests {
                 // A client from before the field keeps the console it always had, and now without the
                 // protocol in it (R4-W1).
                 assert_eq!(target.console, TargetConsole::Shared, "a missing console must mean shared");
+                // And for a script (ADR-32): the version is worked out, a block Windows makes is respected,
+                // and the window goes with the script.
+                assert_eq!(target.powershell, PowerShellChoice::Auto);
+                assert!(!target.allow_script, "a missing allow_script must respect the execution policy");
+                assert!(!target.keep_window);
             }
             _ => panic!("expected a start command"),
         }
@@ -539,6 +574,9 @@ mod tests {
                 keep_background_timers: true,
                 gecko_sandbox: false,
                 console: TargetConsole::New,
+                powershell: PowerShellChoice::Seven,
+                allow_script: true,
+                keep_window: true,
             },
             time: TimeSpec {
                 moment: MomentSpec {
@@ -563,11 +601,14 @@ mod tests {
                 assert_eq!(time.multiplier, Some(60));
                 assert_eq!(target.console, TargetConsole::New);
                 assert!(target.elevated_embedded, "the option has to survive the wire");
+                assert_eq!(target.powershell, PowerShellChoice::Seven);
+                assert!(target.allow_script && target.keep_window);
             }
             _ => panic!("wrong command variant"),
         }
         assert!(line.contains(r#""console":"new""#), "{line}");
         assert!(line.contains(r#""elevated_embedded":true"#), "{line}");
+        assert!(line.contains(r#""powershell":"7","allow_script":true,"keep_window":true"#), "{line}");
     }
 
     /// A console value this build does not know makes the `start` unreadable, so the core refuses it

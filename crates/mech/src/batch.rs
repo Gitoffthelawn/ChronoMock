@@ -39,12 +39,13 @@ const INTERPRETER_LINE_MAX: usize = 8191;
 /// Why this script cannot be started with these arguments, or `None` when it can: the same checks
 /// the launch makes, for a plan to refuse what the launch would refuse.
 pub fn batch_launch_problem(script: &str, args: &[String]) -> Option<String> {
-    batch_line(script, args).err()
+    batch_line(script, args, false).err()
 }
 
-/// The application and the command line that start `script` through the command interpreter.
-pub(crate) fn interpreter_line(script: &str, args: &[String]) -> Result<(String, String), String> {
-    let line = batch_line(script, args)?;
+/// The application and the command line that start `script` through the command interpreter, which with
+/// `keep_window` stays at its prompt once the script has ended, so its window stays open.
+pub(crate) fn interpreter_line(script: &str, args: &[String], keep_window: bool) -> Result<(String, String), String> {
+    let line = batch_line(script, args, keep_window)?;
     Ok((command_interpreter()?, line))
 }
 
@@ -59,7 +60,7 @@ pub(crate) fn interpreter_line(script: &str, args: &[String]) -> Result<(String,
 /// folder, while the interpreter would resolve it against the target's working folder, which `--cwd`
 /// can move. A `%` in the path gets the same handling as one in an argument, because the interpreter
 /// expands the whole line: a script in a folder named `%OS%` was not found (measured).
-fn batch_line(script: &str, args: &[String]) -> Result<String, String> {
+fn batch_line(script: &str, args: &[String], keep_window: bool) -> Result<String, String> {
     if let Some(broken) = args.iter().find(|a| a.contains(['\r', '\n', '\0'])) {
         return Err(format!(
             "the argument {broken:?} holds a line break or a zero character, which would cut the \
@@ -67,7 +68,9 @@ fn batch_line(script: &str, args: &[String]) -> Result<String, String> {
         ));
     }
     let script = user_path(script)?.replace('%', "%%cd:~,%");
-    let mut line = format!("cmd.exe /e:ON /v:OFF /c \"\"{script}\"");
+    // `/k` takes its line apart by the rule of `/c` and then waits at the prompt (Microsoft Learn, `cmd`).
+    let run = if keep_window { "/k" } else { "/c" };
+    let mut line = format!("cmd.exe /e:ON /v:OFF {run} \"\"{script}\"");
     for arg in args {
         line.push(' ');
         push_batch_arg(&mut line, arg);
@@ -86,6 +89,12 @@ fn batch_line(script: &str, args: &[String]) -> Result<String, String> {
 /// The interpreter in the system folder, never one found by a search: a `cmd.exe` planted in the
 /// working folder would otherwise run in its place.
 fn command_interpreter() -> Result<String, String> {
+    Ok(format!(r"{}\cmd.exe", system_folder()?))
+}
+
+/// The system folder of this process's bitness: Windows gives a 32-bit process its own one under the
+/// same name.
+pub(crate) fn system_folder() -> Result<String, String> {
     let mut buffer = [0u16; 260];
     // SAFETY: the buffer is ours and its length goes with it. The call writes at most that much and
     // returns how much it wrote, or the size it needs when that is more.
@@ -94,13 +103,13 @@ fn command_interpreter() -> Result<String, String> {
         .get(..written)
         .filter(|_| written > 0 && written < buffer.len())
         .ok_or("GetSystemDirectoryW did not name the system folder")?;
-    Ok(format!(r"{}\cmd.exe", String::from_utf16_lossy(folder)))
+    Ok(String::from_utf16_lossy(folder))
 }
 
 /// The script path, absolute and without a verbatim prefix, which the interpreter cannot run a script
 /// by. `\\?\C:\x` names `C:\x` and `\\?\UNC\host\share` names `\\host\share`. Any other verbatim form
 /// is left as it is, and the interpreter refuses it as it did before.
-fn user_path(script: &str) -> Result<String, String> {
+pub(crate) fn user_path(script: &str) -> Result<String, String> {
     let absolute = std::path::absolute(script)
         .map_err(|e| format!("the script path '{script}' cannot be made absolute: {e}"))?;
     let text = absolute.to_string_lossy().into_owned();
@@ -196,11 +205,11 @@ mod tests {
     /// quotes around the script and its arguments, which is the pair the interpreter strips.
     #[test]
     fn the_script_runs_through_the_interpreter_with_the_line_in_an_outer_pair_of_quotes() {
-        let (app, line) = interpreter_line(r"C:\R&D (x86)\run it.bat", &["one a".to_string(), "x".to_string()])
+        let (app, line) = interpreter_line(r"C:\R&D (x86)\run it.bat", &["one a".to_string(), "x".to_string()], false)
             .expect("a line");
         assert!(app.to_ascii_lowercase().ends_with(r"\system32\cmd.exe"), "{app}");
         assert_eq!(line, r#"cmd.exe /e:ON /v:OFF /c ""C:\R&D (x86)\run it.bat" "one a" x""#);
-        let (_, bare) = interpreter_line(r"C:\x\run.bat", &[]).expect("a line");
+        let (_, bare) = interpreter_line(r"C:\x\run.bat", &[], false).expect("a line");
         assert_eq!(bare, r#"cmd.exe /e:ON /v:OFF /c ""C:\x\run.bat"""#);
         // AutoRun stays (ADR-15): the switch that would skip it is not on the line.
         assert!(!line.contains("/d"), "{line}");
@@ -209,7 +218,7 @@ mod tests {
     #[test]
     fn the_script_path_is_absolute_and_never_verbatim() {
         let here = std::env::current_dir().expect("a current folder");
-        let (_, relative) = interpreter_line("run.bat", &[]).expect("a line");
+        let (_, relative) = interpreter_line("run.bat", &[], false).expect("a line");
         assert!(relative.contains(&format!("\"{}\"", here.join("run.bat").display())), "{relative}");
         assert_eq!(user_path(r"\\?\C:\x\run.bat").unwrap(), r"C:\x\run.bat");
         assert_eq!(user_path(r"\\?\UNC\host\share\run.bat").unwrap(), r"\\host\share\run.bat");
@@ -221,7 +230,7 @@ mod tests {
         for bad in ["a\nb", "a\rb", "a\0b"] {
             let args = vec!["fine".to_string(), bad.to_string()];
             assert!(batch_launch_problem(r"C:\x\run.bat", &args).is_some(), "{bad:?}");
-            assert!(interpreter_line(r"C:\x\run.bat", &args).is_err(), "{bad:?}");
+            assert!(interpreter_line(r"C:\x\run.bat", &args, false).is_err(), "{bad:?}");
         }
         assert!(batch_launch_problem(r"C:\x\run.bat", &["one a".to_string(), String::new()]).is_none());
     }
@@ -230,7 +239,7 @@ mod tests {
     /// gets the same handling as an argument that holds it.
     #[test]
     fn a_percent_sign_in_the_script_path_is_not_expanded() {
-        let line = batch_line(r"C:\T\%OS%\run.bat", &[]).expect("a line");
+        let line = batch_line(r"C:\T\%OS%\run.bat", &[], false).expect("a line");
         assert_eq!(line, r#"cmd.exe /e:ON /v:OFF /c ""C:\T\%%cd:~,%OS%%cd:~,%\run.bat"""#);
     }
 
@@ -238,11 +247,89 @@ mod tests {
     #[test]
     fn a_line_longer_than_the_interpreter_runs_is_refused_and_one_at_the_limit_is_not() {
         let script = r"C:\x\run.bat";
-        let empty = batch_line(script, &["a".to_string()]).expect("a line").encode_utf16().count() - 1;
+        let empty = batch_line(script, &["a".to_string()], false).expect("a line").encode_utf16().count() - 1;
         let at_limit = vec!["a".repeat(INTERPRETER_LINE_MAX - empty)];
-        assert_eq!(batch_line(script, &at_limit).expect("the longest line").encode_utf16().count(), INTERPRETER_LINE_MAX);
+        assert_eq!(batch_line(script, &at_limit, false).expect("the longest line").encode_utf16().count(), INTERPRETER_LINE_MAX);
         let over = vec!["a".repeat(INTERPRETER_LINE_MAX - empty + 1)];
         let refusal = batch_launch_problem(script, &over).expect("one unit too long");
         assert!(refusal.contains("8192") && refusal.contains("8191"), "{refusal}");
+    }
+
+    /// The file the probe below writes its arguments to. Unset, the probe does nothing.
+    const PROBE_SAID: &str = "CHRONO_BATCH_PROBE_SAID";
+
+    #[test]
+    #[ignore = "the program the scripts of the property below run, not a test on its own"]
+    fn probe_writes_the_arguments_it_was_given() {
+        let Some(said) = std::env::var_os(PROBE_SAID) else {
+            return;
+        };
+        let given: Vec<String> = std::env::args().skip_while(|arg| arg != "--").skip(1).collect();
+        // Each argument ends in a zero character, which none can hold, so an empty one is still there.
+        let text: String = given.iter().map(|arg| format!("{arg}\0")).collect();
+        std::fs::write(said, text).expect("the property reads this file");
+    }
+
+    mod properties {
+        use super::super::*;
+        use super::PROBE_SAID;
+        use crate::search::{argument, search_with};
+        use crate::{launch_plain, EnvChange, Target, TargetStdio};
+        use proptest::prelude::*;
+        use std::path::PathBuf;
+
+        /// Two processes a case, so a run takes an eighth of the cases the others take, and the weekly
+        /// one stops at a number that is minutes and not hours.
+        fn process_cases() -> u32 {
+            (ProptestConfig::default().cases / 8).clamp(1, 5_000)
+        }
+
+        /// A folder of this test's own, with a name the interpreter would act on, holding a script that
+        /// hands everything it was given to the probe.
+        fn folder_with_the_script() -> PathBuf {
+            let dir = std::env::temp_dir().join(format!("chrono zq&(%OS%) {}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("a folder in the temporary folder");
+            let me = std::env::current_exe().expect("the test binary knows its own path");
+            let probe = "batch::tests::probe_writes_the_arguments_it_was_given";
+            let run = format!("@\"{}\" --ignored --exact {probe} --test-threads 1 -- %*\r\n", me.display());
+            std::fs::write(dir.join("zq it.cmd"), run).expect("the script");
+            dir
+        }
+
+        /// What a program that `script` hands its arguments to was given, or `None` when it never ran. The
+        /// script is started the way a session starts one, only without the hook.
+        fn handed_over(script: &Path, args: &[String]) -> Option<Vec<String>> {
+            let said = script.with_extension("said");
+            let _ = std::fs::remove_file(&said);
+            let started = launch_plain(&Target {
+                path: &script.display().to_string(),
+                args,
+                cwd: script.parent().and_then(Path::to_str),
+                env: &[EnvChange::Set(PROBE_SAID.to_string(), said.display().to_string())],
+                stdio: TargetStdio::Discarded,
+                script: Default::default(),
+            })
+            .expect("the interpreter starts");
+            started.wait_exit(30_000).expect("the script ends");
+            let text = std::fs::read_to_string(&said).ok()?;
+            Some(text.split_terminator('\0').map(str::to_string).collect())
+        }
+
+        /// Whatever the tester types reaches a batch script as typed, and what it holds is never run: the
+        /// interpreter itself starts the script, and a program the script hands its arguments to is given
+        /// exactly those.
+        #[test]
+        fn a_batch_script_is_given_its_arguments_as_they_were_typed() {
+            let config = ProptestConfig { cases: process_cases(), source_file: Some(file!()), ..ProptestConfig::default() };
+            search_with(config, proptest::collection::vec(argument(), 0..5), |args| {
+                let dir = folder_with_the_script();
+                let given = handed_over(&dir.join("zq it.cmd"), &args);
+                let beside: Vec<_> = std::fs::read_dir(&dir).expect("the folder").filter_map(Result::ok).map(|e| e.file_name()).collect();
+                let _ = std::fs::remove_dir_all(&dir);
+                prop_assert_eq!(given, Some(args));
+                prop_assert!(beside.len() == 2, "a file nobody asked for: {:?}", beside);
+                Ok(())
+            });
+        }
     }
 }

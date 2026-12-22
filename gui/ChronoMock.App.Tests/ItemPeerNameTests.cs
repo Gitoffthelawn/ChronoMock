@@ -145,6 +145,7 @@ public class ItemPeerNameTests
     {
         yield return ("catalogue", new ComponentCatalogue(), CatalogueWidth, CatalogueHeight);
         yield return ("setup with the scenarios open", Opened(new SetupPhaseView { DataContext = PhaseStates.SetupStartup() }, "ScenarioSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
+        yield return ("setup with a script", Opened(new SetupPhaseView { DataContext = PhaseStates.SetupWithScript() }, "SpeedSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
         yield return ("setup with every option", Opened(new SetupPhaseView { DataContext = PhaseStates.SetupWithEveryOption() }, "SpeedSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
         yield return ("session with the audit open", Opened(new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.RunningWithCoverageWarnings()) }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
         yield return ("result with processes", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultPartialWithUncoveredProcesses() }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);

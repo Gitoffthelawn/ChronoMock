@@ -87,6 +87,11 @@ fn fingerprint_target(target_path: &std::path::Path) -> Vec<String> {
         add(&mut keys, "runtime.dotnet_stopwatch_qpc");
     }
 
+    // PowerShell runs on .NET, both of them, and a script that times something reads `Stopwatch`.
+    if chrono_mech::is_powershell_script(target_path) {
+        add(&mut keys, "runtime.dotnet_stopwatch_qpc");
+    }
+
     // The target executable's own name is a strong signal - a plain interpreter launcher, or the .NET
     // host that runs `dotnet app.dll` with the shared runtime, which sits nowhere near it on disk.
     if let Some(name) = target_path.file_name().and_then(|n| n.to_str()) {

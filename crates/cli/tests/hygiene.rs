@@ -2487,6 +2487,12 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
     ("ctl", "FullAnchor", "the eight values `write_anchor_full` stores into the control block, read back the way `Ctl` is"),
     (
         "mech",
+        "ScriptStart",
+        "which of two PowerShells runs a script, and two flags: every combination is a command line, and none is \
+         ranged or indexed",
+    ),
+    (
+        "mech",
         "EnvChange",
         "names and values copied into the UTF-16 block `environment_block` hands the system, never indexed or \
          parsed",

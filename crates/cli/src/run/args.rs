@@ -6,16 +6,16 @@
 
 use std::collections::HashMap;
 
-use chrono_proto::{TargetConsole, TargetSpec, TimeModeKind};
+use chrono_proto::{PowerShellChoice, TargetConsole, TargetSpec, TimeModeKind};
 
 use crate::cli::{flag_value, refuse_repeat};
 use chronomock::grammar::parse_zone_to_bias;
 
 /// The flags of `run` that take exactly one value, each refused when given twice (R5-P16). `--param`
 /// repeats on purpose, one parameter each, and refuses a repeated id on its own.
-const ONE_VALUE_FLAGS: [&str; 11] = [
+const ONE_VALUE_FLAGS: [&str; 12] = [
     "--at", "--preset", "--zone", "--mode", "--args", "--cwd", "--ticks", "--timeout", "--set-after", "--jump-after",
-    "--report",
+    "--report", "--powershell",
 ];
 
 pub(crate) struct RunArgs {
@@ -50,6 +50,12 @@ pub(crate) struct RunArgs {
     /// (ADR-28), which starts the target with that sandbox switched off so the hook enters the processes
     /// its pages run in.
     pub(super) gecko_sandbox: bool,
+    /// Which PowerShell runs a `.ps1` target (`--powershell 5|7`, ADR-32). Worked out from the script when
+    /// the flag is not given.
+    pub(super) powershell: PowerShellChoice,
+    /// Start a `.ps1` the execution policy of Windows blocks (`--allow-script`, ADR-32), for this session
+    /// only. Off by default: the script is then refused, with this flag named as the way past it.
+    pub(super) allow_script: bool,
     /// How many `state` heartbeats to stream before ending. 0 = no cut: the session lasts until the
     /// target, and whatever it started on the session clock, has exited (ADR-16) - or, on the
     /// Chromium path, until the browser closes its debugging connection (R4-S18).
@@ -175,6 +181,10 @@ pub(crate) fn target_spec_for(ra: &RunArgs) -> TargetSpec {
         // The terminal `chrono run` was started from: its console for input, its stderr for output
         // (R4-D15). Named rather than left to the default, so the driver's choice is visible here.
         console: TargetConsole::Shared,
+        powershell: ra.powershell,
+        allow_script: ra.allow_script,
+        // Only for a console of the target's own, and here it has the caller's (ADR-32).
+        keep_window: false,
     }
 }
 
@@ -249,6 +259,7 @@ struct Switches {
     json: bool,
     report_args: bool,
     commands: bool,
+    allow_script: bool,
 }
 
 impl Switches {
@@ -264,6 +275,7 @@ impl Switches {
             "--json" => &mut self.json,
             "--report-args" => &mut self.report_args,
             "--commands" => &mut self.commands,
+            "--allow-script" => &mut self.allow_script,
             _ => return false,
         };
         *slot = true;
@@ -299,6 +311,42 @@ fn check_combinations(
     // The arguments go into the evidence file, and without --report there is no file to put them in.
     if report_args_without_report {
         return Err("--report-args needs --report (it says what goes into the evidence file)".into());
+    }
+    Ok(())
+}
+
+/// The value of `--powershell`. `5.1` is what people call the one Windows has, so it is taken as well.
+fn parse_powershell(raw: &str) -> Result<PowerShellChoice, String> {
+    match raw {
+        "5" | "5.1" => Ok(PowerShellChoice::Five),
+        "7" => Ok(PowerShellChoice::Seven),
+        _ => Err(format!("--powershell takes 5 (Windows PowerShell 5.1) or 7, got '{raw}'")),
+    }
+}
+
+/// The two options of a PowerShell script, refused for a target that is not one: they would do nothing
+/// there, and a flag that does nothing without a word is a mistake left standing (rule 6).
+fn check_script_flags(target: Option<&str>, powershell: PowerShellChoice, allow_script: bool) -> Result<(), String> {
+    if target.is_none_or(|target| chrono_mech::is_powershell_script(std::path::Path::new(target))) {
+        return Ok(());
+    }
+    if powershell != PowerShellChoice::Auto {
+        return Err("--powershell says which PowerShell runs a .ps1 script, and this target is not one".into());
+    }
+    if allow_script {
+        return Err("--allow-script is for a .ps1 script that Windows does not let run, and this target is not one".into());
+    }
+    Ok(())
+}
+
+/// One `--param id=value` into `params`, each id once.
+fn take_param(params: &mut HashMap<String, String>, raw: &str) -> Result<(), String> {
+    let (id, value) = raw.split_once('=').ok_or_else(|| format!("--param must be id=value, got '{raw}'"))?;
+    if id.is_empty() {
+        return Err(format!("--param needs a non-empty id, got '{raw}'"));
+    }
+    if params.insert(id.to_string(), value.to_string()).is_some() {
+        return Err(format!("--param {id} is given twice - pass each parameter once"));
     }
     Ok(())
 }
@@ -339,6 +387,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
     let mut scale_duration = false;
     let mut engine = EngineFlags { embedded: true, elevated_embedded: false, keep_background_timers: false, gecko_sandbox: true };
     let mut switches = Switches::default();
+    let mut powershell = PowerShellChoice::Auto;
     let mut ticks: u64 = 0;
     let mut timeout_secs: Option<u64> = None;
     let mut set_after: Option<(u64, i64)> = None;
@@ -368,16 +417,11 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             }
             "--param" => {
                 i += 1;
-                let raw = flag_value(argv, i, "--param", "id=value like start_date=2026-01-01")?;
-                let (id, value) = raw
-                    .split_once('=')
-                    .ok_or_else(|| format!("--param must be id=value, got '{raw}'"))?;
-                if id.is_empty() {
-                    return Err(format!("--param needs a non-empty id, got '{raw}'"));
-                }
-                if params.insert(id.to_string(), value.to_string()).is_some() {
-                    return Err(format!("--param {id} is given twice - pass each parameter once"));
-                }
+                take_param(&mut params, flag_value(argv, i, "--param", "id=value like start_date=2026-01-01")?)?;
+            }
+            "--powershell" => {
+                i += 1;
+                powershell = parse_powershell(flag_value(argv, i, "--powershell", "5 or 7")?)?;
             }
             "--zone" => {
                 i += 1;
@@ -458,6 +502,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
 
     check_combinations(preset.is_some(), saw_time_flag, !params.is_empty(), engine, switches.report_args && report.is_none())?;
     check_commands(switches, ticks, set_after.is_some(), jump_after.is_some())?;
+    check_script_flags(target.as_deref(), powershell, switches.allow_script)?;
 
     Ok(RunArgs {
         target: target.ok_or("missing <target>")?,
@@ -474,6 +519,8 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
         elevated_embedded: engine.elevated_embedded,
         keep_background_timers: engine.keep_background_timers,
         gecko_sandbox: engine.gecko_sandbox,
+        powershell,
+        allow_script: switches.allow_script,
         dry_run: switches.dry_run,
         ticks,
         timeout_secs,
@@ -621,6 +668,29 @@ mod tests {
 
     /// The sandbox of a Gecko application is left on unless the tester switches it off, and the request
     /// reaches the wire (ADR-28). It asks nothing of the other engine switches.
+    /// The two options of a PowerShell script reach the wire, and are refused for a target they mean
+    /// nothing to, where they would otherwise do nothing without a word.
+    #[test]
+    fn the_options_of_a_script_reach_the_wire_and_are_refused_for_anything_else() {
+        let parse = |argv: &[&str]| parse_run_args(&argv.iter().map(|a| (*a).to_string()).collect::<Vec<_>>());
+        let sent = |argv: &[&str]| target_spec_for(&parse(argv).expect("a command line"));
+        let bare = sent(&["it.ps1"]);
+        assert_eq!((bare.powershell, bare.allow_script, bare.keep_window), (PowerShellChoice::Auto, false, false));
+        assert_eq!(sent(&["it.ps1", "--powershell", "7"]).powershell, PowerShellChoice::Seven);
+        for five in ["5", "5.1"] {
+            assert_eq!(sent(&["--powershell", five, "it.PS1"]).powershell, PowerShellChoice::Five);
+        }
+        assert!(sent(&["it.ps1", "--allow-script"]).allow_script);
+        for (target, refused) in [("app.exe", true), ("it.bat", true), ("it.ps1", false)] {
+            assert_eq!(parse(&[target, "--allow-script"]).is_err(), refused, "{target}");
+            assert_eq!(parse(&[target, "--powershell", "5"]).is_err(), refused, "{target}");
+        }
+        for bad in ["6", "seven", ""] {
+            assert!(parse(&["it.ps1", "--powershell", bad]).is_err(), "{bad:?}");
+        }
+        assert_eq!(parse(&["--allow-script"]).err().as_deref(), Some("missing <target>"), "the missing target is named first");
+    }
+
     #[test]
     fn the_gecko_sandbox_is_switched_off_only_when_asked_and_reaches_the_wire() {
         let bare = parse_run_args(&["app.exe".into()]).unwrap();
@@ -812,6 +882,7 @@ mod tests {
             SetAfter(u64, i64),
             JumpAfter(u64, String),
             Report(String),
+            PowerShell(PowerShellChoice),
             Param(String, String),
             Switch(&'static str),
         }
@@ -864,12 +935,12 @@ mod tests {
             let max = chrono_core::MULTIPLIER_MAX;
             let switches = prop::sample::select(vec![
                 "--scale-duration", "--no-embedded", "--elevated-embedded", "--keep-background-timers", "--scale-qpc",
-                "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands",
+                "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands", "--allow-script",
             ])
             .prop_map(|flag| Part { words: vec![flag.to_string()], sets: Some(Sets::Switch(flag)) });
             let unknown = prop::sample::select(vec!["--AT", "--at=2026-01-01T00:00:00", "--unknown", "--"])
                 .prop_map(|flag| Part { words: vec![flag.to_string()], sets: None });
-            let target = prop::sample::select(vec!["app.exe", r"C:\Program Files\a b.exe", "-x"])
+            let target = prop::sample::select(vec!["app.exe", r"C:\Program Files\a b.exe", "-x", "it.ps1", r"C:\a b\IT.PS1"])
                 .prop_map(|t| Part { words: vec![t.to_string()], sets: Some(Sets::Target(t.to_string())) });
             let args = (prop::collection::vec(argument(), 0..4), between()).prop_map(|(args, between)| Part {
                 words: vec!["--args".to_string(), written(&args, between)],
@@ -913,6 +984,13 @@ mod tests {
                     ("0:+1d", Some(Sets::JumpAfter(0, "+1d".into()))), ("3", None), ("x:2026", None), ("+3:+1d", None),
                 ])),
                 valued("--report", values([("out.md", Some(Sets::Report("out.md".into()))), ("--x", None)])),
+                valued("--powershell", values([
+                    ("5", Some(Sets::PowerShell(PowerShellChoice::Five))),
+                    ("5.1", Some(Sets::PowerShell(PowerShellChoice::Five))),
+                    ("7", Some(Sets::PowerShell(PowerShellChoice::Seven))),
+                    ("6", None),
+                    ("--x", None),
+                ])),
                 valued("--param", values([
                     ("start_date=2026-01-01", Some(Sets::Param("start_date".into(), "2026-01-01".into()))),
                     ("trial_length=30days", Some(Sets::Param("trial_length".into(), "30days".into()))),
@@ -967,8 +1045,9 @@ mod tests {
             preset: Option<String>,
             params: Vec<(String, String)>,
             /// scale-duration, embedded, elevated, background timers, scale-qpc, force, dry run, json, report args,
-            /// gecko sandbox, commands.
-            switches: [bool; 11],
+            /// gecko sandbox, commands, allow script.
+            switches: [bool; 12],
+            powershell: PowerShellChoice,
         }
 
         fn seen(ra: &RunArgs) -> Seen {
@@ -991,8 +1070,9 @@ mod tests {
                 params,
                 switches: [
                     ra.scale_duration, ra.embedded, ra.elevated_embedded, ra.keep_background_timers, ra.scale_qpc, ra.force,
-                    ra.dry_run, ra.json, ra.report_args, ra.gecko_sandbox, ra.commands,
+                    ra.dry_run, ra.json, ra.report_args, ra.gecko_sandbox, ra.commands, ra.allow_script,
                 ],
+                powershell: ra.powershell,
             }
         }
 
@@ -1003,7 +1083,8 @@ mod tests {
             let mut owed = Seen {
                 target: String::new(), args: Vec::new(), cwd: None, at: None, zone: None, mode: TimeModeKind::Flow, multiplier: None,
                 ticks: 0, timeout: None, set_after: None, jump_after: None, report: None, preset: None, params: Vec::new(),
-                switches: [false, true, false, false, false, false, false, false, false, true, false],
+                switches: [false, true, false, false, false, false, false, false, false, true, false, false],
+                powershell: PowerShellChoice::Auto,
             };
             let (mut targets, mut flags_once, mut time_flag) = (0, Vec::new(), false);
             for part in parts {
@@ -1028,6 +1109,7 @@ mod tests {
                     Sets::SetAfter(tick, n) => owed.set_after = Some((tick, n)),
                     Sets::JumpAfter(tick, at) => owed.jump_after = Some((tick, at)),
                     Sets::Report(path) => owed.report = Some(path),
+                    Sets::PowerShell(choice) => owed.powershell = choice,
                     Sets::Param(id, value) => {
                         if owed.params.iter().any(|(seen, _)| *seen == id) {
                             return None;
@@ -1036,7 +1118,8 @@ mod tests {
                     }
                     Sets::Switch(flag) => {
                         let at = ["--scale-duration", "--no-embedded", "--elevated-embedded", "--keep-background-timers",
-                            "--scale-qpc", "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands"]
+                            "--scale-qpc", "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands",
+                            "--allow-script"]
                             .iter()
                             .position(|f| *f == flag)?;
                         // A `--no-` switch turns off what is on by default.
@@ -1046,12 +1129,14 @@ mod tests {
                 }
             }
             owed.params.sort();
-            let [_, embedded, elevated, _, _, _, _, json, report_args, _, commands] = owed.switches;
+            let [_, embedded, elevated, _, _, _, _, json, report_args, _, commands, allow_script] = owed.switches;
+            let for_a_script = allow_script || owed.powershell != PowerShellChoice::Auto;
             let steered_twice = owed.ticks > 0 || owed.set_after.is_some() || owed.jump_after.is_some();
             let contradiction = (owed.preset.is_some() && time_flag)
                 || (!owed.params.is_empty() && owed.preset.is_none())
                 || (elevated && !embedded)
                 || (report_args && owed.report.is_none())
+                || (for_a_script && !owed.target.to_ascii_lowercase().ends_with(".ps1"))
                 || (commands && (!json || steered_twice));
             (targets == 1 && !contradiction).then_some(owed)
         }

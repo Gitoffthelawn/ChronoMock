@@ -42,8 +42,19 @@
   <li><strong>Another Chrono Mock session is already running</strong>
     (<code>session.already_active</code>). One session runs at a time, so end the other one first,
     in the other window or the other <code>chrono run</code>.</li>
+  <li>{{next_release}} <strong>Windows does not allow the PowerShell script to run</strong>
+    (<code>target.script_blocked</code>): the execution policy of this computer stops it, with or
+    without Chrono Mock. If you trust the script, tick
+    <a href="/docs/run-an-app/#script-blocked"><strong>Start this script even if Windows blocks
+    it</strong></a> or add <a href="/cli-reference/#run-allow-script"><code>--allow-script</code></a>.
+    When your organisation sets that policy (<code>target.script_blocked_by_group_policy</code>), only
+    whoever manages the computer can change it.</li>
+  <li>{{next_release}} <strong>PowerShell 7 was not found</strong>
+    (<code>target.powershell_missing</code>): the script asks for it, or you chose it. Install
+    PowerShell 7, or run the script in Windows PowerShell 5.1.</li>
   <li><strong>The file is not a program Chrono Mock can start.</strong> It takes a
-    <code>.exe</code>. UWP apps from the Store are not supported. Desktop applications from the
+    <code>.exe</code>, and {{next_release}} a script: <code>.bat</code>, <code>.cmd</code> or
+    <code>.ps1</code>. UWP apps from the Store are not supported. Desktop applications from the
     Microsoft Store (MSIX) can be tested from the command line, as an experiment.
     <code>chrono run</code> with <a href="/cli-reference/#run-dry-run"><code>--dry-run</code></a>
     checks the file without starting anything.</li>

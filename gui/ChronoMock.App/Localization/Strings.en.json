@@ -22,7 +22,7 @@
   "target.dialog_title": "Choose an application",
 
   // Only .exe: native injection needs a PE and CDP needs an Electron/Chromium .exe. Narrowing the filter keeps a user from picking a .lnk/.bat/.txt that could only fail (RELEASE-007).
-  "target.dialog_filter": "Programs and shortcuts (*.exe, *.lnk)|*.exe;*.lnk",
+  "target.dialog_filter": "Programs, scripts and shortcuts (*.exe, *.bat, *.cmd, *.ps1, *.lnk)|*.exe;*.bat;*.cmd;*.ps1;*.lnk",
 
   // Scenarios (chrono-mock 7.1 pt 2): named moments from the shared preset catalogue. The scenario NAMES and their "what this date tests" lines come from the catalogue files (data locales), not from here.
   "scenario.failed": "That scenario could not be turned into a date.",
@@ -111,6 +111,8 @@
   "setup.chip_elevated_embedded": "administrator pages reached",
   "setup.chip_keep_timers": "hidden windows keep speed",
   "setup.chip_gecko_sandbox": "Gecko sandbox off",
+  "setup.chip_allow_script": "blocked script started",
+  "setup.chip_keep_window": "script window stays open",
   // The launch fields moved into this section, so its folded header says they are set without printing
   // values that have no length limit.
   "setup.chip_args": "arguments set",
@@ -158,6 +160,14 @@
   "setup.opt_elevated_embedded": "Reach the web pages of an application that runs as administrator",
   "setup.opt_keep_timers": "Keep timers at speed in hidden windows",
   "setup.opt_gecko_sandbox": "Switch off the Gecko sandbox",
+  "setup.label_powershell": "Run the script in",
+  "powershell.auto": "Automatic",
+  "powershell.five": "Windows PowerShell 5.1",
+  "powershell.seven": "PowerShell 7",
+  "setup.opt_allow_script": "Start this script even if Windows blocks it",
+  "setup.opt_allow_script_note": "For this session only, and no setting of this computer changes. Tick it only for a script you trust. A block set by your organisation still applies.",
+  "setup.opt_keep_window": "Leave the script's window open when it ends",
+  "setup.opt_keep_window_note": "So you can read what the script wrote. The session goes on until you close that window.",
 
   // Fits after a number, like the shipped one. It names the button to press rather than quoting it in
   // passing, because a reader who has never opened the calculator cannot tell a quotation from a label.
@@ -200,10 +210,10 @@
   // Shown only while no target is chosen: dropping a file on the window is not discoverable on its own, and once there is a target the hint would be noise on every later run (chrono-mock 7.1 pt 1).
   "target.drop_hint": "…or drag an application onto this window",
   "target.drop_rejected_title": "That file cannot be run here",
-  "target.drop_rejected": "Only programs (.exe) and shortcuts to them can be run from this window. A script (.bat or .cmd) can be run with the chrono command line.",
+  "target.drop_rejected": "This window runs programs (.exe), scripts (.bat, .cmd and .ps1) and shortcuts to them.",
   "target.one_at_a_time_title": "One application at a time",
-  "target.one_at_a_time": "More than one file was given, and a session runs one application. Choose one program (.exe) or one shortcut to it.",
-  "target.shortcut_rejected": "This shortcut does not lead to a program file (.exe) - a shortcut an installer made does not name one. Pick the program itself instead.",
+  "target.one_at_a_time": "More than one file was given, and a session runs one application. Choose one program, one script or one shortcut.",
+  "target.shortcut_rejected": "This shortcut does not lead to a program (.exe) or a script (.bat, .cmd, .ps1) - a shortcut an installer made does not name one. Pick the program itself instead.",
   "target.program_missing": "That program is not there - it was moved or deleted, or the drive it is on cannot be reached.",
 
   // Arguments and working folder (chrono-mock 7.1 pt 1). Collapsed by default: most sessions need neither. The wire and the mechanism have carried both since the protocol was written; only the surfaces did not offer them.
@@ -288,7 +298,7 @@
   "status.stopped": "Session stopped - the application is back on the real clock",
   "status.core_unresponsive": "Chrono Mock stopped responding - the application is back on the real clock",
   "status.core_missing": "Chrono Mock could not be started - the installation may be incomplete",
-  "status.target_unsupported": "That file is not a supported executable - choose a .exe application",
+  "status.target_unsupported": "That file is not a program Windows can start - choose a program (.exe) or a script (.bat, .cmd, .ps1)",
   "status.target_unreadable": "The application could not be read - it may have been moved or is not accessible",
   "status.no_ready": "Chrono Mock did not start correctly",
   "status.error": "Session error",
@@ -321,6 +331,9 @@
   "session.control_failed": "Could not set up the link Chrono Mock steers the session through, so the fake clock did not take effect. Try again - if it keeps happening, copy the diagnostics and report it.",
   "target.launch_failed": "Could not launch the application, so the fake clock did not take effect. Check that the file still exists and that Windows allows it to run.",
   // Checked in the core before either mechanism starts. Without it the failure arrives as target.launch_failed, which blames the application for a folder that is simply not there.
+  "target.script_blocked": "Windows does not allow this PowerShell script to run, so nothing was started. If you trust the script, tick “Start this script even if Windows blocks it” under Speed and options and start again - no setting of this computer changes.",
+  "target.script_blocked_by_group_policy": "Your organisation's settings (Group Policy) do not allow this PowerShell script to run, so nothing was started. Chrono Mock cannot change that - ask whoever manages this computer.",
+  "target.powershell_missing": "This script needs PowerShell 7, and it was not found on this computer, so nothing was started. Install PowerShell 7, or choose Windows PowerShell 5.1 under Speed and options to try the script there.",
   "target.cwd_missing": "The working folder does not exist - the session did not start. Pick a folder that is there, or leave it empty to start where the application normally would.",
   "target.inject_failed": "Could not attach the fake clock to that application - an antivirus or a hardened application may have blocked it. Check whether your antivirus stopped Chrono Mock.",
   // R4-S6. The application's own start failed while Windows was loading it, before the fake clock got its
@@ -539,6 +552,7 @@
   "runtime.python_monotonic_qpc": "This Python app measures time with perf_counter and monotonic - both use QueryPerformanceCounter on Python 3.13+, which is left real, so a timer built on them does not scale (time.time and the wall clock do).",
   "runtime.python_perfcounter_qpc": "This Python app's perf_counter uses QueryPerformanceCounter, which is left real, so a perf_counter timer does not scale - on Python 3.13+ monotonic uses QPC too (time.time and the wall clock do scale).",
   "runtime.dotnet_stopwatch_qpc": "This .NET app's Stopwatch uses QueryPerformanceCounter, which is left real, so a Stopwatch timer does not scale (DateTime does, and Environment.TickCount does once “Also speed up timers and countdowns inside the application” is on).",
+  "runtime.powershell_start_sleep_real": "Start-Sleep in this script takes its real time however fast the session runs. [Threading.Thread]::Sleep(milliseconds) follows the session speed.",
   "runtime.java_nanotime_qpc": "This Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does).",
   "runtime.unity_delta_time_capped": "A Unity game: the engine caps how far it advances the simulation in a single frame (Time.maximumDeltaTime), so the gameplay hits a ceiling of its own and stops following the session speed well below it. The wall clock, dates and timestamps still move at the session rate, and no amount of clock coverage raises that ceiling.",
 
@@ -935,6 +949,9 @@
   "tip.embedded": "On by default. An application with a built-in web engine (WebView2, Qt WebEngine) runs its pages in a process the clock hook cannot enter. With this on, the engine is asked to open a local debugging port for the session and the pages follow the session clock through it. Untick it to leave those pages on the real clock and open no port.",
   "tip.elevated_embedded": "Off by default. An application that runs as administrator makes WebView2 ignore the setting the session reaches its pages through, so they stay on the real clock. With this on, the session writes one WebView2 option under HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments, in a value named after the application's file, and removes it when the session ends. It needs Chrono Mock to run as administrator and an application started from an .exe. While it is set, every program started under that file name gets the debugging port too, and the application you start has administrator rights. A value left by a session that ended abruptly is removed the next time you start with this on.",
   "tip.keep_timers": "A web engine slows the timers of a minimized or hidden window to about once a second, so with time sped up a hidden window loses the speed-up. With this on, the application is started with that slowdown switched off.",
+  "tip.powershell": "Automatic runs the script in PowerShell 7 when the script itself asks for it (a #requires line), and otherwise in Windows PowerShell 5.1, the one Windows uses when you choose “Run with PowerShell” on a file.",
+  "tip.allow_script": "Windows has a setting, the execution policy, that says which PowerShell scripts may run. When it blocks this script, the session does not start and says why. With this option the script starts all the same, in this session only.",
+  "tip.keep_window": "Without this option the window closes as soon as the script ends, the way it does when you double-click a script.",
   "tip.gecko_sandbox": "Gecko applications run their web pages in processes inside the Gecko sandbox, which Chrono Mock cannot enter, so without this option those pages stay on the real clock while the rest of the application follows the session. With it, the application is started with the Gecko sandbox switched off.",
   "tip.force": "Off by default. When the check right after the start shows that the fake clock did not take effect, the application is stopped rather than left running, because what it shows would come from the real clock. Tick this to run it anyway - the session is then marked unreliable everywhere it appears.",
   "tip.set_speed": "Set any custom speed, e.g. 500.",

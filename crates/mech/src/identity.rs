@@ -227,7 +227,7 @@ pub(crate) mod tests {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         let path = format!(r"{system_root}\System32\PING.EXE");
         let args = ["-n".to_string(), "30".into(), "127.0.0.1".into()];
-        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded };
+        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded, script: Default::default() };
         let child = crate::launch_plain(&target).expect("ping launches");
         assert_eq!(super::process_parent(child.pid), Some(std::process::id()));
         assert_eq!(super::process_parent(u32::MAX - 5), None);

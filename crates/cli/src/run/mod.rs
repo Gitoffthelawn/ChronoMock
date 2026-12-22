@@ -28,7 +28,7 @@ use std::process::{Command as PCommand, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use chrono_proto::{Command, Event, MomentKind, MomentSpec, TargetSpec, TimeSpec, PROTOCOL_VERSION};
+use chrono_proto::{Command, Event, MomentKind, MomentSpec, PowerShellChoice, TargetSpec, TimeSpec, PROTOCOL_VERSION};
 
 use args::{elevation_problem, parse_run_args, target_spec_for, RunArgs};
 use collect::Collector;
@@ -104,11 +104,12 @@ fn evidence_params(ra: &RunArgs, launch: &TargetSpec, spec: &TimeSpec, now_bias:
             build,
             started_utc,
             // The target as given, and the program the session started in its place when it is an
-            // installer's starter (ADR-29), since that program is what the session tested.
-            target: if launch.path == ra.target {
-                ra.target.clone()
-            } else {
-                format!("{} (an installer's starter - the session started {} in its place)", ra.target, launch.path)
+            // installer's starter (ADR-29), since that program is what the session tested. A script is
+            // tested in one PowerShell and may well do something else in the other, so it is named too.
+            target: match crate::powershell::host(launch) {
+                Some(host) => format!("{} (run by {})", ra.target, host.name()),
+                None if launch.path == ra.target => ra.target.clone(),
+                None => format!("{} (an installer's starter - the session started {} in its place)", ra.target, launch.path),
             },
             folder: match (&ra.cwd, &launch.cwd) {
                 (Some(dir), _) => dir.clone(),
@@ -162,6 +163,9 @@ fn evidence_flags(ra: &RunArgs) -> String {
         (ra.elevated_embedded, "--elevated-embedded"),
         (ra.keep_background_timers, "--keep-background-timers"),
         (!ra.gecko_sandbox, "--no-gecko-sandbox"),
+        (ra.powershell == PowerShellChoice::Five, "--powershell 5"),
+        (ra.powershell == PowerShellChoice::Seven, "--powershell 7"),
+        (ra.allow_script, "--allow-script"),
         (ra.json, "--json"),
         (ra.commands, "--commands"),
         (ra.report_args, "--report-args"),
@@ -246,7 +250,7 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // A target of the other bitness runs on the core of that bitness when one ships beside this one, asked
     // of the program the core starts (docs/08 section 9).
     let chromium = cdp::is_chromium_target(&launch.path);
-    let core = core_choice::choose(&exe, &launch.path, chromium);
+    let core = core_choice::choose(&exe, &crate::powershell::image_of(&launch), chromium);
 
     let started_utc = format!("{}Z", chronomock::filetime_utc_to_wall(now_filetime_utc(), 0));
     let mut child = match PCommand::new(&core.exe)

@@ -110,6 +110,8 @@ public class LocalizationTests
         "runtime.go_wall_clock_unreachable",
         "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
         "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc",
+        // What Start-Sleep does in a faster session on a PowerShell script (ADR-32).
+        "runtime.powershell_start_sleep_real",
         // QPC scaling render caution (A2), shown when --scale-qpc replaces the runtime.*_qpc warnings.
         "qpc.scaled_render_may_distort",
         // Engine ceiling: a limit inside the target that no clock coverage lifts, so it survives
@@ -132,6 +134,8 @@ public class LocalizationTests
         "protocol.version_mismatch",
         "session.control_failed", "target.launch_failed", "target.inject_failed",
         "target.cwd_missing",
+        // A PowerShell script that Windows, or what the script needs, keeps from running (ADR-32).
+        "target.script_blocked", "target.script_blocked_by_group_policy", "target.powershell_missing",
         // The application's own start failing while Windows loads it, before the hook's turn (R4-S6).
         "target.loader_dll_not_found", "target.loader_entry_missing", "target.loader_bad_image",
         "target.loader_init_failed", "target.died_while_loading",
@@ -178,6 +182,11 @@ public class LocalizationTests
         // option removes: both point at the checkbox, so both quote it.
         ("embedded.elevated_host", "setup.opt_elevated_embedded"),
         ("embedded.policy_value_stale", "setup.opt_elevated_embedded"),
+        // The way past a blocked script, and where the choice of the PowerShell is.
+        ("target.script_blocked", "setup.opt_allow_script"),
+        ("target.script_blocked", "setup.section_speed"),
+        ("target.powershell_missing", "powershell.five"),
+        ("target.powershell_missing", "setup.section_speed"),
         // Which tab each of the two opening choices shows in.
         ("settings.opening_note", "nav.substitution"),
         ("settings.opening_note", "nav.calculator"),

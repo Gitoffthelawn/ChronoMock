@@ -496,10 +496,13 @@ fn the_json_page_names_every_field_the_program_writes() {
     std::fs::create_dir_all(&broken).unwrap_or_else(|e| panic!("{}: {e}", broken.display()));
     std::fs::write(broken.join("broken.json"), "{\"schema\":").expect("write a broken file");
     let refused = broken.to_str().expect("a temporary folder named in UTF-8").to_string();
+    let script = format!("{refused}/script.ps1");
+    std::fs::write(&script, "Get-Date").expect("write a script");
     let chrono = env!("CARGO_BIN_EXE_chrono");
     // Between them, these fill every field: a step clamped to a shorter month, a preset, a mask with
-    // letters it does not know, a pasted date, a refused file, and a dry run of a preset that takes
-    // its parameters from the target.
+    // letters it does not know, a pasted date, a refused file, a dry run of a preset that takes its
+    // parameters from the target, and one of a PowerShell script, allowed so that the policy of the
+    // computer the test runs on does not decide the answer.
     let answers: [(&str, Vec<Vec<&str>>); 4] = [
         (
             "chronomock.calc/1",
@@ -512,7 +515,13 @@ fn the_json_page_names_every_field_the_program_writes() {
         ),
         ("chronomock.presets/1", vec![vec!["presets"], vec!["presets", "--dir", &refused]]),
         ("chronomock.calendars/1", vec![vec!["calendars"], vec!["calendars", "--dir", &refused]]),
-        ("chronomock.plan/1", vec![vec!["run", chrono, "--preset", "trial-first-day-after", "--dry-run"]]),
+        (
+            "chronomock.plan/1",
+            vec![
+                vec!["run", chrono, "--preset", "trial-first-day-after", "--dry-run"],
+                vec!["run", &script, "--allow-script", "--dry-run"],
+            ],
+        ),
     ];
     let mut wrong = Vec::new();
     for (schema, runs) in &answers {

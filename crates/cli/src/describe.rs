@@ -66,6 +66,15 @@ pub(crate) fn describe_error(key: &str) -> &'static str {
         "session.already_active" => "another Chrono Mock session is already running - one at a time",
         "target.launch_failed" => "the target application could not be started",
         "target.cwd_missing" => "the working directory asked for does not exist",
+        "target.script_blocked" => {
+            "Windows does not let this PowerShell script run (its execution policy), so nothing was started - pass --allow-script to start it in this session all the same, which changes no setting of this computer"
+        }
+        "target.script_blocked_by_group_policy" => {
+            "Group Policy does not let this PowerShell script run, so nothing was started - no option of a session changes that, only whoever manages this computer can"
+        }
+        "target.powershell_missing" => {
+            "the script needs PowerShell 7, and pwsh.exe was not found on this computer - install PowerShell 7, or pass --powershell 5 to try Windows PowerShell 5.1"
+        }
         "target.inject_failed" => "the hook could not be injected into the target",
         // The target's own start failed before the hook got its turn (R4-S6). Windows's error window is
         // kept off while the target loads, so each line says what to try next, as the GUI's texts for these
@@ -294,6 +303,35 @@ fn describe_session_warning(key: &str) -> &'static str {
     }
 }
 
+/// The words for what a session cannot change in the runtime the target is built on. Split from
+/// `describe_warning` for the reason `describe_chromium_warning` is, its length.
+fn describe_runtime_warning(key: &str) -> &'static str {
+    match key {
+        "runtime.python_monotonic_qpc" => {
+            "this Python app measures time with perf_counter and monotonic - both use QueryPerformanceCounter on Python 3.13+, which is left real, so a timer built on them does not scale (time.time and the wall clock do)"
+        }
+        "runtime.python_perfcounter_qpc" => {
+            "this Python app's perf_counter uses QueryPerformanceCounter, which is left real, so a perf_counter timer does not scale - on Python 3.13+ monotonic uses QPC too (time.time and the wall clock do scale)"
+        }
+        "runtime.dotnet_stopwatch_qpc" => {
+            "this .NET app's Stopwatch uses QueryPerformanceCounter, which is left real, so a Stopwatch timer does not scale (DateTime does, and Environment.TickCount does with --scale-duration)"
+        }
+        "runtime.powershell_start_sleep_real" => {
+            "Start-Sleep in this script takes its real time however fast the session runs, because PowerShell waits for it on a system object and those waits are left real - [Threading.Thread]::Sleep(milliseconds) follows the session speed"
+        }
+        "runtime.java_nanotime_qpc" => {
+            "this Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does)"
+        }
+        // The one limit here that no coverage can lift, which is exactly why it has to be said.
+        // Every other warning here is about a clock we did or did not reach - this one is about what the
+        // target does with a clock it DID see: it refuses to take a step that large.
+        "runtime.unity_delta_time_capped" => {
+            "a Unity game: the engine caps how far it advances the simulation in a single frame (Time.maximumDeltaTime), so the gameplay hits a ceiling of its own and stops following the session speed well below it - the wall clock, dates and timestamps still move at the session rate, and no amount of clock coverage raises that ceiling"
+        }
+        _ => "",
+    }
+}
+
 /// English gloss for a warning key, with the key appended for traceability. An unknown key is
 /// shown verbatim (honest fallback).
 pub(crate) fn describe_warning(key: &str) -> String {
@@ -453,26 +491,9 @@ pub(crate) fn describe_warning(key: &str) -> String {
             "the channels listed above as hooked only once their module loaded miss the calls made before that, so their counts are floors - and a scaled one made a single jump when it joined the session clock"
         }
         k if k.starts_with("chromium.") => describe_chromium_warning(k),
-        "runtime.python_monotonic_qpc" => {
-            "this Python app measures time with perf_counter and monotonic - both use QueryPerformanceCounter on Python 3.13+, which is left real, so a timer built on them does not scale (time.time and the wall clock do)"
-        }
-        "runtime.python_perfcounter_qpc" => {
-            "this Python app's perf_counter uses QueryPerformanceCounter, which is left real, so a perf_counter timer does not scale - on Python 3.13+ monotonic uses QPC too (time.time and the wall clock do scale)"
-        }
-        "runtime.dotnet_stopwatch_qpc" => {
-            "this .NET app's Stopwatch uses QueryPerformanceCounter, which is left real, so a Stopwatch timer does not scale (DateTime does, and Environment.TickCount does with --scale-duration)"
-        }
-        "runtime.java_nanotime_qpc" => {
-            "this Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does)"
-        }
+        k if k.starts_with("runtime.") => describe_runtime_warning(k),
         "qpc.scaled_render_may_distort" => {
             "QueryPerformanceCounter is being scaled (--scale-qpc), so a QPC-timed monotonic/elapsed clock accelerates - but a target that times its rendering or animation off QPC may look distorted"
-        }
-        // The one limit in this list that no coverage can lift, which is exactly why it has to be said.
-        // Every other warning here is about a clock we did or did not reach - this one is about what the
-        // target does with a clock it DID see: it refuses to take a step that large.
-        "runtime.unity_delta_time_capped" => {
-            "a Unity game: the engine caps how far it advances the simulation in a single frame (Time.maximumDeltaTime), so the gameplay hits a ceiling of its own and stops following the session speed well below it - the wall clock, dates and timestamps still move at the session rate, and no amount of clock coverage raises that ceiling"
         }
         _ => describe_thread_warning(key),
     };

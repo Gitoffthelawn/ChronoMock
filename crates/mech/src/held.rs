@@ -123,7 +123,7 @@ mod tests {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         let path = format!(r"{system_root}\System32\PING.EXE");
         let args = ["-n".to_string(), "30".into(), "127.0.0.1".into()];
-        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded };
+        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded, script: Default::default() };
         let (app, line) = crate::launch::launch_line(&target).expect("a command line");
         // SAFETY: the buffers come from `launch_line` for this target, and the handles are owned below.
         unsafe {

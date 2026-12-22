@@ -42,8 +42,20 @@
   <li><strong>Działa już inna sesja Chrono Mock</strong>
     (<code>session.already_active</code>). Naraz działa jedna sesja, więc najpierw zakończ tamtą,
     w drugim oknie albo w drugim <code>chrono run</code>.</li>
+  <li>{{next_release}} <strong>Windows nie pozwala uruchomić skryptu PowerShell</strong>
+    (<code>target.script_blocked</code>): zatrzymują go zasady wykonywania tego komputera, z Chrono
+    Mock i bez niego. Jeśli ufasz skryptowi, zaznacz
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#skrypt-zablokowany"><strong>Start this script even if
+    Windows blocks it</strong></a> albo dodaj
+    <a href="/pl/dokumentacja-cli/#run-allow-script"><code>--allow-script</code></a>. Gdy te zasady
+    ustawia organizacja (<code>target.script_blocked_by_group_policy</code>), zmieni je tylko osoba,
+    która zarządza komputerem.</li>
+  <li>{{next_release}} <strong>Nie znaleziono PowerShell 7</strong>
+    (<code>target.powershell_missing</code>): prosi o niego skrypt albo Ty go wybrałeś. Zainstaluj
+    PowerShell 7 albo uruchom skrypt w Windows PowerShell 5.1.</li>
   <li><strong>Plik nie jest programem, który Chrono Mock umie uruchomić.</strong> Chrono Mock
-    przyjmuje plik <code>.exe</code>. Aplikacje UWP ze Sklepu nie są obsługiwane. Programy desktopowe
+    przyjmuje plik <code>.exe</code>, a {{next_release}} także skrypt: <code>.bat</code>,
+    <code>.cmd</code> albo <code>.ps1</code>. Aplikacje UWP ze Sklepu nie są obsługiwane. Programy desktopowe
     ze Sklepu Microsoft (MSIX) można testować z wiersza poleceń, eksperymentalnie.
     <code>chrono run</code> z <a href="/pl/dokumentacja-cli/#run-dry-run"><code>--dry-run</code></a>
     sprawdza plik, niczego nie uruchamiając.</li>

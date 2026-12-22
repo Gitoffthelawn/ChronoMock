@@ -208,6 +208,20 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          nothing reaches past this machine",
     ),
     (
+        "crates/cli/tests/powershell_script.rs",
+        "spawn",
+        "runs the built binary on a PowerShell script in a scratch folder, to see the date and the arguments \
+         the script reads, and a script Windows blocks refused before anything starts. The scripts only \
+         write files beside themselves, and nothing reaches past this machine",
+    ),
+    (
+        "crates/cli/src/requires.rs",
+        "spawn",
+        "a test asks the PowerShell of this Windows to read random scripts, never to run them, and compares \
+         what it says they require with what this crate reads. They go through a file in the temporary \
+         folder, and nothing reaches past this machine",
+    ),
+    (
         "crates/cli/tests/usage.rs",
         "spawn",
         "runs the built binary to ask it for help and to give it a flag without a value, and reads \

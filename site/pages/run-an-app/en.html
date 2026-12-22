@@ -13,6 +13,11 @@
   applications you have run before, so a second test of the same one is a pick from the list.
   On the command line the application is the first value after <code>chrono run</code>.
 </p>
+<p>
+  {{next_release}} A script can be picked too: <code>.bat</code>, <code>.cmd</code> or
+  <code>.ps1</code>. The session covers the script and every program it starts. Speed and options
+  then has <a href="#scripts">a few more fields</a>.
+</p>
 
 <h2 id="date-and-time">Date and time</h2>
 <div class="wrap"><table>
@@ -97,6 +102,32 @@
 <tr id="working-folder"><td><strong>Working folder</strong></td><td>The folder the application
   starts in. Empty starts it where it normally would. Same as
   <a href="/cli-reference/#run-cwd"><code>--cwd</code></a>.</td></tr>
+</tbody>
+</table></div>
+
+<h3 id="scripts">Options of a script</h3>
+<p>
+  {{next_release}} These appear only while the application is a script. The last one is for every
+  script, the first two for a PowerShell script (<code>.ps1</code>).
+</p>
+<div class="wrap"><table>
+<thead><tr><th>Option</th><th>What you get</th></tr></thead>
+<tbody>
+<tr id="script-powershell"><td><strong>Run the script in</strong></td><td>Which PowerShell runs
+  it. <strong>Automatic</strong> takes PowerShell 7 when the script itself asks for it in a
+  <code>#requires</code> line, and otherwise Windows PowerShell 5.1, the one Windows uses when you
+  choose Run with PowerShell on a file. Same as
+  <a href="/cli-reference/#run-powershell"><code>--powershell</code></a>.</td></tr>
+<tr id="script-blocked"><td><strong>Start this script even if Windows blocks it</strong></td>
+  <td>Windows has a setting, the execution policy, that says which PowerShell scripts may run. When
+  it blocks this one, the session does not start and says why. Ticked, the script starts all the
+  same, in this session only, and no setting of the computer changes. Tick it only for a script
+  you trust. It goes back to unticked when you pick another application. Same as
+  <a href="/cli-reference/#run-allow-script"><code>--allow-script</code></a>.</td></tr>
+<tr id="script-window"><td><strong>Leave the script's window open when it ends</strong></td>
+  <td>The console window stays, so you can read what the script wrote. The session goes on until you
+  close that window. Without it the window closes as soon as the script ends. There is no option
+  for it on the command line, where a script writes into the terminal you started it from.</td></tr>
 </tbody>
 </table></div>
 <p>

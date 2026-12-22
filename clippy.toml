@@ -105,7 +105,12 @@
 #
 # Measured 2026-12-22, after the hook, the mechanism layer, the report and the session core were given
 # modules of their own: the same holders at the same length, `describe_warning` now in `describe`.
-too-many-lines-threshold = 147
+#
+# Lowered 2026-12-22 (a script as the target, ADR-32): one line more took both holders over the ceiling,
+# so the words about runtimes moved to `describe_runtime_warning` and the start of the probe's host to
+# `launch_host`. The holder is `run::args::parse_run_args` at 145, then `hook::install` at 144 and
+# `with_preset_flaw`, a test, at 139 (measured by `tools/margin.ps1 -Rust`).
+too-many-lines-threshold = 145
 
 # A tie at 25: `run::driver_run` and `report::render_report`. This happens to be clippy's own
 # default, which is worth saying out loud rather than leaving to look like a copied number - it

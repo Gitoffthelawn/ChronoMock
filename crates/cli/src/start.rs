@@ -227,6 +227,18 @@ pub(crate) fn hook_dll_in(dir: &std::path::Path) -> Option<std::path::PathBuf> {
     dll.is_file().then_some(dll)
 }
 
+/// Refuse a script Windows or its own needs would keep from running (`powershell::refusal`), with the
+/// reason on stderr. Asked before the session begins, so nothing is started and nothing is written.
+pub(crate) fn startable(target: &TargetSpec) -> Result<(), (i32, &'static str)> {
+    match crate::powershell::refusal(target) {
+        None => Ok(()),
+        Some(refusal) => {
+            diag!("chrono core: {}", refusal.said);
+            Err((2, refusal.key))
+        }
+    }
+}
+
 pub(crate) fn build_spec(time: &TimeSpec) -> Result<SessionSpec, (i32, &'static str)> {
     let mode = start_time_mode(time).map_err(|key| (1, key))?;
     let moment = Moment {
@@ -524,6 +536,9 @@ mod tests {
                 keep_background_timers: false,
                 gecko_sandbox: true,
                 console: Default::default(),
+                powershell: Default::default(),
+                allow_script: false,
+                keep_window: false,
             },
             time: TimeSpec {
                 moment: MomentSpec {

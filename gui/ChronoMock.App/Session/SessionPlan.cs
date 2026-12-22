@@ -11,8 +11,9 @@ namespace ChronoMock.App;
 internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, StartCommand Start, bool IsCdp)
 {
     /// <summary>
-    /// Build the plan for a target and a time. Throws when the target's bitness cannot be read - a loud,
-    /// honest error, never a guessed default. The core validates the moment semantically (docs/08 section 5).
+    /// Build the plan for a target and a time. Throws when a program's bitness cannot be read - a loud,
+    /// honest error, never a guessed default. A script has none and is started by the core of the system's own
+    /// bitness (<see cref="ScriptTarget.Machine"/>). The core validates the moment semantically (docs/08 section 5).
     /// <para>
     /// A Chromium/Electron target is driven by the core over CDP (ADR-8/ADR-9), where bitness is irrelevant
     /// (we do not inject). We still pick the matching-bitness core - it exists and drives CDP either way -
@@ -28,7 +29,8 @@ internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, St
         bool embedded = true,
         bool elevatedEmbedded = false,
         bool keepBackgroundTimers = false,
-        bool geckoSandboxOff = false)
+        bool geckoSandboxOff = false,
+        ScriptStart? script = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(targetPath);
         ArgumentNullException.ThrowIfNull(time);
@@ -37,13 +39,14 @@ internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, St
         // so the core is picked by that program's bitness and the mechanism is that program's. The target
         // goes on the wire as the tester chose it, and the core finds the same program.
         var program = SquirrelStarter.SessionProgram(targetPath);
-        var machine = PeReader.ReadMachine(program);
+        var machine = ScriptTarget.IsScript(program) ? ScriptTarget.Machine : PeReader.ReadMachine(program);
         if (machine is PeReader.Machine.Unknown)
         {
             throw new InvalidOperationException($"cannot determine the bitness of '{program}'");
         }
 
-        var corePath = AppPaths.SubstitutionCores.CoreForTarget(program);
+        var corePath = AppPaths.SubstitutionCores.CoreFor(machine);
+        var asked = script ?? ScriptStart.None;
         var start = new StartCommand
         {
             Id = 1,
@@ -69,6 +72,9 @@ internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, St
                 // could share is one nobody sees: no input, and the program's output in the diagnostics
                 // block. A program with a window gets nothing from this either way.
                 Console = TargetSpec.NewConsole,
+                PowerShell = asked.PowerShell,
+                AllowScript = asked.Allow,
+                KeepWindow = asked.KeepWindow,
             },
             Time = time,
             Force = force,

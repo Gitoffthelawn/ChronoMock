@@ -809,6 +809,7 @@ public class LayoutGuardTests
         yield return ("setup with the scenarios open", SetupView(PhaseStates.SetupStartup(), "ScenarioSection"));
         yield return ("setup searching for nothing", SetupView(PhaseStates.SetupSearchingForNothing(), "ScenarioSection"));
         yield return ("setup with every option", SetupView(PhaseStates.SetupWithEveryOption(), "SpeedSection"));
+        yield return ("setup with a script", SetupView(PhaseStates.SetupWithScript(), "SpeedSection"));
         yield return ("setup with a bad date", SetupView(PhaseStates.SetupWithBadDate()));
         yield return ("setup configured", SetupView(PhaseStates.SetupConfigured()));
         yield return ("session running", SessionView(SessionStates.Running()));

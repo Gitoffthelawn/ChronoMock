@@ -1,5 +1,6 @@
 using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
 using System.Text.Json.Serialization;
+using ChronoMock.Protocol;
 
 namespace ChronoMock.App;
 
@@ -74,12 +75,22 @@ public sealed record SessionRecord
     /// off (ADR-28). A record from before this field existed reads as on, which is what it did.</summary>
     [JsonPropertyName("gecko_sandbox_off")] public bool GeckoSandboxOff { get; init; }
 
+    /// <summary>Which PowerShell a <c>.ps1</c> target was asked to run in, as the wire names it (ADR-32). A
+    /// record from before this field existed, and one of any other target, reads as the automatic choice.</summary>
+    [JsonPropertyName("powershell")] public string PowerShell { get; init; } = TargetSpec.PowerShellAuto;
+
+    /// <summary>Whether the session was asked to start a script that Windows does not let run.</summary>
+    [JsonPropertyName("allow_script")] public bool AllowScript { get; init; }
+
+    /// <summary>Whether the window of a script was left open once the script had ended.</summary>
+    [JsonPropertyName("keep_window")] public bool KeepWindow { get; init; }
+
     /// <summary>Whether every text this record promises is there. <c>required</c> only says a key was
     /// present, and an explicit JSON <c>null</c> satisfies it - so a hand-edited or damaged row could carry a
     /// null that failed only where it was read (R4-N47).</summary>
     internal bool IsWhole =>
         TargetPath is not null && MomentLocal is not null && Mode is not null && Verdict is not null
-        && EndedAtUtc is not null && TargetArgs is not null && WorkingFolder is not null;
+        && EndedAtUtc is not null && TargetArgs is not null && WorkingFolder is not null && PowerShell is not null;
 
     /// <summary>The target's file name for display - the full path stays in <see cref="TargetPath"/>.</summary>
     [JsonIgnore] public string TargetName => Path.GetFileName(TargetPath);

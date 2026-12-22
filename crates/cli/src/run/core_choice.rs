@@ -27,20 +27,20 @@ pub(super) struct CoreChoice {
     /// Its bitness, by the folder it ships in. The core states its own in `ready`.
     pub(super) bitness: Bitness,
     /// The bitness the target starts at, as its file gives it. `None` for a Chromium target, which gets
-    /// no hook, for a batch script, which runs in a command interpreter started at the core's own
-    /// bitness, and for a file this could not read.
+    /// no hook, for a batch script and for a script Windows PowerShell runs, whose interpreter starts at
+    /// the core's own bitness, and for a file this could not read.
     pub(super) target: Option<Bitness>,
 }
 
 /// The core for a session that starts `program`, with this executable at `own_exe`. `chromium` is the
-/// core's own choice of the CDP path for that program (`cdp::is_chromium_target`).
-pub(super) fn choose(own_exe: &Path, program: &str, chromium: bool) -> CoreChoice {
-    let path = Path::new(program);
+/// core's own choice of the CDP path for that program (`cdp::is_chromium_target`). For a script PowerShell
+/// 7 runs, `program` is that PowerShell (`powershell::image_of`), which is installed at one bitness.
+pub(super) fn choose(own_exe: &Path, program: &Path, chromium: bool) -> CoreChoice {
     let native = chrono_mech::native_machine();
-    let target = if chromium || chrono_mech::is_batch_script(path) {
+    let target = if chromium || chrono_mech::is_batch_script(program) || chrono_mech::is_powershell_script(program) {
         None
     } else {
-        target_bitness(crate::pe::starts_as(path), native)
+        target_bitness(crate::pe::starts_as(program), native)
     };
     let (exe, bitness) = core_for(own_exe, Bitness::this(), target, native != Some(MACHINE_I386));
     CoreChoice { exe, bitness, target }

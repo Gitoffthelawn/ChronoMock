@@ -76,6 +76,27 @@ internal static class PhaseStates
         return model;
     }
 
+    /// <summary>A PowerShell script as the target with every option of a script on: the only state in which the
+    /// version list and the two boxes of a script are on the screen, and their chips in the header.</summary>
+    public static SessionViewModel SetupWithScript()
+    {
+        var model = SetupStartup();
+        model.Setup.SetTarget(@"C:\apps\scripts\close-month.ps1");
+        model.Setup.Script.SelectedVersion = model.Setup.Script.Versions[1];
+        model.Setup.Script.AllowBlocked = true;
+        model.Setup.Script.KeepWindow = true;
+        return model;
+    }
+
+    /// <summary>A batch script as the target, nothing ticked: it has a window to leave open, and no
+    /// PowerShell to choose.</summary>
+    public static SessionViewModel SetupWithBatchScript()
+    {
+        var model = SetupStartup();
+        model.Setup.SetTarget(@"C:\apps\scripts\close-month.bat");
+        return model;
+    }
+
     /// <summary>A window that runs as administrator, with the option that writes the machine registry
     /// ticked: the one state in which the option is live, its cost note shown in place of the line that says
     /// what it needs (docs/09 section 12.19).</summary>

@@ -234,7 +234,7 @@ pub(crate) mod tests {
         let path = format!(r"{system_root}\System32\cmd.exe");
         let ping = format!(r"{system_root}\System32\PING.EXE");
         let args = ["/c".to_string(), ping, "-n".into(), "30".into(), "127.0.0.1".into()];
-        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded };
+        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded, script: Default::default() };
         let child = crate::launch_plain(&target).expect("cmd.exe launches");
         let me = std::process::id();
 

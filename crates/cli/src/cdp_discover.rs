@@ -784,7 +784,7 @@ mod tests {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         let path = format!(r"{system_root}\System32\PING.EXE");
         let args = ["-n".to_string(), "30".into(), "127.0.0.1".into()];
-        let target = chrono_mech::Target { path: &path, args: &args, cwd: None, env: &[], stdio: chrono_mech::TargetStdio::Discarded };
+        let target = chrono_mech::Target { path: &path, args: &args, cwd: None, env: &[], stdio: chrono_mech::TargetStdio::Discarded, script: Default::default() };
         let child = chrono_mech::launch_plain(&target).expect("ping launches");
         assert_eq!(learn_member(child.pid), Some(Member { parent: std::process::id(), engine_role: false }));
         assert_eq!(learn_member(u32::MAX - 5), None, "a process that cannot be asked is asked again later");

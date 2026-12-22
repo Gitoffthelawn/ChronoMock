@@ -17,6 +17,19 @@ Notable changes to Chrono Mock, newest first. The format follows
   typed. The command line still answers in English only.
 - **The window opens where you closed it**, at the same size, and maximized if it was. When that screen
   is no longer connected, it opens in the middle of the main one.
+- **A PowerShell script (`.ps1`) can be the target of a session**, in the window and on the command
+  line. It runs in Windows PowerShell 5.1, or in PowerShell 7 when its `#requires` line asks for that,
+  and `--powershell 5` or `--powershell 7` decides it for you. The arguments reach the script as you
+  typed them.
+- **A PowerShell script that Windows blocks is named before the start.** Windows has a setting, the
+  execution policy, that says which scripts may run. The session then starts nothing and says why.
+  `--allow-script`, or its option in the window, starts the script all the same, in that session only,
+  and no setting of the computer changes. A block set through Group Policy stays.
+- **The window takes scripts.** You can pick or drop a `.bat`, `.cmd` or `.ps1` file, or a shortcut to
+  one. An option leaves the script's window open when the script ends, so you can read what it wrote.
+- **The report of a faster PowerShell session says that `Start-Sleep` keeps its real length.** PowerShell
+  waits for it in a way a session leaves alone. `[Threading.Thread]::Sleep` follows the session's speed.
+- **The Python and Node packages take the two options too**, as `powershell` and `allow_script`.
 
 ### Changed
 

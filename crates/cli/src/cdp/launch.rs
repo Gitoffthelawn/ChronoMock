@@ -45,8 +45,15 @@ pub fn is_chromium_target(target: &str) -> bool {
 /// already running, outside the session (measured 2026-11-10). A starter that keeps the application in a
 /// versioned folder of its own has the application's program in that folder, so it is not one: it stays
 /// a native target, and the session follows the application it starts (ADR-16).
+///
+/// A PowerShell script in such a folder is not the browser: it would be handed the browser's switches as
+/// arguments of its own, and one that declares its parameters stops at the first (ADR-32, measured). A
+/// batch script stays one, because the usual one hands its arguments on to the program beside it.
 pub fn chromium_layout(target: &str) -> Option<ChromiumLayout> {
     let exe = Path::new(target);
+    if chrono_mech::is_powershell_script(exe) {
+        return None;
+    }
     let dir = exe.parent()?;
     if holds_runtime(dir) {
         return Some(ChromiumLayout::Beside);
@@ -324,7 +331,7 @@ fn chromium_arguments(user_data_dir: &Path, layout: Option<ChromiumLayout>, args
 /// folder set in the panel or on the command line was silently ignored for exactly the targets the
 /// CDP mechanism owns (rule 6). It does NOT touch the profile: that stays in our own temp directory.
 fn chromium_target<'a>(target: &'a str, arguments: &'a [String], cwd: Option<&'a str>) -> Target<'a> {
-    Target { path: target, args: arguments, cwd, env: &[], stdio: TargetStdio::Discarded }
+    Target { path: target, args: arguments, cwd, env: &[], stdio: TargetStdio::Discarded, script: Default::default() }
 }
 
 /// How long to wait for a launched Chromium to publish its debug port. Named so the client-side
@@ -587,7 +594,7 @@ mod tests {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
         let ping = Path::new(&root).join("System32").join("PING.EXE").display().to_string();
         let args = ["-n".to_string(), "30".to_string(), "127.0.0.1".to_string()];
-        chrono_mech::launch_plain(&Target { path: &ping, args: &args, cwd: None, env: &[], stdio: TargetStdio::Discarded })
+        chrono_mech::launch_plain(&Target { path: &ping, args: &args, cwd: None, env: &[], stdio: TargetStdio::Discarded, script: Default::default() })
             .expect("ping should start on Windows")
     }
 

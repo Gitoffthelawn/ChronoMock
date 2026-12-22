@@ -307,7 +307,7 @@
   "schema": "chronomock.plan/1",
   "started": false,
   "target": { "path": "C:\\apps\\test.exe", "resolved": "C:\\apps\\test.exe", "state": "found",
-              "program": null, "args": [], "cwd": null },
+              "program": null, "args": [], "cwd": null, "script": null },
   "mechanism": "native",
   "core_bitness": "x64",
   "target_bitness": "x64",
@@ -337,6 +337,16 @@
   miejsce. W innych przypadkach null.</td></tr>
 <tr><td><code>target.args</code></td><td>Argumenty z <code>--args</code>.</td></tr>
 <tr><td><code>target.cwd</code></td><td>Folder z <code>--cwd</code> albo null.</td></tr>
+<tr><td><code>target.script</code></td><td>{{next_release}} Dla skryptu PowerShell
+  (<code>.ps1</code>): jak zostałby uruchomiony. Dla wszystkiego innego null, także dla skryptu
+  wsadowego.</td></tr>
+<tr><td><code>target.script.powershell</code></td><td>{{next_release}} <code>5</code> to Windows
+  PowerShell 5.1, <code>7</code> to PowerShell 7.</td></tr>
+<tr><td><code>target.script.program</code></td><td>{{next_release}} Pełna ścieżka tego PowerShella
+  albo null, gdy na tym komputerze go nie ma.</td></tr>
+<tr><td><code>target.script.refusal</code></td><td>{{next_release}} Dlaczego sesja nie uruchomiłaby
+  skryptu, jako klucz, którym kończy się prawdziwy przebieg, np. <code>target.script_blocked</code>.
+  Null, gdy skrypt by ruszył.</td></tr>
 <tr><td><code>mechanism</code></td><td><code>native</code> albo <code>chromium-cdp</code> dla
   programu na Chromium albo Electronie.</td></tr>
 <tr><td><code>core_bitness</code></td><td><code>x64</code> albo <code>x86</code>: bitowość kopii

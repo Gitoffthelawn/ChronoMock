@@ -221,6 +221,17 @@ public class BinaryImportsTests
             "asks who owns each - it creates no window, draws nothing and sends no message. Measured " +
             "2026-11-11 with dumpbin: three imports by name, on both bitnesses"
         ),
+        (
+            "chrono.exe", "shell32.dll",
+            "SHGetKnownFolderPath, and nothing else. PowerShell 7 keeps the user's execution policy in a file " +
+            "under their documents folder, and Windows alone knows where that folder is once it has been moved. " +
+            "Asked only for a .ps1 script. Measured 2026-12-22 with dumpbin: one import by name, on both bitnesses"
+        ),
+        (
+            "chrono.exe", "combase.dll",
+            "CoTaskMemFree, and nothing else: it frees the path the call above answers with. No COM is started. " +
+            "Measured 2026-12-22 with dumpbin: one import by name, on both bitnesses"
+        ),
 
         (
             "chrono_hook.dll", "kernel32.dll",

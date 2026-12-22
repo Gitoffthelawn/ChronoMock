@@ -10,12 +10,12 @@
 //! - the session: `prepare`, `block` and `inject` start one, `session` is the live one, `lock` keeps it the
 //!   only one, `coverage` reads what the hook covered, `held` releases what a failed start leaves, `failure`
 //!   words it
-//! - its processes: `launch` with `batch`, `environment`, `stdio` and `job` starts them, `identity`, `tree`
-//!   and `family` tell them apart, `handoff` and `ending` see to their end
+//! - its processes: `launch` with `batch`, `powershell`, `environment`, `stdio` and `job` starts them,
+//!   `identity`, `tree` and `family` tell them apart, `handoff` and `ending` see to their end
 //! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
 //!   `machine` tells its bitness
-//! - this machine: `clocks`, `host_zone` and `zone_name`, `listeners`, `process_facts`, `policy` and
-//!   `policy_value`
+//! - this machine: `clocks`, `host_zone` and `zone_name`, `listeners`, `process_facts`, `execution_policy`,
+//!   `policy` and `policy_value`
 //!
 //! The tool injects its OWN probes on the host - injecting into third-party or system processes stays on
 //! the VM or requires explicit consent.
@@ -26,6 +26,7 @@ mod clocks;
 mod coverage;
 mod ending;
 mod environment;
+mod execution_policy;
 mod failure;
 mod family;
 mod handoff;
@@ -42,6 +43,7 @@ mod machine;
 mod park;
 mod policy;
 mod policy_value;
+mod powershell;
 mod prepare;
 mod process_facts;
 #[cfg(test)]
@@ -56,6 +58,7 @@ pub use block::Reclaimed;
 pub use clocks::{host_tz_bias_min, slept_since_boot, unbiased_interrupt_time};
 pub use ending::FamilyEnd;
 pub use environment::{current_environment, environment_block, EnvChange};
+pub use execution_policy::{policy_in_force, seven_settings_files, ExecutionPolicy, PolicyInForce};
 pub use family::FamilyMember;
 pub use failure::PrepareError;
 pub use handoff::RunningCopy;
@@ -68,6 +71,7 @@ pub use policy::webview2_arguments_policy_present;
 pub use policy_value::{
     recover_stale, set_for_session, stale_value_present, PolicyRemoval, PolicySet, PolicyValue, Recovery,
 };
+pub use powershell::{is_powershell_script, powershell_program, PowerShell, ScriptStart};
 pub use prepare::{prepare, Prepared};
 pub use process_facts::{
     process_elevated, process_has_any_module, process_has_module, process_image_name, process_image_path, ModuleProbe,
@@ -183,6 +187,7 @@ mod tests {
                 };
                 let target = crate::Target {
                     path: &path, args: &args, cwd: folder.as_deref(), env: &[], stdio: crate::TargetStdio::Shared,
+                    script: crate::ScriptStart::default(),
                 };
                 let line = crate::launch::launch_line(&target);
                 if let Some(place) = place {
