@@ -349,6 +349,9 @@
                        Visibility="{Binding History.HasError, Converter={StaticResource BoolToVis}}">
               <Run Text="{DynamicResource history.save_failed}" /><Run Text="{Binding History.Error, StringFormat=' {0}', Mode=OneWay}" />
             </TextBlock>
+            <TextBlock x:Name="HistoryLeftOut" Style="{StaticResource PartNote}"
+                       Text="{Binding History.LeftOutKey, Converter={StaticResource KeyToText}}"
+                       Visibility="{Binding History.WasLeftOut, Converter={StaticResource BoolToVis}}" />
             <TextBlock x:Name="HistoryNote" Style="{StaticResource PartNote}"
                        Text="{Binding History.NoteKey, Converter={StaticResource KeyToText}}"
                        Visibility="{Binding History.HasNote, Converter={StaticResource BoolToVis}}" />
@@ -404,7 +407,7 @@
                 HorizontalAlignment="Left" />
         <TextBlock x:Name="NewSessionNote" Style="{StaticResource PartNote}"
                    Margin="{StaticResource StackGapSm}"
-                   Text="{DynamicResource result.new_session_note}" />
+                   Text="{Binding History.NewSessionNoteKey, Converter={StaticResource KeyToText}}" />
       </StackPanel>
     </Border>
   </Grid>

@@ -1289,14 +1289,6 @@ fn cs_definitions(rel_path: &str, text: &str) -> Vec<Definition> {
 /// unused name carries one, and that the next session reads the reason rather than the silence.
 const CS_KNOWN_UNUSED: &[(&str, &str)] = &[
     (
-        "AvailableCultures",
-        "Discovers which translation files ship, for a language picker that does not exist.          `App.xaml.cs` applies `DefaultCulture` at startup and nothing ever changes it, so the          shipped `Strings.pl.json` is unreachable from the interface. That gap is the decision,          not this method - it goes when the picker is built or when the owner rules PL out.",
-    ),
-    (
-        "AvailableCulturesIn",
-        "The folder-explicit half of `AvailableCultures`, split out so the odd-name cases can be          tested directly. It lives and dies with its pair.",
-    ),
-    (
         "QueryCommand",
         "Protocol surface that is deliberately unsent. The core knows `query`          (`chrono_proto::Command::Query`) and this is the client half of it, but the core already          beats `state` about once a real second, so no client has needed to ask. Deleting it          would make the C# client a subset of the contract rather than a mirror of it.",
     ),

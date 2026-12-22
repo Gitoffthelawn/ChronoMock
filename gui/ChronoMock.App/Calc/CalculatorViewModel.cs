@@ -80,6 +80,9 @@ public sealed class CalculatorViewModel : ObservableObject
 
     private readonly Debounce _recomputeDebounce = new(EditDebounce);
 
+    /// <summary>Puts the last answer on screen again, or null when there is none to show.</summary>
+    private Action? _showAgain;
+
     public CalculatorViewModel(
         ICalcEngine client, PresetLibrary? presets = null, CalendarChoices? calendars = null, AnswerClock? clock = null)
     {
@@ -149,7 +152,7 @@ public sealed class CalculatorViewModel : ObservableObject
             new NearestTargetOption("next-leap-day", "calc.nearest.leap"),
         ];
 
-        _calendar = CalendarOption.None;
+        _calendar = _calendarChoices.Start;
 
         // Host first and selected, so opening the calculator computes exactly what it computed before this
         // picker existed. Built once here rather than cached statically, so the host label is read at the
@@ -712,21 +715,20 @@ public sealed class CalculatorViewModel : ObservableObject
             return;
         }
 
-        var culture = LocalizationService.CurrentCulture;
-
-        // Ordered invariantly, like every other ordering and comparison in this project (R2-N19): a
-        // current-culture sort reorders the same catalogue from one machine to the next, so a preset a
-        // colleague describes as "third in the list" is not the same preset on the reader's box.
-        _allPresets = catalogue.Presets
-            .Select(PresetInfo.From)
-            .Where(p => p.ForCalculator)
-            .Select(p => new PresetItemViewModel(p, culture))
-            .OrderBy(p => p.DisplayName, StringComparer.InvariantCulture)
-            .ToList();
+        _allPresets = InLanguage(
+            catalogue.Presets.Select(PresetInfo.From).Where(p => p.ForCalculator), LocalizationService.CurrentCulture);
         await _calendarsRead; // never throws - a list that could not be read is said, not thrown
         PresetStatus.Ready(_allPresets.Count, catalogue.Refused);
         ApplyPresetFilter();
     }
+
+    // Ordered invariantly, like every other ordering and comparison in this project (R2-N19): a
+    // current-culture sort reorders the same catalogue from one machine to the next, so a preset a
+    // colleague describes as "third in the list" is not the same preset on the reader's box.
+    private static List<PresetItemViewModel> InLanguage(IEnumerable<PresetInfo> presets, string culture)
+        => [.. presets
+            .Select(p => new PresetItemViewModel(p, culture))
+            .OrderBy(p => p.DisplayName, StringComparer.InvariantCulture)];
 
     private void ApplyPresetFilter()
     {
@@ -961,7 +963,7 @@ public sealed class CalculatorViewModel : ObservableObject
     {
         ShowActivePreset(preset, culture, noteKey, noteArgument);
         _result.Settle();
-        ClearResult();
+        Answer(ClearResult);
     }
 
     private void ShowActivePreset(PresetInfo preset, string culture, string noteKey, string noteArgument = "")
@@ -1065,18 +1067,8 @@ public sealed class CalculatorViewModel : ObservableObject
             _askedClock = ClockStamp();
             return await _client.EvaluateAsync(BuildCurrentArgs(), token);
         },
-        result =>
-        {
-            if (result is null)
-            {
-                ClearResult();
-            }
-            else
-            {
-                ApplyResult(result);
-            }
-        },
-        e =>
+        result => Answer(result is null ? ClearResult : () => ApplyResult(result)),
+        e => Answer(() =>
         {
             if (e is CalcException calc)
             {
@@ -1089,7 +1081,44 @@ public sealed class CalculatorViewModel : ObservableObject
                 // rule 6). A .NET fault, not an engine refusal, so there is no second line to add.
                 ShowError(e.Message, string.Empty, calendarMissing: false);
             }
-        });
+        }));
+
+    private void Answer(Action show)
+    {
+        _showAgain = show;
+        show();
+    }
+
+    /// <summary>
+    /// Everything this module keeps as finished text, again in the window's new language: the scenarios and
+    /// the chosen one's framing, its parameters' names, why a list could not be read, and the answers on
+    /// screen. Nothing is computed again - the answers are the same ones.
+    /// </summary>
+    internal void Reword()
+    {
+        var culture = LocalizationService.CurrentCulture;
+        PresetStatus.Reword(Tr);
+        _calendarChoices.Reword();
+        var chosen = _selectedPreset?.Info;
+        _allPresets = InLanguage(_allPresets.Select(p => p.Info), culture);
+        ApplyPresetFilter();
+        // The list drops its selection when its rows are replaced, so the same scenario is put back here - as
+        // the field and not through the property, which would fill the builder from it again.
+        _selectedPreset = _allPresets.FirstOrDefault(p => ReferenceEquals(p.Info, chosen));
+        RaisePropertyChanged(nameof(SelectedPreset));
+        if (HasActivePreset && _activePreset is { } preset)
+        {
+            ShowActivePreset(preset, culture, ActiveNoteKey, _activeNoteArgument);
+        }
+
+        foreach (var input in ParamInputs)
+        {
+            input.Reword(culture);
+        }
+
+        _showAgain?.Invoke();
+        Analysis.Reword();
+    }
 
     /// <summary>
     /// A failed evaluation shows the failure and NOTHING of the result before it (R4-S21). The old date,

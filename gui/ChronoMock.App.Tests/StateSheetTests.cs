@@ -271,6 +271,10 @@ public class StateSheetTests
             total += Shows(
                 RenderResult("result-history-cleared-aside", PhaseStates.ResultWithHistoryClearedAside(), "HistorySection"),
                 "history.set_aside");
+            // A session that was not saved: the section says why, the note under New session says that it was not.
+            var leftOut = RenderResult("result-history-left-out", PhaseStates.ResultWithHistoryLeftOut(), "HistorySection");
+            total += Shows(leftOut, "history.off_unreadable");
+            total += Shows(leftOut, "result.new_session_note_unsaved");
 
             total += RenderedFloor(
                 "result-floor",

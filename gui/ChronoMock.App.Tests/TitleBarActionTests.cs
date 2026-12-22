@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ChronoMock.App;
+using ChronoMock.App.Localization;
 
 namespace ChronoMock.App.Tests;
 
@@ -11,25 +12,40 @@ namespace ChronoMock.App.Tests;
 /// glyph its face can actually draw.
 /// </summary>
 /// <remarks>
-/// The strip had no test of its own until the repository link joined it, and three controls beside the
+/// The strip had no test of its own until the repository link joined it, and four controls beside the
 /// window buttons are exactly where a later change would push one under the caption buttons without
 /// anybody seeing it - a render at the default width hides that, the floor does not.
 /// </remarks>
 public class TitleBarActionTests
 {
-    private static readonly string[] InOrder = ["SupportButton", "RepositoryButton", "AboutButton"];
+    private static readonly string[] InOrder = ["SettingsButton", "SupportButton", "RepositoryButton", "AboutButton"];
 
-    [Fact]
-    public void The_links_stand_in_order_and_all_of_them_fit_at_the_narrowest_window()
+    /// <summary>What minimize, maximize and close take on the right of the strip.</summary>
+    private const double WindowButtons = 120;
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("pl")] // the longer words
+    public void The_links_stand_in_order_and_all_of_them_fit_at_the_narrowest_window(string language)
     {
-        var (width, placed) = WpfTestHost.InvokeSettled(() =>
+        var (width, title, placed) = WpfTestHost.InvokeSettled(() =>
         {
-            var (window, root, floor) = LaidOutAtTheFloor();
-            var bounds = InOrder
-                .Select(name => (Button)window.FindName(name))
-                .Select(button => (button.Name, Bounds: button.TransformToAncestor(root).TransformBounds(new Rect(button.RenderSize))))
-                .ToList();
-            return (floor, bounds);
+            LocalizationService.Apply(Application.Current, language);
+            try
+            {
+                var (window, root, floor) = LaidOutAtTheFloor();
+                Rect Of(FrameworkElement element) => element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+                var bounds = InOrder
+                    .Select(name => (Button)window.FindName(name))
+                    .Select(button => (button.Name, Bounds: Of(button)))
+                    .ToList();
+                var name = Descendants(root).OfType<TextBlock>().First(t => t.Text.StartsWith("Chrono Mock", StringComparison.Ordinal));
+                return (floor, Of(name).Right, bounds);
+            }
+            finally
+            {
+                LocalizationService.Apply(Application.Current, LocalizationService.DefaultCulture);
+            }
         });
 
         // Canary: a strip that never laid out has every button at zero size, and every assertion below
@@ -38,13 +54,14 @@ public class TitleBarActionTests
 
         for (int i = 1; i < placed.Count; i++)
         {
+            // Half a unit: neighbours share an edge, and each rounds it to a pixel on its own.
             Assert.True(
-                placed[i - 1].Bounds.Right <= placed[i].Bounds.Left,
+                placed[i - 1].Bounds.Right <= placed[i].Bounds.Left + 0.5,
                 $"{placed[i - 1].Name} ends at {placed[i - 1].Bounds.Right:F1} and {placed[i].Name} starts at {placed[i].Bounds.Left:F1}");
         }
 
         Assert.All(placed, p => Assert.True(
-            p.Bounds.Left >= 0 && p.Bounds.Right <= width,
+            p.Bounds.Left >= title && p.Bounds.Right <= width - WindowButtons,
             $"{p.Name} spans {p.Bounds.Left:F1} to {p.Bounds.Right:F1} in a window {width:F0} wide"));
     }
 

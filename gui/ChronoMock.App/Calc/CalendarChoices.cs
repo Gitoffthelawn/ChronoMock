@@ -19,10 +19,27 @@ public sealed class CalendarChoices : ObservableObject
     private readonly CancellationTokenSource _life = new();
     private IReadOnlyList<CalendarOption> _options = CalendarOption.Shipped;
     private string _error = string.Empty;
+    private string _engineMessage = string.Empty;
 
     /// <summary>Choices read from <paramref name="source"/>. With no source (a test, a window that asks no
     /// engine) the list stays the shipped one it starts as.</summary>
-    public CalendarChoices(ICalendarSource? source) => _source = source;
+    /// <param name="source">Who is asked for the list.</param>
+    /// <param name="start">The calendar the user wants to begin with, from the settings. One that is not
+    /// shipped stands on the list from the start, under its id, so it stays chosen until the engine has said
+    /// whether it is there.</param>
+    public CalendarChoices(ICalendarSource? source, string? start = null)
+    {
+        _source = source;
+        if (start is not null && !Lists(start))
+        {
+            _options = [.. _options, new CalendarOption(start, start)];
+        }
+
+        Start = Find(start);
+    }
+
+    /// <summary>The calendar to begin with, "no calendar" when none was asked for.</summary>
+    public CalendarOption Start { get; }
 
     /// <summary>No calendar, then the engine's list - the shipped calendars until it has answered.</summary>
     public IReadOnlyList<CalendarOption> Options { get => _options; private set => Set(ref _options, value); }
@@ -67,8 +84,20 @@ public sealed class CalendarChoices : ObservableObject
         catch (CalcException e)
         {
             Options = [CalendarOption.None];
+            _engineMessage = e.Message;
+            Reword();
+        }
+    }
+
+    /// <summary>Say why the list could not be read, in the window's language - nothing when it was read.</summary>
+    internal void Reword()
+    {
+        if (_engineMessage.Length > 0)
+        {
             Error = TextFormat.Translate(
-                TranslationKeyConverter.Resolve, "calc.cal.unreadable", CalcErrorText.Describe(e.Message, TranslationKeyConverter.Resolve));
+                TranslationKeyConverter.Resolve,
+                "calc.cal.unreadable",
+                CalcErrorText.Describe(_engineMessage, TranslationKeyConverter.Resolve));
         }
     }
 

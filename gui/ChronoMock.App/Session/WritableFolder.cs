@@ -3,8 +3,8 @@ using System.IO; // The WPF SDK trims System.IO from implicit usings (Path colli
 namespace ChronoMock.App;
 
 /// <summary>
-/// Where this application's own files go - the one answer the history store and the diagnostics log both
-/// take, so the two cannot end up in different places.
+/// Where this application's own files go - the one answer the history, the settings and the diagnostics log
+/// all take, so they cannot end up in different places.
 /// <para>
 /// 🔴 Always the per-user folder, in every copy (R5-D4, R5-D72). A portable copy used to keep its history and
 /// logs beside the executable whenever that folder took a write, and a copy on a shared folder or a stick
@@ -21,14 +21,14 @@ namespace ChronoMock.App;
 internal static class WritableFolder
 {
     /// <summary>
-    /// The environment variable that moves the window's own folder. A full path there holds <c>history</c> and
-    /// <c>logs</c> in place of <c>%LOCALAPPDATA%\ChronoMock</c>, for a run that must not touch the history of the
+    /// The environment variable that moves the window's own folder. A full path there holds <c>history</c>,
+    /// <c>settings</c> and <c>logs</c> in place of <c>%LOCALAPPDATA%\ChronoMock</c>, for a run that must not touch the history of the
     /// account it runs under - a release check, the window's own tests. Windows answers the per-user folder from
     /// the account's settings, not from <c>LOCALAPPDATA</c>, so that variable cannot move it.
     /// </summary>
     internal const string Variable = "CHRONOMOCK_DATA_DIR";
 
-    /// <summary>The folder the running window keeps one kind of its own files in (<c>history</c>, <c>logs</c>),
+    /// <summary>The folder the running window keeps one kind of its own files in (<c>history</c>, <c>settings</c>, <c>logs</c>),
     /// read from <see cref="Variable"/> at every call.</summary>
     internal static string ForApp(string name) => ForApp(name, Environment.GetEnvironmentVariable(Variable));
 
@@ -78,7 +78,7 @@ internal static class WritableFolder
     private static readonly char[] NotInARoot = ['"', '<', '>', '|', '*', '?'];
 
     private static InvalidOperationException Refused(string value, string why) => new(
-        $"{Variable} is set to \"{value}\", which {why}, so Chrono Mock does not know where to keep its history and logs.");
+        $"{Variable} is set to \"{value}\", which {why}, so Chrono Mock does not know where to keep its history, settings and logs.");
 
     /// <summary>
     /// The folder for one kind of the window's own files under a per-user root - separate so a test can ask it
@@ -94,7 +94,7 @@ internal static class WritableFolder
         if (string.IsNullOrWhiteSpace(perUserRoot))
         {
             throw new InvalidOperationException(
-                "Windows gives this account no local application data folder, so Chrono Mock has nowhere of its own to keep its history and logs.");
+                "Windows gives this account no local application data folder, so Chrono Mock has nowhere of its own to keep its history, settings and logs.");
         }
 
         return Path.Combine(perUserRoot, "ChronoMock", name);

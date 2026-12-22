@@ -2,6 +2,7 @@
              x:Name="Root"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:globalization="clr-namespace:System.Globalization;assembly=System.Runtime"
              xmlns:app="clr-namespace:ChronoMock.App">
   <!-- The shared date input: an ISO date field plus a calendar popup. The value is the ISO text on the
        DataContext (DateText), composed culture-invariantly by whatever owns it, so a Polish box and a US VM
@@ -37,7 +38,12 @@
            Opened="OnCalendarOpened" Closed="OnCalendarClosed">
       <Border Background="{DynamicResource BrushBgSurfaceAlt}"
               CornerRadius="{StaticResource RadiusSm}" Padding="{StaticResource SpaceXs}">
+        <!-- Without a Language of its own the calendar takes the month names from the regional format of
+             Windows, so an English window on a Polish Windows opened a Polish calendar. The names follow the
+             window. The first day of the week does not: that IS a regional setting, not a translation. -->
         <Calendar x:Name="PickCalendar" SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
+                  Language="{DynamicResource InterfaceLanguage}"
+                  FirstDayOfWeek="{Binding DateTimeFormat.FirstDayOfWeek, Source={x:Static globalization:CultureInfo.CurrentCulture}, Mode=OneTime}"
                   PreviewKeyDown="OnCalendarKeyDown" />
       </Border>
     </Popup>

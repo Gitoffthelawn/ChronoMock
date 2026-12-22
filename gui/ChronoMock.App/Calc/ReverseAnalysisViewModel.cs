@@ -22,6 +22,9 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
     /// shown only while it answers the newest text.</summary>
     private readonly LatestAnswer _analysis = new();
     private readonly Debounce _debounce;
+
+    /// <summary>Puts the last answer on screen again, or null before the first one.</summary>
+    private Action? _showAgain;
     private bool _started;
     private string _analyzeText = "04/08/2008";
     private bool _hasAnalysis;
@@ -134,8 +137,18 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
     // Null when the text in the box already has its analysis on screen - nothing to compute.
     private Task AnalyzeAsync() => _analysis.RunAsync(
         token => _client.EvaluateAsync(BuildAnalyzeArgs(_analyzeText, CalculatorViewModel.ZoneArgument(_zone())), token),
-        ApplyAnalysis,
-        Fail);
+        result => Show(() => ApplyAnalysis(result)),
+        e => Show(() => Fail(e)));
+
+    private void Show(Action answer)
+    {
+        _showAgain = answer;
+        answer();
+    }
+
+    /// <summary>The answer on screen again in the window's new language. Nothing is asked of the engine: the
+    /// answer is the same one.</summary>
+    internal void Reword() => _showAgain?.Invoke();
 
     private void Fail(Exception e)
     {

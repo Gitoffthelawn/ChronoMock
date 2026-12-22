@@ -25,6 +25,7 @@ public sealed partial class ParamInputViewModel : ObservableObject
         @"^-?\d{4,}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex DateShape();
 
+    private string _label;
     private string _dateText = string.Empty;
     private string _amount = string.Empty;
     private UnitOption _unit;
@@ -41,11 +42,7 @@ public sealed partial class ParamInputViewModel : ObservableObject
         IsDuration = param.Type == "duration";
         IsVariant = param.Type == "variant";
 
-        // The preset's own name for it (R4/19), in the window's language or English. The id is the last
-        // resort, for a file that names none: before labels it was all the window had, and it showed
-        // "trial length" above a field in every language.
-        var named = PresetInfo.Localized(param.Label, culture);
-        Label = string.IsNullOrWhiteSpace(named) ? param.Id.Replace('_', ' ') : named;
+        _label = LabelIn(culture);
         VariantOptions = [.. (param.Choices ?? []).Select(c => new VariantOption(c.Label, $"calc.variant.{c.Label}"))];
 
         // 🔴 NOTHING INVENTED (R4-S22). A duration without a default used to show "1 day" and compute with it,
@@ -75,7 +72,23 @@ public sealed partial class ParamInputViewModel : ObservableObject
 
     public CatalogueParameter Param { get; }
     public IReadOnlyList<UnitOption> Units { get; }
-    public string Label { get; }
+
+    /// <summary>
+    /// The preset's own name for it (R4/19), in the window's language or English. The id is the last resort,
+    /// for a file that names none: before labels it was all the window had, and it showed "trial length"
+    /// above a field in every language.
+    /// </summary>
+    public string Label { get => _label; private set => Set(ref _label, value); }
+
+    /// <summary>The name again in the window's new language. What was typed into the input stays.</summary>
+    internal void Reword(string culture) => Label = LabelIn(culture);
+
+    private string LabelIn(string culture)
+    {
+        var named = PresetInfo.Localized(Param.Label, culture);
+        return string.IsNullOrWhiteSpace(named) ? Param.Id.Replace('_', ' ') : named;
+    }
+
     public bool IsDate { get; }
     public bool IsDuration { get; }
     public bool IsVariant { get; }

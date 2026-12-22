@@ -20,6 +20,7 @@ namespace ChronoMock.App.Calc;
 public sealed class CatalogueStatus : ObservableObject
 {
     private Stage _stage = Stage.Reading;
+    private string _engineMessage = string.Empty;
     private string _failure = string.Empty;
     private string _failureReason = string.Empty;
     private string _failureDetail = string.Empty;
@@ -79,6 +80,7 @@ public sealed class CatalogueStatus : ObservableObject
     public void Failed(string engineMessage, Func<string, string> translate)
     {
         ArgumentNullException.ThrowIfNull(translate);
+        _engineMessage = engineMessage;
         var said = CalcErrorText.Describe(engineMessage, translate);
         var sentence = CalcErrorText.Detail(engineMessage);
         _failure = translate("scenario.list_failed");
@@ -96,6 +98,15 @@ public sealed class CatalogueStatus : ObservableObject
         _leftOut = refused.Count;
         _leftOutFiles = string.Join(Environment.NewLine, refused.Select(r => $"{r.File} - {r.Reason}"));
         Move(Stage.Ready);
+    }
+
+    /// <summary>Say a failed read again in the window's new language. The other stages keep no text.</summary>
+    internal void Reword(Func<string, string> translate)
+    {
+        if (HasFailed)
+        {
+            Failed(_engineMessage, translate);
+        }
     }
 
     private void Move(Stage stage)

@@ -1,6 +1,7 @@
 using System.Windows;
 using Wpf.Ui.Controls;
 using ChronoMock.App.Calc;
+using ChronoMock.App.Settings;
 
 namespace ChronoMock.App;
 
@@ -14,16 +15,23 @@ public partial class MainWindow : FluentWindow
     // scenario list turns a named preset into a date (7.1 pt 2).
     private readonly SessionViewModel _session;
     private readonly CalculatorViewModel _calculator;
+    private readonly WindowSettings _settings;
 
-    public MainWindow()
+    /// <summary>A window with every setting at its default and nowhere to keep another - the tests' own.</summary>
+    public MainWindow() : this(WindowSettings.Unsaved())
     {
+    }
+
+    internal MainWindow(WindowSettings settings)
+    {
+        _settings = settings;
         _session = new(
             FileSessionHistoryStore.ForApp(), FileDiagnosticsLog.ForApp(), AppPaths.CalcClient, new ScenarioPicker(_presets),
             ProcessElevation.IsElevated);
 
         // The calculator is a client of the same engine (ADR-6), with the calendars from the portable install
         // beside the exe or from the cargo outputs in a dev checkout - the layout seam lives in AppPaths.
-        _calculator = new(AppPaths.CalcClient, _presets, new CalendarChoices(AppPaths.CalendarCatalogue));
+        _calculator = new(AppPaths.CalcClient, _presets, settings.OfferedCalendars());
         InitializeComponent();
         DataContext = _session;
         CalculatorContainer.DataContext = _calculator;
@@ -36,6 +44,8 @@ public partial class MainWindow : FluentWindow
 
         // Bridge: the calculator asks to send its result to substitution - this window fills the panel.
         _calculator.UseInSubstitutionRequested += OnUseInSubstitution;
+
+        settings.OpenWith(this, _session);
 
         // Dev convenience: pre-select the bundled sample target so the panel is usable at once. The user
         // can pick any executable instead - this default is dev scaffolding (DemoSession.DefaultTargetPath).
@@ -89,6 +99,11 @@ public partial class MainWindow : FluentWindow
         if (_closeStage == CloseStage.Done)
         {
             return;
+        }
+
+        if (_closeStage == CloseStage.Open)
+        {
+            _settings.Remember(this);
         }
 
         _calculator.Abandon();
@@ -280,6 +295,10 @@ public partial class MainWindow : FluentWindow
                 Text("support.failed") + Environment.NewLine + Environment.NewLine + address);
         }
     }
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
+        => _settings.Show(this, _session, _calculator);
+
 
     // The About window, which is where this application states its licence, its version and what somebody
     // else wrote inside it. The command line has answered that since it existed (`chrono license`), and

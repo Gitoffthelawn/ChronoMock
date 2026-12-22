@@ -229,6 +229,26 @@ internal static class PhaseStates
     }
 
     /// <summary>
+    /// The first session of a tester who keeps no history: no rows, and the section stays to say why this one
+    /// is not in it. The longer of the two reasons, for settings nobody could read.
+    /// </summary>
+    public static SessionViewModel ResultWithHistoryLeftOut()
+    {
+        var model = ResultRunning();
+        model.History.OffKey = "history.off_unreadable";
+        model.Apply(new SessionVerdictEvent
+        {
+            V = ProtocolJson.ProtocolVersion,
+            Verdict = "works",
+            ReasonKey = "session.family_covered",
+            ProcessCount = 1,
+        });
+        model.Apply(Ended());
+        model.RecordSessionAsync().GetAwaiter().GetResult(); // nothing is written, so there is no thread to wait for
+        return model;
+    }
+
+    /// <summary>
     /// A works session the machine slept through for eight hours (R5-D71): the warning on the audit, and the
     /// fact row that says how long the session clock stood still.
     /// </summary>

@@ -267,7 +267,7 @@ public sealed class FilledScreenSweepTests
     /// <summary>Eight zones in each of two fields in each of two languages today, 32 in all.</summary>
     private const int ZoneChoicesAtLeast = 24;
 
-    private static IEnumerable<string> Cut(FrameworkElement root)
+    internal static IEnumerable<string> Cut(FrameworkElement root)
     {
         var walk = LayoutProbe.Walk(root);
         return LayoutRules.SpillsOutOfItsParent(walk).Concat(LayoutRules.TrimmedAway(walk));
@@ -275,7 +275,7 @@ public sealed class FilledScreenSweepTests
 
     /// <summary>The phases in the states the state sheet draws, each with the section that holds the state
     /// opened, as the window shows them.</summary>
-    private static IEnumerable<(string Name, Func<SessionViewModel> Make, string? Open)> PanelStates()
+    internal static IEnumerable<(string Name, Func<SessionViewModel> Make, string? Open)> PanelStates()
     {
         yield return ("setup at startup", PhaseStates.SetupStartup, null);
         yield return ("setup with the scenarios open", PhaseStates.SetupStartup, "ScenarioSection");
@@ -291,11 +291,12 @@ public sealed class FilledScreenSweepTests
         yield return ("result refused, processes left running", PhaseStates.ResultRefusedLeftRunning, null);
         yield return ("result that did not take effect", PhaseStates.ResultVanished, null);
         yield return ("result with the history open", PhaseStates.ResultWithHistoryChosen, "HistorySection");
+        yield return ("result that was not saved", PhaseStates.ResultWithHistoryLeftOut, "HistorySection");
     }
 
     /// <summary>Opens the named section, and fails loudly when it is not there - a state that stayed folded
     /// would be swept as the startup state under another name.</summary>
-    private static void Open(FrameworkElement root, string? section)
+    internal static void Open(FrameworkElement root, string? section)
     {
         if (section is null)
         {
@@ -309,7 +310,7 @@ public sealed class FilledScreenSweepTests
 
     /// <summary>A sample value in every parameter the scenario leaves empty, so the scenario is answered and
     /// the answer is on the screen being measured - a scenario waiting for its parameters shows no formats.</summary>
-    private static void FillEmptyParameters(CalculatorViewModel vm)
+    internal static void FillEmptyParameters(CalculatorViewModel vm)
     {
         foreach (var input in vm.ParamInputs)
         {
@@ -334,7 +335,7 @@ public sealed class FilledScreenSweepTests
     /// more after the deadline: the UI thread held past it by other work comes back here with the answer already
     /// in, and without that look it was counted as no answer (measured with a hold of the deadline and a second,
     /// started the moment the answer landed).</summary>
-    private static async Task<bool> AnsweredAsync(CalculatorViewModel vm)
+    internal static async Task<bool> AnsweredAsync(CalculatorViewModel vm)
     {
         var deadline = DateTime.UtcNow + AnswerDeadline;
         while (DateTime.UtcNow < deadline)

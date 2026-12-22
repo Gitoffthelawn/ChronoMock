@@ -591,6 +591,8 @@
   // Session history (chrono-mock 7.2, 8.8, 11.1 pt 13). Local-only; clicking an entry fills the setup form and never starts a session (untouchable rule 7, docs/04 section 6).
   "history.save_failed": "Nie udało się zapisać do historii:",
   "history.set_aside": "Ta wersja nie mogła odczytać wcześniejszej historii, więc została odłożona, nie usunięta:",
+  "history.off": "Zakończona właśnie sesja nie została zapisana, bo zapisywanie sesji jest wyłączone w Ustawieniach.",
+  "history.off_unreadable": "Zakończona właśnie sesja nie została zapisana. Chrono Mock nie mógł odczytać Twoich ustawień przy otwarciu, więc nie wie, czy chcesz zapisywać sesje - wybierz to w Ustawieniach.",
   "history.clear_title": "Wyczyść historię",
   "history.clear_confirm": "Wyczyścić wszystkie zapisane sesje?",
   "history.clear_undone": "Tej operacji nie można cofnąć. Same sesje już się zakończyły - to usuwa zapisy o nich.",
@@ -633,6 +635,7 @@
   "result.action_clear_history": "Wyczyść historię",
   "result.action_new_session": "Nowa sesja",
   "result.new_session_note": "Formularz zachowuje to, co wpisano. Zapis tej sesji zostaje w historii - jeśli potrzebujesz podsumowania, skopiuj je najpierw.",
+  "result.new_session_note_unsaved": "Formularz zachowuje to, co wpisano. Ta sesja nie została zapisana w historii - jeśli potrzebujesz podsumowania, skopiuj je najpierw.",
 
   // Module switch: the two halves of the product (chrono-mock 6.1/7).
   // Dialog answers. The app labels its own buttons, unlike a native message box, whose Yes and No come
@@ -664,6 +667,33 @@
   "repository.button": "GitHub",
   "repository.name": "Chrono Mock na GitHubie",
   "repository.tip": "Otwiera github.com/donislawdev/ChronoMock w Twojej przeglądarce: kod źródłowy, wydania i zgłoszenia. Sam Chrono Mock nadal z niczym się nie łączy.",
+
+  // The settings window. Every choice works the moment it is made, so each group says WHEN its effect shows:
+  // the language at once, the zone and the calendar at the next opening, the history from the next session
+  // that ends. {0} is the engine's or Windows' own reason, a calendar's id or a file's path.
+  "settings.button": "Ustawienia",
+  "settings.name": "Ustawienia Chrono Mock",
+  "settings.tip": "Język, strefa czasowa i kalendarz, z którymi otwiera się Chrono Mock, oraz historia sesji.",
+  "settings.title": "Ustawienia",
+  "settings.section_language": "Język",
+  "settings.label_language": "Język okna",
+  "settings.language_windows": "Taki jak w Windows",
+  "settings.language_note": "Zmienia się od razu. Jeśli języka Twojego Windows nie ma na tej liście, Chrono Mock jest po angielsku. Polecenie chrono zawsze odpowiada po angielsku.",
+  "settings.language_failed": "Język się nie zmienił, bo nie udało się odczytać jego pliku: {0}",
+  "settings.section_opening": "Po otwarciu Chrono Mock",
+  "settings.label_zone": "Strefa czasowa",
+  "settings.label_calendar": "Kalendarz świąt",
+  "settings.calendar_missing": "Kalendarz „{0}” nie jest już dostępny, więc kalkulator otwiera się bez kalendarza. Wybierz inny.",
+  "settings.opening_note": "Zadziała przy następnym otwarciu Chrono Mock: strefa w „Uruchom aplikację”, kalendarz w „Kalkulator”. To, co jest teraz na ekranie, się nie zmieni.",
+  "settings.section_history": "Historia sesji",
+  "settings.keep_history": "Zapisuj zakończone sesje",
+  "settings.history_note": "To lista poprzednich sesji, którą widać po zakończeniu sesji. Zostaje na tym komputerze i zawiera uruchomioną aplikację, jej argumenty, podaną jej datę i wynik. Wyłączenie nie usuwa sesji zapisanych wcześniej - możesz je wyczyścić na tej liście.",
+  "settings.restore": "Przywróć domyślne",
+  "settings.restore_tip": "Przywraca wszystkie wybory w tym oknie do stanu początkowego. Zapisane sesje zostają.",
+  "settings.save_failed": "Twój wybór działa, ale nie udało się go zapisać i zniknie po zamknięciu Chrono Mock: {0}",
+  "settings.unreadable": "Chrono Mock nie mógł odczytać Twoich zapisanych ustawień, więc to są ustawienia domyślne, a zakończone sesje nie są zapisywane. Jeśli plik jest uszkodzony, następny wybór w tym oknie odłoży go na bok i zacznie nowy.",
+  "settings.set_aside": "Nie udało się odczytać wcześniejszych ustawień, więc ich plik został odłożony, nie usunięty: {0}",
+  "language.fell_back": "Nie udało się odczytać pliku języka „{0}”, więc Chrono Mock otworzył się po angielsku.\n\n{1}",
 
   // The About window. It states what the command line has always stated through `chrono license` - the
   // build, the copyright, the licence, the warranty disclaimer and every bundled component - because the
