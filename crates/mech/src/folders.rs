@@ -55,7 +55,8 @@ pub(crate) fn documents_folder() -> Option<PathBuf> {
 /// Whether `folder` is one that nobody owns: the desktop, the downloads, Program Files itself and the
 /// like. An application that lies right in one of them has no folder of its own.
 pub(crate) fn is_shared(folder: &Path) -> bool {
-    let same = |other: &Path| matches!((std::fs::canonicalize(folder), std::fs::canonicalize(other)), (Ok(a), Ok(b)) if a == b);
+    let Ok(folder) = std::fs::canonicalize(folder) else { return false };
+    let same = |other: &Path| std::fs::canonicalize(other).is_ok_and(|other| other == folder);
     // Set for a 32-bit process on a 64-bit Windows, whose own Program Files is the 32-bit one.
     let program_files_64 = std::env::var_os("ProgramW6432").map(PathBuf::from);
     SHARED.iter().filter_map(known_folder).chain(program_files_64).chain([std::env::temp_dir()]).any(|other| same(&other))

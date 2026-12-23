@@ -181,6 +181,9 @@ pub(crate) unsafe fn make_hook<T: Copy>(
         | ChannelModule::KernelBaseBehindKernel32
         | ChannelModule::KernelBaseAndKernel32 => k32,
         ChannelModule::Ntdll => ntdll,
+        // Never asked for here: its function is no export, and only the late scan knows its address
+        // (`late::late_target`), whether the module came with the program or after it.
+        ChannelModule::Dxgi => return,
         // user32 may be absent in a console or service target, winmm too, and ws2_32 in a target that
         // never touches the network - each is resolved here by its name (`ChannelModule::late_dll`) rather
         // than force-loaded, because forcing a DLL the target never needed would change its behavior.

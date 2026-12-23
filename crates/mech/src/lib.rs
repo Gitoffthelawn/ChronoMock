@@ -15,7 +15,7 @@
 //! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
 //!   `machine` tells its bitness
 //! - this machine: `clocks`, `host_zone` and `zone_name`, `listeners`, `process_facts`, `execution_policy`,
-//!   `policy` and `policy_value`
+//!   `policy` and `policy_value`, `frame_stats`
 //!
 //! The tool injects its OWN probes on the host - injecting into third-party or system processes stays on
 //! the VM or requires explicit consent.
@@ -30,6 +30,7 @@ mod execution_policy;
 mod failure;
 mod folders;
 mod family;
+mod frame_stats;
 mod handoff;
 mod held;
 mod host_zone;
@@ -69,7 +70,7 @@ pub use identity::{name_unhooked, process_is_alive, process_parent, UncoveredChi
 pub use launch::{launch_plain, PlainChild, Target};
 pub use listeners::{listening_sockets, Listener, ListenerTable, IPV4_ANY_ADDR, IPV4_LOOPBACK_ADDR};
 pub use machine::native_machine;
-pub use outside::{OutsideStarts, StartedOutside};
+pub use outside::{ApplicationFolders, OutsideStarts, StartedOutside};
 pub use policy_value::{
     recover_stale, set_for_session, stale_value_present, PolicyRemoval, PolicySet, PolicyValue, Recovery,
 };

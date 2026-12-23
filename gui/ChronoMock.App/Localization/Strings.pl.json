@@ -181,7 +181,7 @@
 
   // The two options that can cost something. The tooltip carries the full story; these carry the part a
   // reader has to weigh BEFORE ticking, where the decision is made rather than a hover away from it.
-  "setup.opt_qpc_note": "Animacja i wideo wewnątrz aplikacji mogą wyglądać źle.",
+  "setup.opt_qpc_note": "Gry na Unity przyspieszają tylko z tą opcją. Animacja i wideo wewnątrz aplikacji mogą wyglądać źle.",
   "setup.opt_force_note": "Sesja jest wtedy wszędzie oznaczona jako niewiarygodna.",
   "setup.opt_embedded_note": "Otwiera na czas sesji lokalny port debugowania w silniku WWW aplikacji. Inne programy na tym komputerze mogą z niego korzystać, dopóki aplikacja działa.",
   "setup.opt_elevated_embedded_note": "Zapisuje na czas sesji jedną opcję WebView2 w rejestrze komputera i usuwa ją po sesji. Dopóki aplikacja działa, każdy program na tym komputerze może dotrzeć do jej stron, a aplikacja ma uprawnienia administratora.",
@@ -529,7 +529,8 @@
   "runtime.dotnet_stopwatch_qpc": "Stopwatch tej aplikacji .NET używa QueryPerformanceCounter, który zostaje realny, więc licznik na Stopwatch nie skaluje (DateTime tak, a Environment.TickCount dopiero przy włączonym „Przyspiesz też liczniki i odliczanie wewnątrz aplikacji”).",
   "runtime.powershell_start_sleep_real": "Start-Sleep w tym skrypcie trwa tyle co naprawdę, niezależnie od tempa sesji. [Threading.Thread]::Sleep(milisekundy) idzie w tempie sesji.",
   "runtime.java_nanotime_qpc": "System.nanoTime tej aplikacji Java używa QueryPerformanceCounter, który zostaje realny, więc licznik na nanoTime nie skaluje (System.currentTimeMillis tak).",
-  "runtime.unity_delta_time_capped": "Gra na silniku Unity: silnik ogranicza, o ile posuwa symulację w jednej klatce (Time.maximumDeltaTime), więc rozgrywka trafia we własny sufit i przestaje nadążać za tempem sesji dużo poniżej niego. Zegar ścienny, daty i znaczniki czasu nadal idą w tempie sesji, a żadne pokrycie zegarów tego sufitu nie podnosi.",
+  "runtime.unity_frame_time_qpc": "Gra na silniku Unity: rozgrywka biegnie własnym tempem, bez względu na tempo sesji. Aby ją przyspieszyć, zaznacz przed startem „Przyspiesz też liczniki mierzące upływ czasu”. Daty i godziny, które gra czyta, i tak idą za sesją.",
+  "runtime.unity_delta_time_capped": "Gra na silniku Unity: silnik ogranicza, o ile posuwa grę w jednej klatce (Time.maximumDeltaTime, jedna trzecia sekundy, chyba że gra to zmieni). Dlatego rozgrywka przestaje przyspieszać przy około ×20, gdy gra pokazuje 60 klatek na sekundę, i przy około ×10, gdy pokazuje 30. Daty i godziny nadal idą w tempie sesji.",
 
   // Shown when QPC scaling is ON (the scale-qpc option, ADR-2 reversal): the monotonic/elapsed clock now scales, but a target that times rendering off QPC may look distorted. Replaces the runtime QPC warnings.
   "qpc.scaled_render_may_distort": "QueryPerformanceCounter jest skalowany, więc zegar monotoniczny/elapsed oparty na QPC przyspiesza - ale aplikacja licząca render lub animację z QPC może wyglądać na zniekształconą.",
@@ -910,7 +911,7 @@
   "tip.zone": "Strefa czasowa sesji - stały offset bez zmiany czasu. Data i godzina powyżej są w niej liczone.",
   "tip.mode": "Jak szybko idzie fałszywy zegar: ×1 to zwykłe tempo, zamrożony go zatrzymuje, reszta idzie tyle razy szybciej.",
   "tip.scale_duration": "Przyśpiesz też liczniki, uśpienia i odliczania w aplikacji - nie tylko zegar ścienny.",
-  "tip.scale_qpc": "Przyśpiesz też zegary na QPC (Python monotonic, .NET Stopwatch, Java nanoTime). Może zniekształcić aplikację liczącą render z QPC.",
+  "tip.scale_qpc": "Stopwatch w .NET, nanoTime w Javie i monotonic w Pythonie idą wtedy w tempie sesji. Rozgrywka w grach na Unity też przyspiesza, ale tylko do granicy, którą wyznacza silnik gry. Animacja i wideo wewnątrz aplikacji mogą wyglądać źle.",
   "tip.embedded": "Domyślnie włączone. Aplikacja z wbudowanym silnikiem WWW (WebView2, Qt WebEngine) uruchamia swoje strony w procesie, do którego hook zegara nie wchodzi. Z tą opcją silnik jest proszony o otwarcie na czas sesji lokalnego portu debugowania, a strony idą za zegarem sesji przez ten port. Odznacz, aby zostawić te strony na realnym zegarze i nie otwierać portu.",
   "tip.elevated_embedded": "Domyślnie wyłączone. Aplikacja uruchomiona jako administrator sprawia, że WebView2 pomija ustawienie, przez które sesja dociera do jej stron, więc zostają na realnym zegarze. Po włączeniu sesja zapisuje jedną opcję WebView2 w HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments, w wartości nazwanej jak plik aplikacji, i usuwa ją po końcu sesji. Wymaga Chrono Mock uruchomionego jako administrator i aplikacji startowanej z pliku .exe. Dopóki jest ustawiona, każdy program uruchomiony pod tą nazwą pliku też dostaje port diagnostyczny, a uruchamiana aplikacja ma uprawnienia administratora. Wartość zostawiona przez sesję, która zakończyła się awaryjnie, jest usuwana przy następnym starcie z tą opcją.",
   "tip.keep_timers": "Silnik WWW spowalnia timery zminimalizowanego albo ukrytego okna do mniej więcej jednego wywołania na sekundę, więc przy przyspieszonym czasie ukryte okno traci przyspieszenie. Z tą opcją aplikacja startuje z tym spowolnieniem wyłączonym.",

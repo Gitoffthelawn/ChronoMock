@@ -8,11 +8,13 @@
 //! plus the session's offset (F4). `m` is clamped to >= 1 inside `dur_quit_at`, so the axis keeps
 //! advancing even when the wall clock is frozen.
 
+use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI64, Ordering};
 
+use chrono_ctl::frame_stats::stamp_on_counter;
 use chrono_ctl::{
-    anchor_write_in_progress, clock_fence, Ctl, IDX_GTC, IDX_GTC64, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT,
+    anchor_write_in_progress, clock_fence, Ctl, IDX_GFS, IDX_GTC, IDX_GTC64, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT,
     IDX_QUITP, IDX_TIMEGETTIME, read_dur, read_dur_with, read_qpc, read_qpc_with, release_axes,
     release_margin_qpc, RELEASE_MARGIN_QUIT, ReleasedAxes,
 };
@@ -23,7 +25,7 @@ use crate::block::{bump, ctl_ptr, still_ours};
 use crate::clock::{OWN_CLOCK, own_clock, real_qpc, real_quit, real_quitp, SCALE_DUR, sleep_bias_now};
 use crate::flags::read_flag;
 use crate::originals::{
-    InterruptFn, O_QIT, O_QITP, O_QPC, O_QUIT, O_QUITP, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB,
+    FrameStatistics, InterruptFn, O_FRAME_STATS, O_QIT, O_QITP, O_QPC, O_QUIT, O_QUITP, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB,
     O_TIMEGETTIME, QpcFn, Tick32Fn, TickFn,
 };
 use crate::watch::detached;
@@ -282,20 +284,51 @@ pub(crate) unsafe extern "system" fn h_quitp(lp: *mut u64) { unsafe {
 // so elapsed (delta / freq) scales by exactly M. Spike A (2026-09-02) proved this is stable on Win11 today
 // (E4's QPC hang did not recur with the bounded seqlock reader H-2).
 
-/// `QueryPerformanceCounter` once the session has let go: on from where the axis stood (rule 3), the
-/// real counter when nothing could be released.
+/// The counter this process reads and the real one it stands for, taken at one instant. `None` where the
+/// process reads the real one: there is no control block, or the session ended and nothing could be released.
 ///
 /// # Safety
-/// `lp` must be non-null and writable - `h_qpc` has already sent a null one to the original.
-unsafe fn qpc_after_session(o: QpcFn, lp: *mut i64) -> i32 { unsafe {
-    let Some(r) = RELEASED.get() else {
-        return o(lp);
-    };
+/// `o` must be the trampoline of `QueryPerformanceCounter`.
+#[inline]
+unsafe fn counter_and_real(o: QpcFn) -> Option<(i64, i64)> { unsafe {
+    let ctl = ctl_ptr()? as *const Ctl;
+    if !detached() {
+        // The real counter inside the anchor's window, like every other reader (R4-S3). What a seqlock
+        // reader needs is its clock read before the second look at `seq`, and the fence after it keeps
+        // the time-stamp read from running past that look. Until R4/10a the counter came before the
+        // anchor, which is as good on that count - but a speed-up that landed between the two paired
+        // an early counter with the faster anchor, and with no floor under the elapsed time (R4-N4)
+        // the answer fell below the anchor's base. Measured: 1 627 steps back in 20 s of rate changes
+        // on x64, up to 0.18 s each. The floor and a rate change that reads its instant inside its
+        // own write (F3) are what closed it - a mutation back to the old order stays clean.
+        let clock = || {
+            let mut real: i64 = 0;
+            o(&mut real); // real QPC via the trampoline (bypasses this hook, no recursion)
+            clock_fence();
+            real
+        };
+        let (qpc, real) = read_qpc_with(ctl, clock);
+        let fake = qpc.at(real, RELEASE_AT_QPC.load(Ordering::Acquire));
+        // A block reclaimed mid-read (R2-S6) is not this session's, and the axis goes on as below.
+        if still_ours(ctl) {
+            return Some((fake, real));
+        }
+    }
+    // The core is gone: on from where the axis stood, never back to the real counter (rule 3).
+    let released = RELEASED.get()?;
     let mut real: i64 = 0;
     o(&mut real);
-    core::ptr::write_unaligned(lp, r.qpc_at(real));
-    1
+    Some((released.qpc_at(real), real))
 }}
+
+/// Whether `h_qpc` answers this thread with the real counter as it is. A call of the hook's own into a system
+/// clock reaches that export from inside the system (R5-F5), and scaled it corrupts the clock the hook was
+/// reading. A thread without thread-local storage cannot say whose call it is, and gets the same untouched
+/// answer: a counter left real there is safer than a hook clock scaled under itself.
+#[inline]
+fn thread_reads_real_counter() -> bool {
+    read_flag(&OWN_CLOCK).unwrap_or(true)
+}
 
 pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
     // Counted like every other channel (R2-S3). QPC is the hottest clock a process calls, so the cost
@@ -309,49 +342,60 @@ pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
         Some(o) => *o,
         None => return 0,
     };
-    // A call of the hook's own into a system clock that reaches this export from inside the system (R5-F5):
-    // the real counter, not counted - it is not the application's call, and scaled it corrupts the clock
-    // the hook was reading. A thread without thread-local storage cannot say whose call it is, and gets
-    // the same untouched answer: a counter left real there is safer than a hook clock scaled under itself.
-    // It is not counted as a call without storage either (`enter_detour`), because there the hook's own
-    // reads would count too, and the report would name a gap the hook made itself.
-    if read_flag(&OWN_CLOCK).unwrap_or(true) {
+    // Not counted: a call of the hook's own is not the application's. A call without storage is not counted
+    // as one either (`enter_detour`), because there the hook's own reads would count too, and the report
+    // would name a gap the hook made itself.
+    if thread_reads_real_counter() {
         return o(lp);
     }
     bump(IDX_QPC);
     if lp.is_null() {
         return o(lp);
     }
-    match ctl_ptr() {
-        Some(p) if !detached() => {
-            // The real counter inside the anchor's window, like every other reader (R4-S3). What a seqlock
-            // reader needs is its clock read before the second look at `seq`, and the fence after it keeps
-            // the time-stamp read from running past that look. Until R4/10a the counter came before the
-            // anchor, which is as good on that count - but a speed-up that landed between the two paired
-            // an early counter with the faster anchor, and with no floor under the elapsed time (R4-N4)
-            // the answer fell below the anchor's base. Measured: 1 627 steps back in 20 s of rate changes
-            // on x64, up to 0.18 s each. The floor and a rate change that reads its instant inside its
-            // own write (F3) are what closed it - a mutation back to the old order stays clean.
-            let clock = || {
-                let mut real: i64 = 0;
-                o(&mut real); // real QPC via the trampoline (bypasses this hook, no recursion)
-                clock_fence();
-                real
-            };
-            let (qpc, real) = read_qpc_with(p as *const Ctl, clock);
-            let fake = qpc.at(real, RELEASE_AT_QPC.load(Ordering::Acquire));
-            if !still_ours(p as *const Ctl) {
-                return qpc_after_session(o, lp); // reclaimed mid-read (R2-S6)
-            }
-            core::ptr::write_unaligned(lp, fake);
+    match counter_and_real(o) {
+        Some((counter, _)) => {
+            core::ptr::write_unaligned(lp, counter);
             1
         }
-        // Detached (core gone): on from where the axis stood, never back to the real counter (rule 3).
-        Some(_) => qpc_after_session(o, lp),
-        // No control block (unreachable: CTL_PTR is set before these hooks install) - the real counter.
         None => o(lp),
     }
 }}
+
+/// `IDXGISwapChain::GetFrameStatistics` (ADR-34): when the display last showed a frame, on the counter the
+/// calling thread reads.
+pub(crate) unsafe extern "system" fn h_frame_stats(swap_chain: *mut c_void, stats: *mut FrameStatistics) -> i32 { unsafe {
+    let Some(o) = O_FRAME_STATS.get() else {
+        return DXGI_ERROR_INVALID_CALL;
+    };
+    let answer = o(swap_chain, stats);
+    bump(IDX_GFS);
+    put_stamp_on_counter(answer, stats, || {
+        O_QPC.get().filter(|_| !thread_reads_real_counter()).and_then(|qpc| counter_and_real(*qpc))
+    });
+    answer
+}}
+
+/// Put the stamp of one `answer` on the counter `clocks` reads, the session's and the real one at one instant.
+/// A failed answer stays as it came, and so does a stamp where the counter is the real one: the thread gets it
+/// untouched, or the session let the process go.
+///
+/// `clocks` is asked after DXGI has answered, so a stamp it took during the call lies behind this now and not
+/// ahead of it.
+///
+/// # Safety
+/// `stats` must be null or what the caller passed to `GetFrameStatistics`.
+unsafe fn put_stamp_on_counter(answer: i32, stats: *mut FrameStatistics, clocks: impl FnOnce() -> Option<(i64, i64)>) { unsafe {
+    if answer < 0 || stats.is_null() {
+        return;
+    }
+    if let Some((counter, real)) = clocks() {
+        let stamp = core::ptr::addr_of_mut!((*stats).sync_qpc_time);
+        core::ptr::write_unaligned(stamp, stamp_on_counter(counter, real, core::ptr::read_unaligned(stamp)));
+    }
+}}
+
+/// What a frame time stamp asked for before its trampoline is set answers, which no path reaches.
+const DXGI_ERROR_INVALID_CALL: i32 = 0x887A_0001_u32 as i32;
 
 // timeGetTime (winmm, duration axis, partial ADR-2 reversal of 2026-09-07): the SAME scaled millisecond
 // count as GetTickCount, from the same QUIT and offset on purpose. Both exports answer "milliseconds since
@@ -382,3 +426,46 @@ pub(crate) unsafe extern "system" fn h_timegettime() -> u32 { unsafe {
         None => real(),
     }
 }}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flags::set_flag;
+    use crate::flags::tests::swap_tls_vector;
+
+    /// The one field a session answers for is rewritten, and only in an answer that has it. A stamp left as it
+    /// came is what kept Unity games at their own speed (ADR-34).
+    #[test]
+    fn the_stamp_of_an_answer_goes_on_the_counter_and_nothing_else_moves() {
+        const REAL: i64 = 990;
+        let after = |answer, clocks| {
+            let mut stats =
+                FrameStatistics { present_count: 1, present_refresh_count: 2, sync_refresh_count: 3, sync_qpc_time: REAL, sync_gpu_time: 5 };
+            // SAFETY: a structure of the test's own.
+            unsafe { put_stamp_on_counter(answer, &mut stats, || clocks) };
+            assert_eq!((stats.present_count, stats.present_refresh_count), (1, 2));
+            assert_eq!((stats.sync_refresh_count, stats.sync_gpu_time), (3, 5));
+            stats.sync_qpc_time
+        };
+        let clocks = Some((50_000, 1_000));
+        assert_eq!(after(0, clocks), 49_990, "ten ticks old on the session's counter as well");
+        assert_eq!(after(DXGI_ERROR_INVALID_CALL, clocks), REAL, "a failed answer goes back as it came");
+        assert_eq!(after(0, None), REAL, "a counter left real keeps its stamps real");
+        // SAFETY: null is the case under test.
+        unsafe { put_stamp_on_counter(0, core::ptr::null_mut(), || unreachable!("there is no stamp to put anywhere")) };
+    }
+
+    /// The counter and the stamp are answered alike on one thread, so both ask this one question.
+    #[test]
+    fn a_thread_that_cannot_say_whose_call_it_is_reads_the_real_counter() {
+        assert!(!thread_reads_real_counter(), "a call of the application");
+        let own = set_flag(&OWN_CLOCK, true);
+        assert!(thread_reads_real_counter(), "a call of the hook's own");
+        drop(own);
+        let gone = swap_tls_vector(core::ptr::null());
+        let without_storage = thread_reads_real_counter();
+        swap_tls_vector(gone);
+        assert!(without_storage, "a thread without thread-local storage");
+        assert!(!thread_reads_real_counter(), "with the storage back it is the application's again");
+    }
+}

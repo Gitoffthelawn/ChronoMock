@@ -139,6 +139,11 @@ pub(crate) fn core_mode() -> i32 {
     // What the registry step already knows, and the tester is owed before the application runs.
     runtime_warnings.extend(policy.start_keys().iter().cloned());
 
+    // Asked while nothing runs yet: what stands between the start and `run_session` holds back the first
+    // look at the processes the application starts.
+    let folder = crate::own_path::real_folder(std::path::Path::new(&target.path));
+    let folders = chrono_mech::ApplicationFolders::of(folder.as_deref());
+
     match chrono_mech::prepare(&spec, &m_target, launch.engine, &hook) {
         Ok(mut prepared) => {
             // Surface a takeover of a previous session's control block so it is not silent, saying how
@@ -217,8 +222,7 @@ pub(crate) fn core_mode() -> i32 {
                 emit(&policy.ended_before_running());
                 return verdict.exit_code();
             }
-            let folder = crate::own_path::real_folder(std::path::Path::new(&target.path));
-            ledger.outside = Some(prepared.session.outside_starts(folder.as_deref()));
+            ledger.outside = Some(prepared.session.outside_starts(folders));
             // Enter the running session: heartbeat, answer queries, end on command,
             // EOF, or target exit.
             run_session(prepared.session, ledger, reader, &launch, spec.scale_duration, policy)
@@ -414,5 +418,20 @@ mod tests {
             3,
             "the vanished, refused and unprepared ends each ask the registry step for the account"
         );
+    }
+
+    /// The folders are named before the application is started. The first look at the processes it starts is
+    /// in `run_session`, and a short one is gone by the time a late look comes. That shows on a busy machine
+    /// only, which no test can order, so this reads the source.
+    #[test]
+    fn the_folders_are_named_before_the_application_is_started() {
+        let named_first = |code: &str| {
+            let named = code.find("ApplicationFolders::of(");
+            named.zip(code.find("chrono_mech::prepare(")).is_some_and(|(named, start)| named < start)
+        };
+        let source = include_str!("core.rs");
+        let code = &source[..source.find("#[cfg(test)]").expect("the tests follow the code")];
+        assert!(named_first(code), "the folders are asked for after the start, where they hold back the first look at the children");
+        assert!(!named_first("chrono_mech::prepare(); ApplicationFolders::of()"), "the canary: the order this is here for");
     }
 }

@@ -225,6 +225,21 @@ pub(crate) static O_CPIW: OnceLock<CpiwFn> = OnceLock::new();
 pub(crate) type QpcFn = unsafe extern "system" fn(*mut i64) -> i32;
 pub(crate) static O_QPC: OnceLock<QpcFn> = OnceLock::new();
 
+/// `DXGI_FRAME_STATISTICS`, declared here so that the hook needs no Direct3D of its own. `sync_qpc_time` is the
+/// one field a session answers for.
+#[repr(C)]
+pub(crate) struct FrameStatistics {
+    pub(crate) present_count: u32,
+    pub(crate) present_refresh_count: u32,
+    pub(crate) sync_refresh_count: u32,
+    pub(crate) sync_qpc_time: i64,
+    pub(crate) sync_gpu_time: i64,
+}
+
+/// `IDXGISwapChain::GetFrameStatistics`: the swap chain, and where the answer goes.
+pub(crate) type FrameStatsFn = unsafe extern "system" fn(*mut c_void, *mut FrameStatistics) -> i32;
+pub(crate) static O_FRAME_STATS: OnceLock<FrameStatsFn> = OnceLock::new();
+
 /// `NtQueueApcThread` as ntdll exports it: the thread, the routine, and the three arguments the dispatcher
 /// passes to the routine. Called by the hook, never detoured.
 pub(crate) type NtQueueApcFn = unsafe extern "system" fn(HANDLE, *const c_void, *const c_void, *const c_void, *const c_void) -> i32;

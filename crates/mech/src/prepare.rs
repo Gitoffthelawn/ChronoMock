@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use chrono_core::{Coverage, SessionSpec};
+use chrono_ctl::frame_stats::FrameStatsSite;
 use chrono_ctl::{cov_at, exit_began_in_window, find_pid_slot, qpc_span_ms, read_exit_began, read_installed, Cov};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_SUSPENDED};
@@ -14,6 +15,7 @@ use crate::clocks::{qpc_frequency, qpc_now};
 use crate::coverage::gather_coverage;
 use crate::engine::EngineAsk;
 use crate::failure::PrepareError;
+use crate::frame_stats::frame_stats_site;
 use crate::identity::image_path_of;
 use crate::inject::inject;
 use crate::launch::{create_in_job, launch_line, to_wide, JobOrWhy, Target};
@@ -64,6 +66,8 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
     // Before the lock and the control block, so a target that cannot be given its command line leaves
     // nothing behind to undo.
     let (app, cmdline) = launch_line(target).map_err(PrepareError::Launch)?;
+    // Asked for by a session that scales the counter, and by no other: it loads the graphics libraries.
+    let frame_stats = if spec.scale_qpc { frame_stats_site() } else { FrameStatsSite::default() };
 
     unsafe {
         // The session lock, before anything shared is touched. Everything below - the decision to
@@ -73,7 +77,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
 
         let (control, reclaimed) = take_block()?;
         let ctl = control.ctl();
-        let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine);
+        let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine, frame_stats);
 
         // Launch SUSPENDED so the hook lands before the entry point (the target's own main thread still
         // starts the process first, with its imports' start-up code, R4-N20, ADR-25), and in a job that ends the
@@ -100,14 +104,11 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
         let parking = inject(suspended.process(), suspended.thread(), &dll_wide, (ctl, suspended.pid()))?;
 
         // Find the parent's OWN coverage slot (it published its pid in DllMain, before the release, so
-        // this is deterministic) and read the install bitmask. If the hook could not claim a slot
-        // (best-effort failure in the target), report no coverage rather than guessing - honest.
+        // this is deterministic). If the hook could not claim a slot (best-effort failure in the target),
+        // report no coverage rather than guessing - honest.
         let parent_pid = suspended.pid();
         let parent_slot = find_pid_slot(ctl, parent_pid, None);
-        let parent = parent_slot.map(|slot| {
-            let cov = cov_at(ctl, slot);
-            (cov, read_installed(cov))
-        });
+        let parent = parent_slot.map(|slot| cov_at(ctl, slot));
 
         // The program's path, read while it is held before its entry point. Once it has ended the system no
         // longer says (measured 2026-11-12: `QueryFullProcessImageNameW` fails with error 31 on a process
@@ -156,21 +157,23 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
 }
 
 /// Watch a target that has just been let go through the guard window: its coverage at the end of the window,
-/// and how long it lived in milliseconds when it ended inside it (ADR-4). `parent` is its own slot with the
-/// channels installed in it, `released` the moment it was let go, on both clocks.
+/// and how long it lived in milliseconds when it ended inside it (ADR-4). `parent` is its own slot, `released`
+/// the moment it was let go, on both clocks.
 ///
 /// # Safety
 /// `hprocess` must be the target's process handle, and the slot must be a live one.
 unsafe fn watch_guard_window(
     hprocess: HANDLE,
-    parent: Option<(*const Cov, u64)>,
+    parent: Option<*const Cov>,
     (released_at, released_qpc): (Instant, i64),
     spec: &SessionSpec,
 ) -> (Coverage, Option<u64>) { unsafe {
     let waited = WaitForSingleObject(hprocess, GUARD_MS);
     let window_end_qpc = qpc_now();
-    let coverage = parent.map_or_else(Coverage::default, |(cov, installed)| {
-        gather_coverage(cov, installed, spec.scale_duration, spec.scale_qpc)
+    // The channels as they stand at the end of the window: one whose library the application loaded meanwhile
+    // has been added since it was let go.
+    let coverage = parent.map_or_else(Coverage::default, |cov| {
+        gather_coverage(cov, read_installed(cov), spec.scale_duration, spec.scale_qpc)
     });
     if waited != WAIT_TIMEOUT {
         return (coverage, Some(released_at.elapsed().as_millis() as u64));
@@ -180,7 +183,7 @@ unsafe fn watch_guard_window(
     // up to 2.6 s). A mark inside the window counts once the process is really gone, and the time it
     // lived runs to the mark - the end of its own work (ADR-4, 2026-11-12).
     let lived_ms = parent
-        .and_then(|(cov, _)| exit_began_in_window(read_exit_began(cov), released_qpc, window_end_qpc))
+        .and_then(|cov| exit_began_in_window(read_exit_began(cov), released_qpc, window_end_qpc))
         .filter(|_| WaitForSingleObject(hprocess, EXIT_GRACE_MS) == WAIT_OBJECT_0)
         .map(|mark| qpc_span_ms(released_qpc, mark, qpc_frequency()));
     (coverage, lived_ms)

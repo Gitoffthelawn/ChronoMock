@@ -225,6 +225,7 @@ const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ("pin_self", "pins the hook's own module during the install"),
     ("late_scan", "the watcher thread's look for modules that arrived late, outside every detour"),
     ("late_one", "creates one late detour on the watcher thread"),
+    ("late_target", "finds a late channel's function on the watcher thread, before its detour is made"),
     ("enable_one_late", "switches one late detour on, on the watcher thread"),
     (
         "begin_remote_load",
@@ -2495,6 +2496,13 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
          `dur_*_at` functions with the rate held to at least 1, because a detour must never panic",
     ),
     ("ctl", "QpcAnchor", "the QPC twin of `DurAnchor`, projected the same saturating way"),
+    (
+        "ctl",
+        "FrameStatsSite",
+        "`address_in` gives an address only in an image of the very build named and only inside it, so any \
+         other value, all zeros included, answers that there is none",
+    ),
+    ("ctl", "ImageBuild", "two numbers compared with an image's own, and the bound `address_in` holds the offset to"),
     ("ctl", "ProcessAfter", "a flag and an exit code `outcome` and `park_outcome` match on, never range or index"),
     ("ctl", "Outcome", "the verdict on an injection: matched on its variant, and an exit code only carried"),
     ("ctl", "Park", "what a start came to: `unloaded` matches on its variant"),

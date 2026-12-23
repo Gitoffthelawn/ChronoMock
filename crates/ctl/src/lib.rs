@@ -41,6 +41,7 @@ use std::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 
 pub mod command_line;
 pub mod engine;
+pub mod frame_stats;
 pub mod inject;
 #[cfg(test)]
 mod search;
@@ -246,6 +247,9 @@ pub const CH_QUITP: u64 = 1 << 43;
 /// Coverage bit: `GetTimeZoneInformationForYear` is hooked (session zone, the way the Rust `chrono`
 /// crate asks for the current zone).
 pub const CH_GTZIFY: u64 = 1 << 44;
+/// Coverage bit: `IDXGISwapChain::GetFrameStatistics` is hooked (the frame time stamp on the QPC axis, opt-in
+/// `scale_qpc`, ADR-34).
+pub const CH_GFS: u64 = 1 << 45;
 
 /// Index of each channel into the `calls` array (== its position in `CHANNELS`).
 pub const IDX_GSTAFT: usize = 0;
@@ -293,12 +297,13 @@ pub const IDX_QIT: usize = 41;
 pub const IDX_QITP: usize = 42;
 pub const IDX_QUITP: usize = 43;
 pub const IDX_GTZIFY: usize = 44;
+pub const IDX_GFS: usize = 45;
 
 /// Number of channels tracked (wall-clock, session zone, duration axis, object/message/condition/
 /// address/socket waits, settable timers, multimedia timer, thread-pool timers, direct process
 /// creation, network connect, the QPC axis, the winmm millisecond clock, the interrupt-time clocks,
-/// the zone of a given year).
-pub const CHANNEL_COUNT: usize = 45;
+/// the zone of a given year, the frame time stamp).
+pub const CHANNEL_COUNT: usize = 46;
 
 /// The channels that carry an ABSOLUTE deadline - the settable and thread-pool timers and
 /// `NtDelayExecution` - and so are installed in EVERY session, not only under `scale_duration` (R5-D2).
@@ -330,6 +335,10 @@ pub enum ChannelModule {
     /// never force-loaded. The connection observer used to live here too, on `connect`, and moved to
     /// ntdll because two of the three ways to connect never call that export (`ChannelDef::export`).
     Ws2_32,
+    /// dxgi.dll - the frame time stamp. Loaded by a program that draws through Direct3D, usually as it
+    /// opens its first window. The one module a channel is not looked up in by name: what is hooked there
+    /// is a COM method, at the address the core found (`frame_stats::FrameStatsSite`, ADR-34).
+    Dxgi,
     /// kernelbase.dll - the synchronisation waits that kernel32 does not export itself, and the three
     /// interrupt-time clocks, which kernel32 does not export at all (`QueryInterruptTime`,
     /// `QueryInterruptTimePrecise`, `QueryUnbiasedInterruptTimePrecise` - measured 2026-10-14 on both
@@ -383,7 +392,7 @@ pub enum ChannelModule {
 
 impl ChannelModule {
     /// Whether every Win32 process has this module loaded before any library of ours. For such a module
-    /// a channel that is wanted and not installed can only mean the hook failed. For the other three it
+    /// a channel that is wanted and not installed can only mean the hook failed. For the others it
     /// can also mean the application never loaded the module, and only the hook's own record
     /// (`Cov::failed_channels`) tells the two apart.
     pub const fn in_every_process(self) -> bool {
@@ -391,18 +400,19 @@ impl ChannelModule {
             Self::Kernel32 | Self::Ntdll | Self::KernelBase | Self::KernelBaseBehindKernel32 | Self::KernelBaseAndKernel32 => {
                 true
             }
-            Self::User32 | Self::Winmm | Self::Ws2_32 => false,
+            Self::User32 | Self::Winmm | Self::Ws2_32 | Self::Dxgi => false,
         }
     }
 
     /// The DLL of a module that may arrive after `DllMain`, NUL-terminated for the loader, or `None` for
     /// one in every process (R5-A11). The hook's install and its late scan both look the module up by
-    /// this name, so the three names stand in one place.
+    /// this name, so the names stand in one place.
     pub const fn late_dll(self) -> Option<&'static [u8]> {
         match self {
             Self::User32 => Some(b"user32.dll\0"),
             Self::Winmm => Some(b"winmm.dll\0"),
             Self::Ws2_32 => Some(b"ws2_32.dll\0"),
+            Self::Dxgi => Some(b"dxgi.dll\0"),
             Self::Kernel32 | Self::Ntdll | Self::KernelBase | Self::KernelBaseBehindKernel32 | Self::KernelBaseAndKernel32 => {
                 None
             }
@@ -424,6 +434,16 @@ pub const LATE_CHANNELS: u64 = {
     }
     mask
 };
+
+/// The channels among [`LATE_CHANNELS`] that a session with these options wants, each under the opt-in its
+/// category belongs to. The rest are left alone on purpose, and the watcher does not look for them.
+pub fn late_channels_wanted(scale_duration: bool, scale_qpc: bool) -> u64 {
+    CHANNELS
+        .iter()
+        .filter(|ch| LATE_CHANNELS & ch.bit != 0)
+        .filter(|ch| if ch.category == ChannelCategory::Qpc { scale_qpc } else { scale_duration })
+        .fold(0, |mask, ch| mask | ch.bit)
+}
 
 /// What kind of time a channel carries. The duration axis and the object-wait observation
 /// are opt-in (scale_duration), so the mechanism only expects `Duration` and `WaitObserved`
@@ -459,7 +479,8 @@ pub enum ChannelCategory {
     /// and it never sways the local-coverage verdict.
     SourceObserved,
     /// Scaled, but only when the session asked for it (`scale_qpc`, the ADR-2 reversal):
-    /// `QueryPerformanceCounter`. Its own category rather than `Duration`, because the two opt-ins are
+    /// `QueryPerformanceCounter`, and the stamps DXGI takes from it (ADR-34). Its own category rather than
+    /// `Duration`, because the two opt-ins are
     /// deliberately separate - scaling QPC also scales a target's QPC-timed rendering, a risk
     /// `scale_duration` does not carry, so the mechanism must expect this channel under a different
     /// flag. It was outside the table entirely until R2-S3: installed by hand, and a failure to install
@@ -488,7 +509,7 @@ pub struct ChannelDef {
     pub bit: u64,
     /// The channel's name on the wire and in the report - a public contract key (untouchable
     /// rule 17). It is also the exported symbol the hook detours, with the one exception
-    /// `export` names.
+    /// `export` names, and one channel that is no export at all ([`ChannelModule::Dxgi`]).
     pub name: &'static str,
     pub module: ChannelModule,
     pub category: ChannelCategory,
@@ -577,6 +598,13 @@ pub fn indirect_jump_slot(code: &[u8; 12], entry: usize, rip_relative: bool) -> 
 // (R2-S3) because a channel outside it cannot be reported: the option was installed by hand and its
 // failure lived in a debug string, so the one person who deliberately turned it on could not learn
 // whether it took (rule 4). NtQueryPerformanceCounter stays out - ADR-2 unchanged for it.
+//
+// WITH IT, THE FRAME TIME STAMP (ADR-34, 2026-12-23): IDXGISwapChain::GetFrameStatistics hands out a QPC
+// value, so it follows the same option (`frame_stats`). Other functions hand out QPC values too and are left
+// real, which `qpc.scaled_render_may_distort` warns of: IDXGIOutput::GetFrameStatistics and
+// GetFrameStatisticsMedia, DwmGetCompositionTimingInfo, the Direct3D 9Ex present statistics,
+// ID3D12CommandQueue::GetClockCalibration and IAudioClock::GetPosition. Whether a program goes wrong over one
+// of them has not been measured.
 //
 // DELIBERATELY EXCLUDED, for two different reasons:
 //   - ADR-2 (scaling them destabilizes the target): the native NtQueryPerformanceCounter.
@@ -698,6 +726,7 @@ pub const CHANNELS: [ChannelDef; CHANNEL_COUNT] = [
     ChannelDef { bit: CH_QITP, name: "QueryInterruptTimePrecise", module: ChannelModule::KernelBase, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_QUITP, name: "QueryUnbiasedInterruptTimePrecise", module: ChannelModule::KernelBase, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_GTZIFY, name: "GetTimeZoneInformationForYear", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Zone },
+    ChannelDef { bit: CH_GFS, name: "IDXGISwapChain::GetFrameStatistics", module: ChannelModule::Dxgi, category: ChannelCategory::Qpc },
 ];
 
 /// Marks the control block as one WE built. The section name is fixed and lives in a namespace any
@@ -774,7 +803,10 @@ pub const CTL_MAGIC: u64 = 0x4348_524F_4E4F_4354; // "CHRONOCT"
 /// `engine_given_switches` after every other field, which widens every slot (ADR-33, 2026-12-23). An old
 /// hook would start a WebView2 browser without the port a new core waits for, now that no variable asks
 /// for it.
-pub const CTL_LAYOUT_VERSION: u32 = 18;
+///
+/// 19: a channel for the frame time stamp, which widens every slot, and `Ctl` gained `frame_stats` after every
+/// other field (ADR-34, 2026-12-23).
+pub const CTL_LAYOUT_VERSION: u32 = 19;
 
 /// How many uncovered children one process's `Cov` can name. Past this the counter still grows, so
 /// the audit says "and N more" rather than losing the number. Sized for what a Chromium browser
@@ -885,6 +917,9 @@ pub struct Ctl {
     /// "joined", and the parent waits for the install to finish, or to "abandoned", and the hook refuses
     /// ([`open_load_gate`], [`pass_load_gate`], [`abandon_load_gate`]).
     pub pending_loads: [PendingLoad; PENDING_LOADS_MAX],
+    /// Where the frame time stamp of DXGI is read, for a session that scales the QPC axis (ADR-34). Stable
+    /// per session: written once by the mechanism, read by the hook when the application loads `dxgi.dll`.
+    pub frame_stats: frame_stats::FrameStatsSite,
 }
 
 /// How many loads of the hook into children may be pending at once in one session. A load is pending
@@ -1893,6 +1928,22 @@ pub unsafe fn read_scale_qpc(p: *const Ctl) -> bool { unsafe {
     read_volatile(addr_of!((*p).scale_qpc)) != 0
 }}
 
+/// Write where the frame time stamp of DXGI is read (stable field, outside the seqlock, ADR-34). Mechanism side.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn write_frame_stats(p: *mut Ctl, site: frame_stats::FrameStatsSite) { unsafe {
+    write_volatile(addr_of_mut!((*p).frame_stats), site);
+}}
+
+/// Read where the frame time stamp of DXGI is read (hook side).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_frame_stats(p: *const Ctl) -> frame_stats::FrameStatsSite { unsafe {
+    read_volatile(addr_of!((*p).frame_stats))
+}}
+
 /// Write the core PID (stable field, outside the seqlock). Mechanism side.
 ///
 /// # Safety
@@ -2072,26 +2123,31 @@ pub const SUBSYSTEM_WINDOWS: u32 = 2;
 /// `IMAGE_SUBSYSTEM_WINDOWS_CUI`: a console program.
 pub const SUBSYSTEM_CONSOLE: u32 = 3;
 
-/// The subsystem an image's own headers name (`OptionalHeader.Subsystem`), from the bytes at the start of
-/// the image, or 0 when they do not read as a program's headers: no `MZ`, a PE header outside `headers`,
-/// no `PE\0\0`, or an optional header that is neither PE32 nor PE32+. The field sits at the same offset in
-/// both. Never panics and never allocates, because the hook calls it inside `DllMain` on its own image.
-pub fn image_subsystem(headers: &[u8]) -> u32 {
-    let u16_at = |at: usize| headers.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+/// Where the optional header starts in the bytes at the start of an image, or `None` when they do not read as
+/// an image's headers: no `MZ`, a PE header outside `headers`, no `PE\0\0`, or an optional header that is
+/// neither PE32 nor PE32+. Never panics and never allocates, because the hook calls it inside `DllMain`.
+pub(crate) fn pe_optional_header(headers: &[u8]) -> Option<usize> {
     if headers.get(..2) != Some(b"MZ".as_slice()) {
-        return 0;
+        return None;
     }
-    let Some(pe) = headers.get(0x3C..0x40).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize) else {
-        return 0;
-    };
+    let pe = headers.get(0x3C..0x40).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)?;
+    if headers.get(pe..pe.saturating_add(4)) != Some(b"PE\0\0".as_slice()) {
+        return None;
+    }
     // The signature, then the 20-byte file header, then the optional header.
     let optional = pe.saturating_add(24);
-    if headers.get(pe..pe.saturating_add(4)) != Some(b"PE\0\0".as_slice())
-        || !matches!(u16_at(optional), Some(0x10B | 0x20B))
-    {
-        return 0;
-    }
-    u16_at(optional.saturating_add(68)).map_or(0, u32::from)
+    matches!(u16_in(headers, optional), Some(0x10B | 0x20B)).then_some(optional)
+}
+
+fn u16_in(headers: &[u8], at: usize) -> Option<u16> {
+    headers.get(at..at.saturating_add(2)).map(|b| u16::from_le_bytes([b[0], b[1]]))
+}
+
+/// The subsystem an image's own headers name (`OptionalHeader.Subsystem`), from the bytes at the start of
+/// the image, or 0 when they do not read as a program's headers ([`pe_optional_header`]). The field sits at
+/// the same offset in both kinds of optional header.
+pub fn image_subsystem(headers: &[u8]) -> u32 {
+    pe_optional_header(headers).and_then(|optional| u16_in(headers, optional + 68)).map_or(0, u32::from)
 }
 
 /// Record the subsystem of the process that owns this slot (hook side, its own `Cov`). Written before the
@@ -2924,6 +2980,11 @@ mod tests {
             offset_of!(Ctl, pending_loads),
             offset_of!(Ctl, covs) + size_of::<[Cov; MAX_COV_PIDS]>(),
             "padding the layout does not name sits between covs and pending_loads"
+        );
+        assert_eq!(
+            offset_of!(Ctl, frame_stats),
+            offset_of!(Ctl, pending_loads) + size_of::<[PendingLoad; PENDING_LOADS_MAX]>(),
+            "padding the layout does not name sits between pending_loads and frame_stats"
         );
         assert_eq!(
             offset_of!(Ctl, covs),
@@ -3778,6 +3839,7 @@ mod tests {
             (IDX_QITP, CH_QITP),
             (IDX_QUITP, CH_QUITP),
             (IDX_GTZIFY, CH_GTZIFY),
+            (IDX_GFS, CH_GFS),
         ];
         assert_eq!(expected.len(), CHANNEL_COUNT, "every channel is listed here, so a new one cannot skip this check");
         assert_eq!(CHANNELS.len(), CHANNEL_COUNT);
@@ -3802,19 +3864,25 @@ mod tests {
     }
 
     /// R5-A11: a module has a DLL name to be looked up by exactly when it may be missing at `DllMain`, and
-    /// the late set read off the table is the six channels it was written out as by hand - the message
-    /// waits and the window timer in user32, the multimedia timer and clock in winmm, the socket wait.
+    /// the late set read off the table is the seven channels written out here by hand - the message waits and
+    /// the window timer in user32, the multimedia timer and clock in winmm, the socket wait, and the frame
+    /// time stamp. A session looks for the last under `scale_qpc` alone, for the rest under `scale_duration`.
     #[test]
     fn the_late_channels_are_read_off_the_table_and_their_modules_have_a_name() {
         use ChannelModule::*;
-        for module in [Kernel32, Ntdll, User32, Winmm, Ws2_32, KernelBase, KernelBaseBehindKernel32, KernelBaseAndKernel32] {
+        for module in [Kernel32, Ntdll, User32, Winmm, Ws2_32, Dxgi, KernelBase, KernelBaseBehindKernel32, KernelBaseAndKernel32] {
             assert_eq!(module.late_dll().is_some(), !module.in_every_process(), "{module:?}");
             if let Some(name) = module.late_dll() {
                 assert_eq!(name.iter().filter(|b| **b == 0).count(), 1, "{module:?}");
                 assert_eq!(name.last(), Some(&0), "{module:?} is not NUL-terminated");
             }
         }
-        assert_eq!(LATE_CHANNELS, CH_MWFMO | CH_MWFMOEX | CH_SETTIMER | CH_TIMESETEVENT | CH_TIMEGETTIME | CH_WSAWFME);
+        let duration = CH_MWFMO | CH_MWFMOEX | CH_SETTIMER | CH_TIMESETEVENT | CH_TIMEGETTIME | CH_WSAWFME;
+        assert_eq!(LATE_CHANNELS, duration | CH_GFS);
+        assert_eq!(late_channels_wanted(false, false), 0, "a session that scales neither axis looks for nothing");
+        assert_eq!(late_channels_wanted(true, false), duration);
+        assert_eq!(late_channels_wanted(false, true), CH_GFS);
+        assert_eq!(late_channels_wanted(true, true), LATE_CHANNELS);
     }
 
     /// The hook resolves every channel by `export`, and the report names it by `name`. The two differ

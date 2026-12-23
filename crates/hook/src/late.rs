@@ -8,10 +8,12 @@
 //! entirely rather than listed as uncovered. Under x60 that left `timeGetTime` 138 694 ms adrift
 //! from `GetTickCount`, two clocks that both mean "milliseconds since boot".
 //!
-//! Six channels can land here: `timeGetTime` and `SetTimer` are SCALED (their absence is a hole in
+//! Seven channels can land here: `timeGetTime` and `SetTimer` are SCALED (their absence is a hole in
 //! the acceleration, not just in the audit), `timeSetEvent`, both message waits and the socket wait
-//! are observed. All six ride the `scale_duration` opt-in. The connection observer used to be the
-//! seventh, on ws2_32's `connect`, and left this list when it moved to ntdll, which is never late.
+//! are observed. Those six ride the `scale_duration` opt-in. The seventh is the frame time stamp of dxgi,
+//! scaled under `scale_qpc`: it is hooked at an address the core found, not at an export (`late_target`,
+//! ADR-34). The connection observer used to be here too, on ws2_32's `connect`, and left this list when it
+//! moved to ntdll, which is never late.
 //!
 //! WHY THE INSTALL RUNS ON THE WATCHER THREAD AND NOT WHERE THE MODULE ARRIVES
 //! ---------------------------------------------------------------------------
@@ -38,20 +40,23 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use chrono_ctl::{
-    CHANNELS, IDX_MWFMO, IDX_MWFMOEX, IDX_SETTIMER, IDX_TIMEGETTIME, IDX_TIMESETEVENT, IDX_WSAWFME,
-    read_installed, read_late_installed, set_channels_installed, set_failed_channels, set_late_installed,
+    CHANNELS, ChannelDef, ChannelModule, Ctl, IDX_GFS, IDX_MWFMO, IDX_MWFMOEX, IDX_SETTIMER, IDX_TIMEGETTIME,
+    IDX_TIMESETEVENT, IDX_WSAWFME, read_frame_stats, read_installed, read_late_installed, set_channels_installed,
+    set_failed_channels, set_late_installed,
 };
 use minhook::{MH_STATUS, MinHook};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::System::LibraryLoader::{
-    GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExA, GetProcAddress,
+    GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleA, GetModuleHandleExA, GetModuleHandleExW, GetProcAddress,
 };
-use windows::core::PCSTR;
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows::core::{PCSTR, PCWSTR};
 
 use crate::log;
-use crate::block::{DETACHED, live_cov};
-use crate::duration::h_timegettime;
-use crate::originals::{O_MWFMO, O_MWFMOEX, O_SETTIMER, O_TIMEGETTIME, O_TIMESETEVENT, O_WSAWFME};
+use crate::block::{ctl_ptr, DETACHED, live_cov, still_ours};
+use crate::duration::{h_frame_stats, h_timegettime};
+use crate::install::headers_of;
+use crate::originals::{O_FRAME_STATS, O_MWFMO, O_MWFMOEX, O_QPC, O_SETTIMER, O_TIMEGETTIME, O_TIMESETEVENT, O_WSAWFME};
 use crate::timers::{h_settimer, h_timesetevent};
 use crate::waits::{h_mwfmo, h_mwfmoex, h_wsawfme};
 
@@ -102,8 +107,8 @@ impl<T: Copy + Send + Sync> Trampoline for OnceLock<T> {
 
 /// Each channel whose module may arrive after `DllMain`, with its detour and the slot for its
 /// trampoline: the one table the late scan installs from (R5-A11). `None` for every other channel. A
-/// test holds it to [`LATE_CHANNELS`] both ways, so a channel added to user32, winmm or ws2_32 without a
-/// site here fails there instead of being owed for ever.
+/// test holds it to `chrono_ctl::LATE_CHANNELS` both ways, so a channel added to a module that may arrive late
+/// without a site here fails there instead of being owed for ever.
 fn late_site(idx: usize) -> Option<(*mut c_void, &'static dyn Trampoline)> {
     let site: (*mut c_void, &'static dyn Trampoline) = match idx {
         IDX_MWFMO => (h_mwfmo as *const () as *mut c_void, &O_MWFMO),
@@ -112,6 +117,7 @@ fn late_site(idx: usize) -> Option<(*mut c_void, &'static dyn Trampoline)> {
         IDX_TIMESETEVENT => (h_timesetevent as *const () as *mut c_void, &O_TIMESETEVENT),
         IDX_TIMEGETTIME => (h_timegettime as *const () as *mut c_void, &O_TIMEGETTIME),
         IDX_WSAWFME => (h_wsawfme as *const () as *mut c_void, &O_WSAWFME),
+        IDX_GFS => (h_frame_stats as *const () as *mut c_void, &O_FRAME_STATS),
         _ => return None,
     };
     Some(site)
@@ -142,6 +148,93 @@ pub(crate) unsafe fn pin_module(name: PCSTR) -> Option<HMODULE> { unsafe {
     }
 }}
 
+/// [`pin_module`] for the copy in the system folder and no other, where a process may hold two libraries of one
+/// name. `name` is what [`ChannelModule::late_dll`] answers: ASCII, with its NUL.
+unsafe fn pin_system_module(name: &[u8]) -> Option<HMODULE> { unsafe {
+    let mut path = [0u16; 320];
+    let folder = GetSystemDirectoryW(Some(&mut path)) as usize;
+    let rest = path.get_mut(folder..).filter(|rest| folder != 0 && rest.len() > name.len())?;
+    rest[0] = u16::from(b'\\');
+    for (to, from) in rest[1..].iter_mut().zip(name) {
+        *to = u16::from(*from);
+    }
+    let mut h = HMODULE::default();
+    match GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, PCWSTR(path.as_ptr()), &mut h) {
+        Ok(()) if !h.is_invalid() => Some(h),
+        _ => None,
+    }
+}}
+
+/// The module a late channel lives in, pinned, once the application has loaded it.
+///
+/// `dxgi.dll` is the one looked for in the system folder. The overlays and wrappers games are used with come as
+/// a `dxgi.dll` beside the program, which may load the system's own behind it, and by name alone the first of
+/// the two answers. While the application's is the only one, the channel is reported as not covered and stays
+/// owed: that library may answer for the frame time stamp itself, and the system's may still come. When it
+/// does, the channel is no longer a failed one.
+unsafe fn late_module(ch: &ChannelDef) -> Option<HMODULE> { unsafe {
+    let name = ch.module.late_dll()?;
+    if ch.module != ChannelModule::Dxgi {
+        return pin_module(PCSTR(name.as_ptr()));
+    }
+    GetModuleHandleA(PCSTR(name.as_ptr())).ok()?;
+    let system = pin_system_module(name);
+    match system {
+        Some(_) => HOOK_FAILED.fetch_and(!ch.bit, Ordering::Relaxed),
+        None => HOOK_FAILED.fetch_or(ch.bit, Ordering::Relaxed),
+    };
+    system
+}}
+
+/// Where a late channel's function lies in its module, or `None` with the reason in the log. A missing export
+/// is nothing to report, because then the application cannot call the function either. A frame time stamp that
+/// is not hooked is one it can call, so that goes into `HOOK_FAILED` (ADR-34).
+///
+/// # Safety
+/// `module` must be a live, pinned module handle.
+unsafe fn late_target(module: HMODULE, ch: &ChannelDef) -> Option<usize> { unsafe {
+    if ch.module == ChannelModule::Dxgi {
+        let found = frame_stats_in(module, ctl_ptr().map(|ctl| ctl as *const Ctl), O_QPC.get().is_some());
+        if let Err(why) = found {
+            HOOK_FAILED.fetch_or(ch.bit, Ordering::Relaxed);
+            log(&format!("[chrono_hook] late: {} is not hooked, {why}", ch.name));
+        }
+        return found.ok();
+    }
+    let Ok(cname) = CString::new(ch.export()) else {
+        log(&format!("[chrono_hook] late: bad channel name: {}", ch.name));
+        return None;
+    };
+    let export = GetProcAddress(module, PCSTR(cname.as_ptr() as *const u8));
+    if export.is_none() {
+        log(&format!("[chrono_hook] late: no export: {}", ch.export()));
+    }
+    export.map(|function| function as *const () as usize)
+}}
+
+/// Where the frame time stamp lies in the `dxgi.dll` loaded as `module`, or why it must not be hooked there.
+///
+/// `counter_hooked` says whether the counter is on the session. A trampoline kept is enough to know: `install`
+/// switches its detours on together or not at all. Without the counter the detour would leave every stamp as
+/// it came, and the report would list as covered a channel that covers nothing.
+///
+/// The site comes from the control block, so it is used only when the block is still this session's after the
+/// read, like a clock value (`still_ours`).
+///
+/// # Safety
+/// `module` must be a live module handle and `ctl` a mapped control block.
+unsafe fn frame_stats_in(module: HMODULE, ctl: Option<*const Ctl>, counter_hooked: bool) -> Result<usize, &'static str> { unsafe {
+    if !counter_hooked {
+        return Err("because the counter its stamps are put on is not");
+    }
+    let ctl = ctl.ok_or("because there is no session to ask where it lies")?;
+    let site = read_frame_stats(ctl);
+    if !still_ours(ctl) {
+        return Err("because the session has ended");
+    }
+    site.address_in(module.0 as usize, headers_of(module)).ok_or("because the core did not say where this dxgi.dll keeps it")
+}}
+
 /// Resolve, create and record ONE late channel's detour. Mirrors `make_hook`, with two differences
 /// that both come from running after startup instead of during it.
 ///
@@ -168,18 +261,13 @@ unsafe fn late_one(
     if slot.is_set() {
         return; // already installed at DllMain time - nothing owed here
     }
-    let Ok(cname) = CString::new(ch.export()) else {
-        log(&format!("[chrono_hook] late: bad channel name: {}", ch.name));
+    let Some(target) = late_target(module, ch) else {
         return;
     };
-    let Some(target) = GetProcAddress(module, PCSTR(cname.as_ptr() as *const u8)) else {
-        log(&format!("[chrono_hook] late: no export: {}", ch.export()));
-        return;
-    };
-    match MinHook::create_hook(target as *const () as *mut c_void, detour) {
+    match MinHook::create_hook(target as *mut c_void, detour) {
         Ok(original) => {
             slot.set_from(original);
-            created.push((ch.bit, target as *const () as usize));
+            created.push((ch.bit, target));
         }
         Err(e) => {
             HOOK_FAILED.fetch_or(ch.bit, Ordering::Relaxed);
@@ -217,8 +305,7 @@ pub(crate) unsafe fn late_scan() { unsafe {
         if todo & ch.bit == 0 {
             continue;
         }
-        let Some(dll) = ch.module.late_dll() else { continue };
-        let Some(m) = pin_module(PCSTR(dll.as_ptr())) else { continue };
+        let Some(m) = late_module(ch) else { continue };
         match late_site(idx) {
             Some((detour, slot)) => late_one(&mut created, m, idx, detour, slot),
             // A late channel with no site: a test holds this to never, and should it happen the channel
@@ -327,17 +414,20 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
-    use chrono_ctl::LATE_CHANNELS;
+    use chrono_ctl::frame_stats::{FrameStatsSite, ImageBuild};
+    use chrono_ctl::{LATE_CHANNELS, write_frame_stats};
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::LoadLibraryW;
 
     /// R5-A11: every channel whose module may arrive late has a site in the late table, and the table holds
-    /// nothing else. A channel added to user32, winmm or ws2_32 joins `LATE_CHANNELS` by itself (it is read
-    /// off the channel table), so without a site here it would be owed to the watcher for ever.
+    /// nothing else. A channel added to one of those modules joins `LATE_CHANNELS` by itself (it is read off
+    /// the channel table), so without a site here it would be owed to the watcher for ever.
     #[test]
     fn every_late_channel_has_a_site_and_the_table_holds_only_late_channels() {
         for (idx, ch) in CHANNELS.iter().enumerate() {
             assert_eq!(late_site(idx).is_some(), LATE_CHANNELS & ch.bit != 0, "{}", ch.name);
         }
-        assert_eq!(LATE_CHANNELS.count_ones(), 6, "six channels live in a module that may arrive late");
+        assert_eq!(LATE_CHANNELS.count_ones(), 7, "seven channels live in a module that may arrive late");
     }
 
     /// Late detours go on in one batch, one freeze for all of them. Only a batch that fails falls back to
@@ -364,6 +454,56 @@ mod tests {
         let called = Cell::new(false);
         assert_eq!(enable_late(&[], |_| { called.set(true); true }, one), (0, 0));
         assert!(!called.get(), "nothing created, nothing to freeze the threads for");
+    }
+
+    /// A game may carry a `dxgi.dll` of its own beside the system's. The stamp is hooked in the system's, and
+    /// while only the other one is there the channel counts as not covered.
+    #[test]
+    fn the_frame_time_stamp_is_looked_for_in_the_system_library() {
+        let ch = &CHANNELS[IDX_GFS];
+        let system = std::path::PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot")).join("System32");
+        let folder = std::env::temp_dir().join(format!("chrono-own-dxgi-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder for the program's own library");
+        let own = folder.join("dxgi.dll");
+        std::fs::copy(system.join("version.dll"), &own).expect("any library will do for the program's own");
+        let load = |path: &std::path::Path| {
+            let wide: Vec<u16> = path.to_string_lossy().encode_utf16().chain([0]).collect();
+            // SAFETY: two libraries of Windows, one of them under another name.
+            unsafe { LoadLibraryW(PCWSTR(wide.as_ptr())) }.expect("the library loads")
+        };
+        let failed = || HOOK_FAILED.load(Ordering::Relaxed) & ch.bit != 0;
+        // SAFETY: both modules stay loaded, the one of the program's own until it is freed at the end.
+        unsafe {
+            assert_eq!(late_module(ch), None, "nothing of that name is loaded yet");
+            assert!(!failed(), "a program without Direct3D misses nothing");
+            let own = load(&own);
+            assert_eq!(late_module(ch), None, "the program's own is not where the stamp is hooked");
+            assert!(failed(), "a program that may read its stamps elsewhere is told so");
+            let real = load(&system.join("dxgi.dll"));
+            assert_eq!(late_module(ch), Some(real), "and once the system's is there, it is found behind the other");
+            assert!(!failed(), "found, it is no longer a channel that failed");
+            let _ = FreeLibrary(own);
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The stamp is hooked where the core said, and only with the counter on the session beside it. This test
+    /// program stands in for the library: any loaded image has a build of its own.
+    #[test]
+    fn the_frame_time_stamp_is_hooked_only_beside_the_counter() {
+        // SAFETY: the handle of this program, loaded for as long as it runs, and a block of the test's own.
+        unsafe {
+            let program = GetModuleHandleA(PCSTR::null()).expect("this program is loaded");
+            let build = ImageBuild::of(headers_of(program)).expect("its headers name a build");
+            // Zeroed where it lies: the block is larger than the stack of a test thread.
+            let mut block = Box::<Ctl>::new_zeroed().assume_init();
+            let ctl = &raw mut *block;
+            assert!(frame_stats_in(program, Some(ctl), true).is_err(), "the core could not tell where it lies");
+            write_frame_stats(ctl, FrameStatsSite { offset: 0x1000, build });
+            assert_eq!(frame_stats_in(program, Some(ctl), true), Ok(program.0 as usize + 0x1000));
+            assert!(frame_stats_in(program, Some(ctl), false).is_err(), "the stamp would stay real and count as covered");
+            assert!(frame_stats_in(program, None, true).is_err(), "no session");
+        }
     }
 
     /// After a batch that stopped part-way, a detour it already switched on answers "already enabled" to
