@@ -238,10 +238,18 @@
     czasu licznikiem czasu od startu Windows, np. WinHTTP, idzie za tempem sesji, więc serwer wolniejszy
     niż ten limit podzielony przez tempo kończy zapytanie błędem. Do tej części testu wybierz
     mniejsze tempo albo zostaw minutniki i odliczania w prawdziwym tempie.</li>
+  <li>{{next_release}} <strong>Gra na Unity w ogóle nie przyspiesza</strong>
+    (<code>runtime.unity_frame_time_qpc</code>). Zaznacz
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
+    measure elapsed time</strong></a> (<code>--scale-qpc</code>): Unity posuwa grę według
+    precyzyjnego licznika, który bez tej opcji zostaje prawdziwy. W wersjach do 0.6.1 gra rysująca
+    przez Direct3D i czekająca na odświeżenie ekranu mogła zostać przy własnym tempie nawet z tą
+    opcją.</li>
   <li><strong>Gra na Unity nie nadąża</strong>
     (<code>runtime.unity_delta_time_capped</code>). Silnik ogranicza, o ile przesuwa grę w jednej
-    klatce, więc rozgrywka przestaje iść za tempem dużo poniżej niego. Zegar, daty i znaczniki
-    czasu dalej za nim idą.</li>
+    klatce, do jednej trzeciej sekundy, chyba że gra to zmieni. Dlatego rozgrywka przestaje
+    przyspieszać przy około ×20, gdy gra pokazuje 60 klatek na sekundę, i przy około ×10, gdy
+    pokazuje 30. Zegar, daty i znaczniki czasu dalej idą w wybranym tempie.</li>
 </ul>
 
 <h2 id="strefa">Godziny są przesunięte o strefę</h2>

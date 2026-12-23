@@ -8,11 +8,13 @@
 //! plus the session's offset (F4). `m` is clamped to >= 1 inside `dur_quit_at`, so the axis keeps
 //! advancing even when the wall clock is frozen.
 
+use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI64, Ordering};
 
+use chrono_ctl::frame_stats::stamp_on_counter;
 use chrono_ctl::{
-    anchor_write_in_progress, clock_fence, Ctl, IDX_GTC, IDX_GTC64, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT,
+    anchor_write_in_progress, clock_fence, Ctl, IDX_GFS, IDX_GTC, IDX_GTC64, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT,
     IDX_QUITP, IDX_TIMEGETTIME, read_dur, read_dur_with, read_qpc, read_qpc_with, release_axes,
     release_margin_qpc, RELEASE_MARGIN_QUIT, ReleasedAxes,
 };
@@ -23,7 +25,7 @@ use crate::block::{bump, ctl_ptr, still_ours};
 use crate::clock::{OWN_CLOCK, own_clock, real_qpc, real_quit, real_quitp, SCALE_DUR, sleep_bias_now};
 use crate::flags::read_flag;
 use crate::originals::{
-    InterruptFn, O_QIT, O_QITP, O_QPC, O_QUIT, O_QUITP, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB,
+    FrameStatistics, InterruptFn, O_FRAME_STATS, O_QIT, O_QITP, O_QPC, O_QUIT, O_QUITP, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB,
     O_TIMEGETTIME, QpcFn, Tick32Fn, TickFn,
 };
 use crate::watch::detached;
@@ -282,19 +284,41 @@ pub(crate) unsafe extern "system" fn h_quitp(lp: *mut u64) { unsafe {
 // so elapsed (delta / freq) scales by exactly M. Spike A (2026-09-02) proved this is stable on Win11 today
 // (E4's QPC hang did not recur with the bounded seqlock reader H-2).
 
-/// `QueryPerformanceCounter` once the session has let go: on from where the axis stood (rule 3), the
-/// real counter when nothing could be released.
+/// The counter this process reads and the real one it stands for, taken at one instant. `None` where the
+/// process reads the real one: there is no control block, or the session ended and nothing could be released.
 ///
 /// # Safety
-/// `lp` must be non-null and writable - `h_qpc` has already sent a null one to the original.
-unsafe fn qpc_after_session(o: QpcFn, lp: *mut i64) -> i32 { unsafe {
-    let Some(r) = RELEASED.get() else {
-        return o(lp);
-    };
+/// `o` must be the trampoline of `QueryPerformanceCounter`.
+#[inline]
+unsafe fn counter_and_real(o: QpcFn) -> Option<(i64, i64)> { unsafe {
+    let ctl = ctl_ptr()? as *const Ctl;
+    if !detached() {
+        // The real counter inside the anchor's window, like every other reader (R4-S3). What a seqlock
+        // reader needs is its clock read before the second look at `seq`, and the fence after it keeps
+        // the time-stamp read from running past that look. Until R4/10a the counter came before the
+        // anchor, which is as good on that count - but a speed-up that landed between the two paired
+        // an early counter with the faster anchor, and with no floor under the elapsed time (R4-N4)
+        // the answer fell below the anchor's base. Measured: 1 627 steps back in 20 s of rate changes
+        // on x64, up to 0.18 s each. The floor and a rate change that reads its instant inside its
+        // own write (F3) are what closed it - a mutation back to the old order stays clean.
+        let clock = || {
+            let mut real: i64 = 0;
+            o(&mut real); // real QPC via the trampoline (bypasses this hook, no recursion)
+            clock_fence();
+            real
+        };
+        let (qpc, real) = read_qpc_with(ctl, clock);
+        let fake = qpc.at(real, RELEASE_AT_QPC.load(Ordering::Acquire));
+        // A block reclaimed mid-read (R2-S6) is not this session's, and the axis goes on as below.
+        if still_ours(ctl) {
+            return Some((fake, real));
+        }
+    }
+    // The core is gone: on from where the axis stood, never back to the real counter (rule 3).
+    let released = RELEASED.get()?;
     let mut real: i64 = 0;
     o(&mut real);
-    core::ptr::write_unaligned(lp, r.qpc_at(real));
-    1
+    Some((released.qpc_at(real), real))
 }}
 
 pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
@@ -322,36 +346,37 @@ pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
     if lp.is_null() {
         return o(lp);
     }
-    match ctl_ptr() {
-        Some(p) if !detached() => {
-            // The real counter inside the anchor's window, like every other reader (R4-S3). What a seqlock
-            // reader needs is its clock read before the second look at `seq`, and the fence after it keeps
-            // the time-stamp read from running past that look. Until R4/10a the counter came before the
-            // anchor, which is as good on that count - but a speed-up that landed between the two paired
-            // an early counter with the faster anchor, and with no floor under the elapsed time (R4-N4)
-            // the answer fell below the anchor's base. Measured: 1 627 steps back in 20 s of rate changes
-            // on x64, up to 0.18 s each. The floor and a rate change that reads its instant inside its
-            // own write (F3) are what closed it - a mutation back to the old order stays clean.
-            let clock = || {
-                let mut real: i64 = 0;
-                o(&mut real); // real QPC via the trampoline (bypasses this hook, no recursion)
-                clock_fence();
-                real
-            };
-            let (qpc, real) = read_qpc_with(p as *const Ctl, clock);
-            let fake = qpc.at(real, RELEASE_AT_QPC.load(Ordering::Acquire));
-            if !still_ours(p as *const Ctl) {
-                return qpc_after_session(o, lp); // reclaimed mid-read (R2-S6)
-            }
-            core::ptr::write_unaligned(lp, fake);
+    match counter_and_real(o) {
+        Some((counter, _)) => {
+            core::ptr::write_unaligned(lp, counter);
             1
         }
-        // Detached (core gone): on from where the axis stood, never back to the real counter (rule 3).
-        Some(_) => qpc_after_session(o, lp),
-        // No control block (unreachable: CTL_PTR is set before these hooks install) - the real counter.
         None => o(lp),
     }
 }}
+
+/// `IDXGISwapChain::GetFrameStatistics` (ADR-34): when the display last showed a frame, on the counter the
+/// process reads. A failed answer goes back as it came, and so does a stamp in a process whose counter is the
+/// real one - because the session let it go, or because the detour of the counter could not be made.
+pub(crate) unsafe extern "system" fn h_frame_stats(swap_chain: *mut c_void, stats: *mut FrameStatistics) -> i32 { unsafe {
+    let Some(o) = O_FRAME_STATS.get() else {
+        return DXGI_ERROR_INVALID_CALL;
+    };
+    let answer = o(swap_chain, stats);
+    bump(IDX_GFS);
+    if answer < 0 || stats.is_null() {
+        return answer;
+    }
+    // Read after the answer, so a stamp DXGI took during the call lies behind this now and not ahead of it.
+    if let Some((counter, real)) = O_QPC.get().and_then(|qpc| counter_and_real(*qpc)) {
+        let stamp = core::ptr::addr_of_mut!((*stats).sync_qpc_time);
+        core::ptr::write_unaligned(stamp, stamp_on_counter(counter, real, core::ptr::read_unaligned(stamp)));
+    }
+    answer
+}}
+
+/// What a frame time stamp asked for before its trampoline is set answers, which no path reaches.
+const DXGI_ERROR_INVALID_CALL: i32 = 0x887A_0001_u32 as i32;
 
 // timeGetTime (winmm, duration axis, partial ADR-2 reversal of 2026-09-07): the SAME scaled millisecond
 // count as GetTickCount, from the same QUIT and offset on purpose. Both exports answer "milliseconds since

@@ -9,7 +9,7 @@ use chrono_ctl::{
     IDX_NTDELAY, IDX_NTQSI, IDX_NTQST, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT, IDX_QUITP, IDX_SCVCS,
     IDX_SCVSRW, IDX_SETTIMER, IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_STSL, IDX_STSLEX, IDX_SWT, IDX_SWTEX,
     IDX_TIMEGETTIME, IDX_TIMESETEVENT, IDX_TLTST, IDX_TLTSTEX, IDX_TPTIMER, IDX_TPTIMEREX, IDX_WFMO,
-    IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME, image_subsystem, LATE_CHANNELS, LoadGate,
+    IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME, image_subsystem, late_channels_wanted, LoadGate,
     pass_load_gate, publish_pid, read_core_created, read_core_pid, read_ended, read_scale_dur,
     read_scale_qpc, read_tz_bias, read_zone_name, reserve_cov_slot, set_channels_installed, set_created,
     set_failed_channels, set_subsystem,
@@ -179,15 +179,24 @@ unsafe fn pin_self() { unsafe {
 /// # Safety
 /// Called from `install`, inside `DllMain`, where the executable's module is mapped.
 unsafe fn own_subsystem() -> u32 { unsafe {
-    let start = match GetModuleHandleW(PCWSTR::null()) {
-        Ok(module) if !module.is_invalid() => module.0 as *const u8,
-        _ => return 0,
-    };
+    match GetModuleHandleW(PCWSTR::null()) {
+        Ok(module) if !module.is_invalid() => image_subsystem(headers_of(module)),
+        _ => 0,
+    }
+}}
+
+/// The bytes at the start of a loaded image, up to the end of the region of memory they lie in. Empty when
+/// that region cannot be read.
+///
+/// # Safety
+/// `module` must be a loaded image that stays loaded for as long as the bytes are used.
+pub(crate) unsafe fn headers_of<'image>(module: HMODULE) -> &'image [u8] { unsafe {
+    let start = module.0 as *const u8;
     match readable_from(start) {
-        0 => 0,
+        0 => &[],
         // SAFETY: `readable_from` said the `span` bytes from `start` are one region of committed pages
-        // that can be read, the executable's own image, which stays mapped for the life of the process.
-        span => image_subsystem(core::slice::from_raw_parts(start, span)),
+        // that can be read, and the caller holds the image loaded.
+        span => core::slice::from_raw_parts(start, span),
     }
 }}
 
@@ -580,15 +589,14 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
 
     // Hand the watcher whatever this session WANTED from an optional module and did not get. The set
     // is computed here rather than in the watcher so the opt-in gates are stated once: without
-    // scale_duration the duration and observed-time channels are not wanted at all, and looking for
-    // them later would install channels the session deliberately did not ask for. Every late channel
-    // rides that opt-in now - the connection observer lives in ntdll, which is never late - so a
-    // session without it leaves the watcher nothing to look for.
+    // scale_duration the duration and observed-time channels are not wanted at all, nor is the frame time
+    // stamp without scale_qpc, and looking for them later would install channels the session deliberately
+    // did not ask for. A session with neither leaves the watcher nothing to look for.
     //
     // `INSTALL_DONE` is released LAST, after the mask store above, and that ordering is the whole
     // point of the flag (R1): until it is set the watcher will not touch the Cov, so a late bit
     // cannot be ORed in and then wiped by our own store.
-    let wanted_late = if read_scale_dur(ctl as *const Ctl) { LATE_CHANNELS } else { 0 };
+    let wanted_late = late_channels_wanted(read_scale_dur(ctl as *const Ctl), read_scale_qpc(ctl as *const Ctl));
     LATE_TODO.store(wanted_late & !pending, Ordering::Relaxed);
     INSTALL_DONE.store(true, Ordering::Release);
 

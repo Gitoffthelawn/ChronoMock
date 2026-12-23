@@ -335,11 +335,15 @@ fn describe_runtime_warning(key: &str) -> &'static str {
         "runtime.java_nanotime_qpc" => {
             "this Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does)"
         }
+        "runtime.unity_frame_time_qpc" => {
+            "a Unity game: the engine moves the game on by QueryPerformanceCounter, which is left real, so the gameplay keeps its own speed however fast the session runs - --scale-qpc speeds it up (dates and times the game reads follow the session without it)"
+        }
         // The one limit here that no coverage can lift, which is exactly why it has to be said.
         // Every other warning here is about a clock we did or did not reach - this one is about what the
-        // target does with a clock it DID see: it refuses to take a step that large.
+        // target does with a clock it DID see: it refuses to take a step that large. The x20 is the engine's
+        // default of a third of a second times 60 frames, and x19.8 is what was measured (2026-12-23).
         "runtime.unity_delta_time_capped" => {
-            "a Unity game: the engine caps how far it advances the simulation in a single frame (Time.maximumDeltaTime), so the gameplay hits a ceiling of its own and stops following the session speed well below it - the wall clock, dates and timestamps still move at the session rate, and no amount of clock coverage raises that ceiling"
+            "a Unity game: the engine caps how far it moves the game on in a single frame (Time.maximumDeltaTime, a third of a second unless the game changes it), so the gameplay stops speeding up at about x20 when the game shows 60 frames a second, and at about x10 when it shows 30 - the wall clock, dates and timestamps still move at the session rate, and no amount of clock coverage raises that ceiling"
         }
         _ => "",
     }

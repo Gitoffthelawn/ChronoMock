@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use chrono_core::{Coverage, SessionSpec};
+use chrono_ctl::frame_stats::FrameStatsSite;
 use chrono_ctl::{cov_at, exit_began_in_window, find_pid_slot, qpc_span_ms, read_exit_began, read_installed, Cov};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_SUSPENDED};
@@ -14,6 +15,7 @@ use crate::clocks::{qpc_frequency, qpc_now};
 use crate::coverage::gather_coverage;
 use crate::engine::EngineAsk;
 use crate::failure::PrepareError;
+use crate::frame_stats::frame_stats_site;
 use crate::identity::image_path_of;
 use crate::inject::inject;
 use crate::launch::{create_in_job, launch_line, to_wide, JobOrWhy, Target};
@@ -64,6 +66,8 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
     // Before the lock and the control block, so a target that cannot be given its command line leaves
     // nothing behind to undo.
     let (app, cmdline) = launch_line(target).map_err(PrepareError::Launch)?;
+    // Asked for by a session that scales the counter, and by no other: it loads the graphics libraries.
+    let frame_stats = if spec.scale_qpc { frame_stats_site() } else { FrameStatsSite::default() };
 
     unsafe {
         // The session lock, before anything shared is touched. Everything below - the decision to
@@ -73,7 +77,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
 
         let (control, reclaimed) = take_block()?;
         let ctl = control.ctl();
-        let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine);
+        let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine, frame_stats);
 
         // Launch SUSPENDED so the hook lands before the entry point (the target's own main thread still
         // starts the process first, with its imports' start-up code, R4-N20, ADR-25), and in a job that ends the

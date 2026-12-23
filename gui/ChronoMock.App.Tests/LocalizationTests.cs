@@ -112,7 +112,7 @@ public class LocalizationTests
         // Not a QPC-axis caution like the four below: a clock that is out of reach entirely.
         "runtime.go_wall_clock_unreachable",
         "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
-        "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc",
+        "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.unity_frame_time_qpc",
         // What Start-Sleep does in a faster session on a PowerShell script (ADR-32).
         "runtime.powershell_start_sleep_real",
         // QPC scaling render caution (A2), shown when --scale-qpc replaces the runtime.*_qpc warnings.

@@ -234,10 +234,17 @@
     the time since Windows started, such as WinHTTP, follows the session speed, so a server slower
     than that timeout divided by the speed makes the request fail. Use a lower speed for that part
     of the test, or leave timers and countdowns at real speed.</li>
+  <li>{{next_release}} <strong>A Unity game does not speed up at all</strong>
+    (<code>runtime.unity_frame_time_qpc</code>). Tick
+    <a href="/docs/run-an-app/#elapsed"><strong>Also speed up timers that measure elapsed
+    time</strong></a> (<code>--scale-qpc</code>): Unity moves the game on by a precise counter that
+    stays real without it. In versions up to 0.6.1 a game that draws with Direct3D and waits for
+    the display could stay at its own speed even with it.</li>
   <li><strong>A Unity game does not keep up</strong>
-    (<code>runtime.unity_delta_time_capped</code>). The engine caps how far it moves the game on in
-    one frame, so the gameplay stops following the speed well below it. The clock, dates and
-    timestamps still follow.</li>
+    (<code>runtime.unity_delta_time_capped</code>). The engine limits how far it moves the game on
+    in one frame, to a third of a second unless the game changes it. So the gameplay stops speeding
+    up at about ×20 when the game shows 60 frames a second, and at about ×10 when it shows 30. The
+    clock, dates and timestamps still follow the speed you chose.</li>
 </ul>
 
 <h2 id="time-zone">Times are off by the time zone</h2>

@@ -25,6 +25,12 @@ pub(crate) fn detect_runtime_warnings(target_path: &std::path::Path, scale_qpc: 
         // function returned early, so everything else it had learned about the target went with it. The
         // target most likely to be run with --scale-qpc is a game, and a game is exactly the one the
         // engine warning below is for, so the warning reached the target that needs it least often.
+        //
+        // The two things to say of a Unity game trade places here. With the counter left real its gameplay
+        // does not speed up at all, so the engine's ceiling is worth a word only once it does.
+        if keys.iter().any(|k| k == "runtime.unity_frame_time_qpc") {
+            keys.push("runtime.unity_delta_time_capped".to_string());
+        }
         keys.retain(|k| !is_qpc_axis_warning(k));
         keys.insert(0, "qpc.scaled_render_may_distort".to_string());
     }
@@ -42,6 +48,7 @@ fn is_qpc_axis_warning(key: &str) -> bool {
             | "runtime.python_perfcounter_qpc"
             | "runtime.dotnet_stopwatch_qpc"
             | "runtime.java_nanotime_qpc"
+            | "runtime.unity_frame_time_qpc"
     )
 }
 
@@ -144,8 +151,9 @@ fn runtime_of_file(name: &str) -> Option<&'static str> {
         // is the marker our own import scan already leaned on. The ENGINE is named here for the same reason
         // .NET and Java are above: the warning is about that runtime's own clock behaviour, and a warning
         // that will not say which runtime cannot be acted on. No tested application is ever named
-        // (untouchable rules 5 and 26).
-        "unityplayer.dll" => Some("runtime.unity_delta_time_capped"),
+        // (untouchable rules 5 and 26). It counts its frames on QPC, so without --scale-qpc the gameplay stays
+        // at its own speed whatever else is scaled (measured 2026-12-23, Unity 2022.3 and 6000.0).
+        "unityplayer.dll" => Some("runtime.unity_frame_time_qpc"),
         _ => None,
     }
 }
@@ -292,10 +300,12 @@ mod tests {
         let target = dir.join("Game.exe");
         std::fs::write(&target, b"").unwrap();
 
-        assert!(
-            detect_runtime_warnings(&target, false)
-                .iter()
-                .any(|k| k == "runtime.unity_delta_time_capped")
+        // One of the two is true at a time: a game whose counter is left real does not speed up at all, and
+        // one that does speed up stops at the engine's own ceiling.
+        assert_eq!(detect_runtime_warnings(&target, false), ["runtime.unity_frame_time_qpc"]);
+        assert_eq!(
+            detect_runtime_warnings(&target, true),
+            ["qpc.scaled_render_may_distort", "runtime.unity_delta_time_capped"]
         );
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -15,7 +15,7 @@
 //! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
 //!   `machine` tells its bitness
 //! - this machine: `clocks`, `host_zone` and `zone_name`, `listeners`, `process_facts`, `execution_policy`,
-//!   `policy` and `policy_value`
+//!   `policy` and `policy_value`, `frame_stats`
 //!
 //! The tool injects its OWN probes on the host - injecting into third-party or system processes stays on
 //! the VM or requires explicit consent.
@@ -30,6 +30,7 @@ mod execution_policy;
 mod failure;
 mod folders;
 mod family;
+mod frame_stats;
 mod handoff;
 mod held;
 mod host_zone;

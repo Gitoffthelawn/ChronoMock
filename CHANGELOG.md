@@ -37,6 +37,9 @@ Notable changes to Chrono Mock, newest first. The format follows
   it, and a report could say that everything worked without a word about it. It is now listed by name,
   and the session is PARTIAL. The session looks for one once a second, so it can miss a program that
   closes within a second or two, and it says when it could not look (`session.outside_search_failed`).
+- **The report says why a Unity game does not speed up** (`runtime.unity_frame_time_qpc`). Its gameplay
+  follows the speed only with `--scale-qpc`, or with "Also speed up timers that measure elapsed time" in
+  the window. Without that option a session used to say only that the engine has a limit of its own.
 - **The report says when a web page opened in a copy of the application that was already running**
   (`embedded.engine_already_running`), and when the web engine of an application left running may refuse
   a page to another program of that application (`embedded.engine_outlives_session`).
@@ -63,6 +66,13 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Fixed
 
+- **A Unity game speeds up.** With every option on, a game that draws with Direct3D and waits for the
+  display could stay at its own speed: the clocks of the game ran at x10 and the gameplay at x1. The engine
+  works out the length of a frame from the moment the display showed it, and Windows went on giving that
+  moment in real time. With `--scale-qpc` it is on the session's clock too, and the report lists it as
+  `IDXGISwapChain::GetFrameStatistics`. Measured on a small test game of our own, built with Unity 2022.3
+  and 6.0, in a window and in full screen: x10 gives between x9.4 and x10. The engine's own limit stays,
+  about x20 at 60 frames a second, and the report now says so with that number.
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
   environment, or with WebView2 arguments of its own, left that console on the real clock.

@@ -2627,8 +2627,8 @@
     "edits": [
       {
         "file": "crates/ctl/src/lib.rs",
-        "from": "            Self::User32 | Self::Winmm | Self::Ws2_32 => false,\n",
-        "to": "            Self::User32 | Self::Winmm | Self::Ws2_32 => true,\n"
+        "from": "            Self::User32 | Self::Winmm | Self::Ws2_32 | Self::Dxgi => false,\n",
+        "to": "            Self::User32 | Self::Winmm | Self::Ws2_32 | Self::Dxgi => true,\n"
       }
     ],
     "runner": "rust",

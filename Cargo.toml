@@ -71,6 +71,11 @@ windows = { version = "0.101", features = [
     # never calls either.
     "Win32_System_Com",
     "Win32_UI_Shell",
+    # The swap chain the core makes to learn where DXGI keeps the frame time stamp (ADR-34,
+    # crates/mech/src/frame_stats.rs). The libraries are loaded when a session needs them, not linked, and
+    # the hook uses neither.
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
 ] }
 chronomock = { path = "crates/dates" }
 chrono-core = { path = "crates/core" }

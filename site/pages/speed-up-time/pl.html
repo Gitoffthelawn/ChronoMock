@@ -72,8 +72,8 @@
         <li><code>--scale-duration</code> przestawia na zegar sesji także liczniki taktów, uśpienia i timery, a czekania na obiekty liczy i zostawia im prawdziwą długość. Bez niego <code>x1440</code> pędzi z kalendarzem do przodu, a pięciosekundowy timer nadal trwa pięć prawdziwych sekund - tylko timer nastawiony na konkretną datę i godzinę podąża za zegarem sesji w każdej sesji.</li>
         <li><code>--scale-qpc</code> dokłada skalowanie licznika wysokiej rozdzielczości. To
           tam <code>monotonic</code> w Pythonie 3.13+, <code>Stopwatch</code> w .NET i
-          <code>nanoTime</code> w Javie czytają czas trwania. Domyślnie wyłączone, bo
-          skalowanie go destabilizowało renderowanie w testach.</li>
+          <code>nanoTime</code> w Javie czytają czas trwania i według niego posuwa się gra na
+          Unity. Domyślnie wyłączone, bo skalowanie go destabilizowało renderowanie w testach.</li>
       </ul>
       <p>
         Jeśli mnożnik zdaje się nie robić nic z odliczaniem, to prawie zawsze jest to ten
@@ -85,7 +85,10 @@
 <span class="p">chrono</span> run "C:\apps\Timer.exe" --mode x60 --scale-duration
 
 <span class="c"># Aplikacja Pythona albo .NET mierząca czas licznikiem wysokiej rozdzielczości</span>
-<span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc</pre>
+<span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc
+
+<span class="c"># Gra na Unity: sam silnik zatrzymuje się przy około x20 przy 60 klatkach na sekundę</span>
+<span class="p">chrono</span> run "C:\apps\Game.exe" --mode x10 --scale-duration --scale-qpc</pre>
   </section>
 
   <section>
