@@ -201,9 +201,7 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
         // An instant has a wall clock only in some zone, and the readings showed it with no zone near them
         // (R4-S23) - the CLI prints the same line above them. A date written as fields has none to name.
         AnalysisZoneLine = analysis.Readings.Any(r => r.Instant)
-            ? TextFormat.Translate(
-                Tr, AnalysisZoneKey(analysis.Readings),
-                ZoneLabel.FromBiasMinutes(analysis.ZoneBiasMin) + (zone.IsHost ? $" ({Tr("zone.host")})" : string.Empty))
+            ? TextFormat.Translate(Tr, AnalysisZoneKey(analysis.Readings), ZoneName(analysis.ZoneBiasMin, zone.IsHost))
             : string.Empty;
         Readings.Clear();
         foreach (var reading in analysis.Readings)
@@ -213,6 +211,10 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
 
         HasAnalysis = Readings.Count > 0;
     }
+
+    /// <summary>The zone by its offset, and that it is this computer's when it is.</summary>
+    private static string ZoneName(int biasMin, bool isHost)
+        => ZoneLabel.FromBiasMinutes(biasMin) + (isHost ? $" ({Tr("zone.host")})" : string.Empty);
 
     private static string Tr(string key) => TranslationKeyConverter.Resolve(key);
 }

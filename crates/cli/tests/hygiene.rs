@@ -218,6 +218,8 @@ fn hook_code() -> String {
 const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ("DllMain", "the loader's call that runs the install, before a detour is live"),
     ("install", "installs every detour at DllMain, before one of them is live"),
+    ("map_block", "maps the session's block as the first step of the install"),
+    ("make_plumbing_hook", "creates a detour that is no channel during the install"),
     ("make_hook", "creates one detour during the install"),
     ("make_kernelbase_copy_hook", "creates the detour on kernelbase's copy during the install"),
     ("kernelbase_side", "follows a kernel32 entry into kernelbase during the install"),

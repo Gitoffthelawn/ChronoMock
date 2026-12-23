@@ -2,6 +2,7 @@
 //!
 //! Included by each test file that needs it, so a helper no test calls shows up as dead code there.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 /// Build output, editor state, and what Python and npm leave behind, which are in no checkout.
@@ -29,10 +30,10 @@ pub(crate) fn files_under(dir: &Path, extensions: &[&str]) -> Vec<PathBuf> {
 
 /// `src/bin` is not build output: cargo builds a program from each file in it.
 fn is_skipped(dir: &Path) -> bool {
-    let named = dir.file_name().and_then(|name| name.to_str()).is_some_and(|name| SKIP_DIRS.contains(&name));
+    let named = dir.file_name().and_then(OsStr::to_str).is_some_and(|name| SKIP_DIRS.contains(&name));
     named && !dir.ends_with("src/bin")
 }
 
 pub(crate) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| extensions.contains(&e))
+    path.extension().and_then(OsStr::to_str).is_some_and(|e| extensions.contains(&e))
 }

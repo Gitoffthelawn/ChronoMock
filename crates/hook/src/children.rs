@@ -232,6 +232,29 @@ unsafe fn account_child(hproc: HANDLE, pid: u32, outcome: remote_load::Outcome) 
     }
 }}
 
+/// Start a child through `create`, which gets the flags to start it with, and bring it into the session. The
+/// one body of `h_cpw` and `h_cpa`, whose calls differ in the kind of string alone.
+///
+/// # Safety
+/// `create` must be the application's own call of a CreateProcess original, with `flags` as the application gave
+/// them and `pi` as its last argument.
+unsafe fn create_followed(pi: *mut PROCESS_INFORMATION, flags: u32, create: impl Fn(u32) -> i32) -> i32 { unsafe {
+    if session_over() {
+        // The session let this process go, so its children are the application's business: started
+        // with the caller's own flags and nothing injected (R4-W2). Following them used to put a child
+        // started after the end on the session's date for good, or on the next session's.
+        return create(flags);
+    }
+    // SPAWNING held across the original: the NtCreateUserProcess it funnels into is not counted as a
+    // direct spawn (this child is already being inherited below). Cleared before inherit_into_child.
+    let r = {
+        let _g = enter_spawning();
+        create(flags | CREATE_SUSPENDED.0)
+    };
+    inherit_into_child(r, pi, flags);
+    r
+}}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe extern "system" fn h_cpw(
     app: *const u16,
@@ -245,29 +268,15 @@ pub(crate) unsafe extern "system" fn h_cpw(
     si: *const c_void,
     pi: *mut PROCESS_INFORMATION,
 ) -> i32 { unsafe {
-    let o = match O_CPW.get() {
-        Some(o) => o,
-        None => return 0,
+    let Some(o) = O_CPW.get() else {
+        return 0;
     };
-    if session_over() {
-        // The session let this process go, so its children are the application's business: started
-        // with the caller's own flags and nothing injected (R4-W2). Following them used to put a child
-        // started after the end on the session's date for good, or on the next session's.
-        return o(app, cmd, pa, ta, inherit, flags, env, cwd, si, pi);
-    }
-    // SPAWNING held across the original: the NtCreateUserProcess it funnels into is not counted as a
-    // direct spawn (this child is already being inherited below). Cleared before inherit_into_child.
-    let r = {
-        let _g = enter_spawning();
-        o(app, cmd, pa, ta, inherit, flags | CREATE_SUSPENDED.0, env, cwd, si, pi)
-    };
-    inherit_into_child(r, pi, flags);
-    r
+    create_followed(pi, flags, |flags| o(app, cmd, pa, ta, inherit, flags, env, cwd, si, pi))
 }}
 
 // CreateProcessA bypasses the CreateProcessW export (it funnels through the internal
 // CreateProcessInternalW), so a parent spawning with the ANSI API would escape the
-// session unless we hook A too. Mirror of h_cpw with ANSI string params.
+// session unless we hook A too.
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe extern "system" fn h_cpa(
     app: *const u8,
@@ -281,19 +290,10 @@ pub(crate) unsafe extern "system" fn h_cpa(
     si: *const c_void,
     pi: *mut PROCESS_INFORMATION,
 ) -> i32 { unsafe {
-    let o = match O_CPA.get() {
-        Some(o) => o,
-        None => return 0,
+    let Some(o) = O_CPA.get() else {
+        return 0;
     };
-    if session_over() {
-        return o(app, cmd, pa, ta, inherit, flags, env, cwd, si, pi); // as in h_cpw (R4-W2)
-    }
-    let r = {
-        let _g = enter_spawning();
-        o(app, cmd, pa, ta, inherit, flags | CREATE_SUSPENDED.0, env, cwd, si, pi)
-    };
-    inherit_into_child(r, pi, flags);
-    r
+    create_followed(pi, flags, |flags| o(app, cmd, pa, ta, inherit, flags, env, cwd, si, pi))
 }}
 
 // CreateProcessInternalW in kernelbase is where every CreateProcess path meets, and the detours above
