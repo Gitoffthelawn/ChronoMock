@@ -421,7 +421,7 @@ export interface SessionOptions {
   mode?: 'flow' | 'frozen' | `x${number}`;
   /** The application's sleeps and timers run at the session's speed too, so at `x60` a timer set for an hour fires after a minute. Waits on objects and multimedia timers keep their real length. */
   scale_duration?: boolean;
-  /** The high-resolution counter runs at the session's speed too - where .NET Stopwatch, Java nanoTime and Python 3.13+ monotonic read elapsed time. */
+  /** The high-resolution counter runs at the session's speed too - where .NET Stopwatch, Java nanoTime and Python 3.13+ monotonic read elapsed time, and a Unity game reads how far to move in each frame. */
   scale_qpc?: boolean;
   /** Seconds after which the session gives up and ends with exit code 6. */
   timeout?: number;

@@ -23,7 +23,7 @@ use crate::handoff::RunningCopy;
 use crate::held::ControlView;
 use crate::identity::{describe_process, process_created, UncoveredChild};
 use crate::lock::SessionLock;
-use crate::outside::OutsideStarts;
+use crate::outside::{ApplicationFolders, OutsideStarts};
 
 /// A live, running session. Keeps the control memory mapped and the target handle
 /// open so the core can read state (and later re-anchor) until the session ends.
@@ -402,10 +402,10 @@ impl Session {
     }
 
     /// A watch for programs of the application that Windows starts for it, with no hook in them
-    /// ([`OutsideStarts`]). `folder` is the application's own.
-    pub fn outside_starts(&self, folder: Option<&std::path::Path>) -> OutsideStarts {
+    /// ([`OutsideStarts`]).
+    pub fn outside_starts(&self, folders: ApplicationFolders) -> OutsideStarts {
         // SAFETY: the session holds the target's handle for its whole life.
-        OutsideStarts::new(folder, unsafe { process_created(self.hprocess) })
+        OutsideStarts::new(folders, unsafe { process_created(self.hprocess) })
     }
 
     /// Look for such programs once. The processes under which one is looked for are as fresh as the last

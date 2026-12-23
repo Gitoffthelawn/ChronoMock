@@ -39,12 +39,31 @@ const STARTS_FOR_OTHERS: [&str; 3] = ["explorer.exe", "svchost.exe", "wmiprvse.e
 /// would otherwise grow the texts without end. The ones past it are counted.
 const NAMED_MAX: usize = 256;
 
-/// The watch for such programs over one session.
-pub struct OutsideStarts {
+/// The folders a program found is judged by. Naming them is a dozen questions to the shell and the file
+/// system, 12 ms as a rule and 240 ms on a busy machine (2026-12-23), so they are asked before the
+/// application is started. Asked after that, they held back the first look at the processes it starts, and
+/// a short one of those was gone before it could be named.
+pub struct ApplicationFolders {
     /// The application's folder and the Windows folder, each with its case folded and a separator at the
     /// end. `None` for one that is not known, or that is nobody's: nothing is then taken to be in it.
-    folder: Option<String>,
+    application: Option<String>,
     windows: Option<String>,
+}
+
+impl ApplicationFolders {
+    /// `folder` is the one the application lies in.
+    pub fn of(folder: Option<&Path>) -> ApplicationFolders {
+        ApplicationFolders::from_paths(folder.filter(|folder| !is_shared(folder)), windows_folder().as_deref())
+    }
+
+    fn from_paths(application: Option<&Path>, windows: Option<&Path>) -> ApplicationFolders {
+        ApplicationFolders { application: application.and_then(as_prefix), windows: windows.and_then(as_prefix) }
+    }
+}
+
+/// The watch for such programs over one session.
+pub struct OutsideStarts {
+    folders: ApplicationFolders,
     /// When the launched process was created. One older than it started before the session.
     since: u64,
     /// The processes that were judged and are still there. One that has gone is forgotten, because the system
@@ -91,15 +110,11 @@ enum Judged {
 }
 
 impl OutsideStarts {
-    pub(crate) fn new(folder: Option<&Path>, since: Option<u64>) -> OutsideStarts {
+    pub(crate) fn new(folders: ApplicationFolders, since: Option<u64>) -> OutsideStarts {
         // A creation time the system would not give makes every process an older one: nothing is then
         // claimed about any of them.
-        OutsideStarts::with(folder.filter(|folder| !is_shared(folder)), windows_folder().as_deref(), since.unwrap_or(u64::MAX))
-    }
-
-    fn with(folder: Option<&Path>, windows: Option<&Path>, since: u64) -> OutsideStarts {
-        let (folder, windows) = (folder.and_then(as_prefix), windows.and_then(as_prefix));
-        OutsideStarts { folder, windows, since, judged: HashSet::new(), starting: HashSet::new(), found: Vec::new() }
+        let since = since.unwrap_or(u64::MAX);
+        OutsideStarts { folders, since, judged: HashSet::new(), starting: HashSet::new(), found: Vec::new() }
     }
 
     /// Look at the process list once. `members` are the pids the session holds a handle on, so each still
@@ -160,8 +175,8 @@ impl OutsideStarts {
             return Judged::NotOurs;
         }
         let (in_folder, created) = match about(entry.pid) {
-            Asked::Known { program, created } if created >= self.since && !lies_in(&program, self.windows.as_deref()) => {
-                (lies_in(&program, self.folder.as_deref()), Some(created))
+            Asked::Known { program, created } if created >= self.since && !lies_in(&program, self.folders.windows.as_deref()) => {
+                (lies_in(&program, self.folders.application.as_deref()), Some(created))
             }
             Asked::Refused => (false, None),
             Asked::Known { .. } | Asked::Gone => return Judged::NotOurs,
@@ -274,7 +289,8 @@ mod tests {
     }
 
     fn watch() -> OutsideStarts {
-        OutsideStarts::with(Some(Path::new(r"D:\Apps\Tool")), Some(Path::new(r"C:\Windows")), BEGAN)
+        let folders = ApplicationFolders::from_paths(Some(Path::new(r"D:\Apps\Tool")), Some(Path::new(r"C:\Windows")));
+        OutsideStarts::new(folders, Some(BEGAN))
     }
 
     const OURS: &str = r"d:\apps\TOOL\bin\console.exe";
@@ -357,10 +373,10 @@ mod tests {
     /// A whole drive is nobody's folder, and an unknown creation time claims nothing.
     #[test]
     fn a_watch_that_knows_too_little_names_nothing() {
-        for (folder, since) in [(Some(Path::new(r"D:\")), BEGAN), (None, BEGAN), (Some(Path::new(r"D:\Apps\Tool")), u64::MAX)] {
-            let mut watch = OutsideStarts::with(folder, None, since);
+        for (folder, since) in [(Some(Path::new(r"D:\")), Some(BEGAN)), (None, Some(BEGAN)), (Some(Path::new(r"D:\Apps\Tool")), None)] {
+            let mut watch = OutsideStarts::new(ApplicationFolders::from_paths(folder, None), since);
             Machine { parent: SHELL, program: OURS, created: BEGAN }.look(&mut watch, true);
-            assert_eq!(watch.finish(true, |_, _, _| false), StartedOutside::default(), "{folder:?} since {since}");
+            assert_eq!(watch.finish(true, |_, _, _| false), StartedOutside::default(), "{folder:?} since {since:?}");
         }
     }
 
@@ -374,10 +390,10 @@ mod tests {
         let windows = windows_folder().expect("Windows names its folder");
         let interpreter = windows.join("System32").join("cmd.exe");
         assert!(lies_in(&interpreter.to_string_lossy(), as_prefix(&windows).as_deref()));
-        let folder_of = |folder: &Path| OutsideStarts::new(Some(folder), Some(0)).folder;
+        let folder_of = |folder: &Path| ApplicationFolders::of(Some(folder)).application;
         assert_eq!(folder_of(&std::env::temp_dir()), None, "a folder everybody shares is no application's");
         assert!(folder_of(&windows.join("System32")).is_some());
-        let mut watch = OutsideStarts::new(None, Some(0));
+        let mut watch = OutsideStarts::new(ApplicationFolders::of(None), Some(0));
         watch.look(&HashSet::from([std::process::id()])).expect("the process list is read");
         assert!(!watch.judged.is_empty(), "the look judged nothing");
     }
