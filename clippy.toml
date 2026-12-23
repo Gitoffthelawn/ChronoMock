@@ -110,6 +110,9 @@
 # so the words about runtimes moved to `describe_runtime_warning` and the start of the probe's host to
 # `launch_host`. The holder is `run::args::parse_run_args` at 145, then `hook::install` at 144 and
 # `with_preset_flaw`, a test, at 139 (measured by `tools/margin.ps1 -Rust`).
+#
+# Measured 2026-12-23: `hook::install` is cut into named steps and is nowhere near the top. After the holder come
+# `describe::describe_warning` and `with_preset_flaw` at 139. The ceiling did not move.
 too-many-lines-threshold = 145
 
 # A tie at 25: `run::driver_run` and `report::render_report`. This happens to be clippy's own

@@ -1,3 +1,4 @@
+using System.Windows;
 using ChronoMock.App;
 
 namespace ChronoMock.App.Tests;
@@ -15,6 +16,62 @@ public class WindowBuildTests
     {
         var window = WpfTestHost.InvokeSettled(() => new MainWindow());
         Assert.NotNull(window);
+    }
+
+    /// <summary>Every road into the host, because a window left open slows every later change of language, and
+    /// nothing else would say which test left it.</summary>
+    [Fact]
+    public async Task A_window_a_test_leaves_open_is_closed_with_that_test()
+    {
+        var before = WpfTestHost.Invoke(() => Application.Current.Windows.Count);
+
+        var during = WpfTestHost.Invoke(OpenOne);
+        var settled = WpfTestHost.InvokeSettled(OpenOne);
+        var flowed = await WpfTestHost.RunAsync(async () =>
+        {
+            await Task.Yield();
+            return OpenOne();
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WpfTestHost.RunAsync<int>(() =>
+        {
+            OpenOne();
+            throw new InvalidOperationException("a test that fails leaves its window as well");
+        }));
+
+        Assert.Equal([before + 1, before + 1, before + 1], [during, settled, flowed]);
+        Assert.Equal(before, WpfTestHost.Invoke(() => Application.Current.Windows.Count));
+
+        static int OpenOne()
+        {
+            _ = new Window();
+            return Application.Current.Windows.Count;
+        }
+    }
+
+    [Fact]
+    public void A_window_that_fails_while_closing_hides_neither_the_other_windows_nor_the_failure_of_the_test()
+    {
+        var before = WpfTestHost.Invoke(() => Application.Current.Windows.Count);
+
+        var closing = Assert.Throws<AggregateException>(() => WpfTestHost.Invoke(OpenTwo));
+        Assert.IsType<NotSupportedException>(Assert.Single(closing.InnerExceptions));
+        Assert.Equal(before, WpfTestHost.Invoke(() => Application.Current.Windows.Count));
+
+        var own = Assert.Throws<InvalidOperationException>(() => WpfTestHost.Invoke<int>(() =>
+        {
+            OpenTwo();
+            throw new InvalidOperationException("the failure of the test itself");
+        }));
+        Assert.Equal("the failure of the test itself", own.Message);
+        Assert.Contains(TestContext.Current.Warnings ?? [], w => w.Contains(nameof(NotSupportedException)));
+        Assert.Equal(before, WpfTestHost.Invoke(() => Application.Current.Windows.Count));
+
+        static int OpenTwo()
+        {
+            var first = new Window();
+            first.Closing += (_, _) => throw new NotSupportedException("planted: this window fails while closing");
+            return new Window().OwnedWindows.Count;
+        }
     }
 
     [Fact]

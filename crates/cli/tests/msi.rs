@@ -10,12 +10,15 @@
 mod powershell;
 #[path = "support/repo_root.rs"]
 mod repo_root;
+#[path = "support/workflow_jobs.rs"]
+mod workflow_jobs;
 
 use std::path::Path;
 use std::process::Command;
 
 use powershell::{active_powershell, powershell_literal, pwsh};
 use repo_root::repo_root;
+use workflow_jobs::workflow_jobs;
 
 /// The product's identity in Windows Installer, for good. Every machine that has the program finds the
 /// version it has through it, so a new one would leave the old install beside the new one on every one of
@@ -433,31 +436,6 @@ fn the_window_keeps_nothing_of_its_own_in_the_folder_it_runs_from() {
     assert!(log.contains("WritableFolder.ForApp(\"logs\")"), "the diagnostics log chooses its folder some other way");
 }
 
-/// The jobs of a workflow file as (name, body) pairs: a job starts at a line indented by two spaces that ends
-/// in a colon, directly under `jobs:`, and runs to the next one. A reader this small is enough for a file this
-/// plain, and a dev-dependency would be a rule-8 licence-sieve event.
-fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
-    let mut jobs: Vec<(String, String)> = Vec::new();
-    let mut in_jobs = false;
-    for line in workflow.lines() {
-        if line.starts_with("jobs:") {
-            in_jobs = true;
-            continue;
-        }
-        if !in_jobs {
-            continue;
-        }
-        let is_header = line.starts_with("  ") && !line.starts_with("   ") && line.trim_end().ends_with(':') && !line.trim().is_empty();
-        if is_header {
-            jobs.push((line.trim().trim_end_matches(':').to_string(), String::new()));
-        } else if let Some((_, body)) = jobs.last_mut() {
-            body.push_str(line);
-            body.push('\n');
-        }
-    }
-    jobs
-}
-
 /// What the installer does on a machine is asked by ONE job in ci.yml. The guards above hold the source of the
 /// installer, and a line being there is not the installer working - so the job is held here: a job that stopped
 /// building the package, stopped asking, or stopped failing on a failed question would leave every guard green
@@ -467,7 +445,7 @@ fn workflow_jobs(workflow: &str) -> Vec<(String, String)> {
 /// version and a job installing another one would stop at that refusal instead of at the question.
 #[test]
 fn the_installer_is_installed_on_a_runner() {
-    let jobs = workflow_jobs(&without_line_comments(&read(".github/workflows/ci.yml"), "#"));
+    let jobs = workflow_jobs(&read(".github/workflows/ci.yml"));
     assert!(jobs.len() >= 2, "{} job(s) were read out of ci.yml, so this guard is not reading the file it thinks it is", jobs.len());
     let askers: Vec<&(String, String)> = jobs.iter().filter(|(_, body)| body.contains("packaging/test-installer.ps1")).collect();
     assert_eq!(

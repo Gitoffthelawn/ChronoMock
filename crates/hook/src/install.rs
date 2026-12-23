@@ -1,6 +1,7 @@
 //! Joining the session: the checks that come before anything changes, and the install of every channel.
 
 use std::ffi::c_void;
+use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
 use chrono_ctl::{
@@ -44,7 +45,7 @@ use crate::late::{HOOK_FAILED, INSTALL_DONE, LATE_TODO};
 use crate::load::process_created;
 use crate::notify::refresh_c_runtime_zones;
 use crate::originals::{
-    CpaFn, CpiwFn, CpwFn, O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
+    O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
     O_GTZIFY, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT, O_QITP,
     O_QPC, O_QUIT, O_QUITP, O_SCVCS, O_SCVSRW, O_SETTIMER, O_SLEEP, O_SLEEPEX, O_SOAW, O_STSL, O_STSLEX,
     O_SWT, O_SWTEX, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB, O_TIMEGETTIME, O_TIMESETEVENT, O_TLTST,
@@ -343,6 +344,223 @@ unsafe fn make_qpc_hooks(pending: &mut u64, k32: HMODULE, ntdll: HMODULE) { unsa
     }
 }}
 
+/// The session's control block, mapped into this process. Nothing closes it by itself: once the install is
+/// past its last refusal it stays mapped, and its handle open, for as long as the process lives.
+struct Block {
+    mapping: HANDLE,
+    view: MEMORY_MAPPED_VIEW_ADDRESS,
+}
+
+impl Block {
+    fn ctl(&self) -> *mut Ctl {
+        self.view.Value as *mut Ctl
+    }
+
+    /// Leave the process as the install found it, for a refusal.
+    ///
+    /// # Safety
+    /// Nothing may use the block after this, and no static may point at it yet.
+    unsafe fn give_back(self, core: Option<HANDLE>) { unsafe {
+        if let Some(h) = core {
+            let _ = CloseHandle(h);
+        }
+        let _ = UnmapViewOfFile(self.view);
+        let _ = CloseHandle(self.mapping);
+    }}
+}
+
+/// Map the control block of the session, and take it only when it is one this build wrote.
+///
+/// # Safety
+/// Called from `install` only.
+unsafe fn map_block() -> Result<Block, InstallError> { unsafe {
+    let mapping = OpenFileMappingW(FILE_MAP_ALL_ACCESS.0, false, PCWSTR(chrono_ctl::CTL_SECTION_NAME_W.as_ptr()))
+        .map_err(|e| InstallError::Refused(format!("OpenFileMappingW: {e:?}")))?;
+    let view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, chrono_ctl::ctl_size());
+    if view.Value.is_null() {
+        // Close the mapping we opened a line ago. Once the view is mapped the handle is deliberately
+        // kept for the process's life (the view outlives it either way), but on this path there is no
+        // view - the handle would just sit there for as long as the target runs.
+        let _ = CloseHandle(mapping);
+        return Err(InstallError::Refused("MapViewOfFile returned null".into()));
+    }
+    let block = Block { mapping, view };
+    // Before ANY field is read as a time. The section name is fixed and creatable by any process in
+    // this session, so what is mapped here is not guaranteed to be the block our mechanism wrote -
+    // and every number below decides either what the target's clock says (untouchable rule 2) or
+    // what the audit reports about it (rule 4). Refusing is the honest outcome: the target then runs
+    // on the real clock and the driver reports the injection as failed, rather than the target
+    // silently running on a stranger's anchor while the report calls the session covered.
+    if !header_is_ours(block.ctl()) {
+        block.give_back(None);
+        return Err(InstallError::Refused("session control block is not this build's".into()));
+    }
+    Ok(block)
+}}
+
+/// Look at the core of the session, and open it for the watcher when it can be opened.
+///
+/// Whether the session this block describes is alive, and is the one that wrote it (R4-D18). The
+/// block outlives its core for as long as any process of the session keeps it mapped, so a process
+/// that session left running can start a child long after the end - and that child used to find the
+/// block, join it, and stay on a clock nobody drives, or on the NEXT session's clock once a new core
+/// had reclaimed the block (measured before the fix, tools/probes/r4-6). All of it is decided
+/// before a single detour exists, so a refusal leaves the process exactly as it found it.
+///
+/// The handle asks for `QUERY_LIMITED` beside `SYNCHRONIZE`: the creation time needs it, and so does
+/// the exit code the watcher reads when a wait fails (R4-N6).
+///
+/// # Safety
+/// `ctl` must point to the live block `map_block` took. No detour may exist in this process yet, so the
+/// wait here is the real one and nothing counts it.
+unsafe fn look_at_core(ctl: *const Ctl) -> (CoreLook, Option<HANDLE>) { unsafe {
+    let pid = read_core_pid(ctl);
+    let recorded_created = read_core_created(ctl);
+    let ended = read_ended(ctl);
+    let core = if pid == 0 {
+        None
+    } else {
+        OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()
+    };
+    let look = CoreLook {
+        ended,
+        pid,
+        recorded_created,
+        opened: core.is_some(),
+        running: core.is_some_and(|h| WaitForSingleObject(h, 0).0 == WAIT_TIMEOUT_CODE),
+        created_now: core.and_then(|h| process_created(h)),
+    };
+    (look, core)
+}}
+
+/// This process's OWN coverage slot in the shared block, with its number, or `None` when none is left.
+///
+/// Its calls are attributed to it and never summed into the parent's report (rule 4). Reserved before any
+/// detour is enabled, because a detour that fires needs somewhere to count - the PID that advertises this
+/// slot is published at the very end of install, once the slot holds the truth.
+///
+/// The slot lives in `Ctl`, which the mechanism holds for the whole session, so this process's
+/// evidence survives the process (S-9). It used to be a section named after our PID, kept alive
+/// by our own handle alone, and a child shorter-lived than the mechanism's poll took its evidence
+/// to the grave. That also means there is no CreateFileMapping call on this path any more, which
+/// is work removed from DllMain and the loader lock.
+///
+/// Best-effort: if the registry is full the detours still substitute time (they read the shared
+/// anchor via CTL_PTR), but this process reports no coverage and publishes no PID - the mechanism
+/// simply never sees it, and never fabricates coverage.
+///
+/// # Safety
+/// `ctl` must point to the live block `map_block` took, which stays mapped from here on.
+unsafe fn take_cov_slot(ctl: *mut Ctl, own_created: u64) -> Option<(usize, *mut Cov)> { unsafe {
+    let Some(slot) = reserve_cov_slot(ctl) else {
+        log("[chrono_hook] PID registry full - this process runs uncovered in the audit");
+        return None;
+    };
+    let cov = cov_at_mut(ctl, slot);
+    // Which process this slot is, beyond a pid the system will hand out again once we are gone
+    // (R4-N12). Before the pid is published, so the mechanism never reads one without the other.
+    set_created(cov, own_created);
+    // Whether this is a windowed or a console program, which lets the core tell a hand-off from a
+    // console tool that simply ended (ADR-4, 2026-10-27).
+    set_subsystem(cov, own_subsystem());
+    let _ = COV_PTR.set(cov as usize);
+    let _ = COV_SLOT.set(slot);
+    Some((slot, cov))
+}}
+
+/// Create the detour of every channel this session asked for, and answer which were CREATED. The caller
+/// publishes that to the Cov only after `enable_all_hooks` succeeds - until then no detour is live, and a
+/// bit that says otherwise would be the audit lying (rule 4).
+///
+/// # Safety
+/// Called from `install` only, under the same conditions as `make_hook`. `ctl` must point to its live block.
+unsafe fn make_channel_hooks(ctl: *const Ctl, k32: HMODULE, ntdll: HMODULE) -> u64 { unsafe {
+    let mut pending: u64 = 0;
+
+    // The wall clock and the session zone, in every session - see `make_wall_hooks`.
+    make_wall_hooks(&mut pending, k32, ntdll);
+
+    // The absolute deadlines, in every session (R5-D2) - see `make_deadline_hooks`.
+    make_deadline_hooks(&mut pending, k32, ntdll);
+
+    // Duration axis (opt-in), with the waits and timers that ride it - see `make_duration_hooks`.
+    if read_scale_dur(ctl) {
+        make_duration_hooks(&mut pending, k32, ntdll);
+    }
+
+    // QPC axis (opt-in `scale_qpc`, ADR-2 reversal) - see `make_qpc_hooks`.
+    if read_scale_qpc(ctl) {
+        make_qpc_hooks(&mut pending, k32, ntdll);
+    }
+
+    // Direct process creation (ADR-3, observed): hook NtCreateUserProcess ALWAYS - not gated by
+    // scale_duration, since process creation is watched regardless. It only counts a direct call and
+    // forwards untouched - the SPAWNING guard keeps the CreateProcess* funnel from counting here.
+    make_hook(&mut pending, k32, ntdll, IDX_NTCUP, h_ntcup as *const () as *mut c_void, &O_NTCUP);
+
+    // Suspected time source (Etap 2, observed): watch network connections ALWAYS - the network is
+    // watched regardless of scale_duration. The detour sits in ntdll, where every connection attempt
+    // passes whichever API made it, only counts one (a suspected server time source we cannot cover)
+    // and forwards untouched - the audit warns source.network_at_start.
+    make_hook(&mut pending, k32, ntdll, IDX_CONNECT, h_ntdiocf as *const () as *mut c_void, &O_NTDIOCF);
+    pending
+}}
+
+/// Child inheritance (ADR-3): hook CreateProcessW and CreateProcessA so the whole process tree joins the
+/// session whichever spawn API the parent uses. Not coverage channels - plumbing, not time sources.
+/// (CreateProcessA funnels through CreateProcessInternalW, not the W export, so the two never re-enter each
+/// other. Both reach h_cpiw with SPAWNING raised.)
+///
+/// # Safety
+/// Called from `install` only, under the same conditions as `make_hook`.
+unsafe fn make_child_hooks(k32: HMODULE) { unsafe {
+    if let Some(cpw) = GetProcAddress(k32, s!("CreateProcessW")) {
+        make_plumbing_hook("CreateProcessW", cpw as *const () as *mut c_void, h_cpw as *const () as *mut c_void, &O_CPW);
+    }
+    if let Some(cpa) = GetProcAddress(k32, s!("CreateProcessA")) {
+        make_plumbing_hook("CreateProcessA", cpa as *const () as *mut c_void, h_cpa as *const () as *mut c_void, &O_CPA);
+    }
+    // The funnel under both, in kernelbase, for the paths that never meet kernel32's exports (h_cpiw).
+    let funnel = GetModuleHandleA(s!("kernelbase.dll")).ok().and_then(|m| GetProcAddress(m, s!("CreateProcessInternalW")));
+    match funnel {
+        Some(cpiw) => make_plumbing_hook(
+            "CreateProcessInternalW", cpiw as *const () as *mut c_void, h_cpiw as *const () as *mut c_void, &O_CPIW,
+        ),
+        None => log("[chrono_hook] kernelbase has no CreateProcessInternalW, children started past kernel32 stay uncovered"),
+    }
+}}
+
+/// Create a detour that is no coverage channel, so a failure is a line in the log and sets no bit anywhere.
+///
+/// # Safety
+/// `detour` must have the signature of the function at `target`, and `T` has to be the pointer to it.
+unsafe fn make_plumbing_hook<T: Copy>(name: &str, target: *mut c_void, detour: *mut c_void, slot: &OnceLock<T>) { unsafe {
+    match MinHook::create_hook(target, detour) {
+        Ok(original) => {
+            let _ = slot.set(std::mem::transmute_copy::<*mut c_void, T>(&original));
+        }
+        Err(e) => log(&format!("[chrono_hook] create_hook {name} failed: {e:?}")),
+    }
+}}
+
+/// Hand the watcher whatever this session WANTED from an optional module and did not get, and let it start. The
+/// set is computed here rather than in the watcher so the opt-in gates are stated once: without
+/// scale_duration the duration and observed-time channels are not wanted at all, nor is the frame time
+/// stamp without scale_qpc, and looking for them later would install channels the session deliberately
+/// did not ask for. A session with neither leaves the watcher nothing to look for.
+///
+/// `INSTALL_DONE` is released LAST, after the caller stored the installed mask, and that ordering is the
+/// whole point of the flag (R1): until it is set the watcher will not touch the Cov, so a late bit
+/// cannot be ORed in and then wiped by our own store.
+///
+/// # Safety
+/// `ctl` must point to the live block of `install`.
+unsafe fn leave_the_rest_to_the_watcher(ctl: *const Ctl, pending: u64) { unsafe {
+    let wanted_late = late_channels_wanted(read_scale_dur(ctl), read_scale_qpc(ctl));
+    LATE_TODO.store(wanted_late & !pending, Ordering::Relaxed);
+    INSTALL_DONE.store(true, Ordering::Release);
+}}
+
 /// Install and enable every channel's detour, wiring this process to the shared anchor.
 ///
 /// INVARIANT (P6, docs/06 ADR-3, ADR-25): injection assumes the target's program has not run - the
@@ -358,61 +576,9 @@ unsafe fn make_qpc_hooks(pending: &mut u64, k32: HMODULE, ntdll: HMODULE) { unsa
 /// hook-enabling off the loader lock (the watcher thread is created OUTSIDE DllMain, in `ensure_watcher`,
 /// for exactly this reason).
 pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
-    let hmap = OpenFileMappingW(FILE_MAP_ALL_ACCESS.0, false, PCWSTR(chrono_ctl::CTL_SECTION_NAME_W.as_ptr()))
-        .map_err(|e| InstallError::Refused(format!("OpenFileMappingW: {e:?}")))?;
-    let view = MapViewOfFile(hmap, FILE_MAP_ALL_ACCESS, 0, 0, chrono_ctl::ctl_size());
-    if view.Value.is_null() {
-        // Close the mapping we opened a line ago. Once the view is mapped the handle is deliberately
-        // kept for the process's life (the view outlives it either way), but on this path there is no
-        // view - the handle would just sit there for as long as the target runs.
-        let _ = CloseHandle(hmap);
-        return Err(InstallError::Refused("MapViewOfFile returned null".into()));
-    }
-    let ctl = view.Value as *mut Ctl;
-    let give_back = |core: Option<HANDLE>| {
-        if let Some(h) = core {
-            let _ = CloseHandle(h);
-        }
-        let _ = UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS { Value: view.Value });
-        let _ = CloseHandle(hmap);
-    };
-    // Before ANY field is read as a time. The section name is fixed and creatable by any process in
-    // this session, so what is mapped here is not guaranteed to be the block our mechanism wrote -
-    // and every number below decides either what the target's clock says (untouchable rule 2) or
-    // what the audit reports about it (rule 4). Refusing is the honest outcome: the target then runs
-    // on the real clock and the driver reports the injection as failed, rather than the target
-    // silently running on a stranger's anchor while the report calls the session covered.
-    if !header_is_ours(ctl as *const Ctl) {
-        give_back(None);
-        return Err(InstallError::Refused("session control block is not this build's".into()));
-    }
-
-    // Whether the session this block describes is alive, and is the one that wrote it (R4-D18). The
-    // block outlives its core for as long as any process of the session keeps it mapped, so a process
-    // that session left running can start a child long after the end - and that child used to find the
-    // block, join it, and stay on a clock nobody drives, or on the NEXT session's clock once a new core
-    // had reclaimed the block (measured before the fix, tools/probes/r4-6). All of it is decided here,
-    // before a single detour exists, so a refusal leaves the process exactly as it found it.
-    //
-    // The handle asks for `QUERY_LIMITED` beside `SYNCHRONIZE`: the creation time needs it, and so does
-    // the exit code the watcher reads when a wait fails (R4-N6).
-    let core_pid = read_core_pid(ctl as *const Ctl);
-    let core_created = read_core_created(ctl as *const Ctl);
-    let ended = read_ended(ctl as *const Ctl);
-    let core = if core_pid == 0 {
-        None
-    } else {
-        OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, core_pid).ok()
-    };
-    // No detour exists in this process yet, so this is the real wait, and nothing counts it.
-    let look = CoreLook {
-        ended,
-        pid: core_pid,
-        recorded_created: core_created,
-        opened: core.is_some(),
-        running: core.is_some_and(|h| WaitForSingleObject(h, 0).0 == WAIT_TIMEOUT_CODE),
-        created_now: core.and_then(|h| process_created(h)),
-    };
+    let block = map_block()?;
+    let ctl = block.ctl();
+    let (look, core) = look_at_core(ctl);
     // The gate is passed whatever the session's answer, and before it: a pending one is joined and goes
     // back to the parent when the load returns, refused or not, and one the parent abandoned is freed as
     // this hook refuses - a refusal for its session included, since nothing else would ever free it.
@@ -420,7 +586,7 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     let own_created = process_created(GetCurrentProcess()).unwrap_or(0);
     let late = late_refusal(ctl, pid, own_created);
     if let Some(why) = join_refusal(&look).or(late) {
-        give_back(core);
+        block.give_back(core);
         return Err(InstallError::Refused(why.into()));
     }
     // MinHook's own state, made here where a failure can still be a refusal (R4-N1). The wrapper crate
@@ -429,49 +595,18 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     // Asked first, the wrapper then only ever sees "already initialized", which it ignores.
     let status = MH_Initialize();
     if !minhook_ready(status) {
-        give_back(core);
+        block.give_back(core);
         return Err(InstallError::Refused(format!("MH_Initialize answered {status}")));
     }
     // Past the last refusal, so a refused library still unloads (R4-N2).
     pin_self();
-    let _ = CTL_PTR.set(view.Value as usize);
-    let _ = SESSION_ZONE.set((read_tz_bias(ctl as *const Ctl), read_zone_name(ctl as *const Ctl)));
+    let _ = CTL_PTR.set(ctl as usize);
+    let _ = SESSION_ZONE.set((read_tz_bias(ctl), read_zone_name(ctl)));
     // The session we joined, and what the watcher waits on, before any detour can start the watcher.
-    let main = remember_core_and_main_thread(core_pid, core);
+    let main = remember_core_and_main_thread(look.pid, core);
 
-    // This process's OWN coverage slot in the shared block, so its calls are attributed to it and
-    // never summed into the parent's report (rule 4). Reserved NOW, before any detour is enabled,
-    // because a detour that fires needs somewhere to count - the PID that advertises this slot is
-    // published at the very end of install, once the slot holds the truth.
-    //
-    // The slot lives in `Ctl`, which the mechanism holds for the whole session, so this process's
-    // evidence survives the process (S-9). It used to be a section named after our PID, kept alive
-    // by our own handle alone, and a child shorter-lived than the mechanism's poll took its evidence
-    // to the grave. That also means there is no CreateFileMapping call on this path any more, which
-    // is work removed from DllMain and the loader lock.
-    //
-    // Best-effort: if the registry is full the detours still substitute time (they read the shared
-    // anchor via CTL_PTR), but this process reports no coverage and publishes no PID - the mechanism
-    // simply never sees it, and never fabricates coverage.
-    let cov_slot: Option<usize> = reserve_cov_slot(ctl);
-    let cov: Option<*mut Cov> = match cov_slot {
-        Some(slot) => {
-            let cptr = cov_at_mut(ctl, slot);
-            // Which process this slot is, beyond a pid the system will hand out again once we are gone
-            // (R4-N12). Before the pid is published, so the mechanism never reads one without the other.
-            set_created(cptr, own_created);
-            // Whether this is a windowed or a console program, which lets the core tell a hand-off from a
-            // console tool that simply ended (ADR-4, 2026-10-27).
-            set_subsystem(cptr, own_subsystem());
-            let _ = COV_PTR.set(cptr as usize);
-            let _ = COV_SLOT.set(slot);
-            Some(cptr)
-        }
-        None => {
-            log("[chrono_hook] PID registry full - this process runs uncovered in the audit");
-            None
-        }
-    };
+    let slot = take_cov_slot(ctl, own_created);
+    let cov = slot.map(|(_, cov)| cov);
 
     // These two cannot realistically fail (both modules are mapped into every Win32 process before any
     // DLL of ours loads), but the `?` used to walk out past the coverage mapping created just above and
@@ -492,78 +627,10 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
         }
     };
 
-    read_session_clocks(ctl as *const Ctl);
+    read_session_clocks(ctl);
 
-    // Channels whose detour was CREATED. Published to the Cov only after enable_all_hooks succeeds -
-    // until then no detour is live, and a bit that says otherwise would be the audit lying (rule 4).
-    let mut pending: u64 = 0;
-
-    // The wall clock and the session zone, in every session - see `make_wall_hooks`.
-    make_wall_hooks(&mut pending, k32, ntdll);
-
-    // The absolute deadlines, in every session (R5-D2) - see `make_deadline_hooks`.
-    make_deadline_hooks(&mut pending, k32, ntdll);
-
-    // Duration axis (opt-in), with the waits and timers that ride it - see `make_duration_hooks`.
-    if read_scale_dur(ctl as *const Ctl) {
-        make_duration_hooks(&mut pending, k32, ntdll);
-    }
-
-    // QPC axis (opt-in `scale_qpc`, ADR-2 reversal) - see `make_qpc_hooks`.
-    if read_scale_qpc(ctl as *const Ctl) {
-        make_qpc_hooks(&mut pending, k32, ntdll);
-    }
-
-    // Direct process creation (ADR-3, observed): hook NtCreateUserProcess ALWAYS - not gated by
-    // scale_duration, since process creation is watched regardless. It only counts a direct call and
-    // forwards untouched - the SPAWNING guard keeps the CreateProcess* funnel from counting here.
-    make_hook(&mut pending, k32, ntdll, IDX_NTCUP, h_ntcup as *const () as *mut c_void, &O_NTCUP);
-
-    // Suspected time source (Etap 2, observed): watch network connections ALWAYS - the network is
-    // watched regardless of scale_duration. The detour sits in ntdll, where every connection attempt
-    // passes whichever API made it, only counts one (a suspected server time source we cannot cover)
-    // and forwards untouched - the audit warns source.network_at_start.
-    make_hook(&mut pending, k32, ntdll, IDX_CONNECT, h_ntdiocf as *const () as *mut c_void, &O_NTDIOCF);
-
-    // Child inheritance (ADR-3): hook CreateProcessW and CreateProcessA so the whole
-    // process tree joins the session whichever spawn API the parent uses. Not coverage
-    // channels - plumbing, not time sources. (CreateProcessA funnels through CreateProcessInternalW, not
-    // the W export, so the two never re-enter each other. Both reach h_cpiw below with SPAWNING raised.)
-    if let Some(cpw) = GetProcAddress(k32, s!("CreateProcessW")) {
-        match MinHook::create_hook(
-            cpw as *const () as *mut c_void,
-            h_cpw as *const () as *mut c_void,
-        ) {
-            Ok(original) => {
-                let _ = O_CPW.set(std::mem::transmute::<*mut c_void, CpwFn>(original));
-            }
-            Err(e) => log(&format!("[chrono_hook] create_hook CreateProcessW failed: {e:?}")),
-        }
-    }
-    if let Some(cpa) = GetProcAddress(k32, s!("CreateProcessA")) {
-        match MinHook::create_hook(
-            cpa as *const () as *mut c_void,
-            h_cpa as *const () as *mut c_void,
-        ) {
-            Ok(original) => {
-                let _ = O_CPA.set(std::mem::transmute::<*mut c_void, CpaFn>(original));
-            }
-            Err(e) => log(&format!("[chrono_hook] create_hook CreateProcessA failed: {e:?}")),
-        }
-    }
-    // The funnel under both, in kernelbase, for the paths that never meet kernel32's exports (h_cpiw).
-    if let Ok(kernelbase) = GetModuleHandleA(s!("kernelbase.dll"))
-        && let Some(cpiw) = GetProcAddress(kernelbase, s!("CreateProcessInternalW"))
-    {
-        match MinHook::create_hook(cpiw as *const () as *mut c_void, h_cpiw as *const () as *mut c_void) {
-            Ok(original) => {
-                let _ = O_CPIW.set(std::mem::transmute::<*mut c_void, CpiwFn>(original));
-            }
-            Err(e) => log(&format!("[chrono_hook] create_hook CreateProcessInternalW failed: {e:?}")),
-        }
-    } else {
-        log("[chrono_hook] kernelbase has no CreateProcessInternalW, children started past kernel32 stay uncovered");
-    }
+    let pending = make_channel_hooks(ctl, k32, ntdll);
+    make_child_hooks(k32);
 
     // Enable every prepared detour, THEN publish what is actually live. Until this call returns Ok,
     // the trampolines exist but no detour runs, so nothing may be claimed as covered. If it fails
@@ -587,23 +654,12 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     // A C runtime that read the zone while the program's libraries started reads it again (ADR-27).
     refresh_c_runtime_zones(cov, main);
 
-    // Hand the watcher whatever this session WANTED from an optional module and did not get. The set
-    // is computed here rather than in the watcher so the opt-in gates are stated once: without
-    // scale_duration the duration and observed-time channels are not wanted at all, nor is the frame time
-    // stamp without scale_qpc, and looking for them later would install channels the session deliberately
-    // did not ask for. A session with neither leaves the watcher nothing to look for.
-    //
-    // `INSTALL_DONE` is released LAST, after the mask store above, and that ordering is the whole
-    // point of the flag (R1): until it is set the watcher will not touch the Cov, so a late bit
-    // cannot be ORed in and then wiped by our own store.
-    let wanted_late = late_channels_wanted(read_scale_dur(ctl as *const Ctl), read_scale_qpc(ctl as *const Ctl));
-    LATE_TODO.store(wanted_late & !pending, Ordering::Relaxed);
-    INSTALL_DONE.store(true, Ordering::Release);
+    leave_the_rest_to_the_watcher(ctl, pending);
 
     // Publish our PID LAST - after the coverage slot holds the installed mask and the detours are
     // live - so the mechanism never reads a pid whose slot is not yet filled in. Only if we actually
     // reserved a slot to report (best-effort above).
-    if let Some(slot) = cov_slot {
+    if let Some((slot, _)) = slot {
         publish_pid(ctl, slot, pid);
     }
     Ok(())

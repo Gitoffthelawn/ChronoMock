@@ -29,7 +29,7 @@ pub(crate) struct BrowserStart {
 impl BrowserStart {
     /// The command line to start the browser with, where `cmd` is the caller's. Good for as long as this lives.
     pub(crate) fn line(&mut self, cmd: *mut u16) -> *mut u16 {
-        self.line.as_mut().map_or(cmd, |line| line.as_mut_ptr())
+        self.line.as_deref_mut().map_or(cmd, <[u16]>::as_mut_ptr)
     }
 
     /// Record what the report says about the start, once the process was created: one that failed opened no

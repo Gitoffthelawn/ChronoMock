@@ -134,6 +134,36 @@ pub(crate) fn catalogue_ids(dir: &std::path::Path) -> Vec<String> {
     ids
 }
 
+/// The files a catalogue listing reads: every `.json` file of `dir`, and a sentence for each entry that could not be
+/// read. `Err` only when the folder itself cannot be read, and `what` names the catalogue in that message.
+///
+/// Said, not skipped: a folder whose listing broke half way is not a folder with fewer files. The files come by name
+/// without case, the way Windows orders and finds them, so the order is the same on every machine.
+pub(crate) fn catalogue_files(dir: &std::path::Path, what: &str) -> Result<(Vec<std::path::PathBuf>, Vec<String>), String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("cannot read the {what} folder {}: {e}", dir.display()))?;
+    let mut files = Vec::new();
+    let mut unread = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) => {
+                let path = entry.path();
+                let is_json = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+                if is_json && path.is_file() {
+                    files.push(path);
+                }
+            }
+            Err(e) => unread.push(format!("an entry of {} could not be read: {e}", dir.display())),
+        }
+    }
+    files.sort_by_key(|path| file_name(path).to_lowercase());
+    Ok((files, unread))
+}
+
+/// The name of the file at `path` as text, for a listing.
+pub(crate) fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
 /// How many ids a "not found" message lists before it counts the rest.
 const LISTED_IDS: usize = 30;
 

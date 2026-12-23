@@ -6,43 +6,23 @@
 //! program's: the folder `--calendar` looks in, read off disk, the words after the command, and the
 //! text for a person.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, RefusedJson};
 
-use crate::calendar::{find_catalogue_dir, parse_catalogue_args};
+use crate::calendar::{catalogue_files, file_name, find_catalogue_dir, parse_catalogue_args, read_catalogue_file};
 use crate::output::{diag, out, outln};
 
 /// Read every calendar file in `dir`. `Err` only when the folder itself cannot be read - a file that
 /// cannot be used is a refusal inside the answer, not a failure of it.
 pub(crate) fn read_calendar_catalogue(dir: &Path) -> Result<CalendarCatalogueJson, String> {
-    let entries =
-        std::fs::read_dir(dir).map_err(|e| format!("cannot read the calendar folder {}: {e}", dir.display()))?;
-    let mut files: Vec<PathBuf> = Vec::new();
-    let mut refused = Vec::new();
-    for entry in entries {
-        match entry {
-            Ok(entry) => {
-                let path = entry.path();
-                let is_json = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-                if is_json && path.is_file() {
-                    files.push(path);
-                }
-            }
-            // Said, not skipped: a folder whose listing broke half way is not a folder with fewer files.
-            Err(e) => refused.push(RefusedJson {
-                file: String::new(),
-                id: None,
-                reason: format!("an entry of {} could not be read: {e}", dir.display()),
-            }),
-        }
-    }
-    // By file name without case, the way Windows orders and finds them - stable on every machine.
-    files.sort_by_key(|path| file_name(path).to_lowercase());
+    let (files, unread) = catalogue_files(dir, "calendar")?;
+    let mut refused: Vec<RefusedJson> =
+        unread.into_iter().map(|reason| RefusedJson { file: String::new(), id: None, reason }).collect();
 
     let mut calendars = Vec::new();
     for path in files {
-        match calendar_entry(file_name(&path), path.display(), || crate::calendar::read_catalogue_file(&path)) {
+        match calendar_entry(file_name(&path), path.display(), || read_catalogue_file(&path)) {
             Ok(entry) => calendars.push(entry),
             Err(refusal) => refused.push(refusal),
         }
@@ -53,10 +33,6 @@ pub(crate) fn read_calendar_catalogue(dir: &Path) -> Result<CalendarCatalogueJso
 /// What the folder line says for a catalogue with no folder - one the library holds, which this program
 /// does not list today, and said rather than printed as an empty folder.
 pub(crate) const BUILT_IN: &str = "(built into the library)";
-
-fn file_name(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-}
 
 /// `chrono calendars [--dir <folder>] [--json]`. Exit 0 when the folder was read, whatever it held - a
 /// refused file is part of the answer. Exit 1 for a bad argument or a folder that is missing or cannot
@@ -134,6 +110,7 @@ fn render_calendar_catalogue(catalogue: &CalendarCatalogueJson) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn shipped_calendars() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../dates/catalogue/calendars")

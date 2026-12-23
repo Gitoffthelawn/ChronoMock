@@ -17,15 +17,24 @@
 mod command_interpreter;
 #[path = "support/real_session.rs"]
 mod real_session;
+#[path = "support/repo_root.rs"]
+mod repo_root;
+#[path = "support/run_line.rs"]
+mod run_line;
 #[path = "support/scratch.rs"]
 mod scratch;
+#[path = "support/workflow_jobs.rs"]
+mod workflow_jobs;
 
 use std::path::PathBuf;
 use std::process::Command;
 
 use command_interpreter::command_interpreter;
 use real_session::{injected_library, one_real_session_at_a_time};
+use repo_root::repo_root;
+use run_line::run_line;
 use scratch::scratch;
+use workflow_jobs::workflow_jobs;
 
 /// The flag's whole contract. If the branch that returns before the spawn were ever moved below it,
 /// the target would run, `cmd` would create the directory, and this is what would say so.
@@ -109,66 +118,70 @@ fn the_same_command_line_without_the_flag_does_start_the_target() {
 /// release packaging script was missed when CI was fixed. Phase A of a release calls that script,
 /// so the first tagged release failed on precisely the fault this guard exists for, with the guard
 /// green beside it. A guard that watches one of two doors reports on the door, not on the house.
-///
-/// The needle is the START of the line rather than the two words anywhere in it, because a bare
-/// `cargo build` is also in the comments that explain these steps and in two release-build steps.
-/// An assertion that prose about itself can satisfy is not an assertion.
+/// In CI it is each JOB that is asked, because a job has a machine of its own: what another one
+/// built is not there.
 ///
 /// The 32-bit debug core is the second build each runner needs: `tests/core_choice.rs` runs a 32-bit
 /// target and requires the 32-bit core to run it, and no `cargo test` builds the other target.
 #[test]
 fn every_committed_runner_builds_the_debug_artifacts_before_it_runs_the_tests() {
+    let root = repo_root();
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| panic!("{name} is readable: {e}"));
     // Both doors into the workspace tests. `tools/gates.ps1` is deliberately absent: it lives
     // outside the repository, so a clean clone could not read it and this would fail for the
     // wrong reason - which is its own kind of lie about what is guarded.
-    const RUNNERS: [&str; 2] = [".github/workflows/ci.yml", "packaging/build-dist.ps1"];
-    // Each build the tests drive, and what fails on a clean machine without it.
-    const BUILDS: [(&str, &str); 2] = [
-        (
-            "cargo build --workspace",
-            "the probe that drives a real session fails with the product's message about an incomplete installation",
-        ),
-        (
-            "cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook",
-            "the test that runs a 32-bit target finds no 32-bit core to run it on",
-        ),
-    ];
+    let ci = workflow_jobs(&read(".github/workflows/ci.yml"));
+    let script = ("build-dist.ps1".to_string(), read("packaging/build-dist.ps1"));
 
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..");
-
-    for runner in RUNNERS {
-        let text = std::fs::read_to_string(root.join(runner))
-            .unwrap_or_else(|e| panic!("{runner} is readable: {e}"));
-        // A YAML step writes `- run: cargo ...` and a PowerShell script writes the command bare.
-        // Stripping only those two prefixes keeps a comment, which starts with `#`, out of reach
-        // of the match.
-        let first = |needle: &str| {
-            text.lines().position(|line| {
-                line.trim_start()
-                    .trim_start_matches("- ")
-                    .trim_start()
-                    .trim_start_matches("run: ")
-                    .trim_start()
-                    .starts_with(needle)
-            })
-        };
-
-        let Some(test) = first("cargo test --workspace") else {
-            panic!("{runner} no longer runs the workspace tests, so this guard is watching nothing")
-        };
-        for (needle, without) in BUILDS {
-            let Some(build) = first(needle) else {
-                panic!("{runner} runs the workspace tests without `{needle}` first, so on any clean machine {without}")
-            };
-            assert!(
-                build < test,
-                "{runner} runs `{needle}` AFTER the tests, which is the same as not running it: the \
-                 tests read the folder as it is when they run, so on a clean machine {without}"
-            );
-        }
+    let testing = ci.iter().filter(|(_, body)| test_starts_at(body).is_some()).count();
+    assert_eq!(testing, 2, "two jobs of ci.yml run the workspace tests, so this guard is not reading the file it thinks it is");
+    assert!(test_starts_at(&script.1).is_some(), "build-dist.ps1 no longer runs the tests, so this guard is watching nothing");
+    for (runner, text) in ci.iter().chain([&script]) {
+        assert_eq!(missing_build(text), None, "in {runner}");
     }
+
+    // And a runner with either build after the tests, or without it, is seen.
+    let tests = "      - run: cargo test --workspace\n";
+    let builds = BUILDS.map(|(command, _)| format!("      - run: {command}\n"));
+    let [host, other] = &builds;
+    assert_eq!(missing_build(&format!("{host}{other}{tests}")), None);
+    for wrong in [format!("{host}{tests}"), format!("{other}{tests}"), format!("{host}{tests}{other}"), format!("{tests}{host}{other}")] {
+        assert_ne!(missing_build(&wrong), None, "not seen: {wrong}");
+    }
+}
+
+/// Each build the tests drive, and what fails on a clean machine without it.
+const BUILDS: [(&str, &str); 2] = [
+    (
+        "cargo build --workspace",
+        "the probe that drives a real session fails with the product's message about an incomplete installation",
+    ),
+    (
+        "cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook",
+        "the test that runs a 32-bit target finds no 32-bit core to run it on",
+    ),
+];
+
+/// The first line that runs `command`, or a command that begins with it.
+///
+/// It is the START of the line that is asked rather than the words anywhere in it, because a bare
+/// `cargo build` is also in the comments that explain these steps and in two release-build steps.
+/// An assertion that prose about itself can satisfy is not an assertion.
+fn runs_at(text: &str, command: &str) -> Option<usize> {
+    text.lines().position(|line| run_line(line).starts_with(command))
+}
+
+fn test_starts_at(text: &str) -> Option<usize> {
+    runs_at(text, "cargo test")
+}
+
+/// What a runner that runs the tests does not build first, if there is anything. The tests read the folder as it is
+/// when they run, so a build after them is the same as none.
+fn missing_build(text: &str) -> Option<String> {
+    let test = test_starts_at(text)?;
+    BUILDS.iter().find(|(build, _)| runs_at(text, build).is_none_or(|at| at > test)).map(|(build, without)| {
+        format!("the tests run without `{build}` before them, so on any clean machine {without}")
+    })
 }
 
 /// A plan refuses what the run would refuse, with the code the run gives for it (docs/08 section 8):

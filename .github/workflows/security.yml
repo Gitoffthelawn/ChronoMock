@@ -87,8 +87,9 @@ jobs:
       # it is in the log, and a red check is the message.
       #
       # The advisories allowed are in packages that Semgrep pins below their fix, in the scanner the
-      # Semgrep job installs. They are the IDs of .github/semgrep/osv-scanner.toml, which gives the
-      # reason for each and an expiry date, and the two lists change together.
+      # Semgrep job installs and nobody ships. OSV-Scanner leaves that whole file out
+      # (.github/semgrep/osv-scanner.toml says why), and this action can only be told one ID at a time.
+      # It looks at what a pull request changes, so the list matters to a new Semgrep alone.
       - name: Dependencies with a known vulnerability
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:

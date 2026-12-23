@@ -124,6 +124,19 @@ pub(crate) fn cdp_launch_probe(argv: &[String]) -> i32 {
     code
 }
 
+/// Start `target` with a debug port and connect to it. `None` once the reason is printed, with nothing left running.
+fn launch_and_connect(target: &str) -> Option<(cdp::LaunchedChromium, cdp::CdpClient)> {
+    let launched = cdp::launch_chromium(target, &[], None, || {}).map_err(|e| diag!("chrono: {e}")).ok()?;
+    match cdp::CdpClient::connect_to_port("127.0.0.1", launched.port, reach_by()) {
+        Ok(client) => Some((launched, client)),
+        Err(e) => {
+            diag!("chrono: connect: {e}");
+            launched.shutdown();
+            None
+        }
+    }
+}
+
 /// Hidden probe (CDP slice C3 verification): launch a Chromium target, auto-attach to every context,
 /// inject the time shim through the production path, then drive the target's worker timer and measure
 /// whether the app's own countdown accelerates by the multiplier. Proves the shim reaches the sandboxed
@@ -143,20 +156,8 @@ pub(crate) fn cdp_shim_probe(argv: &[String]) -> i32 {
         return 1;
     }
 
-    let launched = match cdp::launch_chromium(target, &[], None, || {}) {
-        Ok(l) => l,
-        Err(e) => {
-            diag!("chrono: {e}");
-            return 3;
-        }
-    };
-    let mut client = match cdp::CdpClient::connect_to_port("127.0.0.1", launched.port, reach_by()) {
-        Ok(c) => c,
-        Err(e) => {
-            diag!("chrono: connect: {e}");
-            launched.shutdown();
-            return 3;
-        }
+    let Some((launched, mut client)) = launch_and_connect(target) else {
+        return 3;
     };
 
     // Pure acceleration for the proof: fake start = real start (the absolute wall moment is C5).
@@ -275,20 +276,8 @@ pub(crate) fn cdp_date_probe(argv: &[String]) -> i32 {
     };
     let shim = cdp::build_shim(fake, real, 1, 1, None, WALL_MAX_MS, None); // flow: a wall offset, no acceleration
 
-    let launched = match cdp::launch_chromium(target, &[], None, || {}) {
-        Ok(l) => l,
-        Err(e) => {
-            diag!("chrono: {e}");
-            return 3;
-        }
-    };
-    let mut client = match cdp::CdpClient::connect_to_port("127.0.0.1", launched.port, reach_by()) {
-        Ok(c) => c,
-        Err(e) => {
-            diag!("chrono: connect: {e}");
-            launched.shutdown();
-            return 3;
-        }
+    let Some((launched, mut client)) = launch_and_connect(target) else {
+        return 3;
     };
     if client
         .call("Target.setAutoAttach", serde_json::json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true }), None)

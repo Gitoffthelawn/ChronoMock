@@ -2,6 +2,8 @@
 //! counter this tool leaves alone by default (ADR-2), and one engine caps its own step. Saying so up front is
 //! the honest alternative to a report that looks fine and is not.
 
+use std::ffi::OsStr;
+
 /// Statically detect what the target is built on and warn about the limits that follow from it. Two
 /// families today: a language runtime whose monotonic/elapsed clocks stand on QueryPerformanceCounter,
 /// which is left real by default (ADR-2) and so does not scale, and a game engine that caps its own
@@ -101,7 +103,7 @@ fn fingerprint_target(target_path: &std::path::Path) -> Vec<String> {
 
     // The target executable's own name is a strong signal - a plain interpreter launcher, or the .NET
     // host that runs `dotnet app.dll` with the shared runtime, which sits nowhere near it on disk.
-    if let Some(name) = target_path.file_name().and_then(|n| n.to_str()) {
+    if let Some(name) = target_path.file_name().and_then(OsStr::to_str) {
         match name.to_ascii_lowercase().as_str() {
             "python.exe" | "pythonw.exe" => add(&mut keys, "runtime.python_perfcounter_qpc"),
             "java.exe" | "javaw.exe" => add(&mut keys, "runtime.java_nanotime_qpc"),

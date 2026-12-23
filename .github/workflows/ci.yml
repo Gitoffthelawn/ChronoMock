@@ -1,15 +1,26 @@
 # The gates this project already runs by hand, run on every push instead.
 #
-# ONE job, not two, and that is a fact about the repository rather than a CI preference: the C# protocol
-# tests resolve the real cargo build outputs (BitnessRouterTests asserts which core a target's bitness
-# routes to, against the actual target/<triple>/release/chrono.exe). Split across independent jobs they
-# failed with "missing build artifact" - measured on the first run, not foreseen. Passing the binaries
-# between jobs as artifacts would work, but a dependent job waits for the same build anyway, so it would
-# only add a transfer. The argument is the dependency, not the minutes: it holds whether or not runner
-# time is free. If faster feedback is ever wanted, the split worth making is a SECOND job running only the
-# checks that need no cargo output (dotnet format), in parallel - not a re-split of these. The two other jobs
-# at the bottom are not a re-split either: the installer's shares nothing with these checks, and the date
-# library's runs on other systems.
+# THREE JOBS AND ONE VERDICT. The gates were one job until 2026-12-23, when that job took a quarter of an hour and
+# nearly nine minutes of it were tests waiting for each other. They are cut where nothing has to be passed from one
+# machine to another, so each job builds what it reads:
+#
+#   rust      the checks that read the Rust source, and the tests of every crate, but of the program only its own
+#             unit tests and the files named A to H
+#   sessions  the program's other test files, most of which run real sessions and wait for them, then the packages
+#             of the date library and the website
+#   csharp    everything about the window, with the release builds its tests read (BitnessRouterTests asserts which
+#             core a target's bitness routes to, against the actual target/<triple>/release/chrono.exe)
+#
+# The rule for the branch asks for ONE check, `Gates`, and the last job here gives it: red unless each of the three
+# passed. A job added to the gates belongs in its `needs` as well. crates/cli/tests/ci_jobs.rs holds that, and that the
+# commands of `rust` and `sessions` together run every test program of the workspace once.
+#
+# The two other jobs are not part of that verdict. The installer's shares nothing with the gates. The date library's
+# asks about other systems, and is in library.yml, because a pull request runs it only when it touches the library.
+#
+# How many jobs run at once is limited for the whole account, the macOS ones hardest
+# (docs.github.com/en/actions/reference/limits), so another job is not free: it can stand in the queue, or keep another
+# one there.
 #
 # What is deliberately NOT here: the environment harness (tools/probes/run-targets.ps1). It injects a DLL
 # into live processes and needs JDK, .NET Framework and the hand-built probes - and `tools/` is outside git,
@@ -44,9 +55,216 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    name: Gates
+  rust:
+    name: Rust checks and tests
     runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The tool ships both bitnesses: a 32-bit target needs a 32-bit hook, and building only x64 is how
+      # an x86 regression hides for a day (the reason "build both targets" is a standing rule here).
+      - name: Add the 32-bit target
+        run: rustup target add i686-pc-windows-msvc
+
+      # Written from `main` and from a run started by hand, and only read by a pull request. What a pull request wrote
+      # no other could read, while it took room from the ones they all read: 10 GB for the whole repository.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      # Cargo.lock as committed has to resolve the workspace before any Cargo command below runs. Those
+      # run without --locked, and such a command updates a stale lock file in place, after which even a
+      # locked build passes. A manifest the committed lock no longer matches stops this job here, and one
+      # job is enough: the others may have updated their copy, and the verdict is red.
+      - name: The committed lock file
+        run: cargo fetch --locked
+
+      # -D warnings makes clippy a gate rather than a suggestion. A newer stable Rust can add a lint and
+      # turn this red without a code change - that is the intended signal, not a false alarm.
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # The other half of the shape ceilings, and the half a one-sided ratchet can never give. The
+      # step above asks "is the code under the numbers". This one asks "do the numbers still cost
+      # anything": same lints, every threshold one lower, and EACH of them must fire somewhere. A
+      # ceiling nothing reaches one below stands ABOVE the measurement, granting headroom nobody
+      # decided to grant, with the next arrival slipping in under it in silence. That is not
+      # hypothetical, it is the failure this pattern was written for in another project: a ceiling
+      # stayed twelve lines above its file for a week after a carve-out and was found only because
+      # somebody printed the numbers.
+      #
+      # 🔴 EACH LINT BY NAME, AND WARNINGS LEFT AS WARNINGS. This step used to ask only whether the
+      # tightened run failed under -D warnings, and one lint reaching its ceiling answered for all
+      # three: the first crate that fails stops every crate that depends on it from being checked, so
+      # nesting in chrono-core hid the length and complexity ceilings of chrono-mech and chrono-cli
+      # behind a red that looked right. Measured 2026-09-29: after a refactor moved code out, both of
+      # those had room (4 and 2) and the step stayed green. Left as warnings, every crate is checked,
+      # and the lint codes come from the machine-readable output rather than from message wording a
+      # newer clippy may change. The lints asked are the thresholds the tightened file sets, so a
+      # ceiling added there is asked here with no second list to keep in step. The same repair the C#
+      # step of the csharp job got on 2026-09-14.
+      #
+      # Cheap because clippy re-reads its configuration without rebuilding the crates - measured
+      # 2026-09-06 on the maintainer's machine, 2.9 s for the run above and 1.7 s for this one.
+      #
+      # `$PSNativeCommandUseErrorActionPreference` is turned off deliberately. GitHub's pwsh shell
+      # sets `$ErrorActionPreference = 'stop'`, and on the PowerShell versions where that variable
+      # defaults to true, a failing native command throws before the exit code can be read, and the
+      # compile failure this step names would become an unexplained step failure instead.
+      - name: Clippy shape ceilings are the measurement, not headroom
+        env:
+          CLIPPY_CONF_DIR: .github/clippy-tight
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $lints = @(Get-Content .github/clippy-tight/clippy.toml | ForEach-Object { if ($_ -match '^\s*([a-z-]+)-threshold\s*=') { $Matches[1] -replace '-', '_' } })
+          if ($lints.Count -eq 0) {
+            Write-Host "::error::No threshold was read from .github/clippy-tight/clippy.toml, so there is nothing to measure."
+            exit 1
+          }
+          $lines = @(cargo clippy --workspace --all-targets --message-format=json 2>&1 | ForEach-Object { "$_" })
+          $code = $LASTEXITCODE
+          $messages = @($lines | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-message' } | ForEach-Object { $_.message })
+          if ($code -ne 0) {
+            $lines | Where-Object { -not $_.StartsWith('{') } | ForEach-Object { Write-Host $_ }
+            $messages | Where-Object { $_.level -eq 'error' } | ForEach-Object { Write-Host $_.rendered }
+            Write-Host "::error::The tightened clippy run did not compile, so the ceilings could not be measured."
+            exit 1
+          }
+          $reached = @($messages | ForEach-Object { $_.code.code } | Where-Object { $_ } | Sort-Object -Unique)
+          $slack = @($lints | Where-Object { $reached -notcontains "clippy::$_" })
+          foreach ($lint in $slack) {
+            Write-Host "::error::The $lint ceiling in clippy.toml has room in it: nothing reaches it one below. Lower it to the real maximum, and .github/clippy-tight/clippy.toml with it."
+          }
+          if ($slack.Count -gt 0) { exit 1 }
+          Write-Host "Each shape ceiling is reached one below ($($lints -join ', ')): each is a real measurement."
+          exit 0
+
+      # All four dependency questions in one invocation: licences (untouchable rule 8 - everything we ship
+      # must be GPL-3.0 compatible), RustSec advisories, sources and bans. Advisories run here as well as
+      # weekly in audit.yml, because the two answer different questions: a push can ADD a vulnerable
+      # dependency and should fail on the spot, while the weekly run catches an advisory published
+      # against a tree nobody touched. `sources` is the only check that asks WHERE a crate came from -
+      # a git dependency would pass the other three and still be code nobody reviewed. `bans` catches a
+      # crate we decided against and a wildcard requirement. One invocation, so the binary is fetched once.
+      #
+      # The published cargo-deny-action is a CONTAINER action, so it only runs on Linux (measured - the
+      # first run failed with exactly that). Moving the gate to a Linux runner would be worse than useless:
+      # this workspace's dependency tree is Windows-only (windows, minhook), so on Linux cargo would resolve
+      # a DIFFERENT, smaller graph and the gate would pass without having checked what we actually ship.
+      # So the binary is fetched here instead, pinned by version AND by checksum.
+      - name: Dependency gate
+        shell: pwsh
+        run: ./.github/scripts/cargo-deny.ps1 -Command licenses,advisories,bans,sources
+
+      # 🔴 BEFORE the tests, and not as a convenience. `cargo test` never emits the library this
+      # tool injects: a test build compiles `chrono-hook` as a test harness, so `chrono_hook.dll`
+      # is never uplifted beside `chrono.exe`, and the one test that drives a real session refuses
+      # before it starts anything. On a developer machine that file is present from an earlier
+      # `cargo build`, which is why that test passed by hand and failed on every clean runner from
+      # the day it was written. Measured on a warm tree: 3,4 s, because this step compiles the
+      # dependencies the test step would have compiled anyway and the extra work is one cdylib link.
+      - name: Debug artifacts the tests drive
+        run: cargo build --workspace
+
+      # The 32-bit core beside them, for the test that runs a 32-bit target and requires `chrono run` to
+      # start the 32-bit core for it (crates/cli/tests/core_choice.rs). No `cargo test` builds the other
+      # target, so without this step that test stops on a missing file.
+      - name: The 32-bit debug core the tests drive
+        run: cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook
+
+      # The random properties (each in a `mod properties`) draw from one fixed seed on a pull
+      # request: a gate answers for the change it was given, and a draw that lands on an old defect
+      # elsewhere would turn one pull request red for another's sake. The searching is the weekly
+      # run's work (search.yml), with a fresh seed and many more cases. Cases found before are
+      # replayed here first, from the proptest-regressions files in the tree.
+      - name: Rust tests, every crate but the program
+        env:
+          PROPTEST_RNG_SEED: '20261017'
+        run: cargo test --workspace --exclude chrono-cli
+
+      # The program has two thirds of the test files, and cargo runs one file after another, so they are cut by
+      # name: a new file lands in one of the halves by itself. Where the cut goes was measured
+      # (2026-12-23): the two halves of the tests take about two and a half minutes each.
+      - name: Rust tests, the program, files A to H
+        env:
+          PROPTEST_RNG_SEED: '20261017'
+        run: cargo test -p chrono-cli --bins --test '[a-h]*'
+
+  sessions:
+    name: Rust tests that run sessions, packages and website
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Add the 32-bit target
+        run: rustup target add i686-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      # Both before the tests, for the reasons given in the `rust` job.
+      - name: Debug artifacts the tests drive
+        run: cargo build --workspace
+
+      - name: The 32-bit debug core the tests drive
+        run: cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook
+
+      - name: Rust tests, the program, files I to Z
+        env:
+          PROPTEST_RNG_SEED: '20261017'
+        run: cargo test -p chrono-cli --test '[i-z]*'
+
+      # The date library's C interface (crates/dates-ffi) the way the PyPI package loads it on Windows:
+      # the DLL the debug build above made, through ctypes. Its Rust tests call the same functions from
+      # inside, and this asks what only the other side sees - the exported names and the C types. The
+      # image's Python, so no action installs one.
+      - name: The date library's C interface from Python
+        run: python crates/dates-ffi/tests/boundary.py
+
+      # The PyPI package (python/chronomock) on Windows, on the DLL the debug build above made, and its
+      # wheel for Windows on x64 written by release/wheel.py, installed into a fresh environment and asked
+      # a question. library.yml runs the same tests on Linux and macOS.
+      - name: The PyPI package
+        run: python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
+
+      # The PyPI package of the program (python/chronomock-win32-x64): its wheel written from a zip laid out
+      # as a release lays out its command line, from the debug builds of both bitnesses above, and installed
+      # with chronomock's to run a session that names no program. Windows alone, where the program runs.
+      - name: The PyPI program package
+        run: python -m unittest discover -s python/chronomock-win32-x64/tests -t python/chronomock-win32-x64/tests
+
+      # The npm package (npm/chronomock) on Windows, on the oldest Node it declares, with the date library
+      # built for WebAssembly as the package carries it. library.yml runs the same tests on Linux
+      # and macOS. Each command is checked on its own, because a pwsh step otherwise answers only
+      # for its last one, and the tests would run on whatever module an earlier build left.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: The npm package
+        run: |
+          rustup target add wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location npm/chronomock
+          node --test 'test/*.test.js'
+
+      # The website, built the way the publishing workflow builds it. --strict turns a dead
+      # internal link into a failure here rather than a 404 on a published page - GitHub Pages
+      # cannot issue redirects, so a wrong address stays wrong until somebody notices by hand.
+      # The debug profile on purpose: the artifact is thrown away, and the crate is already
+      # compiled by the debug build above, so this costs seconds rather than a rebuild.
+      - name: Website
+        run: cargo run -p chrono-site -- --strict
+
+  csharp:
+    name: C# checks and tests
+    runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -54,24 +272,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # The tool ships both bitnesses: a 32-bit target needs a 32-bit hook, and building only x64 is how
-      # an x86 regression hides for a day (the reason "build both targets" is a standing rule here).
       - name: Add the 32-bit target
         run: rustup target add i686-pc-windows-msvc
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
 
-      # Cargo.lock as committed has to resolve the workspace before any Cargo command below runs. Those
-      # run without --locked, and such a command updates a stale lock file in place, after which even a
-      # locked build passes. A manifest the committed lock no longer matches stops the job here.
-      - name: The committed lock file
-        run: cargo fetch --locked
-
-      # Cheapest gate first: a whitespace slip should not wait out a four-minute Rust build.
+      # Cheapest gate first: a whitespace slip should not wait out two release builds.
       - name: C# format
         run: dotnet format gui/ChronoMock.slnx --verify-no-changes
 
-      # The C# half of the same pinning idea as the clippy step below. The ordinary build already
+      # The C# half of the same pinning idea as the clippy step of the `rust` job. The ordinary build already
       # enforces the ceilings in gui/CodeMetricsConfig.txt, because TreatWarningsAsErrors turns a
       # CA1502 or CA1506 finding into an error. This build asks the other question: do those numbers
       # still cost anything. One lower on every rule, and it must FAIL - a pass would mean neither
@@ -113,160 +325,14 @@ jobs:
           Write-Host "Both ceilings are reached one below: each metric ceiling is a real measurement."
           exit 0
 
-      # -D warnings makes clippy a gate rather than a suggestion. A newer stable Rust can add a lint and
-      # turn this red without a code change - that is the intended signal, not a false alarm.
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      # The other half of the shape ceilings, and the half a one-sided ratchet can never give. The
-      # step above asks "is the code under the numbers". This one asks "do the numbers still cost
-      # anything": same lints, every threshold one lower, and EACH of them must fire somewhere. A
-      # ceiling nothing reaches one below stands ABOVE the measurement, granting headroom nobody
-      # decided to grant, with the next arrival slipping in under it in silence. That is not
-      # hypothetical, it is the failure this pattern was written for in another project: a ceiling
-      # stayed twelve lines above its file for a week after a carve-out and was found only because
-      # somebody printed the numbers.
-      #
-      # 🔴 EACH LINT BY NAME, AND WARNINGS LEFT AS WARNINGS. This step used to ask only whether the
-      # tightened run failed under -D warnings, and one lint reaching its ceiling answered for all
-      # three: the first crate that fails stops every crate that depends on it from being checked, so
-      # nesting in chrono-core hid the length and complexity ceilings of chrono-mech and chrono-cli
-      # behind a red that looked right. Measured 2026-09-29: after a refactor moved code out, both of
-      # those had room (4 and 2) and the step stayed green. Left as warnings, every crate is checked,
-      # and the lint codes come from the machine-readable output rather than from message wording a
-      # newer clippy may change. The lints asked are the thresholds the tightened file sets, so a
-      # ceiling added there is asked here with no second list to keep in step. The same repair the C#
-      # step above got on 2026-09-14.
-      #
-      # Cheap because clippy re-reads its configuration without rebuilding the crates - measured
-      # 2026-09-06 on the maintainer's machine, 2.9 s for the run above and 1.7 s for this one.
-      #
-      # `$PSNativeCommandUseErrorActionPreference` is turned off deliberately. GitHub's pwsh shell
-      # sets `$ErrorActionPreference = 'stop'`, and on the PowerShell versions where that variable
-      # defaults to true, a failing native command throws before the exit code can be read, and the
-      # compile failure this step names would become an unexplained step failure instead.
-      - name: Clippy shape ceilings are the measurement, not headroom
-        env:
-          CLIPPY_CONF_DIR: .github/clippy-tight
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          $lints = @(Get-Content .github/clippy-tight/clippy.toml | ForEach-Object { if ($_ -match '^\s*([a-z-]+)-threshold\s*=') { $Matches[1] -replace '-', '_' } })
-          if ($lints.Count -eq 0) {
-            Write-Host "::error::No threshold was read from .github/clippy-tight/clippy.toml, so there is nothing to measure."
-            exit 1
-          }
-          $lines = @(cargo clippy --workspace --all-targets --message-format=json 2>&1 | ForEach-Object { "$_" })
-          $code = $LASTEXITCODE
-          $messages = @($lines | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-message' } | ForEach-Object { $_.message })
-          if ($code -ne 0) {
-            $lines | Where-Object { -not $_.StartsWith('{') } | ForEach-Object { Write-Host $_ }
-            $messages | Where-Object { $_.level -eq 'error' } | ForEach-Object { Write-Host $_.rendered }
-            Write-Host "::error::The tightened clippy run did not compile, so the ceilings could not be measured."
-            exit 1
-          }
-          $reached = @($messages | ForEach-Object { $_.code.code } | Where-Object { $_ } | Sort-Object -Unique)
-          $slack = @($lints | Where-Object { $reached -notcontains "clippy::$_" })
-          foreach ($lint in $slack) {
-            Write-Host "::error::The $lint ceiling in clippy.toml has room in it: nothing reaches it one below. Lower it to the real maximum, and .github/clippy-tight/clippy.toml with it."
-          }
-          if ($slack.Count -gt 0) { exit 1 }
-          Write-Host "Each shape ceiling is reached one below ($($lints -join ', ')): each is a real measurement."
-          exit 0
-
-      # 🔴 BEFORE the tests, and not as a convenience. `cargo test` never emits the library this
-      # tool injects: a test build compiles `chrono-hook` as a test harness, so `chrono_hook.dll`
-      # is never uplifted beside `chrono.exe`, and the one test that drives a real session refuses
-      # before it starts anything. On a developer machine that file is present from an earlier
-      # `cargo build`, which is why that test passed by hand and failed on every clean runner from
-      # the day it was written. Measured on a warm tree: 3,4 s, because this step compiles the
-      # dependencies the test step would have compiled anyway and the extra work is one cdylib link.
-      - name: Debug artifacts the tests drive
-        run: cargo build --workspace
-
-      # The 32-bit core beside them, for the test that runs a 32-bit target and requires `chrono run` to
-      # start the 32-bit core for it (crates/cli/tests/core_choice.rs). No `cargo test` builds the other
-      # target, so without this step that test stops on a missing file.
-      - name: The 32-bit debug core the tests drive
-        run: cargo build --target i686-pc-windows-msvc -p chrono-cli -p chrono-hook
-
-      # The random properties (each in a `mod properties`) draw from one fixed seed on a pull
-      # request: a gate answers for the change it was given, and a draw that lands on an old defect
-      # elsewhere would turn one pull request red for another's sake. The searching is the weekly
-      # run's work (search.yml), with a fresh seed and many more cases. Cases found before are
-      # replayed here first, from the proptest-regressions files in the tree.
-      - name: Rust tests
-        env:
-          PROPTEST_RNG_SEED: '20261017'
-        run: cargo test --workspace
-
-      # The date library's C interface (crates/dates-ffi) the way the PyPI package loads it on Windows:
-      # the DLL the debug build above made, through ctypes. Its Rust tests call the same functions from
-      # inside, and this asks what only the other side sees - the exported names and the C types. The
-      # image's Python, so no action installs one.
-      - name: The date library's C interface from Python
-        run: python crates/dates-ffi/tests/boundary.py
-
-      # The PyPI package (python/chronomock) on Windows, on the DLL the debug build above made, and its
-      # wheel for Windows on x64 written by release/wheel.py, installed into a fresh environment and asked
-      # a question. The Date library job runs the same tests on Linux and macOS.
-      - name: The PyPI package
-        run: python -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
-
-      # The PyPI package of the program (python/chronomock-win32-x64): its wheel written from a zip laid out
-      # as a release lays out its command line, from the debug builds of both bitnesses above, and installed
-      # with chronomock's to run a session that names no program. Windows alone, where the program runs.
-      - name: The PyPI program package
-        run: python -m unittest discover -s python/chronomock-win32-x64/tests -t python/chronomock-win32-x64/tests
-
-      # The npm package (npm/chronomock) on Windows, on the oldest Node it declares, with the date library
-      # built for WebAssembly as the package carries it. The Date library job runs the same tests on
-      # Linux and macOS. Each command is checked on its own, because a pwsh step otherwise answers only
-      # for its last one, and the tests would run on whatever module an earlier build left.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-
-      - name: The npm package
-        run: |
-          rustup target add wasm32-unknown-unknown
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Set-Location npm/chronomock
-          node --test 'test/*.test.js'
-
-      # The website, built the way the publishing workflow builds it. --strict turns a dead
-      # internal link into a failure here rather than a 404 on a published page - GitHub Pages
-      # cannot issue redirects, so a wrong address stays wrong until somebody notices by hand.
-      # The debug profile on purpose: the artifact is thrown away, and the crate is already
-      # compiled by the test step above, so this costs seconds rather than a rebuild.
-      - name: Website
-        run: cargo run -p chrono-site -- --strict
-
+      # Both bitnesses, because the tests below ask which of the two a target gets.
       - name: Release build, x64
         run: cargo build --release --target x86_64-pc-windows-msvc
 
       - name: Release build, x86
         run: cargo build --release --target i686-pc-windows-msvc
 
-      # All four dependency questions in one invocation: licences (untouchable rule 8 - everything we ship
-      # must be GPL-3.0 compatible), RustSec advisories, sources and bans. Advisories run here as well as
-      # weekly in audit.yml, because the two answer different questions: a push can ADD a vulnerable
-      # dependency and should fail on the spot, while the weekly run catches an advisory published
-      # against a tree nobody touched. `sources` is the only check that asks WHERE a crate came from -
-      # a git dependency would pass the other three and still be code nobody reviewed. `bans` catches a
-      # crate we decided against and a wildcard requirement. One invocation, so the binary is fetched once.
-      #
-      # The published cargo-deny-action is a CONTAINER action, so it only runs on Linux (measured - the
-      # first run failed with exactly that). Moving the gate to a Linux runner would be worse than useless:
-      # this workspace's dependency tree is Windows-only (windows, minhook), so on Linux cargo would resolve
-      # a DIFFERENT, smaller graph and the gate would pass without having checked what we actually ship.
-      # So the binary is fetched here instead, pinned by version AND by checksum.
-      - name: Dependency gate
-        shell: pwsh
-        run: ./.github/scripts/cargo-deny.ps1 -Command licenses,advisories,bans,sources
-
-      # After the Rust builds: these resolve the real cargo outputs (see the note at the top).
+      # After the release builds: these resolve the real cargo outputs (see the note at the top).
       # Excluding the Integration trait leaves the hermetic tier - those tests need a live target
       # process or a Chromium install, neither of which a runner has.
       #
@@ -277,17 +343,32 @@ jobs:
       - name: C# tests
         run: dotnet test --solution gui/ChronoMock.slnx --filter-not-trait "Category=Integration"
 
+  # The one check the rule for the branch asks for. A job cancelled or skipped is not a job that passed, so
+  # each has to say `success`, and `always()` keeps this one running beside a red job: GitHub reports a skipped check
+  # as a passed one, so without it a failure would have opened the way to the merge. The smallest runner there is,
+  # because it reads three words.
+  gates:
+    name: Gates
+    if: always()
+    needs: [rust, sessions, csharp]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the gates passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
+
   # What the Windows installer DOES, asked on a clean Windows machine rather than read off its source.
   # crates/cli/tests/msi.rs holds the lines the installer's behaviour rests on, and a line being there is not
   # the installer working: it has to be installed, upgraded, refused, and removed, and the machine asked after
   # each step (packaging/test-installer.ps1, which says what it asks in its own header).
   #
-  # A SECOND job, against the argument at the top of this file, and for the reason that argument gives: that
-  # one is about checks that need the cargo outputs of the C# tests, and this job needs neither those tests nor
-  # the Gates job's debug builds. It builds the window package itself, by the script a release's first phase
-  # runs (packaging/build-dist.ps1, without its gates, which the job above already runs), so what it installs
-  # is what a release would carry, minus the signature. Running beside Gates, the installer adds about as
-  # much to a pull request's wait as its slower half.
+  # A job of its own, because it needs nothing the gates build. It makes the window package itself, by the
+  # script a release's first phase runs (packaging/build-dist.ps1, without its gates, which the jobs above
+  # run), so what it installs is what a release would carry, minus the signature.
   #
   # The installer is built unsigned here and three times, because the script rebuilds a version under its
   # own number and refuses an older one. WiX is installed by the job and nowhere else, at the one version
@@ -307,10 +388,12 @@ jobs:
         run: rustup target add i686-pc-windows-msvc
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       # Both cores and the window, packaged the way a release packages them. The gates are skipped on purpose:
-      # clippy, the tests and the format check are the Gates job's, and running them twice would only slow
-      # the one job that is ever waited for.
+      # clippy, the tests and the format check are the other jobs', and running them twice would only slow
+      # this one.
       - name: Assemble the window package
         run: ./packaging/build-dist.ps1 -SkipGates
 
@@ -340,106 +423,10 @@ jobs:
           path: ${{ runner.temp }}/installer/logs
           if-no-files-found: warn
 
-  # The date library (crates/dates, `chronomock` on crates.io) on the systems besides Windows it is
-  # published for. It is the one part of Chrono Mock meant to run anywhere, and the Gates job tests it on
-  # Windows alone. Linux and macOS add two systems and a second processor family, which is where a file
-  # name spelled in the wrong case or a test that assumes Windows would first show. Each processor of
-  # each system has its runner, because the PyPI package ships a native build of the library for each
-  # of them: Linux on x64 and arm64, macOS on arm64 and x64 - with Windows on x64 in Gates, the five
-  # wheels of python/chronomock/release/wheel.py. macos-15-intel is the last macOS on x64 GitHub offers,
-  # until August 2027 (docs.github.com, read 2026-12-02).
-  #
-  # Only this crate and the packages built on it, because the rest of the workspace is the Windows program
-  # and builds nowhere else. Both images carry Rust, so no action installs a toolchain. The same fixed seed
-  # as the Gates job, for the reason given there.
+  # The date library on Linux and macOS (library.yml, which says what it asks). On a pull request that file
+  # starts by itself, when the change touches the library. On `main` it runs always, from here, so the answer belongs to
+  # the CI run of the commit, which is what a release asks for (release.yml).
   library:
-    name: Date library on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      # A failure on one system says nothing about the other, so both finish.
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      # The lock file as committed, before the unlocked test run below could rewrite it, as in the Gates job.
-      - name: The committed lock file
-        run: cargo fetch --locked
-
-      # The oldest Python the PyPI package declares (python/chronomock/pyproject.toml), on Linux. The
-      # macOS images carry a newer one, which the package's tests run on there.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: runner.os == 'Linux'
-        with:
-          python-version: '3.11'
-
-      - name: Library tests
-        env:
-          PROPTEST_RNG_SEED: '20261017'
-        run: cargo test -p chronomock -p chronomock-ffi
-
-      # The reference on docs.rs is built from the comments of the library. missing_docs in
-      # crates/dates/src/lib.rs refuses an item with no comment, and this step a link in a comment that
-      # leads nowhere, which a reader of docs.rs sees as a dead link. The text is the same on every
-      # system, so one runner checks it.
-      - name: Library reference
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc -p chronomock --no-deps
-
-      # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
-      # through ctypes, with the image's Python. Built with `--locked`, as pypi.yml builds it for a
-      # release. The lock file itself is checked at the start of this job.
-      - name: The C interface from Python
-        run: |
-          cargo build --locked -p chronomock-ffi
-          python3 crates/dates-ffi/tests/boundary.py
-
-      # The PyPI package (python/chronomock) on the library built above, and this system's wheel written
-      # by release/wheel.py, installed into a fresh environment and asked a question. On Linux its tag is
-      # read a second way, by readelf of the image's binutils.
-      - name: The PyPI package
-        run: python3 -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
-
-      # The oldest Node the npm package declares (its engines), which is the one whose JSON.parse a
-      # FILETIME depends on (npm/chronomock/lib/document.js).
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-
-      # The form the npm package carries the library in: its C interface built for WebAssembly, which
-      # proves that the library and its dependencies compile there. A call to the clock, a file or the
-      # environment compiles there too and fails only when it is made, which is why guard H13 in
-      # crates/cli/tests/hygiene.rs holds the library's code to naming none of them. Then the module is
-      # loaded in Node with nothing to import. On both systems, because the npm package's tests below
-      # run on it, and the module is the same whichever system builds it. `--locked` as in npm.yml.
-      - name: WebAssembly build
-        run: |
-          rustup target add wasm32-unknown-unknown
-          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
-          node --test crates/dates-ffi/tests/boundary.mjs
-
-      # The npm package (npm/chronomock) on this system. The Gates job runs it on Windows.
-      - name: The npm package
-        working-directory: npm/chronomock
-        run: node --test 'test/*.test.js'
-
-      # The package's TypeScript types (index.d.ts), compiled against uses of the package and against
-      # real answers of the module above, so a field the types lack or a null they do not allow fails
-      # here. TypeScript comes pinned in that directory's package-lock.json and goes no further than this
-      # runner. Once, on Linux on x64, because the types are the same on every system. No package in
-      # that lock file has an install script, and `--ignore-scripts` keeps it so if one ever gains one.
-      # The compiler is called by its path, because `npx` fetches a package from the registry when the
-      # name is not installed, and `tsc` there is a deprecated TypeScript 2.0 release, not the pinned one.
-      - name: The npm package's types
-        if: matrix.os == 'ubuntu-latest'
-        working-directory: npm/chronomock/test/types
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node documents.js
-          ./node_modules/.bin/tsc -p .
+    name: Date library
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/library.yml
