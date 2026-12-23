@@ -7,7 +7,8 @@
 # something its tests read. Every other pull request waited for two macOS machines, which GitHub gives an account five
 # of at once, to be told again what the last one was told: once for 27 minutes, for a minute of work (measured
 # 2026-12-23). On `main` it runs after every merge, called by ci.yml, so whatever the list below misses is
-# found there. crates/cli/tests/ci_jobs.rs holds that call and the folders of the list.
+# found there. crates/cli/tests/ci_jobs.rs holds that call, and that the list names the library's own folders and
+# every file of the program or the website their tests read.
 name: Date library
 
 on:
@@ -24,11 +25,14 @@ on:
       # What the tests of the packages read besides their own folders.
       - LICENSE
       - site/pages/library/en.html
+      - crates/cli/Cargo.toml
       - crates/cli/src/cli.rs
       - crates/cli/src/wire.rs
+      - crates/cli/tests/data/preset-catalogue/**
       - .github/workflows/library.yml
 
-# A group of its own, or a run called by ci.yml would be one with it.
+# A group of its own, or a run called by ci.yml would be one with it. Superseded runs are cancelled on `main` too, as
+# ci.yml cancels its own: a second merge ends the whole run of the first, this part with it.
 concurrency:
   group: library-${{ github.ref }}
   cancel-in-progress: true

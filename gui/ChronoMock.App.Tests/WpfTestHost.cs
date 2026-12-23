@@ -18,7 +18,8 @@ namespace ChronoMock.App.Tests;
 /// that build a window only to look inside it closed none, and the language tests then took three times as
 /// long after those classes as alone (measured 2026-12-23: 134 s against 42 s). So a window that a piece of
 /// work opened and left is closed here, when that work ends. A test that needs one window over several calls
-/// has to do them in one.
+/// has to do them in one. Nobody else's window is open meanwhile, because the tests of this assembly run one
+/// after another (AssemblyInfo.cs).
 /// </remarks>
 internal static class WpfTestHost
 {
@@ -60,13 +61,16 @@ internal static class WpfTestHost
     public static T Invoke<T>(Func<T> func) => Dispatcher.Value.Invoke(() =>
     {
         var open = OpenWindows();
+        var worked = false;
         try
         {
-            return func();
+            var result = func();
+            worked = true;
+            return result;
         }
         finally
         {
-            CloseAllBut(open);
+            CloseAllBut(open, worked);
         }
     });
 
@@ -78,13 +82,16 @@ internal static class WpfTestHost
     public static Task<T> RunAsync<T>(Func<Task<T>> flow) => Dispatcher.Value.InvokeAsync(async () =>
     {
         var open = OpenWindows();
+        var worked = false;
         try
         {
-            return await flow();
+            var result = await flow();
+            worked = true;
+            return result;
         }
         finally
         {
-            CloseAllBut(open);
+            CloseAllBut(open, worked);
         }
     }).Task.Unwrap();
 
@@ -102,11 +109,33 @@ internal static class WpfTestHost
 
     private static HashSet<Window> OpenWindows() => [.. Application.Current.Windows.OfType<Window>()];
 
-    private static void CloseAllBut(HashSet<Window> open)
+    private static void CloseAllBut(HashSet<Window> open, bool worked)
     {
+        var refusals = new List<Exception>();
         foreach (var window in OpenWindows().Except(open))
         {
-            window.Close();
+            try
+            {
+                window.Close();
+            }
+            catch (Exception refusal)
+            {
+                refusals.Add(refusal);
+            }
         }
+
+        if (refusals.Count == 0)
+        {
+            return;
+        }
+
+        const string Said = "A window the test left open failed while it was being closed";
+        if (worked)
+        {
+            throw new AggregateException(Said, refusals);
+        }
+
+        // Thrown from here it would take the place of the failure of the test itself, which is the one to read.
+        TestContext.Current.AddWarning($"{Said}: {string.Join(" | ", refusals)}");
     }
 }

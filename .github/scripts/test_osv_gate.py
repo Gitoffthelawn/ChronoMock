@@ -16,6 +16,7 @@ import copy
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -187,8 +188,39 @@ class Install(unittest.TestCase):
         self.assertRegex(osv_gate.SHA256, "^[0-9a-f]{64}$")
 
 
+def exclusion_fault(config):
+    """What the rule in osv-scanner.toml lets off beyond the advisories about PyPI packages, or None."""
+    if list(config) != ["PackageOverrides"] or len(config["PackageOverrides"]) != 1:
+        return "one rule was expected and nothing beside it"
+    rule = dict(config["PackageOverrides"][0])
+    if not rule.pop("reason", "").strip():
+        return "the rule gives no reason"
+    # A bare `ignore` would take the packages out of the report too, and the floor would call that a
+    # scan that read nothing.
+    if rule != {"ecosystem": "PyPI", "vulnerability": {"ignore": True}}:
+        return f"the rule is {rule}"
+    return None
+
+
+def coverage_fault(names, requirements):
+    """What the rule covers beside Semgrep, or None. A config applies to its own directory, so what it lets off is
+    what lies beside it."""
+    if sorted(names) != ["osv-scanner.toml", "requirements.in", "requirements.txt"]:
+        return f"the directory holds {sorted(names)}"
+    asked = [line for line in requirements.splitlines() if line and not line.startswith("#")]
+    if len(asked) != 1 or not re.fullmatch(r"semgrep==[0-9.]+", asked[0]):
+        return f"requirements.in asks for {asked}"
+    return None
+
+
+def other_exclusions(tracked):
+    """The scanner configurations of the repository beside the one for Semgrep."""
+    return [name for name in tracked if name != ".github/semgrep/osv-scanner.toml"]
+
+
 class SemgrepLeftOut(unittest.TestCase):
-    """What Semgrep installs on a runner is left out of the advisories, and nothing beside it."""
+    """What Semgrep installs on a runner is left out of the advisories, and nothing beside it. Each guard is asked
+    about the repository and about a copy with a fault in it."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     SEMGREP = os.path.join(ROOT, ".github", "semgrep")
@@ -196,26 +228,41 @@ class SemgrepLeftOut(unittest.TestCase):
     def test_the_advisories_of_the_semgrep_requirements_are_left_out_and_the_packages_still_read(self):
         with open(os.path.join(self.SEMGREP, "osv-scanner.toml"), "rb") as handle:
             config = tomllib.load(handle)
-        self.assertEqual(["PackageOverrides"], list(config))
+        self.assertIsNone(exclusion_fault(config))
+
         (rule,) = config["PackageOverrides"]
-        self.assertTrue(rule.pop("reason", "").strip())
-        # A bare `ignore` would take the packages out of the report too, and the floor would call that a
-        # scan that read nothing.
-        self.assertEqual({"ecosystem": "PyPI", "vulnerability": {"ignore": True}}, rule)
+        for name, planted in {
+            "the packages left out as well": {"PackageOverrides": [{**rule, "ignore": True}]},
+            "every ecosystem": {"PackageOverrides": [{k: v for k, v in rule.items() if k != "ecosystem"}]},
+            "no reason": {"PackageOverrides": [{**rule, "reason": " "}]},
+            "a second rule": {"PackageOverrides": [rule, rule]},
+            "a list beside the rule": {**config, "IgnoredVulns": [{"id": "GHSA-0000-0000-0000"}]},
+            "nothing": {},
+        }.items():
+            with self.subTest(planted=name):
+                self.assertIsNotNone(exclusion_fault(planted))
 
     def test_the_rule_covers_the_semgrep_requirements_alone(self):
-        # A config applies to its own directory, so what the rule lets off is what lies beside it.
-        self.assertEqual(
-            ["osv-scanner.toml", "requirements.in", "requirements.txt"], sorted(os.listdir(self.SEMGREP)))
+        names = os.listdir(self.SEMGREP)
         with open(os.path.join(self.SEMGREP, "requirements.in"), encoding="utf-8") as handle:
-            asked = [line for line in handle.read().splitlines() if line and not line.startswith("#")]
-        self.assertEqual(1, len(asked), asked)
-        self.assertRegex(asked[0], r"^semgrep==[0-9.]+$")
+            asked = handle.read()
+        self.assertIsNone(coverage_fault(names, asked))
+
+        for name, planted in {
+            "another manifest": (names + ["package-lock.json"], asked),
+            "another package": (names, asked + "requests==2.0.0\n"),
+            "another package in its place": (names, asked.replace("semgrep==", "requests==")),
+        }.items():
+            with self.subTest(planted=name):
+                self.assertIsNotNone(coverage_fault(*planted))
 
     def test_no_other_file_lets_an_advisory_through_unseen(self):
         found = subprocess.run(
             ["git", "ls-files", "--", "*osv-scanner.toml"], cwd=self.ROOT, capture_output=True, text=True, check=True)
-        self.assertEqual([".github/semgrep/osv-scanner.toml"], found.stdout.split())
+        tracked = found.stdout.split()
+        self.assertIn(".github/semgrep/osv-scanner.toml", tracked)
+        self.assertEqual([], other_exclusions(tracked))
+        self.assertEqual(["osv-scanner.toml"], other_exclusions(tracked + ["osv-scanner.toml"]))
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           $sha = $env:GITHUB_SHA
-          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" --jq '.workflow_runs[] | select(.event != "pull_request") | "\(.conclusion)|\(.status)|\(.html_url)"'
+          $runs = gh api --paginate "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100" --jq '.workflow_runs[] | select(.event != "pull_request") | "\(.conclusion)|\(.status)|\(.html_url)"'
           if ($LASTEXITCODE -ne 0) { throw "cannot read the CI runs for $sha" }
           $lines = @($runs -split "`n" | Where-Object { $_ })
           if ($lines.Count -eq 0) {

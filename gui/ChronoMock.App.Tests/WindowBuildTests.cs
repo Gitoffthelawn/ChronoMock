@@ -49,6 +49,32 @@ public class WindowBuildTests
     }
 
     [Fact]
+    public void A_window_that_fails_while_closing_hides_neither_the_other_windows_nor_the_failure_of_the_test()
+    {
+        var before = WpfTestHost.Invoke(() => Application.Current.Windows.Count);
+
+        var closing = Assert.Throws<AggregateException>(() => WpfTestHost.Invoke(OpenTwo));
+        Assert.IsType<NotSupportedException>(Assert.Single(closing.InnerExceptions));
+        Assert.Equal(before, WpfTestHost.Invoke(() => Application.Current.Windows.Count));
+
+        var own = Assert.Throws<InvalidOperationException>(() => WpfTestHost.Invoke<int>(() =>
+        {
+            OpenTwo();
+            throw new InvalidOperationException("the failure of the test itself");
+        }));
+        Assert.Equal("the failure of the test itself", own.Message);
+        Assert.Contains(TestContext.Current.Warnings ?? [], w => w.Contains(nameof(NotSupportedException)));
+        Assert.Equal(before, WpfTestHost.Invoke(() => Application.Current.Windows.Count));
+
+        static int OpenTwo()
+        {
+            var first = new Window();
+            first.Closing += (_, _) => throw new NotSupportedException("planted: this window fails while closing");
+            return new Window().OwnedWindows.Count;
+        }
+    }
+
+    [Fact]
     public void MainWindow_resolves_its_localized_title_from_the_merged_strings()
     {
         var title = WpfTestHost.InvokeSettled(() => new MainWindow().Title);
