@@ -13,11 +13,10 @@ carries ``package.{name, version, ecosystem}`` and, when it has any,
 ``vulnerabilities`` with ``id``, ``aliases`` and ``summary``.
 """
 import copy
-import datetime
 import io
 import json
 import os
-import re
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -188,30 +187,35 @@ class Install(unittest.TestCase):
         self.assertRegex(osv_gate.SHA256, "^[0-9a-f]{64}$")
 
 
-class AllowedAdvisories(unittest.TestCase):
-    """The advisories let through for the Semgrep requirements, in the two places that let them through."""
+class SemgrepLeftOut(unittest.TestCase):
+    """What Semgrep installs on a runner is left out of the advisories, and nothing beside it."""
 
     ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    SEMGREP = os.path.join(ROOT, ".github", "semgrep")
 
-    def ignored(self):
-        with open(os.path.join(self.ROOT, ".github", "semgrep", "osv-scanner.toml"), "rb") as handle:
-            return tomllib.load(handle)["IgnoredVulns"]
+    def test_the_advisories_of_the_semgrep_requirements_are_left_out_and_the_packages_still_read(self):
+        with open(os.path.join(self.SEMGREP, "osv-scanner.toml"), "rb") as handle:
+            config = tomllib.load(handle)
+        self.assertEqual(["PackageOverrides"], list(config))
+        (rule,) = config["PackageOverrides"]
+        self.assertTrue(rule.pop("reason", "").strip())
+        # A bare `ignore` would take the packages out of the report too, and the floor would call that a
+        # scan that read nothing.
+        self.assertEqual({"ecosystem": "PyPI", "vulnerability": {"ignore": True}}, rule)
 
-    def test_the_dependency_review_allows_exactly_the_advisories_osv_scanner_ignores(self):
-        with open(os.path.join(self.ROOT, ".github", "workflows", "security.yml"), encoding="utf-8") as handle:
-            lines = re.findall(r"^\s*allow-ghsas:\s*(.+)$", handle.read(), re.M)
-        self.assertEqual(1, len(lines), "security.yml should say allow-ghsas once")
-        allowed = {ghsa.strip() for ghsa in lines[0].split(",")}
-        ignored = {entry["id"] for entry in self.ignored()}
-        # Not two empty sets compared: the file this reads has entries, or it would not exist.
-        self.assertTrue(ignored)
-        self.assertEqual(ignored, allowed)
+    def test_the_rule_covers_the_semgrep_requirements_alone(self):
+        # A config applies to its own directory, so what the rule lets off is what lies beside it.
+        self.assertEqual(
+            ["osv-scanner.toml", "requirements.in", "requirements.txt"], sorted(os.listdir(self.SEMGREP)))
+        with open(os.path.join(self.SEMGREP, "requirements.in"), encoding="utf-8") as handle:
+            asked = [line for line in handle.read().splitlines() if line and not line.startswith("#")]
+        self.assertEqual(1, len(asked), asked)
+        self.assertRegex(asked[0], r"^semgrep==[0-9.]+$")
 
-    def test_every_exception_gives_its_reason_and_the_date_it_ends(self):
-        for entry in self.ignored():
-            with self.subTest(id=entry.get("id")):
-                self.assertTrue(entry.get("reason", "").strip())
-                self.assertIsInstance(entry.get("ignoreUntil"), datetime.date)
+    def test_no_other_file_lets_an_advisory_through_unseen(self):
+        found = subprocess.run(
+            ["git", "ls-files", "--", "*osv-scanner.toml"], cwd=self.ROOT, capture_output=True, text=True, check=True)
+        self.assertEqual([".github/semgrep/osv-scanner.toml"], found.stdout.split())
 
 
 if __name__ == "__main__":

@@ -41,9 +41,9 @@ python-multipart 0.0.32, which the same scanner reports clean. With
 ``--no-resolve`` the scanner reads what the files declare and nothing it
 invented. That file is now resolved in full by pip-compile, every package
 under Semgrep with its hashes, and the runner installs exactly that, so this
-gate reads what the Semgrep job runs. Advisories in packages that Semgrep
-itself holds below their fix are listed, each with a reason and an expiry, in
-``.github/semgrep/osv-scanner.toml``, which applies to that directory alone.
+gate reads what the Semgrep job runs. Advisories about that file are left out:
+``.github/semgrep/osv-scanner.toml`` says so and why, and applies to that
+directory alone. The packages still count towards the floor.
 Cargo.lock and the NuGet lock files are complete already, so the flag changes
 nothing for them.
 

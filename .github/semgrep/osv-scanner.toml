@@ -1,49 +1,15 @@
-# Advisories OSV-Scanner leaves out of requirements.txt in this directory, and only there: a config
-# file here applies to the files of this directory alone. Each is in a package that Semgrep itself
-# pins below its fix, so no version of ours can remove it, and each is about a use the Semgrep job
-# does not make. The job runs `semgrep scan` over this repository with a read-only token and no
-# secrets.
+# OSV-Scanner reads requirements.txt in this directory and leaves out every advisory about it. A config
+# file here applies to the files of this directory alone, so nothing else in the repository is let off.
 #
-# The same IDs are allowed in the Dependency review step of .github/workflows/security.yml, and the
-# two lists change together. An entry goes as soon as a Semgrep release allows the fixed version.
-# Until then the date makes OSV-Scanner report them again rather than let the exception stand by
-# default.
-
-# mcp: Semgrep 1.188.0 requires mcp==1.29.0, and 1.30.0 has the fixes. All five are in the MCP
-# client, server, HTTP transports and OAuth, and `semgrep scan` starts none of them.
-[[IgnoredVulns]]
-id = "GHSA-5h93-6whr-6q8j"
-ignoreUntil = 2027-03-21
-reason = "mcp 1.29.0 is pinned by Semgrep 1.188.0. Cross-origin redirects in the HTTP client transports, which semgrep scan does not start."
-
-[[IgnoredVulns]]
-id = "GHSA-84m7-p3x7-pcfv"
-ignoreUntil = 2027-03-21
-reason = "mcp 1.29.0 is pinned by Semgrep 1.188.0. Session accumulation in the StreamableHTTP server transport, which semgrep scan does not start."
-
-[[IgnoredVulns]]
-id = "GHSA-qx49-fqc8-xw99"
-ignoreUntil = 2027-03-21
-reason = "mcp 1.29.0 is pinned by Semgrep 1.188.0. Credentials sent by the OAuth client, which semgrep scan does not use."
-
-[[IgnoredVulns]]
-id = "GHSA-rwrf-2pqf-9j8j"
-ignoreUntil = 2027-03-21
-reason = "mcp 1.29.0 is pinned by Semgrep 1.188.0. $ref URLs fetched by the MCP client, which semgrep scan does not start."
-
-[[IgnoredVulns]]
-id = "GHSA-w4fh-qvv9-3v23"
-ignoreUntil = 2027-03-21
-reason = "mcp 1.29.0 is pinned by Semgrep 1.188.0. Bearer-token authentication of the MCP server, which semgrep scan does not start."
-
-# wcmatch: Semgrep 1.188.0 requires wcmatch~=8.3, and 11.2 has the fix.
-[[IgnoredVulns]]
-id = "GHSA-53pm-wgxf-c6qf"
-ignoreUntil = 2027-03-21
-reason = "wcmatch 8.5.2 is held below 9 by Semgrep 1.188.0. A slow match of crafted names against multi-star patterns: here the names are the paths of this repository, and the worst case is a slower scan job."
-
-# The same slowness for patterns with several `**`, fixed in 13.0. Semgrep 1.190.0 still requires ~=8.3.
-[[IgnoredVulns]]
-id = "GHSA-5fhc-4v76-7q52"
-ignoreUntil = 2027-03-21
-reason = "wcmatch 8.5.2 is held below 9 by Semgrep 1.190.0. A slow match of long paths against patterns with several globstars: here the paths are those of this repository, and the worst case is a slower scan job."
+# The packages are Semgrep and what it installs. They run on a CI runner, over this repository, with a
+# read-only token and no secrets, and none of them is shipped. Semgrep holds several of them below their
+# fixes, so most advisories could only be waited out: seven stood here one by one in December 2026, each
+# needing a change of its own, and an alert nobody can act on teaches people to skip the ones that matter.
+# A new Semgrep comes as a weekly proposal from Dependabot, which is where the fixes arrive.
+#
+# `vulnerability.ignore` and not `ignore`: the packages stay in the report, where
+# .github/scripts/osv_gate.py counts them to know that the file was read.
+[[PackageOverrides]]
+ecosystem = "PyPI"
+vulnerability.ignore = true
+reason = "Semgrep and its dependencies: they run on a CI runner with a read-only token and no secrets, and are never shipped."
