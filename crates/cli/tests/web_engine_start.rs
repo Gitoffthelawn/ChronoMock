@@ -7,6 +7,10 @@
 //! open without a debugging port, and one a browser outside has open with the port a session writes.
 //! WebView2 opens a page in a browser already running only for a line with the same switches, so each of
 //! the three gets a line of its own.
+//!
+//! A session run as administrator asks no port of any browser: that takes `--elevated-embedded`, which the
+//! tester has to choose. What these tests expect follows the rights they run with, so a machine that builds
+//! as administrator holds that rule and one with ordinary rights holds the port itself.
 
 #[path = "support/command_interpreter.rs"]
 mod command_interpreter;
@@ -30,6 +34,13 @@ const ALREADY_RUNNING: &str = "embedded.engine_already_running";
 const NOBODY_HAS: &str = "nobody";
 const OPEN_WITHOUT_PORT: &str = "plain";
 const OPEN_WITH_PORT: &str = "given";
+
+/// Whether a session started from here asks a browser for the port, when no option speaks of it.
+fn asks_for_the_port() -> bool {
+    let elevated = chrono_mech::process_elevated(std::process::id()).expect("this process may read its own token");
+    println!("this test runs {}", if elevated { "as administrator" } else { "with ordinary rights" });
+    !elevated
+}
 
 /// A browser that runs outside the session until it is dropped: it waits for a line of input nobody writes.
 struct Outside(Child);
@@ -126,11 +137,12 @@ impl Session {
 #[test]
 fn a_browser_gets_the_port_unless_one_without_it_has_the_folder_open() {
     let _session = one_real_session_at_a_time();
+    let asks = asks_for_the_port();
     let session = Session::run("engine-start", 0, &[]);
-    assert!(session.has_port(NOBODY_HAS), "a browser that starts afresh. {}", session.context);
+    assert_eq!(session.has_port(NOBODY_HAS), asks, "a browser that starts afresh. {}", session.context);
     assert!(!session.has_port(OPEN_WITHOUT_PORT), "WebView2 refuses a page asked for with another switch. {}", session.context);
     assert!(session.has_port(OPEN_WITH_PORT), "the browser there has it. {}", session.context);
-    assert!(session.said.contains(ALREADY_RUNNING), "nothing says why that page is on the real clock. {}", session.context);
+    assert_eq!(session.said.contains(ALREADY_RUNNING), asks, "why that page is on the real clock. {}", session.context);
     session.done();
 }
 
@@ -140,9 +152,10 @@ fn a_browser_gets_the_port_unless_one_without_it_has_the_folder_open() {
 #[test]
 fn a_browser_older_than_the_session_is_told_of_and_a_start_that_failed_is_not() {
     let _session = one_real_session_at_a_time();
+    let asks = asks_for_the_port();
     for (lines, said) in [
         (starts_browser(NOBODY_HAS), false),
-        (starts_browser(OPEN_WITH_PORT), true),
+        (starts_browser(OPEN_WITH_PORT), asks),
         (fails_to_start_a_browser(OPEN_WITHOUT_PORT), false),
     ] {
         let session = Session::of("engine-older", &format!("{lines}{}", waits(1)), &[]);
@@ -185,7 +198,8 @@ fn after_the_session_a_browser_gets_the_port_only_where_one_with_it_still_runs()
 fn a_browser_that_outlives_the_session_is_named_only_when_the_session_gave_it_switches() {
     let _session = one_real_session_at_a_time();
     let browser = format!("\"%~dp0msedgewebview2.exe\" /d /c ping -n 5 127.0.0.1 ^>nul ^& rem --user-data-dir=\"%~dp0{NOBODY_HAS}\"\r\n");
-    for (options, said) in [(&["--ticks", "2"][..], true), (&["--ticks", "2", "--no-embedded"][..], false)] {
+    let asks = asks_for_the_port();
+    for (options, said) in [(&["--ticks", "2"][..], asks), (&["--ticks", "2", "--no-embedded"][..], false)] {
         let session = Session::of("engine-stays", &browser, options);
         assert!(session.said.contains("session.left_running"), "the browser has to outlive the session. {}", session.context);
         assert_eq!(session.said.contains("embedded.engine_outlives_session"), said, "{options:?} {}", session.context);
