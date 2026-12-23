@@ -31,7 +31,7 @@ use crate::policy_session::PolicySession;
 use crate::session_commands::{apply_command, JumpTo, SessionClock};
 use crate::session_end::close_session;
 use crate::start::{
-    build_spec, hook_dll_path, map_prepare_error, moment_at, past_starter, read_start, reclaim_notice,
+    build_spec, hook_dll_path, map_prepare_error, moment_at, past_starter, read_start, reclaim_notice, startable,
     Start, target_environment, with_zone_warning,
 };
 use crate::vanish::{vanish_reason_key, with_target_exit};
@@ -90,7 +90,7 @@ pub(crate) fn core_mode() -> i32 {
         }
     };
 
-    let spec = match build_spec(&time) {
+    let spec = match startable(&target).and_then(|()| build_spec(&time)) {
         Ok(s) => s,
         Err((code, key)) => {
             emit(&error_event(Some(start_id), code, key, "core"));
@@ -120,7 +120,8 @@ pub(crate) fn core_mode() -> i32 {
     let gecko = crate::gecko::warning(std::path::Path::new(&target.path), target.gecko_sandbox, crate::gecko::pages_unsandboxed_by_tester());
     let restarts_without_admin = crate::gecko::restarts_without_admin(std::path::Path::new(&target.path), &target.args, elevated);
     let admin = restarts_without_admin.then_some(crate::gecko::KEY_RESTARTS_WITHOUT_ADMIN);
-    runtime_warnings.extend(starter.into_iter().chain(gecko).chain(admin).map(str::to_string));
+    let script = crate::powershell::warning(std::path::Path::new(&target.path), spec.scale_duration);
+    runtime_warnings.extend(starter.into_iter().chain(gecko).chain(admin).chain(script).map(str::to_string));
     let env = target_environment(&launch, &target.path, spec.moment.tz_bias_min, target.gecko_sandbox, &mut runtime_warnings);
     let m_target = chrono_mech::Target {
         path: &target.path,
@@ -131,6 +132,7 @@ pub(crate) fn core_mode() -> i32 {
             target.console == TargetConsole::New,
             is_windowed_program(std::path::Path::new(&target.path)),
         ),
+        script: crate::powershell::script_start(&target),
     };
     if launch.registry_hidden {
         // Known before the launch, like the runtime: a registry policy the tester set for this

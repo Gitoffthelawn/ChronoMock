@@ -30,8 +30,8 @@ public class BitnessRouterTests
         var repo = RepoPaths.RepoRoot();
         var locator = CoreLocator.ForRepo(repo);
 
-        Assert.Equal(RepoPaths.X86Core(repo), locator.CoreForTarget(RepoPaths.X86Core(repo)));
-        Assert.Equal(RepoPaths.X64Core(repo), locator.CoreForTarget(RepoPaths.X64Core(repo)));
+        Assert.Equal(RepoPaths.X86Core(repo), locator.CoreFor(PeReader.ReadMachine(RepoPaths.X86Core(repo))));
+        Assert.Equal(RepoPaths.X64Core(repo), locator.CoreFor(PeReader.ReadMachine(RepoPaths.X64Core(repo))));
     }
 
     [Fact]
@@ -45,9 +45,9 @@ public class BitnessRouterTests
         var locator = CoreLocator.ForPortable(baseDir);
 
         Assert.Equal(
-            Path.Combine(baseDir, "core", "x86", "chrono.exe"), locator.CoreForTarget(RepoPaths.X86Core(repo)));
+            Path.Combine(baseDir, "core", "x86", "chrono.exe"), locator.CoreFor(PeReader.ReadMachine(RepoPaths.X86Core(repo))));
         Assert.Equal(
-            Path.Combine(baseDir, "core", "x64", "chrono.exe"), locator.CoreForTarget(RepoPaths.X64Core(repo)));
+            Path.Combine(baseDir, "core", "x64", "chrono.exe"), locator.CoreFor(PeReader.ReadMachine(RepoPaths.X64Core(repo))));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class BitnessRouterTests
         var repo = RepoPaths.RepoRoot();
         var textFile = Path.Combine(repo, "Cargo.toml"); // a real file, not a PE
         var locator = CoreLocator.ForRepo(repo);
-        Assert.Throws<InvalidOperationException>(() => locator.CoreForTarget(textFile));
+        Assert.Throws<InvalidOperationException>(() => locator.CoreFor(PeReader.ReadMachine(textFile)));
     }
 
     [Fact]
@@ -71,9 +71,9 @@ public class BitnessRouterTests
         var locator = CoreLocator.ForRepo(repo);
 
         Assert.Contains(
-            "x86_64-pc-windows-msvc", locator.CoreForTarget(RepoPaths.X64Core(repo)), StringComparison.Ordinal);
+            "x86_64-pc-windows-msvc", locator.CoreFor(PeReader.ReadMachine(RepoPaths.X64Core(repo))), StringComparison.Ordinal);
         Assert.Contains(
-            "i686-pc-windows-msvc", locator.CoreForTarget(RepoPaths.X86Core(repo)), StringComparison.Ordinal);
+            "i686-pc-windows-msvc", locator.CoreFor(PeReader.ReadMachine(RepoPaths.X86Core(repo))), StringComparison.Ordinal);
     }
 
     /// <summary>

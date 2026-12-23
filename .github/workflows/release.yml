@@ -163,6 +163,10 @@ jobs:
           # And a session resolved end to end against a real target, without starting anything.
           & dist/chrono-cli/chrono.exe run dist/ChronoMock/ChronoMock.exe --at 2038-01-19T03:14:07 --mode x60 --dry-run
           if ($LASTEXITCODE -ne 0) { throw 'the shipped tool could not resolve a session against the shipped launcher' }
+          # And four sessions that do start something: a batch script and a PowerShell script, each with the
+          # 64-bit and the 32-bit tool.
+          ./packaging/test-scripts.ps1 -Package dist/chrono-cli
+          if ($LASTEXITCODE -ne 0) { throw 'the shipped tool did not run a script the way it should' }
           # The date library's DLL, which the Windows wheel of the PyPI package takes from this archive, asked
           # through its C interface the way that package asks it.
           $env:CHRONOMOCK_LIB_DIR = 'dist/chrono-cli'

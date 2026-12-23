@@ -314,6 +314,11 @@ jobs:
       - name: Assemble the window package
         run: ./packaging/build-dist.ps1 -SkipGates
 
+      # What a release asks of its own package (release.yml), asked here first: a step only a release runs
+      # would be tried for the first time on the day it is needed.
+      - name: Run a batch script and a PowerShell script with the packaged tool
+        run: ./packaging/test-scripts.ps1 -Package dist/chrono-cli
+
       # The version packaging/build-msi.ps1 refuses to build without, installed where it looks for it.
       - name: Install WiX
         run: |

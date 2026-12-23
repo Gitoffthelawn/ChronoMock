@@ -87,6 +87,11 @@ fn fingerprint_target(target_path: &std::path::Path) -> Vec<String> {
         add(&mut keys, "runtime.dotnet_stopwatch_qpc");
     }
 
+    // PowerShell runs on .NET, both of them, and a script that times something reads `Stopwatch`.
+    if chrono_mech::is_powershell_script(target_path) {
+        add(&mut keys, "runtime.dotnet_stopwatch_qpc");
+    }
+
     // The target executable's own name is a strong signal - a plain interpreter launcher, or the .NET
     // host that runs `dotnet app.dll` with the shared runtime, which sits nowhere near it on disk.
     if let Some(name) = target_path.file_name().and_then(|n| n.to_str()) {
@@ -105,35 +110,9 @@ fn fingerprint_target(target_path: &std::path::Path) -> Vec<String> {
             Err(_) => continue, // a missing _internal/ is normal, not an error
         };
         for entry in entries.flatten() {
-            let name = match entry.file_name().to_str() {
-                Some(n) => n.to_ascii_lowercase(),
-                None => continue,
-            };
-            if let Some(minor) = python_dll_minor(&name) {
-                // Python 3.13+ moved monotonic onto QPC too (CPython PR 116781) - earlier, only
-                // perf_counter is on QPC and monotonic (GetTickCount64) still scales under
-                // --scale-duration, the flag every duration clock off QPC needs.
-                add(
-                    &mut keys,
-                    if minor >= 13 {
-                        "runtime.python_monotonic_qpc"
-                    } else {
-                        "runtime.python_perfcounter_qpc"
-                    },
-                );
-            } else if name == "python3.dll" || name == "python.dll" {
-                add(&mut keys, "runtime.python_perfcounter_qpc"); // stable-ABI dll, version unknown
-            } else if name == "coreclr.dll" || name == "clr.dll" || name.ends_with(".deps.json") {
-                add(&mut keys, "runtime.dotnet_stopwatch_qpc");
-            } else if name == "jvm.dll" {
-                add(&mut keys, "runtime.java_nanotime_qpc");
-            } else if name == "unityplayer.dll" {
-                // The engine ships as this one file beside the player executable, in both scripting
-                // backends, and it is the marker our own import scan already leaned on. The ENGINE is named
-                // here for the same reason .NET and Java are two branches up: the warning is about that
-                // runtime's own clock behaviour, and a warning that will not say which runtime cannot be
-                // acted on. No tested application is ever named (untouchable rules 5 and 26).
-                add(&mut keys, "runtime.unity_delta_time_capped");
+            let name = entry.file_name().to_str().map(str::to_ascii_lowercase);
+            if let Some(key) = name.as_deref().and_then(runtime_of_file) {
+                add(&mut keys, key);
             }
         }
     }
@@ -146,6 +125,29 @@ fn fingerprint_target(target_path: &std::path::Path) -> Vec<String> {
     }
 
     keys
+}
+
+/// The warning a file beside the target stands for, by its name in lower case.
+fn runtime_of_file(name: &str) -> Option<&'static str> {
+    if let Some(minor) = python_dll_minor(name) {
+        // Python 3.13+ moved monotonic onto QPC too (CPython PR 116781) - earlier, only perf_counter is on
+        // QPC and monotonic (GetTickCount64) still scales under --scale-duration, the flag every duration
+        // clock off QPC needs.
+        return Some(if minor >= 13 { "runtime.python_monotonic_qpc" } else { "runtime.python_perfcounter_qpc" });
+    }
+    match name {
+        "python3.dll" | "python.dll" => Some("runtime.python_perfcounter_qpc"), // stable-ABI dll, version unknown
+        "coreclr.dll" | "clr.dll" => Some("runtime.dotnet_stopwatch_qpc"),
+        _ if name.ends_with(".deps.json") => Some("runtime.dotnet_stopwatch_qpc"),
+        "jvm.dll" => Some("runtime.java_nanotime_qpc"),
+        // The engine ships as this one file beside the player executable, in both scripting backends, and it
+        // is the marker our own import scan already leaned on. The ENGINE is named here for the same reason
+        // .NET and Java are above: the warning is about that runtime's own clock behaviour, and a warning
+        // that will not say which runtime cannot be acted on. No tested application is ever named
+        // (untouchable rules 5 and 26).
+        "unityplayer.dll" => Some("runtime.unity_delta_time_capped"),
+        _ => None,
+    }
 }
 
 /// Parse the CPython minor version from a versioned dll name: "python314.dll" -> Some(14), "python39.dll"

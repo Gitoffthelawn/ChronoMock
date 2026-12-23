@@ -103,6 +103,16 @@
               "flag": "--force",
               "en": "Keeps the application running when the session finds at the start that the date did not reach it. Without it the application is closed then, because a test on the real date proves nothing. The verdict and the exit code stay the same.",
               "pl": "Zostawia program uruchomiony, gdy sesja na starcie stwierdzi, że data do niego nie dotarła. Bez tej opcji program jest wtedy zamykany, bo test na prawdziwej dacie niczego nie dowodzi. Werdykt i kod wyjścia się nie zmieniają."
+            },
+            {
+              "flag": "--powershell", "value": "<5|7>", "unreleased": true,
+              "en": "Which PowerShell runs a `.ps1` script: `5` for Windows PowerShell 5.1, `7` for PowerShell 7. Without it the script runs in PowerShell 7 when its own `#requires` line asks for that, and otherwise in Windows PowerShell 5.1, the one Windows uses when you choose Run with PowerShell on a file. Only for a `.ps1` script.",
+              "pl": "Który PowerShell uruchamia skrypt `.ps1`: `5` to Windows PowerShell 5.1, a `7` to PowerShell 7. Bez tej opcji skrypt działa w PowerShell 7, gdy prosi o to jego własny wiersz `#requires`, a w pozostałych przypadkach w Windows PowerShell 5.1, którego Windows używa po wybraniu na pliku „Uruchom w programie PowerShell”. Tylko dla skryptu `.ps1`."
+            },
+            {
+              "flag": "--allow-script", "unreleased": true,
+              "en": "Starts a `.ps1` script that the execution policy of Windows would stop, for this session only and without changing any setting of the computer. Without it a script that Windows is certain to stop is not started and the session says why. Whether a signature is trusted is checked only by PowerShell itself, once it has started. Use it only for a script you trust. A policy your organisation sets through Group Policy still applies.",
+              "pl": "Uruchamia skrypt `.ps1`, który zatrzymałyby zasady wykonywania Windows, tylko w tej sesji i bez zmiany żadnego ustawienia komputera. Bez tej opcji skrypt, który Windows na pewno zatrzyma, się nie uruchamia, a sesja mówi dlaczego. To, czy podpis skryptu jest zaufany, sprawdza dopiero sam PowerShell, już po starcie. Używaj jej tylko dla skryptu, któremu ufasz. Zasady ustawione przez organizację (zasady grupy) nadal działają."
             }
           ]
         },

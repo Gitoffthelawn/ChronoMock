@@ -31,7 +31,8 @@ public class SessionReportTests
         GeckoSandboxOff: true,
         Force: false,
         ReachEmbedded: false,
-        ReachElevated: true);
+        ReachElevated: true,
+        Script: new ScriptStart(TargetSpec.PowerShellSeven, Allow: false, KeepWindow: true));
 
     [Fact]
     public void The_record_carries_every_field_of_the_setup_it_was_started_with()
@@ -52,6 +53,7 @@ public class SessionReportTests
             (true, false, true, true, false, false, true),
             (record.ScaleDuration, record.ScaleQpc, record.KeepBackgroundTimers, record.GeckoSandboxOff, record.Force,
                 record.Embedded, record.ElevatedEmbedded));
+        Assert.Equal((TargetSpec.PowerShellSeven, false, true), (record.PowerShell, record.AllowScript, record.KeepWindow));
         Assert.Equal("partial", record.Verdict);
         Assert.Equal("2031-05-06T12:00:00Z", record.EndedAtUtc);
     }

@@ -34,7 +34,8 @@ internal sealed record SessionSetup(
     bool GeckoSandboxOff,
     bool Force,
     bool ReachEmbedded,
-    bool ReachElevated)
+    bool ReachElevated,
+    ScriptStart Script)
 {
     /// <summary>The wire time for this setup. The moment is the local time in the session zone (rule 2,
     /// chrono-mock 9.5) - the core turns it into UTC and validates it (docs/08 section 5).</summary>
@@ -53,5 +54,5 @@ internal sealed record SessionSetup(
     /// </summary>
     internal SessionPlan Plan() => SessionPlan.Build(
         TargetPath, Time(), Force, TargetArguments.Split(TargetArgs), WorkingFolder, ReachEmbedded, ReachElevated,
-        KeepBackgroundTimers, GeckoSandboxOff);
+        KeepBackgroundTimers, GeckoSandboxOff, Script);
 }

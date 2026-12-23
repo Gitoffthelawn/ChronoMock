@@ -99,6 +99,10 @@ public class StateSheetTests
             // is a thing nobody looked at - the two halves meeting, the chips in the header, and the label
             // column agreeing across a boundary that used to be two separate scopes.
             total += RenderSetup("setup-options", PhaseStates.SetupWithEveryOption(), "SpeedSection").Count;
+            total += RenderSetup("setup-script", PhaseStates.SetupWithScript(), "SpeedSection").Count;
+            total += RenderSetup("setup-script-batch", PhaseStates.SetupWithBatchScript(), "SpeedSection").Count;
+            // Folded, the header is what says a script starts past the block of Windows.
+            total += RenderSetup("setup-script-folded", PhaseStates.SetupWithScript()).Count;
 
             // The option that writes the machine registry, in the three states it has beyond the one above
             // (a window that is not elevated, where it is greyed with what it needs): live and ticked,

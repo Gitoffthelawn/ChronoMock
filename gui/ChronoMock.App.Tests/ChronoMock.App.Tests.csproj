@@ -13,6 +13,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Random properties. In the test projects only, so nothing of it ships. The one door they go through
+         is shared with the protocol's tests, which have no project of their own to share. -->
+    <PackageReference Include="CsCheck" Version="5.0.2" />
+    <Compile Include="..\ChronoMock.Protocol.Tests\Searching.cs" Link="Searching.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />

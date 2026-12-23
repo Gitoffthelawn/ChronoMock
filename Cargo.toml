@@ -66,6 +66,11 @@ windows = { version = "0.101", features = [
     # crates/mech/src/handoff.rs). Read only, one walk over the top-level windows of this desktop. The
     # hook never calls it.
     "Win32_UI_WindowsAndMessaging",
+    # The documents folder of the user, where PowerShell 7 keeps the user's execution policy (ADR-32,
+    # crates/mech/src/execution_policy.rs), and the call that frees the path Windows answers with. The hook
+    # never calls either.
+    "Win32_System_Com",
+    "Win32_UI_Shell",
 ] }
 chronomock = { path = "crates/dates" }
 chrono-core = { path = "crates/core" }

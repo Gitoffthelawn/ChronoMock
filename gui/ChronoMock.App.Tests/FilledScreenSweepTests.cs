@@ -280,6 +280,7 @@ public sealed class FilledScreenSweepTests
         yield return ("setup at startup", PhaseStates.SetupStartup, null);
         yield return ("setup with the scenarios open", PhaseStates.SetupStartup, "ScenarioSection");
         yield return ("setup with every option", PhaseStates.SetupWithEveryOption, "SpeedSection");
+        yield return ("setup with a script", PhaseStates.SetupWithScript, "SpeedSection");
         yield return ("setup with a bad date", PhaseStates.SetupWithBadDate, null);
         yield return ("setup configured", PhaseStates.SetupConfigured, null);
         yield return ("session running", () => PhaseStates.WithTarget(SessionStates.Running()), null);

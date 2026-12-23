@@ -103,6 +103,22 @@
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                        Text="{DynamicResource setup.chip_gecko_sandbox}" />
           </Border>
+          <!-- The options of a script. Each shows only while the target is a script it counts for. -->
+          <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
+                  Visibility="{Binding Setup.Script.ChoosesVersion, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                       Text="{Binding Setup.Script.SelectedVersion.LabelKey, Converter={StaticResource KeyToText}}" />
+          </Border>
+          <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
+                  Visibility="{Binding Setup.Script.LiftsBlock, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                       Text="{DynamicResource setup.chip_allow_script}" />
+          </Border>
+          <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
+                  Visibility="{Binding Setup.Script.LeavesWindow, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                       Text="{DynamicResource setup.chip_keep_window}" />
+          </Border>
           <!-- 🔴 The launch fields live in this section too, so its header has to account for them. A chip
                rather than the value: an argument list and a folder path are both as long as somebody makes
                them, and a summary that grew with them would push the rate off the right-hand edge. Neither
@@ -550,9 +566,39 @@
                         Margin="{StaticResource SpaceXs}" />
               </StackPanel>
             </HeaderedContentControl>
-            <!-- No note under these two fields: "leave the folder empty" and "quote an argument with
+
+            <!-- ADR-32: which PowerShell runs the script. In the rows, because it answers "run in what" the way
+                 the folder above answers "run where", and only for a .ps1, which is the only target it is
+                 about. -->
+            <HeaderedContentControl Style="{StaticResource PartFormRow}"
+                                    Visibility="{Binding Setup.Script.IsPowerShell, Converter={StaticResource BoolToVis}}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_powershell}" />
+              </HeaderedContentControl.Header>
+              <ComboBox ItemsSource="{Binding Setup.Script.Versions}" SelectedItem="{Binding Setup.Script.SelectedVersion}"
+                        Style="{StaticResource LabelKeyCombo}" ToolTip="{DynamicResource tip.powershell}"
+                        AutomationProperties.Name="{DynamicResource setup.label_powershell}"
+                        HorizontalAlignment="Left" MinWidth="{StaticResource LaunchFieldWidth}" />
+            </HeaderedContentControl>
+            <!-- No note under the arguments and the folder: "leave the folder empty" and "quote an argument with
                  spaces" are the fields' own tooltips (tip.working_folder, tip.target_args), so a paragraph
                  repeating them was the same fact in two places. -->
+
+            <!-- The two boxes of a script, under the fields that say what runs. OFF by default, and what each
+                 one costs stands under it like the options above: the first starts a script Windows was told
+                 not to run, the second keeps the session open until a window is closed. -->
+            <StackPanel Visibility="{Binding Setup.Script.IsPowerShell, Converter={StaticResource BoolToVis}}">
+              <CheckBox Content="{DynamicResource setup.opt_allow_script}" IsChecked="{Binding Setup.Script.AllowBlocked}"
+                        ToolTip="{DynamicResource tip.allow_script}" Margin="{StaticResource StackGapSm}" />
+              <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
+                         Text="{DynamicResource setup.opt_allow_script_note}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding Setup.Script.IsScript, Converter={StaticResource BoolToVis}}">
+              <CheckBox Content="{DynamicResource setup.opt_keep_window}" IsChecked="{Binding Setup.Script.KeepWindow}"
+                        ToolTip="{DynamicResource tip.keep_window}" Margin="{StaticResource StackGapSm}" />
+              <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
+                         Text="{DynamicResource setup.opt_keep_window_note}" />
+            </StackPanel>
           </StackPanel>
         </StackPanel>
       </Expander>

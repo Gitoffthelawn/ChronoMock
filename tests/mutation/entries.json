@@ -1960,8 +1960,8 @@
     "edits": [
       {
         "file": "crates/mech/src/launch.rs",
-        "from": "    refuse_zero_character(target)?;\n    if is_batch_script",
-        "to": "    if is_batch_script"
+        "from": "    refuse_zero_character(target)?;\n    let path = Path",
+        "to": "    let path = Path"
       }
     ],
     "runner": "rust",

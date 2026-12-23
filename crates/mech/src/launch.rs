@@ -13,10 +13,11 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PCWSTR, PWSTR};
 
-use crate::{batch, ending, job, stdio};
+use crate::{batch, ending, job, powershell, stdio};
 use crate::batch::is_batch_script;
 use crate::environment::{EnvChange, environment_block};
 use crate::failure::win32_detail;
+use crate::powershell::{is_powershell_script, ScriptStart};
 use crate::stdio::TargetStdio;
 
 /// What to launch.
@@ -31,6 +32,8 @@ pub struct Target<'a> {
     pub env: &'a [EnvChange],
     /// The standard handles it starts with (R4-W1, ADR-17) - never this process's stdin or stdout.
     pub stdio: TargetStdio,
+    /// How it is started when it is a script (ADR-32). A program ignores it.
+    pub script: ScriptStart,
 }
 
 /// A process launched WITHOUT the hook, for a probe that needs a host running with the session's
@@ -203,7 +206,7 @@ pub(crate) unsafe fn create_process(
         .map(|w| PCWSTR(w.as_ptr()))
         .unwrap_or(PCWSTR::null());
     let mut pi = PROCESS_INFORMATION::default();
-    let (block, env_ptr, env_flag) = environment_for(target.env);
+    let (block, env_ptr, env_flag) = environment_for(&environment_changes(target));
     let launched = CreateProcessW(
         PCWSTR(app.as_ptr()),
         Some(PWSTR(line.as_mut_ptr())),
@@ -242,15 +245,27 @@ fn refuse_zero_character(target: &Target) -> Result<(), String> {
 }
 
 /// The application and the command line `CreateProcessW` is given for a target: the target itself
-/// with its arguments quoted for the C runtime, or, for a batch script, the command interpreter with
-/// the script and its arguments quoted for it (see `batch`). One definition for both launches.
+/// with its arguments quoted for the C runtime, or, for a script, the interpreter with the script and its
+/// arguments quoted for it (see `batch` and `powershell`). One definition for both launches.
 pub(crate) fn launch_line(target: &Target) -> Result<(Vec<u16>, Vec<u16>), String> {
     refuse_zero_character(target)?;
-    if is_batch_script(Path::new(target.path)) {
-        let (app, line) = batch::interpreter_line(target.path, target.args)?;
+    let path = Path::new(target.path);
+    if is_batch_script(path) {
+        let (app, line) = batch::interpreter_line(target.path, target.args, target.script.keep_window)?;
+        return Ok((to_wide(&app), to_wide(&line)));
+    }
+    if is_powershell_script(path) {
+        let (app, line) = powershell::powershell_line(target.path, target.args, target.script)?;
         return Ok((to_wide(&app), to_wide(&line)));
     }
     Ok((to_wide(target.path), build_command_line(target.path, target.args)))
+}
+
+/// What the target's environment changes, with what its interpreter needs changed when it is a PowerShell
+/// script (`powershell::module_path_change`). First, so a change the caller asks for has the last word.
+fn environment_changes(target: &Target) -> Vec<EnvChange> {
+    let modules = is_powershell_script(Path::new(target.path)).then(|| powershell::module_path_change(target.script));
+    modules.flatten().into_iter().chain(target.env.iter().cloned()).collect()
 }
 
 /// The `lpEnvironment` argument and its creation flag for a launch: null and no flag when there is
@@ -275,7 +290,7 @@ pub(crate) fn to_wide(s: &str) -> Vec<u16> {
 /// standard Windows rule: double-quote when the argument is empty or holds whitespace or a quote,
 /// and double the run of backslashes that precedes a quote or the closing quote. Without this an
 /// `--args` value containing a space or quote would reach the target split or mangled (P9).
-fn quote_arg(arg: &str) -> String {
+pub(crate) fn quote_arg(arg: &str) -> String {
     let needs_quotes = arg.is_empty()
         || arg
             .chars()
@@ -317,7 +332,7 @@ fn quote_arg(arg: &str) -> String {
 /// Quote a target path for the command line. Reuses `quote_arg` - one escaping rule for the whole
 /// line, not two - but ALWAYS ends up wrapped: `CreateProcessW` resolves an unquoted path containing
 /// spaces ambiguously, so the quotes are not optional here even when the escaping is a no-op.
-fn quote_path(path: &str) -> String {
+pub(crate) fn quote_path(path: &str) -> String {
     let quoted = quote_arg(path);
     if quoted.starts_with('"') {
         return quoted; // already wrapped and escaped
@@ -376,7 +391,7 @@ mod tests {
         let program = r"C:\no-such-dir\app.exe";
         let clean = ["one".to_string(), "two".to_string()];
         let cut = ["one".to_string(), "tw\0o".to_string()];
-        let target = |path, args, cwd| super::Target { path, args, cwd, env: &[], stdio: super::TargetStdio::Shared };
+        let target = |path, args, cwd| super::Target { path, args, cwd, env: &[], stdio: super::TargetStdio::Shared, script: Default::default() };
 
         for (label, t) in [
             ("argument", target(program, &cut[..], None)),
@@ -396,7 +411,7 @@ mod tests {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
         let path = format!(r"{system_root}\System32\cmd.exe");
         let args = vec!["/c".to_string(), format!("if defined {name} (exit 3) else (exit 0)")];
-        let target = super::Target { path: &path, args: &args, cwd: None, env, stdio: super::TargetStdio::Shared };
+        let target = super::Target { path: &path, args: &args, cwd: None, env, stdio: super::TargetStdio::Shared, script: Default::default() };
         let child = super::launch_plain(&target)
             .expect("cmd.exe launches");
         child.wait_exit(10_000).expect("cmd.exe exits within ten seconds")
@@ -413,7 +428,7 @@ mod tests {
         let path = format!(r"{system_root}\System32\cmd.exe");
         let ping = format!(r"{system_root}\System32\PING.EXE");
         let args = ["/c".to_string(), ping, "-n".into(), "30".into(), "127.0.0.1".into()];
-        let target = super::Target { path: &path, args: &args, cwd: None, env: &[], stdio: super::TargetStdio::Discarded };
+        let target = super::Target { path: &path, args: &args, cwd: None, env: &[], stdio: super::TargetStdio::Discarded, script: Default::default() };
         let mut child = super::launch_plain(&target).expect("cmd.exe launches");
         assert!(child.job_note().is_none(), "the child runs without a job: {:?}", child.job_note());
 
@@ -436,7 +451,7 @@ mod tests {
         let path = format!(r"{system_root}\System32\cmd.exe");
         let ping = format!(r"{system_root}\System32\PING.EXE");
         let args = ["/c".to_string(), "start".into(), "\"\"".into(), "/b".into(), ping, "-n".into(), count.into(), "127.0.0.1".into()];
-        let target = super::Target { path: &path, args: &args, cwd: None, env: &[], stdio: super::TargetStdio::Discarded };
+        let target = super::Target { path: &path, args: &args, cwd: None, env: &[], stdio: super::TargetStdio::Discarded, script: Default::default() };
         let child = super::launch_plain(&target).expect("cmd.exe launches");
         assert!(child.wait_exit(5_000).is_some(), "cmd.exe hands over and ends");
         child
@@ -536,5 +551,26 @@ mod tests {
         assert_eq!(quote_path("C:\\od\"d\\app.exe"), "\"C:\\od\\\"d\\app.exe\"");
         // A trailing backslash is doubled so it cannot escape the closing quote.
         assert_eq!(quote_path("C:\\dir\\"), "\"C:\\dir\\\\\"");
+    }
+
+    mod properties {
+        use super::super::command_line_string;
+        use crate::search::{argument, arguments_of};
+        use proptest::prelude::*;
+
+        proptest! {
+            /// Whatever the tester types for the target reaches it as typed: Windows takes the command
+            /// line apart into the program and exactly those arguments.
+            #[test]
+            fn a_program_is_given_its_arguments_as_they_were_typed(
+                name in "[A-Za-z0-9 &%()\\[\\].-]{0,12}[a-z]",
+                args in proptest::collection::vec(argument(), 0..5),
+            ) {
+                let path = format!(r"C:\zq\{name}");
+                let line = command_line_string(&path, &args);
+                let given: Vec<String> = std::iter::once(path).chain(args).collect();
+                prop_assert_eq!(arguments_of(&line), given, "{}", line);
+            }
+        }
     }
 }

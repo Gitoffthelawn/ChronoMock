@@ -223,11 +223,11 @@ mod tests {
         let path = format!(r"{system_root}\System32\cmd.exe");
         let ping = format!(r"{system_root}\System32\PING.EXE");
         let args = ["/c".to_string(), ping.clone(), "-n".into(), "30".into(), "127.0.0.1".into()];
-        let target = Target { path: &path, args: &args, cwd: None, env: &[], stdio: TargetStdio::Discarded };
+        let target = Target { path: &path, args: &args, cwd: None, env: &[], stdio: TargetStdio::Discarded, script: Default::default() };
         let child = launch_plain(&target).expect("cmd.exe launches");
         let beside_args = ["-n".to_string(), "30".into(), "127.0.0.1".into()];
         let beside_target =
-            Target { path: &ping, args: &beside_args, cwd: None, env: &[], stdio: TargetStdio::Discarded };
+            Target { path: &ping, args: &beside_args, cwd: None, env: &[], stdio: TargetStdio::Discarded, script: Default::default() };
         let beside = launch_plain(&beside_target).expect("ping launches");
 
         let Some(grandchild) = tree::tests::started_by(child.pid, "PING.EXE") else {

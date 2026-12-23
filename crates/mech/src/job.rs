@@ -218,7 +218,7 @@ mod tests {
         let path = format!(r"{system_root}\System32\cmd.exe");
         let ping = format!(r"{system_root}\System32\PING.EXE");
         let args = ["/c".to_string(), "start".into(), "\"\"".into(), "/b".into(), ping, "-n".into(), "30".into(), "127.0.0.1".into()];
-        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded };
+        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded, script: Default::default() };
         let child = crate::launch_plain(&target).expect("cmd.exe launches");
         assert!(child.wait_exit(5_000).is_some(), "cmd.exe hands over and ends");
         let handed_to = crate::tree::tests::started_by(child.pid, "PING.EXE").expect("cmd.exe started ping within five seconds");
@@ -248,7 +248,7 @@ mod tests {
         let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
         let path = format!(r"{system_root}\System32\PING.EXE");
         let args = ["-n".to_string(), "30".into(), "127.0.0.1".into()];
-        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded };
+        let target = crate::Target { path: &path, args: &args, cwd: None, env: &[], stdio: crate::TargetStdio::Discarded, script: Default::default() };
         let child = crate::launch_plain(&target).expect("ping launches");
         let job = child.job.as_ref().expect("the child runs in a job");
         assert!(matches!(job.open_member(child.pid), Opened::Member(_)), "the child is in its job");

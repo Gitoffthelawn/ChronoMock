@@ -18,11 +18,12 @@ internal static class ChromiumTarget
     /// beside browser.exe), and is one too. So is an Electron application that keeps the runtime in a folder
     /// beside the exe together with its packed application (resources\app or resources\app.asar) and no
     /// program of its own in that folder - a starter keeping the application in a versioned folder has its
-    /// program there, and is not.</summary>
+    /// program there, and is not. A PowerShell script in such a folder is not the browser either: it would be
+    /// handed the browser's switches as arguments of its own (ADR-32).</summary>
     public static bool IsChromium(string targetPath)
     {
         var dir = Path.GetDirectoryName(targetPath);
-        if (string.IsNullOrEmpty(dir))
+        if (string.IsNullOrEmpty(dir) || ScriptTarget.IsPowerShell(targetPath))
         {
             return false;
         }

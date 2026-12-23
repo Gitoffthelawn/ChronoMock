@@ -37,9 +37,9 @@ FIRST_ID = 2
 # given, and a switch is written when its parameter is True. `params` is the repeated `--param`.
 # `--ticks`, `--set-after` and `--jump-after` steer the clock in the program's own way and do not go
 # with commands, and `--dry-run` starts no session.
-VALUE_FLAGS = ("at", "preset", "zone", "mode", "timeout", "args", "cwd", "report")
+VALUE_FLAGS = ("at", "preset", "zone", "mode", "timeout", "args", "cwd", "report", "powershell")
 SWITCHES = ("scale_duration", "scale_qpc", "report_args", "force", "no_embedded", "elevated_embedded",
-            "keep_background_timers", "no_gecko_sandbox")
+            "keep_background_timers", "no_gecko_sandbox", "allow_script")
 
 # The most of the program's standard error a result keeps. A console application writes its own output
 # there, and an application that writes without end must not fill the memory of the test that runs it.
@@ -116,14 +116,17 @@ def session(
     elevated_embedded: bool = False,
     keep_background_timers: bool = False,
     no_gecko_sandbox: bool = False,
+    powershell: str | None = None,
+    allow_script: bool = False,
     program: str | os.PathLike[str] | None = None,
 ) -> Session:
     """Starts `target` on another clock and gives the running session.
 
     Each parameter is the flag of `chrono run` of the same name, with the value it takes there: `at`
     "2038-01-19T03:14:07", `zone` "+02:00", `mode` "flow", "frozen" or "x60", `params` {"id": "value"}
-    for each `--param`, `args` the application's arguments in one text as `--args` takes them. `program`
-    is the chrono.exe to run, by default the one the package chronomock-win32-x64 carries.
+    for each `--param`, `args` the application's arguments in one text as `--args` takes them. `target`
+    is a program or a script (.bat, .cmd, .ps1), and `powershell` "5" or "7" says which PowerShell runs a
+    .ps1. `program` is the chrono.exe to run, by default the one the package chronomock-win32-x64 carries.
 
     The session is running when this returns. One that does not start raises `ChronomockError` with the
     key of the refusal and what the program said, and its `result`.
@@ -132,7 +135,8 @@ def session(
               "scale_duration": scale_duration, "scale_qpc": scale_qpc, "timeout": timeout, "args": args,
               "cwd": cwd, "report": report, "report_args": report_args, "force": force,
               "no_embedded": no_embedded, "elevated_embedded": elevated_embedded,
-              "keep_background_timers": keep_background_timers, "no_gecko_sandbox": no_gecko_sandbox}
+              "keep_background_timers": keep_background_timers, "no_gecko_sandbox": no_gecko_sandbox,
+              "powershell": powershell, "allow_script": allow_script}
     words = ["run", text("target", target), *run_flags(values), "--json", "--commands"]
     path = find_program(program)
     command = [os.fspath(path), *words]

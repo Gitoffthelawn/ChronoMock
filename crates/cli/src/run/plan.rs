@@ -21,15 +21,16 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono_proto::{TimeModeKind, TimeSpec};
+use chrono_proto::{TargetSpec, TimeModeKind, TimeSpec};
 
-use super::args::RunArgs;
+use super::args::{target_spec_for, RunArgs};
 use super::core_choice::CoreChoice;
 use super::moment::TimeOrigin;
 use crate::cdp;
 use crate::cli::Bitness;
 use crate::output::{diag, out, outln};
 use crate::policy_session::value_name_for;
+use crate::powershell::{ChosenBy, Host, Refusal};
 use crate::describe::describe_warning;
 use crate::fingerprint::detect_runtime_warnings;
 use crate::report::mode_label;
@@ -62,7 +63,7 @@ enum TargetPath {
     /// A file is there, at the absolute path the session would use.
     Found(PathBuf),
     /// A file is there, and Windows will not start it: its header is missing, cut short or a
-    /// library's, and it is not a batch script. Measured: the real run exits 2 with `CreateProcessW`
+    /// library's, and it is not a script. Measured: the real run exits 2 with `CreateProcessW`
     /// failing on a text file, an empty `.exe`, two bytes of `MZ` and this tool's own hook library,
     /// while this plan used to call all four sound and exit 0.
     NotAProgram(PathBuf),
@@ -107,15 +108,15 @@ fn inspect_target(target: &str, chromium: bool) -> TargetPath {
     }
 }
 
-/// Whether the session can start this file: a program's PE image, or a batch script, which both
-/// mechanisms start through the command interpreter (`chrono_mech::is_batch_script`, the same test
-/// the launch makes). A file that could not be read gets the benefit of the doubt - the plan does not
+/// Whether the session can start this file: a program's PE image, or a script, which is started through
+/// its interpreter (`chrono_mech::is_batch_script` and `is_powershell_script`, the same tests the launch
+/// makes). A file that could not be read gets the benefit of the doubt - the plan does not
 /// know, so it does not refuse (untouchable rule 4).
 ///
 /// Only WHETHER it is a program, never its bitness - see `mechanism_text` for why the header's
 /// machine field is not trusted here.
 fn windows_would_start(path: &Path) -> bool {
-    chrono_mech::is_batch_script(path) || crate::pe::is_pe_image(path) != Some(false)
+    chrono_mech::is_batch_script(path) || chrono_mech::is_powershell_script(path) || crate::pe::is_pe_image(path) != Some(false)
 }
 
 /// The canonical path without the extended-length prefix Windows answers `canonicalize` with. That
@@ -154,6 +155,10 @@ struct Plan<'a> {
     /// Whether the core would take the Chromium path, from the same function the core calls (ADR-9),
     /// asked about the program the core would start.
     chromium: bool,
+    /// The PowerShell the target would run in, when it is a PowerShell script (ADR-32), and why it would
+    /// not be started, from the functions the core calls.
+    script: Option<Host>,
+    refusal: Option<Refusal>,
     /// The core that would run the session, chosen as the run chooses it.
     core: CoreChoice,
     /// The warning keys the core would emit for this target and these flags, from the same detector.
@@ -169,8 +174,9 @@ struct Plan<'a> {
 /// whether the session would have those rights is asked of this process. A Chromium session sets no
 /// variables of the target's, so `--no-gecko-sandbox` does nothing there and the plan says so among the
 /// session's lines instead.
-fn plan_warnings(ra: &RunArgs, program: &Path, starter_skipped: bool, chromium: bool) -> Vec<String> {
+fn plan_warnings(ra: &RunArgs, spec: &TimeSpec, program: &Path, starter_skipped: bool, chromium: bool) -> Vec<String> {
     let mut keys = detect_runtime_warnings(program, ra.scale_qpc);
+    keys.extend(crate::powershell::warning(program, spec.scale_duration).map(str::to_string));
     if starter_skipped {
         keys.push(crate::squirrel::KEY_STARTER_SKIPPED.to_string());
     }
@@ -202,13 +208,17 @@ impl<'a> Plan<'a> {
         // An executable that cannot be located has no other core beside it, and the run itself stops
         // there (exit 3), so the plan just names this one.
         let own_exe = crate::own_path::own_exe().unwrap_or_default();
+        let launch = TargetSpec { path: runs.to_string(), ..target_spec_for(ra) };
+        let script = crate::powershell::host(&launch);
         Plan {
             ra,
             spec,
             origin,
             target: inspect_target(runs, chromium),
-            warning_keys: plan_warnings(ra, Path::new(runs), program.is_some(), chromium),
-            core: super::core_choice::choose(&own_exe, runs, chromium),
+            warning_keys: plan_warnings(ra, spec, Path::new(runs), program.is_some(), chromium),
+            refusal: crate::powershell::refusal(&launch),
+            core: super::core_choice::choose(&own_exe, &crate::powershell::image_of(&launch, script.as_ref()), chromium),
+            script,
             program,
             chromium,
             zone_bias_min,
@@ -222,8 +232,8 @@ impl<'a> Plan<'a> {
 }
 
 /// Print the plan and start nothing. Exit 0, except for a path that definitely leads to no file, to a
-/// file Windows will not start, or to a batch script its launch would refuse, which exits 2 - the code
-/// a real run gives for the same fact (docs/08 section 8).
+/// file Windows will not start, or to a script its launch would refuse, which exits 2 - the code a real
+/// run gives for the same fact (docs/08 section 8).
 pub(super) fn dry_run(ra: &RunArgs, spec: &TimeSpec, origin: &TimeOrigin, now_bias: i32) -> i32 {
     let plan = Plan::new(ra, spec, origin, ra.zone_bias_min.unwrap_or(now_bias));
 
@@ -244,7 +254,7 @@ pub(super) fn dry_run(ra: &RunArgs, spec: &TimeSpec, origin: &TimeOrigin, now_bi
     }
     if let TargetPath::NotAProgram(path) = &plan.target {
         diag!(
-            "chrono: '{}' is not a program Windows can start - its header is missing, cut short or a library's, and it is not a batch script - so a real run would fail to launch it (exit 2)",
+            "chrono: '{}' is not a program Windows can start - its header is missing, cut short or a library's, and it is not a batch or PowerShell script - so a real run would fail to launch it (exit 2)",
             path.display()
         );
         return 2;
@@ -256,6 +266,10 @@ pub(super) fn dry_run(ra: &RunArgs, spec: &TimeSpec, origin: &TimeOrigin, now_bi
         && let Some(problem) = chrono_mech::batch_launch_problem(plan.runs(), &ra.args)
     {
         diag!("chrono: {problem}, so a real run would refuse to start it (exit 2)");
+        return 2;
+    }
+    if let Some(refusal) = &plan.refusal {
+        diag!("chrono: a real run would not start this script (exit 2) - {}", refusal.said);
         return 2;
     }
     0
@@ -289,7 +303,7 @@ fn target_block(p: &Plan) -> String {
     match &p.target {
         TargetPath::Found(_) => {}
         TargetPath::NotAProgram(_) => {
-            out.push_str(&note("not a program Windows can start - its header is missing, cut short or a library's, and it is not a batch script"));
+            out.push_str(&note("not a program Windows can start - its header is missing, cut short or a library's, and it is not a batch or PowerShell script"));
         }
         TargetPath::Missing => {
             out.push_str(&note("there is no file here by that name"));
@@ -303,12 +317,32 @@ fn target_block(p: &Plan) -> String {
             out.push_str(&note("a bare name on the Chromium path, which resolves it through PATH itself - not checked here"));
         }
     }
+    if let Some(host) = &p.script {
+        out.push_str(&script_block(host, p));
+    }
     out.push_str(&line(
         "arguments",
         &if p.ra.args.is_empty() { "(none)".to_string() } else { p.ra.args.join(" | ") },
     ));
     out.push_str(&line("directory", &directory_text(p)));
     out.push_str(&line("mechanism", &mechanism_text(p)));
+    out
+}
+
+/// Which PowerShell the script would run in, who chose it, and whether it would be started at all.
+fn script_block(host: &Host, p: &Plan) -> String {
+    let program = host.program.as_deref().map(|program| format!(" - {}", program.display())).unwrap_or_default();
+    let mut out = line("runs in", &format!("{}{program}", host.name()));
+    out.push_str(&note(match host.chosen_by {
+        ChosenBy::Default => "what Windows itself runs a script in - --powershell 7 runs it in PowerShell 7",
+        ChosenBy::Script => "as the script asks in its #requires line",
+        ChosenBy::Tester => "as --powershell says",
+    }));
+    if let (TargetPath::Found(_), Some(refusal)) = (&p.target, &p.refusal) {
+        out.push_str(&note(&format!("would not be started: {}", refusal.said)));
+    } else if p.ra.allow_script {
+        out.push_str(&note("--allow-script: starts even where the execution policy of Windows would stop it, for this session only"));
+    }
     out
 }
 
@@ -330,6 +364,9 @@ fn mechanism_text(p: &Plan) -> String {
     if matches!(p.target, TargetPath::NotAProgram(_)) {
         return "none - neither mechanism can start this file".to_string();
     }
+    if p.refusal.is_some() {
+        return "none - the script would not be started".to_string();
+    }
     if p.chromium {
         return "Chromium or Electron over CDP - the folder carries the Chromium runtime".to_string();
     }
@@ -338,6 +375,9 @@ fn mechanism_text(p: &Plan) -> String {
     // core's, and what the audit then reports is that interpreter and whatever the script starts.
     if chrono_mech::is_batch_script(Path::new(p.runs())) {
         return format!("native injection into the command interpreter that runs the script, from the {core} core");
+    }
+    if let Some(host) = p.script.as_ref().filter(|_| p.core.target.is_none_or(|target| target == p.core.bitness)) {
+        return format!("native injection into {}, which runs the script, from the {core} core", host.name());
     }
     // The target's bitness is read from its file as the run reads it (`core_choice`), and the core asks
     // the started process again, so a target of the other bitness with no core of it here is said as the
@@ -472,7 +512,7 @@ fn elevated_embedded_note(p: &Plan) -> String {
         Some(name) => note(&format!(
             "--elevated-embedded: for an application that runs as administrator, the session would write one WebView2 value named {name} under HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments for its duration and remove it at the end - any program on this computer could then reach the application's pages through the debugging port it opens"
         )),
-        None => note("--elevated-embedded: nothing would be written - the value is named after the .exe the application is started from, and a script is started through the command interpreter"),
+        None => note("--elevated-embedded: nothing would be written - the value is named after the .exe the application is started from, and a script is started through its interpreter"),
     }
 }
 
@@ -524,7 +564,7 @@ struct PlanJson<'a> {
     /// target needs it and it is there (`core_choice`), else this one's.
     core_bitness: &'static str,
     /// The bitness the target starts at, as its file gives it, or null where that is not read: a
-    /// Chromium target, a batch script, a file whose bitness cannot be read. The core asks the started
+    /// Chromium target, a script, a file whose bitness cannot be read. The core asks the started
     /// process again, so this is what the choice was made by, not a measurement of the run.
     target_bitness: Option<&'static str>,
     time: TimeJson<'a>,
@@ -548,6 +588,18 @@ struct TargetJson<'a> {
     program: Option<String>,
     args: &'a [String],
     cwd: Option<&'a str>,
+    /// How a PowerShell script would be started, or null for any other target.
+    script: Option<ScriptJson>,
+}
+
+#[derive(serde::Serialize)]
+struct ScriptJson {
+    /// `5` for Windows PowerShell 5.1, `7` for PowerShell 7.
+    powershell: &'static str,
+    /// Its program, or null when this computer has none.
+    program: Option<String>,
+    /// The error key a real run would answer with in place of starting the script, or null.
+    refusal: Option<&'static str>,
 }
 
 #[derive(serde::Serialize)]
@@ -647,6 +699,11 @@ fn render_json(p: &Plan) -> String {
             program: p.program.as_deref().map(shown),
             args: &p.ra.args,
             cwd: p.ra.cwd.as_deref(),
+            script: p.script.as_ref().map(|host| ScriptJson {
+                powershell: host.version(),
+                program: host.program.as_deref().map(|program| program.display().to_string()),
+                refusal: p.refusal.as_ref().map(|refusal| refusal.key),
+            }),
         },
         mechanism: if p.chromium { "chromium-cdp" } else { "native" },
         core_bitness: p.core.bitness.label(),
@@ -1019,6 +1076,38 @@ mod tests {
             let text = render_plan(plan);
             assert!(text.contains(&format!("{}\n{}", note("in the starter's place, as the program the session runs").trim_end(), note("not a program Windows can start").trim_end())), "{text}");
             assert!(mechanism_text(plan).starts_with("none"), "{}", mechanism_text(plan));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A PowerShell script is planned as the PowerShell that would run it, in both renderings, with the one
+    /// who chose it. `--allow-script` keeps this machine's own policy out of the answer.
+    #[test]
+    fn a_powershell_script_is_planned_as_the_powershell_that_runs_it() {
+        let dir = crate::testutil::unique_temp_dir("chrono-plan-powershell");
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let script = dir.join("run.ps1");
+        std::fs::write(&script, "Get-Date\r\n").expect("a script");
+        // A folder with the Chromium runtime in it: the script is still not the browser.
+        for file in ["icudtl.dat", "snapshot_blob.bin"] {
+            std::fs::write(dir.join(file), b"").expect("runtime file");
+        }
+        let script = script.display().to_string();
+        plan_for(&[&script, "--at", "2030-01-01T00:00:00", "--allow-script"], |plan| {
+            assert!(matches!(plan.target, TargetPath::Found(_)) && plan.refusal.is_none(), "{:?} {:?}", plan.target, plan.refusal);
+            let text = render_plan(plan);
+            assert!(text.contains("  runs in     Windows PowerShell 5.1 - ") && text.contains("powershell.exe\n"), "{text}");
+            assert!(text.contains("what Windows itself runs a script in"), "{text}");
+            let core = Bitness::this().label();
+            assert_eq!(mechanism_text(plan), format!("native injection into Windows PowerShell 5.1, which runs the script, from the {core} core"));
+            assert!(plan.warning_keys.iter().any(|key| key == "runtime.dotnet_stopwatch_qpc"), "{:?}", plan.warning_keys);
+            let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+            assert_eq!((json["target"]["script"]["powershell"].as_str(), json["mechanism"].as_str()), (Some("5"), Some("native")));
+            assert!(json["target"]["script"]["refusal"].is_null() && json["target_bitness"].is_null(), "{json}");
+        });
+        plan_for(&["app.exe", "--at", "2030-01-01T00:00:00"], |plan| {
+            let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+            assert!(json["target"]["script"].is_null() && !render_plan(plan).contains("runs in"), "a program is no script");
         });
         let _ = std::fs::remove_dir_all(&dir);
     }

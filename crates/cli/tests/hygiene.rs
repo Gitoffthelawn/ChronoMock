@@ -2487,6 +2487,12 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
     ("ctl", "FullAnchor", "the eight values `write_anchor_full` stores into the control block, read back the way `Ctl` is"),
     (
         "mech",
+        "ScriptStart",
+        "which of two PowerShells runs a script, and two flags: every combination is a command line, and none is \
+         ranged or indexed",
+    ),
+    (
+        "mech",
         "EnvChange",
         "names and values copied into the UTF-16 block `environment_block` hands the system, never indexed or \
          parsed",
@@ -2510,6 +2516,12 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
          type keeps private",
     ),
     ("mech", "Session", "its one open field is the process id, reported the way `PlainChild` reports it"),
+    (
+        "mech",
+        "SevenSettings",
+        "two policies out of a closed list, each there or not: every pair is a pair of settings files \
+         PowerShell 7 can have, and `policy_in_force` answers each with the first scope that names one",
+    ),
     (
         "mech",
         "SessionState",

@@ -443,6 +443,10 @@ export interface SessionOptions {
   keep_background_timers?: boolean;
   /** A Gecko application runs with its sandbox switched off, so its pages follow the session's clock. Open only pages you trust in it. */
   no_gecko_sandbox?: boolean;
+  /** Which PowerShell runs a `.ps1` script: `'5'` for Windows PowerShell 5.1, `'7'` for PowerShell 7. Left out, the script runs in PowerShell 7 when its `#requires` line asks for that, and in Windows PowerShell 5.1 otherwise. */
+  powershell?: '5' | '7';
+  /** Starts a `.ps1` script that the execution policy of Windows would stop, for this session only and without changing any setting of the computer. A policy set by Group Policy still applies. */
+  allow_script?: boolean;
   /** The chrono.exe to run, by default the one the package @chronomock/win32-x64 carries. */
   program?: string;
 }

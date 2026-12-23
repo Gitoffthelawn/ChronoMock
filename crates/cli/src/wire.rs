@@ -353,7 +353,7 @@ mod tests {
     mod properties {
         use super::*;
         use crate::search::edge_u64;
-        use chrono_proto::{MomentKind, MomentSpec, QueryWhat, TargetConsole, TargetSpec, TimeModeKind, TimeSpec};
+        use chrono_proto::{MomentKind, MomentSpec, PowerShellChoice, QueryWhat, TargetConsole, TargetSpec, TimeModeKind, TimeSpec};
         use proptest::collection::vec;
         use proptest::option;
         use proptest::sample::select;
@@ -461,8 +461,9 @@ mod tests {
             let what = select(vec![QueryWhat::State, QueryWhat::Unknown]);
             let moment = (kind, option::of(text()), option::of(any::<i32>()), option::of(text()))
                 .prop_map(|(kind, local, tz_bias_min, delta)| MomentSpec { kind, local, tz_bias_min, delta });
-            let target = (text(), vec(text(), 0..3), option::of(text()), any::<[bool; 4]>(), any::<bool>()).prop_map(
-                |(path, args, cwd, [embedded, elevated_embedded, keep_background_timers, gecko_sandbox], new)| TargetSpec {
+            let powershell = select(vec![PowerShellChoice::Auto, PowerShellChoice::Five, PowerShellChoice::Seven]);
+            let target = (text(), vec(text(), 0..3), option::of(text()), any::<[bool; 4]>(), any::<[bool; 3]>(), powershell).prop_map(
+                |(path, args, cwd, [embedded, elevated_embedded, keep_background_timers, gecko_sandbox], [new, allow_script, keep_window], powershell)| TargetSpec {
                     path,
                     args,
                     cwd,
@@ -471,6 +472,9 @@ mod tests {
                     keep_background_timers,
                     gecko_sandbox,
                     console: if new { TargetConsole::New } else { TargetConsole::Shared },
+                    powershell,
+                    allow_script,
+                    keep_window,
                 },
             );
             let time = (moment.clone(), mode, option::of(any::<i64>()), any::<[bool; 2]>()).prop_map(

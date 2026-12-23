@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
+using ChronoMock.Protocol;
 
 namespace ChronoMock.App.Tests;
 
@@ -52,7 +53,7 @@ public class SessionCloseTests
         // Without its core the start fails on its own and launches nothing, and this test would pass for
         // that reason whatever the close did - measured, with the core taken away.
         Assert.True(
-            File.Exists(AppPaths.SubstitutionCores.CoreForTarget(target)),
+            File.Exists(AppPaths.SubstitutionCores.CoreFor(PeReader.ReadMachine(target))),
             "the core for the sample target is not built - build the release cores first");
         var store = new InMemorySessionHistoryStore();
         var vm = new SessionViewModel(store);

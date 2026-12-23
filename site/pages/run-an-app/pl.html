@@ -15,6 +15,11 @@
   aplikacje, które były już uruchamiane, więc drugi test tej samej to wybór z listy. W wierszu
   poleceń aplikacja to pierwsza wartość po <code>chrono run</code>.
 </p>
+<p>
+  {{next_release}} Można też wskazać skrypt: <code>.bat</code>, <code>.cmd</code> albo
+  <code>.ps1</code>. Sesja obejmuje skrypt i każdy program, który on uruchomi. W Speed and options
+  dochodzi wtedy <a href="#skrypty">kilka pól</a>.
+</p>
 
 <h2 id="data-i-godzina">Date and time</h2>
 <div class="wrap"><table>
@@ -99,6 +104,33 @@
 <tr id="folder"><td><strong>Working folder</strong></td><td>Folder, w którym aplikacja startuje.
   Puste pole uruchamia ją tam, gdzie zwykle. To samo co
   <a href="/pl/dokumentacja-cli/#run-cwd"><code>--cwd</code></a>.</td></tr>
+</tbody>
+</table></div>
+
+<h3 id="skrypty">Opcje skryptu</h3>
+<p>
+  {{next_release}} Widać je tylko wtedy, gdy aplikacja jest skryptem. Ostatnia jest dla każdego
+  skryptu, a dwie pierwsze dla skryptu PowerShell (<code>.ps1</code>).
+</p>
+<div class="wrap"><table>
+<thead><tr><th>Opcja</th><th>Co dostajesz</th></tr></thead>
+<tbody>
+<tr id="skrypt-powershell"><td><strong>Run the script in</strong></td><td>Który PowerShell go
+  uruchamia. <strong>Automatic</strong> bierze PowerShell 7, gdy skrypt sam o to prosi w wierszu
+  <code>#requires</code>, a w pozostałych przypadkach Windows PowerShell 5.1, którego Windows używa
+  po wybraniu na pliku „Uruchom w programie PowerShell”. To samo co
+  <a href="/pl/dokumentacja-cli/#run-powershell"><code>--powershell</code></a>.</td></tr>
+<tr id="skrypt-zablokowany"><td><strong>Start this script even if Windows blocks it</strong></td>
+  <td>Windows ma ustawienie, zasady wykonywania, które mówi, które skrypty PowerShell wolno
+  uruchamiać. Gdy na pewno zablokuje ten skrypt, sesja się nie zaczyna i mówi dlaczego. To, czy
+  podpis skryptu jest zaufany, sprawdza dopiero sam PowerShell, już po starcie. Po zaznaczeniu skrypt
+  i tak się uruchomi, tylko w tej sesji i bez zmiany żadnego ustawienia komputera. Zaznacz tylko dla
+  skryptu, któremu ufasz. Po wybraniu innej aplikacji opcja znów jest odznaczona. To samo co
+  <a href="/pl/dokumentacja-cli/#run-allow-script"><code>--allow-script</code></a>.</td></tr>
+<tr id="skrypt-okno"><td><strong>Leave the script's window open when it ends</strong></td>
+  <td>Okno konsoli zostaje, więc da się przeczytać, co skrypt wypisał. Sesja trwa, dopóki nie
+  zamkniesz tego okna. Bez tej opcji okno zamyka się zaraz po zakończeniu skryptu. W wierszu poleceń
+  nie ma takiej opcji, bo tam skrypt pisze w terminalu, z którego go uruchomiono.</td></tr>
 </tbody>
 </table></div>
 <p>

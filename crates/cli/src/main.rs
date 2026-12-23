@@ -64,12 +64,15 @@ mod pe;
 /// What a session does about the machine registry for an application that runs as administrator
 /// (docs/09 section 12.19).
 mod policy_session;
+/// A PowerShell script as the target: which PowerShell, and whether Windows lets it run (ADR-32).
+mod powershell;
 /// Presets: a named moment with parameters (docs/04 section 4).
 mod preset;
 /// `chrono presets` - the catalogue every surface reads presets through.
 mod preset_catalogue;
 /// The terminal report and the evidence export for a finished session.
 mod report;
+mod requires;
 /// `chrono run` - the friendly driver.
 mod run;
 /// What the random properties share - edges, a deadline, the weekly canary.

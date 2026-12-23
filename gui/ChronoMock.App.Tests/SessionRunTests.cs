@@ -72,7 +72,7 @@ public class SessionRunTests
         await run.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         Assert.Equal(SessionStatusKind.Ended, vm.StatusKind);
-        Assert.Equal(AppPaths.SubstitutionCores.CoreForTarget(Target), core.ConnectedTo);
+        Assert.Equal(AppPaths.SubstitutionCores.CoreFor(PeReader.ReadMachine(Target)), core.ConnectedTo);
         var start = Assert.IsType<StartCommand>(Assert.Single(core.Sent));
         Assert.Equal(Target, start.Target.Path);
         var record = Assert.Single(store.Load());
@@ -225,7 +225,7 @@ public class SessionRunTests
         Assert.Contains("chrono: the hook library is not next to the core", vm.Result.DiagnosticsText, StringComparison.Ordinal);
         // The core ran and never said ready, and the block says which core that was (R5/6b, D2).
         Assert.Contains(
-            "  core:      no handshake, " + AppPaths.SubstitutionCores.CoreForTarget(Target) + "\n",
+            "  core:      no handshake, " + AppPaths.SubstitutionCores.CoreFor(PeReader.ReadMachine(Target)) + "\n",
             vm.Result.DiagnosticsText,
             StringComparison.Ordinal);
     }
@@ -240,7 +240,7 @@ public class SessionRunTests
     [Fact]
     public async Task A_core_that_does_not_start_leaves_a_block_with_its_path_and_the_whole_exception()
     {
-        var corePath = AppPaths.SubstitutionCores.CoreForTarget(Target);
+        var corePath = AppPaths.SubstitutionCores.CoreFor(PeReader.ReadMachine(Target));
         var vm = new SessionViewModel(
             new InMemorySessionHistoryStore(),
             connect: path => throw new FileNotFoundException("the core is not where the layout says", path));
@@ -317,7 +317,7 @@ public class SessionRunTests
         await run.WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         Assert.Contains(
-            $"  core:      {ready.CoreVersion}, {ready.Bitness}, {AppPaths.SubstitutionCores.CoreForTarget(Target)}\n",
+            $"  core:      {ready.CoreVersion}, {ready.Bitness}, {AppPaths.SubstitutionCores.CoreFor(PeReader.ReadMachine(Target))}\n",
             vm.Result.DiagnosticsText,
             StringComparison.Ordinal);
         Assert.DoesNotContain("  error:", vm.Result.DiagnosticsText, StringComparison.Ordinal);

@@ -43,6 +43,25 @@ public sealed record TargetSpec
 
     public const string SharedConsole = "shared";
     public const string NewConsole = "new";
+
+    /// <summary>Which PowerShell runs a <c>.ps1</c> target (mirrors <c>chrono_proto::PowerShellChoice</c>,
+    /// ADR-32): <see cref="PowerShellAuto"/> lets the script's own <c>#requires</c> line decide, the other two
+    /// name one. Ignored for any other target, like the option after it. A value the core does not know makes
+    /// it refuse the whole start.</summary>
+    [JsonPropertyName("powershell")] public string PowerShell { get; init; } = PowerShellAuto;
+
+    /// <summary>Start a <c>.ps1</c> that Windows does not let run (its execution policy), for this session
+    /// only. OFF by default, and the core then refuses such a script. A policy set by Group Policy still
+    /// wins.</summary>
+    [JsonPropertyName("allow_script")] public bool AllowScript { get; init; }
+
+    /// <summary>Leave the window of a script open once the script has ended. Counts only with
+    /// <see cref="NewConsole"/>, and the session then lasts until that window is closed.</summary>
+    [JsonPropertyName("keep_window")] public bool KeepWindow { get; init; }
+
+    public const string PowerShellAuto = "auto";
+    public const string PowerShellFive = "5";
+    public const string PowerShellSeven = "7";
 }
 
 /// <summary>A DevTools endpoint the session reached inside the application: the pid that holds it,

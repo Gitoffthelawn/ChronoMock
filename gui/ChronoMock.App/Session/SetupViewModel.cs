@@ -143,7 +143,8 @@ public sealed class SetupViewModel : ObservableObject
         _geckoSandboxOff,
         _forceStart,
         _reachEmbedded,
-        WantsElevatedEmbedded);
+        WantsElevatedEmbedded,
+        Script.Start);
 
     /// <summary>True when a session may be started: nothing is running, a target is chosen, the moment is
     /// valid, and it is not standing in for a chosen scenario that gave no date (R4-Z2) - the field then
@@ -188,6 +189,7 @@ public sealed class SetupViewModel : ObservableObject
             if (Set(ref _targetPath, value))
             {
                 TargetNoteKey = string.Empty; // a note on how the target was filled is about the one before
+                Script.Follow(value);
                 PromoteRecentTarget(value);
                 RaisePropertyChanged(nameof(TargetName));
                 RaisePropertyChanged(nameof(HasTarget));
@@ -454,6 +456,9 @@ public sealed class SetupViewModel : ObservableObject
     /// ride on without the channel.</summary>
     private bool WantsElevatedEmbedded => _reachElevatedEmbedded && _canReachElevated && _reachEmbedded;
 
+    /// <summary>The options of a script, offered only while the target is one (ADR-32). Start-only.</summary>
+    public ScriptOptions Script { get; } = new();
+
     /// <summary>The scenario list this form offers, and the text that narrows it (chrono-mock 7.1 pt 2). See
     /// <see cref="ChronoMock.App.ScenarioPicker"/> for why the SELECTION is here and not there.</summary>
     public ScenarioPicker ScenarioPicker { get; }
@@ -621,6 +626,7 @@ public sealed class SetupViewModel : ObservableObject
         ScaleQpc = record.ScaleQpc;
         KeepBackgroundTimers = record.KeepBackgroundTimers;
         GeckoSandboxOff = record.GeckoSandboxOff;
+        Script.Load(record);
         ForceStart = record.Force;
         ReachEmbedded = record.Embedded;
         // What a window that is not elevated cannot do is not loaded as ticked: the box would claim it.

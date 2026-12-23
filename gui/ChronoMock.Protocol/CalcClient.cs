@@ -1,4 +1,3 @@
-using System.Text.Json;
 
 namespace ChronoMock.Protocol;
 
@@ -63,19 +62,15 @@ public sealed class CalcClient : ICalcEngine
 
         var stdout = await RunKeyedAsync(_chronoPath(), ["calc", .. calcArgs, "--json"], _workingDirectory, ct)
             .ConfigureAwait(false);
-
-        CalcResult? result;
-        try
-        {
-            result = JsonSerializer.Deserialize<CalcResult>(stdout, ProtocolJson.Options);
-        }
-        catch (JsonException e)
-        {
-            throw new CalcException($"calc output was not valid JSON: {e.Message}", 0);
-        }
-
-        return result ?? throw new CalcException("calc produced no JSON output", 0);
+        return Parse(stdout);
     }
+
+    /// <summary>The only schema of the calculator's answers this build reads.</summary>
+    private const string SupportedSchema = "chronomock.calc/1";
+
+    /// <summary>One answer of the engine's, refused when a part of it is missing.</summary>
+    public static CalcResult Parse(string json)
+        => EngineAnswer.Read<CalcResult>(json, "the calculator's answer", SupportedSchema);
 
     /// <summary>
     /// The engine this client runs, asked the same question from a terminal. A shipped engine finds its

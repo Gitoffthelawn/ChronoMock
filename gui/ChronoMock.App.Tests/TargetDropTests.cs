@@ -24,7 +24,12 @@ public class TargetDropTests
         Assert.Equal(nowhere, DroppedTarget.Candidate(new[] { nowhere }));
         Assert.Equal(@"C:\apps\shortcut.lnk", DroppedTarget.Candidate(new[] { @"C:\apps\shortcut.lnk" }));
         Assert.Null(DroppedTarget.Candidate(new[] { @"C:\apps\a.exe", @"C:\apps\b.exe" }));
-        Assert.Null(DroppedTarget.Candidate(new[] { @"C:\apps\run.bat" }));
+        foreach (var script in new[] { @"C:\apps\run.bat", @"C:\apps\run.cmd", @"C:\apps\run.ps1" })
+        {
+            Assert.Equal(script, DroppedTarget.Candidate(new[] { script }));
+        }
+
+        Assert.Null(DroppedTarget.Candidate(new[] { @"C:\apps\notes.txt" }));
         Assert.Null(DroppedTarget.Candidate("not a file list"));
     }
 
@@ -136,11 +141,30 @@ public class TargetDropTests
         }
     }
 
+    /// <summary>A shortcut to a script is taken like one to a program, with what it starts the script with.</summary>
+    [Fact]
+    public async Task A_shortcut_to_a_script_is_taken()
+    {
+        var vm = new SessionViewModel();
+        var script = Path.Combine(Path.GetTempPath(), $"chrono-drop-{Guid.NewGuid():N}.ps1");
+        await File.WriteAllTextAsync(script, "exit 0", TestContext.Current.CancellationToken);
+        try
+        {
+            var intake = new TargetIntake(vm.Setup, _ => new ShortcutTarget(script, "-Level 3", @"C:\work"));
+
+            Assert.Equal(TargetTaken.Taken, await intake.TakeAsync(@"C:\app.lnk"));
+            Assert.Equal((script, "-Level 3", true), (vm.Setup.TargetPath, vm.Setup.TargetArgs, vm.Setup.Script.IsPowerShell));
+        }
+        finally
+        {
+            File.Delete(script);
+        }
+    }
+
     [Theory]
-    [InlineData(@"C:\tools\run.bat")]
     [InlineData(@"C:\docs\notes.txt")]
     [InlineData("")]
-    public async Task A_shortcut_to_anything_but_a_program_is_refused(string leadsTo)
+    public async Task A_shortcut_to_anything_but_a_program_or_a_script_is_refused(string leadsTo)
     {
         var vm = new SessionViewModel();
         var intake = new TargetIntake(vm.Setup, _ => new ShortcutTarget(leadsTo, string.Empty, string.Empty));
@@ -181,7 +205,8 @@ public class TargetDropTests
         Assert.Equal(@"D:\links\app.lnk", DroppedTarget.FromCommandLine(new[] { @"D:\links\app.lnk" }, @"C:\work"));
         Assert.Null(DroppedTarget.FromCommandLine(Array.Empty<string>(), @"C:\work"));
         Assert.Null(DroppedTarget.FromCommandLine(new[] { "a.exe", "b.exe" }, @"C:\work"));
-        Assert.Null(DroppedTarget.FromCommandLine(new[] { "run.bat" }, @"C:\work"));
+        Assert.Equal(@"C:\work\run.bat", DroppedTarget.FromCommandLine(new[] { "run.bat" }, @"C:\work"));
+        Assert.Null(DroppedTarget.FromCommandLine(new[] { "notes.txt" }, @"C:\work"));
         Assert.Null(DroppedTarget.FromCommandLine(new[] { "app.exe" }, "not-a-full-path"));
         Assert.Null(DroppedTarget.FromCommandLine(new[] { "a\0b.exe" }, @"C:\work"));
     }

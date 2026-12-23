@@ -307,7 +307,7 @@
   "schema": "chronomock.plan/1",
   "started": false,
   "target": { "path": "C:\\apps\\test.exe", "resolved": "C:\\apps\\test.exe", "state": "found",
-              "program": null, "args": [], "cwd": null },
+              "program": null, "args": [], "cwd": null, "script": null },
   "mechanism": "native",
   "core_bitness": "x64",
   "target_bitness": "x64",
@@ -337,6 +337,16 @@
   otherwise.</td></tr>
 <tr><td><code>target.args</code></td><td>The arguments, from <code>--args</code>.</td></tr>
 <tr><td><code>target.cwd</code></td><td>The folder from <code>--cwd</code>, or null.</td></tr>
+<tr><td><code>target.script</code></td><td>{{next_release}} For a PowerShell script
+  (<code>.ps1</code>), how it would be started. Null for anything else, a batch script
+  included.</td></tr>
+<tr><td><code>target.script.powershell</code></td><td>{{next_release}} <code>5</code> for Windows
+  PowerShell 5.1, <code>7</code> for PowerShell 7.</td></tr>
+<tr><td><code>target.script.program</code></td><td>{{next_release}} The full path of that PowerShell,
+  or null when this computer does not have it.</td></tr>
+<tr><td><code>target.script.refusal</code></td><td>{{next_release}} Why the session would not start
+  the script, as the key a real run ends with, such as <code>target.script_blocked</code>. Null when
+  it would start.</td></tr>
 <tr><td><code>mechanism</code></td><td><code>native</code>, or <code>chromium-cdp</code> for a
   Chromium or Electron application.</td></tr>
 <tr><td><code>core_bitness</code></td><td><code>x64</code> or <code>x86</code>: the bitness of

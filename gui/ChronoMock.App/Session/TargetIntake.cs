@@ -11,7 +11,7 @@ internal enum TargetTaken
     /// <summary>Nothing behind the name: the program, or the program a shortcut leads to, is not there.</summary>
     Missing,
 
-    /// <summary>A shortcut that leads to no program file a session could start.</summary>
+    /// <summary>A shortcut that leads to no program or script a session could start.</summary>
     NotAProgram,
 }
 
@@ -103,7 +103,7 @@ internal sealed class TargetIntake
             return File.Exists(path) ? Offer.OfProgram(path) : Offer.Refused(TargetTaken.Missing);
         }
 
-        if (_readShortcut(path) is not { } link || !link.Program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        if (_readShortcut(path) is not { } link || !ScriptTarget.IsStartable(link.Program))
         {
             return Offer.Refused(TargetTaken.NotAProgram);
         }

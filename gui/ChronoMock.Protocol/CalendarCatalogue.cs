@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ChronoMock.Protocol;
@@ -65,38 +64,12 @@ public sealed class CalendarCatalogueClient(Func<string> chronoPath, string cale
     /// does not read is said as such rather than read as an empty list.</summary>
     public static CalendarCatalogue Parse(string json)
     {
-        CalendarCatalogue? catalogue;
-        try
-        {
-            catalogue = JsonSerializer.Deserialize<CalendarCatalogue>(json, ProtocolJson.Options);
-        }
-        catch (JsonException e)
-        {
-            throw new CalcException($"the calendar catalogue was not valid JSON: {e.Message}", 0);
-        }
+        const string What = "the calendar catalogue";
+        var catalogue = EngineAnswer.Read<CalendarCatalogue>(json, What, CalendarCatalogue.SupportedSchema);
 
-        if (catalogue is null)
-        {
-            throw new CalcException("the engine gave no calendar catalogue", 0);
-        }
-
-        if (catalogue.Schema != CalendarCatalogue.SupportedSchema)
-        {
-            throw new CalcException(
-                $"the engine answered with catalogue schema '{catalogue.Schema}', and this window reads {CalendarCatalogue.SupportedSchema}",
-                0);
-        }
-
-        // System.Text.Json does not hold a reference type to its nullability, so an answer missing a list, or
-        // holding an entry with no id, would arrive here whole and fail later as a null dereference nobody
-        // catches - the calculator's scenario list then stayed on "reading" with no reason. Refused here, it
-        // takes the path every other unreadable answer takes, and the calendar field says why.
-        if (catalogue.Calendars is null || catalogue.Refused is null
-            || catalogue.Calendars.Any(c => c is null || string.IsNullOrEmpty(c.Id) || c.Country is null))
-        {
-            throw new CalcException("the engine's calendar catalogue is incomplete", 0);
-        }
-
-        return catalogue;
+        // An empty id is a part that is there and still names nothing, so no calendar could be picked by it.
+        return catalogue.Calendars.All(c => c.Id.Length > 0)
+            ? catalogue
+            : throw EngineAnswer.Incomplete(What, "a calendar has no id");
     }
 }

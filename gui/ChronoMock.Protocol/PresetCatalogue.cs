@@ -109,36 +109,12 @@ public sealed class PresetCatalogueClient(Func<string> chronoPath, string preset
     /// does not read is said as such rather than read as an empty list.</summary>
     public static PresetCatalogue Parse(string json)
     {
-        PresetCatalogue? catalogue;
-        try
-        {
-            catalogue = JsonSerializer.Deserialize<PresetCatalogue>(json, ProtocolJson.Options);
-        }
-        catch (JsonException e)
-        {
-            throw new CalcException($"the preset catalogue was not valid JSON: {e.Message}", 0);
-        }
+        const string What = "the preset catalogue";
+        var catalogue = EngineAnswer.Read<PresetCatalogue>(json, What, PresetCatalogue.SupportedSchema);
 
-        if (catalogue is null)
-        {
-            throw new CalcException("the engine gave no preset catalogue", 0);
-        }
-
-        if (catalogue.Schema != PresetCatalogue.SupportedSchema)
-        {
-            throw new CalcException(
-                $"the engine answered with catalogue schema '{catalogue.Schema}', and this window reads {PresetCatalogue.SupportedSchema}",
-                0);
-        }
-
-        // The lists themselves, for the reason CalendarCatalogueClient.Parse gives: a missing list arrived as
-        // null and failed later where nothing catches it, leaving the scenario lists on "reading".
-        if (catalogue.Presets is null || catalogue.Refused is null
-            || catalogue.Presets.Any(p => p is null || string.IsNullOrEmpty(p.Id)))
-        {
-            throw new CalcException("the engine's preset catalogue is incomplete", 0);
-        }
-
-        return catalogue;
+        // An empty id, for the reason CalendarCatalogueClient.Parse gives.
+        return catalogue.Presets.All(p => p.Id.Length > 0)
+            ? catalogue
+            : throw EngineAnswer.Incomplete(What, "a preset has no id");
     }
 }

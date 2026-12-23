@@ -84,6 +84,32 @@ fn parse(argv: &[String]) -> Option<Args> {
     Some(Args { at: at?, multiplier, seconds, cwd, host: host? })
 }
 
+/// Start the host with the engine variables a session would give it, and the port Qt was told when it was.
+fn launch_host(path: &str, args: &[String], cwd: Option<&str>) -> Result<(chrono_mech::PlainChild, Option<u16>), String> {
+    let qt_port = cdp::free_loopback_port().map_err(|e| format!("no free loopback port: {e}"))?;
+    let current = chrono_mech::current_environment();
+    let env = engine_env(&current, qt_port, false);
+    for (name, value) in &env {
+        outln!("env {name}={value}");
+    }
+    let child = chrono_mech::launch_plain(&chrono_mech::Target {
+        path,
+        args,
+        cwd,
+        env: &chrono_mech::EnvChange::set_each(&env),
+        stdio: chrono_mech::TargetStdio::choose(false, is_windowed_program(std::path::Path::new(path))),
+        script: chrono_mech::ScriptStart::default(),
+    })
+    .map_err(|e| e.to_string())?;
+    outln!("launched pid {}", child.pid);
+    // Without its job the host outlives a probe that is killed, and so does whatever it started (R4-N15) -
+    // said rather than left out (rule 6).
+    if let Some(why) = child.job_note() {
+        diag!("chrono: the host runs without a job ({why}) - a probe that is killed leaves it running");
+    }
+    Ok((child, qt_port_told(&current, qt_port)))
+}
+
 pub(crate) fn cdp_embedded_probe(argv: &[String]) -> i32 {
     let Some(args) = parse(argv) else {
         diag!("{USAGE}");
@@ -102,43 +128,17 @@ pub(crate) fn cdp_embedded_probe(argv: &[String]) -> i32 {
     let mut told = None;
     let root = match &args.host {
         Host::Launch { path, args: host_args } => {
-            let qt_port = match cdp::free_loopback_port() {
-                Ok(p) => p,
-                Err(e) => {
-                    diag!("chrono: no free loopback port: {e}");
-                    return 2;
-                }
-            };
-            let current = chrono_mech::current_environment();
-            told = qt_port_told(&current, qt_port);
-            let env = engine_env(&current, qt_port, false);
-            for (name, value) in &env {
-                outln!("env {name}={value}");
-            }
-            let target = chrono_mech::Target {
-                path,
-                args: host_args,
-                cwd: args.cwd.as_deref(),
-                env: &chrono_mech::EnvChange::set_each(&env),
-                stdio: chrono_mech::TargetStdio::choose(false, is_windowed_program(std::path::Path::new(path))),
-            };
-            match chrono_mech::launch_plain(&target) {
-                Ok(child) => {
-                    outln!("launched pid {}", child.pid);
-                    // Without its job the host outlives a probe that is killed, and so does whatever it
-                    // started (R4-N15) - said rather than left out (rule 6).
-                    if let Some(why) = child.job_note() {
-                        diag!("chrono: the host runs without a job ({why}) - a probe that is killed leaves it running");
-                    }
-                    let pid = child.pid;
-                    launched = Some(child);
-                    pid
-                }
+            let (child, port) = match launch_host(path, host_args, args.cwd.as_deref()) {
+                Ok(host) => host,
                 Err(e) => {
                     diag!("chrono: {e}");
                     return 2;
                 }
-            }
+            };
+            told = port;
+            let pid = child.pid;
+            launched = Some(child);
+            pid
         }
         Host::Pid(pid) => {
             launched = None;

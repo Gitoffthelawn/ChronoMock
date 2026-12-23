@@ -170,6 +170,7 @@ public sealed class KeyboardStopNameTests
     {
         yield return ("catalogue", new ComponentCatalogue(), CatalogueWidth, CatalogueHeight, true);
         yield return ("setup", Opened(new SetupPhaseView { DataContext = PhaseStates.SetupStartup() }, "ScenarioSection", "SpeedSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
+        yield return ("setup with a script", Opened(new SetupPhaseView { DataContext = PhaseStates.SetupWithScript() }, "SpeedSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
         yield return ("setup with every option", Opened(new SetupPhaseView { DataContext = PhaseStates.SetupWithEveryOption() }, "ScenarioSection", "SpeedSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
         yield return ("session with the audit open", Opened(new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.RunningWithCoverageWarnings()) }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
         yield return ("result with processes", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultPartialWithUncoveredProcesses() }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);

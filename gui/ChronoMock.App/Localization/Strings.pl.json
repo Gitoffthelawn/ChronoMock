@@ -23,7 +23,7 @@
   "target.dialog_title": "Wybierz aplikację",
 
   // Only .exe: native injection needs a PE and CDP needs an Electron/Chromium .exe. Narrowing the filter keeps a user from picking a .lnk/.bat/.txt that could only fail (RELEASE-007).
-  "target.dialog_filter": "Programy i skróty (*.exe, *.lnk)|*.exe;*.lnk",
+  "target.dialog_filter": "Programy, skrypty i skróty (*.exe, *.bat, *.cmd, *.ps1, *.lnk)|*.exe;*.bat;*.cmd;*.ps1;*.lnk",
 
   // Scenarios (chrono-mock 7.1 pt 2): named moments from the shared preset catalogue. The scenario NAMES and their "what this date tests" lines come from the catalogue files (data locales), not from here.
   "scenario.failed": "Nie udało się policzyć daty dla tego scenariusza.",
@@ -111,6 +111,8 @@
   "setup.chip_elevated_embedded": "dotarcie do stron administratora",
   "setup.chip_keep_timers": "ukryte okna w tempie",
   "setup.chip_gecko_sandbox": "piaskownica Gecko wyłączona",
+  "setup.chip_allow_script": "start mimo blokady",
+  "setup.chip_keep_window": "okno skryptu zostaje",
   // The launch fields moved into this section, so its folded header says they are set without printing
   // values that have no length limit.
   "setup.chip_args": "argumenty ustawione",
@@ -158,6 +160,14 @@
   "setup.opt_elevated_embedded": "Dotrzyj do stron w aplikacji uruchomionej jako administrator",
   "setup.opt_keep_timers": "Utrzymuj tempo timerów w ukrytych oknach",
   "setup.opt_gecko_sandbox": "Wyłącz piaskownicę Gecko",
+  "setup.label_powershell": "Uruchom skrypt w",
+  "powershell.auto": "Automatycznie",
+  "powershell.five": "Windows PowerShell 5.1",
+  "powershell.seven": "PowerShell 7",
+  "setup.opt_allow_script": "Uruchom ten skrypt, nawet jeśli Windows go blokuje",
+  "setup.opt_allow_script_note": "Tylko w tej sesji i bez zmiany żadnego ustawienia tego komputera. Zaznacz tylko dla skryptu, któremu ufasz. Blokada ustawiona przez Twoją organizację nadal działa.",
+  "setup.opt_keep_window": "Zostaw okno skryptu otwarte po jego zakończeniu",
+  "setup.opt_keep_window_note": "Żeby dało się przeczytać, co skrypt wypisał. Sesja trwa, dopóki nie zamkniesz tego okna.",
 
   // Fits after a number, like the shipped one. It names the button to press rather than quoting it in
   // passing, because a reader who has never opened the calculator cannot tell a quotation from a label.
@@ -197,10 +207,10 @@
   // Shown only while no target is chosen: dropping a file on the window is not discoverable on its own, and once there is a target the hint would be noise on every later run (chrono-mock 7.1 pt 1).
   "target.drop_hint": "…albo przeciągnij aplikację na to okno",
   "target.drop_rejected_title": "Tego pliku nie da się tu uruchomić",
-  "target.drop_rejected": "W tym oknie można uruchomić tylko programy (.exe) i skróty do nich. Skrypt (.bat albo .cmd) uruchomisz poleceniem chrono w wierszu poleceń.",
+  "target.drop_rejected": "W tym oknie uruchomisz programy (.exe), skrypty (.bat, .cmd i .ps1) oraz skróty do nich.",
   "target.one_at_a_time_title": "Jedna aplikacja naraz",
-  "target.one_at_a_time": "Podano więcej niż jeden plik, a sesja uruchamia jedną aplikację. Wybierz jeden program (.exe) albo jeden skrót do niego.",
-  "target.shortcut_rejected": "Ten skrót nie prowadzi do pliku programu (.exe) - skrót utworzony przez instalator go nie podaje. Wybierz zamiast niego sam program.",
+  "target.one_at_a_time": "Podano więcej niż jeden plik, a sesja uruchamia jedną aplikację. Wybierz jeden program, jeden skrypt albo jeden skrót.",
+  "target.shortcut_rejected": "Ten skrót nie prowadzi do programu (.exe) ani do skryptu (.bat, .cmd, .ps1) - skrót utworzony przez instalator go nie podaje. Wybierz zamiast niego sam program.",
   "target.program_missing": "Tego programu tu nie ma - został przeniesiony albo usunięty, albo jego dysk jest niedostępny.",
 
   // Arguments and working folder (chrono-mock 7.1 pt 1). Collapsed by default: most sessions need neither. The wire and the mechanism have carried both since the protocol was written; only the surfaces did not offer them.
@@ -282,7 +292,7 @@
   "status.stopped": "Sesja zatrzymana - aplikacja wróciła do realnego zegara",
   "status.core_unresponsive": "Chrono Mock przestał odpowiadać - aplikacja wróciła do realnego zegara",
   "status.core_missing": "Nie udało się uruchomić Chrono Mock - instalacja może być niekompletna",
-  "status.target_unsupported": "To nie jest wspierany plik wykonywalny - wybierz aplikację .exe",
+  "status.target_unsupported": "Windows nie uruchomi tego pliku jako programu - wybierz program (.exe) albo skrypt (.bat, .cmd, .ps1)",
   "status.target_unreadable": "Nie udało się odczytać aplikacji - mogła zostać przeniesiona albo jest niedostępna",
   "status.no_ready": "Chrono Mock nie uruchomił się poprawnie",
   "status.error": "Błąd sesji",
@@ -312,6 +322,10 @@
   "session.control_failed": "Nie udało się ustawić łącza, którym Chrono Mock steruje sesją, więc fałszywy zegar nie zadziałał. Spróbuj ponownie - jeśli to się powtarza, skopiuj diagnostykę i zgłoś błąd.",
   "target.launch_failed": "Nie udało się uruchomić aplikacji, więc fałszywy zegar nie zadziałał. Sprawdź, czy plik nadal istnieje i czy Windows pozwala go uruchomić.",
   // Checked in the core before either mechanism starts. Without it the failure arrives as target.launch_failed, which blames the application for a folder that is simply not there.
+  "target.script_blocked": "Windows nie pozwala uruchomić tego skryptu PowerShell, więc nic nie wystartowało. Jeśli ufasz temu skryptowi, zaznacz „Uruchom ten skrypt, nawet jeśli Windows go blokuje” w sekcji Tempo i opcje i uruchom ponownie - żadne ustawienie tego komputera się nie zmieni.",
+  "target.script_blocked_by_group_policy": "Ustawienia Twojej organizacji (zasady grupy) nie pozwalają uruchomić tego skryptu PowerShell, więc nic nie wystartowało. Chrono Mock tego nie zmieni - zapytaj osobę, która zarządza tym komputerem.",
+  "target.powershell_missing": "Na tym komputerze nie znaleziono PowerShell 7, więc nic nie wystartowało. Skrypt sam go wymaga albo wybrano go dla tej sesji. Zainstaluj PowerShell 7 albo wybierz Windows PowerShell 5.1 w sekcji Tempo i opcje, żeby uruchomić skrypt tam.",
+  "target.script_too_long": "Ten skrypt ma ponad 64 MB, więc Chrono Mock nie przeczytał go w całości i nie wie, którego PowerShella potrzebuje. Nic nie wystartowało. Wybierz Windows PowerShell 5.1 albo PowerShell 7 w sekcji Tempo i opcje i uruchom ponownie.",
   "target.cwd_missing": "Katalog roboczy nie istnieje - sesja nie wystartowała. Wskaż istniejący katalog albo zostaw pole puste, żeby aplikacja wystartowała tam, gdzie normalnie.",
   "target.inject_failed": "Nie udało się podłączyć fałszywego zegara do tej aplikacji - mógł to zablokować antywirus albo utwardzona aplikacja. Sprawdź, czy antywirus nie zatrzymał Chrono Mock.",
   // R4-S6. The application's own start failed while Windows was loading it, before the fake clock got its
@@ -326,7 +340,7 @@
   // R2-S1. The GUI normally catches this itself (HandshakeGate, from the target's PE), so this is the
   // core's own second line of defence - reachable for a target whose real bitness differs from what its
   // file header declares, such as a .NET AnyCPU executable.
-  "target.bitness_mismatch": "Ta aplikacja działa w innej bitowości (32 albo 64 bity), niż deklaruje jej plik, więc część Chrono Mock wybrana według pliku nie podłączy do niej fałszywego zegara - zdarza się to przy niektórych aplikacjach .NET zbudowanych dla dowolnego procesora. Skopiuj diagnostykę i zgłoś błąd.",
+  "target.bitness_mismatch": "Ta aplikacja działa w innej bitowości (32 albo 64 bity), niż deklaruje jej plik, więc część Chrono Mock wybrana według pliku nie podłączy do niej fałszywego zegara - zdarza się to przy niektórych aplikacjach .NET zbudowanych dla dowolnego procesora. Skopiuj diagnostykę i zgłoś błąd. Przy skrypcie PowerShell znaczy to, że jedyny PowerShell 7 na tym komputerze jest 32-bitowy: wybierz Windows PowerShell 5.1 w sekcji Tempo i opcje albo uruchom skrypt z wiersza poleceń przez chrono run.",
   "session.already_active": "Inna sesja Chrono Mock już działa - tylko jedna naraz.",
   "protocol.no_command": "Sesja nie wystartowała - Chrono Mock nie dostał komendy jej startu. To błąd w Chrono Mock - skopiuj diagnostykę i zgłoś go.",
   "protocol.bad_command": "Sesja nie wystartowała - Chrono Mock dostał komendę, której nie potrafił odczytać. To błąd w Chrono Mock - skopiuj diagnostykę i zgłoś go.",
@@ -509,6 +523,7 @@
   "runtime.python_monotonic_qpc": "Ta aplikacja Python mierzy czas przez perf_counter i monotonic - oba używają QueryPerformanceCounter w Pythonie 3.13+, który zostaje realny, więc licznik na nich oparty nie skaluje (time.time i zegar ścienny tak).",
   "runtime.python_perfcounter_qpc": "perf_counter tej aplikacji Python używa QueryPerformanceCounter, który zostaje realny, więc licznik na perf_counter nie skaluje - w Pythonie 3.13+ monotonic też używa QPC (time.time i zegar ścienny skalują).",
   "runtime.dotnet_stopwatch_qpc": "Stopwatch tej aplikacji .NET używa QueryPerformanceCounter, który zostaje realny, więc licznik na Stopwatch nie skaluje (DateTime tak, a Environment.TickCount dopiero przy włączonym „Przyspiesz też liczniki i odliczanie wewnątrz aplikacji”).",
+  "runtime.powershell_start_sleep_real": "Start-Sleep w tym skrypcie trwa tyle co naprawdę, niezależnie od tempa sesji. [Threading.Thread]::Sleep(milisekundy) idzie w tempie sesji.",
   "runtime.java_nanotime_qpc": "System.nanoTime tej aplikacji Java używa QueryPerformanceCounter, który zostaje realny, więc licznik na nanoTime nie skaluje (System.currentTimeMillis tak).",
   "runtime.unity_delta_time_capped": "Gra na silniku Unity: silnik ogranicza, o ile posuwa symulację w jednej klatce (Time.maximumDeltaTime), więc rozgrywka trafia we własny sufit i przestaje nadążać za tempem sesji dużo poniżej niego. Zegar ścienny, daty i znaczniki czasu nadal idą w tempie sesji, a żadne pokrycie zegarów tego sufitu nie podnosi.",
 
@@ -895,6 +910,9 @@
   "tip.embedded": "Domyślnie włączone. Aplikacja z wbudowanym silnikiem WWW (WebView2, Qt WebEngine) uruchamia swoje strony w procesie, do którego hook zegara nie wchodzi. Z tą opcją silnik jest proszony o otwarcie na czas sesji lokalnego portu debugowania, a strony idą za zegarem sesji przez ten port. Odznacz, aby zostawić te strony na realnym zegarze i nie otwierać portu.",
   "tip.elevated_embedded": "Domyślnie wyłączone. Aplikacja uruchomiona jako administrator sprawia, że WebView2 pomija ustawienie, przez które sesja dociera do jej stron, więc zostają na realnym zegarze. Po włączeniu sesja zapisuje jedną opcję WebView2 w HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments, w wartości nazwanej jak plik aplikacji, i usuwa ją po końcu sesji. Wymaga Chrono Mock uruchomionego jako administrator i aplikacji startowanej z pliku .exe. Dopóki jest ustawiona, każdy program uruchomiony pod tą nazwą pliku też dostaje port diagnostyczny, a uruchamiana aplikacja ma uprawnienia administratora. Wartość zostawiona przez sesję, która zakończyła się awaryjnie, jest usuwana przy następnym starcie z tą opcją.",
   "tip.keep_timers": "Silnik WWW spowalnia timery zminimalizowanego albo ukrytego okna do mniej więcej jednego wywołania na sekundę, więc przy przyspieszonym czasie ukryte okno traci przyspieszenie. Z tą opcją aplikacja startuje z tym spowolnieniem wyłączonym.",
+  "tip.powershell": "Automatycznie uruchamia skrypt w PowerShell 7, gdy sam skrypt o to prosi (wiersz #requires), a w pozostałych przypadkach w Windows PowerShell 5.1, czyli w tym, którego Windows używa po wybraniu „Uruchom w programie PowerShell” na pliku.",
+  "tip.allow_script": "Windows ma ustawienie, zasady wykonywania, które mówi, które skrypty PowerShell wolno uruchamiać. Gdy blokuje ten skrypt, sesja się nie zaczyna i mówi dlaczego. Z tą opcją skrypt i tak się uruchomi, tylko w tej sesji.",
+  "tip.keep_window": "Bez tej opcji okno zamyka się zaraz po zakończeniu skryptu, tak jak po dwukrotnym kliknięciu skryptu.",
   "tip.gecko_sandbox": "Aplikacje na silniku Gecko uruchamiają strony WWW w procesach w piaskownicy Gecko, do których Chrono Mock nie ma wstępu, więc bez tej opcji te strony zostają na prawdziwym zegarze, a reszta aplikacji idzie za sesją. Z tą opcją aplikacja startuje z wyłączoną piaskownicą Gecko.",
   "tip.force": "Domyślnie wyłączone. Gdy sprawdzenie zaraz po starcie pokaże, że fałszywy zegar nie zadziałał, aplikacja jest zatrzymywana, a nie zostawiana w działaniu, bo to, co pokazuje, pochodziłoby z realnego zegara. Zaznacz, żeby mimo to ją uruchomić - sesja jest wtedy wszędzie oznaczona jako nierzetelna.",
   "tip.set_speed": "Ustaw dowolną prędkość, np. 500.",

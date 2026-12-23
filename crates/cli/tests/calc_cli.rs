@@ -4,6 +4,9 @@
 //! what a refused argument looks like on the error stream, and which zone "today" is read in. The GUI
 //! reads both, so a regression here shows on its panel and nowhere in the unit tests.
 
+#[path = "support/search_with.rs"]
+mod search_with;
+
 use std::process::{Command, Output};
 
 fn calc(args: &[&str]) -> Output {
@@ -310,6 +313,7 @@ fn old_polish_calendar(shipped: &str) -> String {
 /// repository root so `--calendar` and `--preset` find the shipped files, with words drawn for every
 /// flag it reads and some it does not.
 mod properties {
+    use super::search_with::search_with;
     use proptest::prelude::*;
     use std::io::Read;
     use std::process::{Command, Stdio};
@@ -562,30 +566,26 @@ mod properties {
         Ran { code, stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() }
     }
 
-    /// A process per case costs some milliseconds, so a run takes a quarter of the cases the others
-    /// take - of `PROPTEST_CASES` when the weekly run sets it, of proptest's 256 when nothing does.
-    fn quarter_of_the_cases() -> u32 {
-        std::env::var("PROPTEST_CASES").ok().and_then(|n| n.parse::<u32>().ok()).unwrap_or(256).div_ceil(4)
-    }
-
-    proptest! {
-        // A process that hangs is killed at its limit, so nothing leaks - but every shrink step that
-        // still hangs waits the whole limit again, and 128 of them would be an hour. Capped in time.
-        #![proptest_config(ProptestConfig {
-            cases: quarter_of_the_cases(),
+    /// R3-1 and S-1 through the front door. Whatever its command line says, `chrono calc` ends
+    /// in time with an exit code docs/08 gives it - 0 with an answer, 1 for input it refuses,
+    /// 5 for a step that is not built - and a refusal carries the key the window translates.
+    /// A panic is exit 101, and a walk without end is stopped and named. An answer in JSON
+    /// names only dates inside the year band: a step that left it used to come back as an
+    /// answer with exit 0, which the exit code alone never showed (MISSED, 2026-10-17).
+    ///
+    /// A process per case costs some milliseconds, so a run takes a quarter of the cases the others take. A
+    /// process that hangs is killed at its limit, so nothing leaks - but every shrink step that still hangs
+    /// waits the whole limit again, and 128 of them would be an hour. Capped in time.
+    #[test]
+    fn any_command_line_ends_with_a_documented_exit_code_and_a_keyed_refusal() {
+        let config = ProptestConfig {
+            cases: ProptestConfig::default().cases.div_ceil(4),
             max_shrink_iters: 128,
             max_shrink_time: 120_000,
+            source_file: Some(file!()),
             ..ProptestConfig::default()
-        })]
-
-        /// R3-1 and S-1 through the front door. Whatever its command line says, `chrono calc` ends
-        /// in time with an exit code docs/08 gives it - 0 with an answer, 1 for input it refuses,
-        /// 5 for a step that is not built - and a refusal carries the key the window translates.
-        /// A panic is exit 101, and a walk without end is stopped and named. An answer in JSON
-        /// names only dates inside the year band: a step that left it used to come back as an
-        /// answer with exit 0, which the exit code alone never showed (MISSED, 2026-10-17).
-        #[test]
-        fn any_command_line_ends_with_a_documented_exit_code_and_a_keyed_refusal(argv in command_line()) {
+        };
+        search_with(config, command_line(), |argv| {
             let ran = calc_within(&argv, Duration::from_secs(30));
             // The first word alone asks for help, and whatever follows it - `--json` too - the answer is
             // the calculator's usage, as text on standard output. It went to standard error with exit 0
@@ -619,6 +619,7 @@ mod properties {
                 }
                 other => prop_assert!(false, "exit {:?} for {:?}\n{}", other, argv, ran.stderr),
             }
-        }
+            Ok(())
+        });
     }
 }
