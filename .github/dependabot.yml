@@ -95,8 +95,8 @@ updates:
           - "*"
 
   # ---- The compiler behind the npm package's type check --------------------------------
-  # TypeScript, pinned in npm/chronomock/test/types/package-lock.json and installed only by the Date
-  # library job in ci.yml, to compile the package's types against real answers. The package itself
+  # TypeScript, pinned in npm/chronomock/test/types/package-lock.json and installed only by
+  # library.yml, to compile the package's types against real answers. The package itself
   # depends on nothing, so this is the one npm manifest with anything to update. Nothing it pins
   # reaches a user.
   - package-ecosystem: "npm"
@@ -144,9 +144,8 @@ updates:
   # requirements.txt beside it is that file resolved by pip-compile with hashes, and this bot
   # resolves it again with each proposal (requirements.in says how to do it by hand). A proposal
   # from this entry is a proposal to MEASURE again, not to merge as it stands: security.yml says
-  # what the gate was measured with and what a bump has to repeat. Advisories in packages Semgrep
-  # pins below their fix are in .github/semgrep/osv-scanner.toml, which a bump that allows the fix
-  # empties.
+  # what the gate was measured with and what a bump has to repeat. Advisories about these packages are
+  # left out of the scans, and .github/semgrep/osv-scanner.toml says why.
   - package-ecosystem: "pip"
     directory: "/.github/semgrep"
     schedule:

@@ -1,0 +1,141 @@
+# The date library (crates/dates, `chronomock` on crates.io) on the systems besides Windows it is
+# published for. It is the one part of Chrono Mock meant to run anywhere, and the gates (ci.yml) test it on
+# Windows alone. Linux and macOS add two systems and a second processor family, which is where a file
+# name spelled in the wrong case or a test that assumes Windows would first show.
+#
+# A file of its own, because a pull request runs it only when it touches the library, what is built on it, or
+# something its tests read. Every other pull request waited for two macOS machines, which GitHub gives an account five
+# of at once, to be told again what the last one was told: once for 27 minutes, for a minute of work (measured
+# 2026-12-23). On `main` it runs after every merge, called by ci.yml, so whatever the list below misses is
+# found there. crates/cli/tests/ci_jobs.rs holds that call and the folders of the list.
+name: Date library
+
+on:
+  workflow_call:
+  pull_request:
+    branches: [main]
+    paths:
+      - crates/dates/**
+      - crates/dates-ffi/**
+      - python/**
+      - npm/**
+      - Cargo.toml
+      - Cargo.lock
+      # What the tests of the packages read besides their own folders.
+      - LICENSE
+      - site/pages/library/en.html
+      - crates/cli/src/cli.rs
+      - crates/cli/src/wire.rs
+      - .github/workflows/library.yml
+
+# A group of its own, or a run called by ci.yml would be one with it.
+concurrency:
+  group: library-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Each processor of each system has its runner, because the PyPI package ships a native build of the library
+  # for each of them: Linux on x64 and arm64, macOS on arm64 and x64 - with Windows on x64 in ci.yml, the five
+  # wheels of python/chronomock/release/wheel.py. macos-15-intel is the last macOS on x64 GitHub offers,
+  # until August 2027 (docs.github.com, read 2026-12-02).
+  #
+  # Only this crate and the packages built on it, because the rest of the workspace is the Windows program
+  # and builds nowhere else. Both images carry Rust, so no action installs a toolchain. The same fixed seed
+  # as in ci.yml, for the reason given there.
+  library:
+    name: Date library on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      # A failure on one system says nothing about the other, so both finish.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Read by a pull request, written by the rest, as in ci.yml.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      # The lock file as committed, before the unlocked test run below could rewrite it, as in ci.yml.
+      - name: The committed lock file
+        run: cargo fetch --locked
+
+      # The oldest Python the PyPI package declares (python/chronomock/pyproject.toml), on Linux. The
+      # macOS images carry a newer one, which the package's tests run on there.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os == 'Linux'
+        with:
+          python-version: '3.11'
+
+      - name: Library tests
+        env:
+          PROPTEST_RNG_SEED: '20261017'
+        run: cargo test -p chronomock -p chronomock-ffi
+
+      # The reference on docs.rs is built from the comments of the library. missing_docs in
+      # crates/dates/src/lib.rs refuses an item with no comment, and this step a link in a comment that
+      # leads nowhere, which a reader of docs.rs sees as a dead link. The text is the same on every
+      # system, so one runner checks it.
+      - name: Library reference
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc -p chronomock --no-deps
+
+      # The C interface (crates/dates-ffi) the way the PyPI package loads it here: the native library,
+      # through ctypes, with the image's Python. Built with `--locked`, as pypi.yml builds it for a
+      # release. The lock file itself is checked at the start of this job.
+      - name: The C interface from Python
+        run: |
+          cargo build --locked -p chronomock-ffi
+          python3 crates/dates-ffi/tests/boundary.py
+
+      # The PyPI package (python/chronomock) on the library built above, and this system's wheel written
+      # by release/wheel.py, installed into a fresh environment and asked a question. On Linux its tag is
+      # read a second way, by readelf of the image's binutils.
+      - name: The PyPI package
+        run: python3 -m unittest discover -s python/chronomock/tests -t python/chronomock/tests
+
+      # The oldest Node the npm package declares (its engines), which is the one whose JSON.parse a
+      # FILETIME depends on (npm/chronomock/lib/document.js).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      # The form the npm package carries the library in: its C interface built for WebAssembly, which
+      # proves that the library and its dependencies compile there. A call to the clock, a file or the
+      # environment compiles there too and fails only when it is made, which is why guard H13 in
+      # crates/cli/tests/hygiene.rs holds the library's code to naming none of them. Then the module is
+      # loaded in Node with nothing to import. On both systems, because the npm package's tests below
+      # run on it, and the module is the same whichever system builds it. `--locked` as in npm.yml.
+      - name: WebAssembly build
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --locked -p chronomock-ffi --target wasm32-unknown-unknown
+          node --test crates/dates-ffi/tests/boundary.mjs
+
+      # The npm package (npm/chronomock) on this system. The gates run it on Windows (ci.yml).
+      - name: The npm package
+        working-directory: npm/chronomock
+        run: node --test 'test/*.test.js'
+
+      # The package's TypeScript types (index.d.ts), compiled against uses of the package and against
+      # real answers of the module above, so a field the types lack or a null they do not allow fails
+      # here. TypeScript comes pinned in that directory's package-lock.json and goes no further than this
+      # runner. Once, on Linux on x64, because the types are the same on every system. No package in
+      # that lock file has an install script, and `--ignore-scripts` keeps it so if one ever gains one.
+      # The compiler is called by its path, because `npx` fetches a package from the registry when the
+      # name is not installed, and `tsc` there is a deprecated TypeScript 2.0 release, not the pinned one.
+      - name: The npm package's types
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: npm/chronomock/test/types
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node documents.js
+          ./node_modules/.bin/tsc -p .

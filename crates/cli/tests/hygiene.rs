@@ -3250,7 +3250,7 @@ fn forbids_unsafe_code(lib: &str) -> bool {
 
 /// The date library gives every machine the same answer, because the caller hands it the present
 /// moment and the zone, and a calendar or a preset comes as the text of its file or compiled in. It is
-/// also built for WebAssembly (the library job in ci.yml), where a call to a clock, a file, the
+/// also built for WebAssembly (library.yml), where a call to a clock, a file, the
 /// environment, a process, the network or a thread compiles and fails only when it is made, so no build
 /// can catch one. So its shipped code names none of them, nor `std` under another name, and
 /// `#![forbid(unsafe_code)]` closes the way past the standard library.
