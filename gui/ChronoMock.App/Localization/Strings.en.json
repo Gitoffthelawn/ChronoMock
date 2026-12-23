@@ -752,7 +752,7 @@
   "shortcut.date_fixed_note": "The same date and time, whenever you open the shortcut.",
   "shortcut.date_scenario": "The scenario “{0}”, worked out each time you open the shortcut",
   "shortcut.date_scenario_note": "A scenario that depends on today's date gives a different one on another day.",
-  "shortcut.date_now": "Counted from the moment you open the shortcut",
+  "shortcut.date_now": "Counted from when you open the shortcut",
   "shortcut.date_now_note": "With + 30 days, a shortcut opened on 1 May starts the application on 31 May.",
   "shortcut.label_begins": "Opened now, it starts at",
   "shortcut.checking": "Working out the date…",
