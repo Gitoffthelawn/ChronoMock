@@ -1,0 +1,180 @@
+<ui:FluentWindow x:Class="ChronoMock.App.Views.ShortcutDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:app="clr-namespace:ChronoMock.App"
+                 xmlns:controls="clr-namespace:ChronoMock.App.Controls"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 mc:Ignorable="d"
+                 d:DataContext="{d:DesignInstance app:ShortcutViewModel}"
+                 Title="{DynamicResource shortcut.title}"
+                 Width="{StaticResource ShortcutWidth}"
+                 SizeToContent="Height"
+                 MinHeight="0"
+                 MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height, Mode=OneTime}"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None">
+  <!--
+    A shortcut that starts a session (ADR-35). The date is the one thing chosen here rather than in the form,
+    because it is the one that means something else in a shortcut: the form's date is a moment, and a shortcut
+    is opened on a day nobody knows yet. Everything else is shown as it stands in the form, not asked again.
+
+    🔴 THE WINDOW STAYS OPEN when a shortcut has been made and says where it is, because the usual reason to
+    make one is to make several: the same application on the day before, the day and the day after. Nothing on
+    it moves when a choice is made - the shift is dimmed rather than hidden, and the line with the date is
+    always there.
+
+    The background sits on the content root, never on the ui:FluentWindow (BackgroundGuardTests).
+  -->
+  <ui:FluentWindow.Resources>
+    <ResourceDictionary>
+      <!-- The parts library, merged locally for the reason SetupPhaseView gives. -->
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Themes/Parts.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </ui:FluentWindow.Resources>
+
+  <Grid Background="{DynamicResource BrushBgBase}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ui:TitleBar Grid.Row="0" ShowMaximize="False" ShowMinimize="False"
+                 Title="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}" />
+
+    <!-- It scrolls only on a screen shorter than the window, where the footer would otherwise leave it. -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="{StaticResource ScrollFormInset}" Grid.IsSharedSizeScope="True">
+
+        <Border Style="{StaticResource PartCard}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource shortcut.section_what}" />
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_target}" />
+              </HeaderedContentControl.Header>
+              <TextBlock Style="{StaticResource PartLabel}" TextWrapping="Wrap" Text="{Binding TargetName}" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_mode}" />
+              </HeaderedContentControl.Header>
+              <TextBlock Style="{StaticResource PartLabel}" Text="{Binding SpeedKey, Converter={StaticResource KeyToText}}" />
+            </HeaderedContentControl>
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource shortcut.what_note}" />
+            <TextBlock x:Name="ArgumentsNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource shortcut.arguments_note}"
+                       Visibility="{Binding HoldsArguments, Converter={StaticResource BoolToVis}}" />
+            <TextBlock x:Name="AdministratorNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource shortcut.admin_note}"
+                       Visibility="{Binding StartsAsAdministrator, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource PartCard}" Margin="{StaticResource StackGapXl}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource shortcut.section_date}" />
+            <controls:TextNamedList x:Name="DateChoices" Style="{StaticResource PartOneOf}"
+                                    Header="{DynamicResource shortcut.section_date}"
+                                    ItemsSource="{Binding Dates}" />
+            <HeaderedContentControl x:Name="ShiftRow" Style="{StaticResource PartFormRow}"
+                                    IsEnabled="{Binding CountsFromNow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_shift}" />
+              </HeaderedContentControl.Header>
+              <controls:AmountUnitInput DataContext="{Binding Shift}" HasSign="True"
+                                        AccessibleName="{DynamicResource setup.label_shift}" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource shortcut.label_begins}" />
+              </HeaderedContentControl.Header>
+              <HeaderedContentControl.Tag>
+                <TextBlock x:Name="DateProblemNote" Style="{StaticResource PartFieldMessage}"
+                           Text="{Binding DateProblem}"
+                           controls:Announce.Assertive="{Binding DateProblem}" />
+              </HeaderedContentControl.Tag>
+              <TextBlock x:Name="BeginsText" Style="{StaticResource PartLabel}" TextWrapping="Wrap"
+                         Text="{Binding Preview}" />
+            </HeaderedContentControl>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource PartCard}" Margin="{StaticResource StackGapXl}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource shortcut.section_file}" />
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource shortcut.label_name}" />
+              </HeaderedContentControl.Header>
+              <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="{DynamicResource shortcut.label_name}"
+                       Width="{StaticResource SettingsFieldWidth}" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Style="{StaticResource PartFormRow}">
+              <HeaderedContentControl.Header>
+                <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource shortcut.label_folder}" />
+              </HeaderedContentControl.Header>
+              <HeaderedContentControl.Tag>
+                <TextBlock x:Name="PlaceProblemNote" Style="{StaticResource PartFieldMessage}"
+                           Text="{Binding PlaceProblemKey, Converter={StaticResource KeyToText}}"
+                           controls:Announce.Assertive="{Binding PlaceProblemKey}" />
+              </HeaderedContentControl.Tag>
+              <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="FolderBox" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="{DynamicResource shortcut.label_folder}"
+                         Width="{StaticResource SettingsFieldWidth}" />
+                <Button Content="{DynamicResource action.browse_folder}"
+                        ToolTip="{DynamicResource shortcut.tip_folder}"
+                        Command="{Binding ChooseFolder}"
+                        Margin="{StaticResource SpaceXs}" />
+              </StackPanel>
+            </HeaderedContentControl>
+            <CheckBox x:Name="BackgroundBox" Margin="{StaticResource StackGapSm}"
+                      Content="{DynamicResource shortcut.background}"
+                      IsChecked="{Binding InBackground}" />
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
+                       Text="{DynamicResource shortcut.background_note}" />
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="ProgramNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapLg}"
+                   Text="{Binding ProgramNote}" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- What came of it, outside the part that scrolls, so it shows on a screen too short for the window. -->
+    <StackPanel Grid.Row="2" Margin="{StaticResource AboveFooterInset}">
+      <TextBlock x:Name="ShortcutProblem" Style="{StaticResource PartErrorNote}"
+                 Margin="{StaticResource StackGapLg}"
+                 Text="{Binding Problem}"
+                 controls:Announce.Assertive="{Binding Problem}"
+                 Visibility="{Binding HasProblem, Converter={StaticResource BoolToVis}}" />
+      <TextBlock x:Name="ShortcutMade" Style="{StaticResource PartNote}"
+                 Margin="{StaticResource StackGapLg}"
+                 Text="{Binding Made}"
+                 controls:Announce.Polite="{Binding Made}"
+                 Visibility="{Binding HasMade, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+
+    <Border Grid.Row="3" Style="{StaticResource PartFooter}">
+      <DockPanel LastChildFill="False">
+        <Button x:Name="CloseButton" DockPanel.Dock="Right" Click="OnCloseClick" IsCancel="True"
+                Content="{DynamicResource dialog.close}"
+                MinWidth="{StaticResource DialogButtonMinWidth}" />
+        <Button x:Name="CreateButton" DockPanel.Dock="Right" Style="{StaticResource PartPrimaryAction}"
+                Command="{Binding Create}" IsDefault="True"
+                Content="{DynamicResource shortcut.create}"
+                Margin="{StaticResource InlineControlGap}" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</ui:FluentWindow>

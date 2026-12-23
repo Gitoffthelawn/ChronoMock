@@ -48,6 +48,7 @@ public sealed class SessionCommands
     private readonly AsyncRelayCommand _start;
     private readonly AsyncRelayCommand _relativeApply;
     private readonly AsyncRelayCommand _refreshRecentTargets;
+    private readonly AsyncRelayCommand _makeShortcut;
     private readonly List<Gate> _gates = [];
     private IShellInteraction? _shell;
 
@@ -55,6 +56,7 @@ public sealed class SessionCommands
     {
         DiagnosticsCopy = SummaryCopy.Sibling();
         Targets = new TargetIntake(session.Setup);
+        Requests = new SessionRequests(session.Setup, () => session.Planner);
 
         // One reading of each gate, shared by the command that asks it and the watch that tells the command
         // when its answer changed - so the two can never disagree about what the gate is.
@@ -161,7 +163,11 @@ public sealed class SessionCommands
             },
             hasHistory);
 
+        // The same gate as Start: a shortcut holds the session Start would run.
+        _makeShortcut = new AsyncRelayCommand(() => MakeShortcutAsync(session), canStart);
+
         Watch(canStart, _start.RaiseCanExecuteChanged);
+        Watch(canStart, _makeShortcut.RaiseCanExecuteChanged);
         Watch(running, _stop.RaiseCanExecuteChanged);
         Watch(running, _speed.RaiseCanExecuteChanged);
         Watch(running, _jump.RaiseCanExecuteChanged);
@@ -194,6 +200,9 @@ public sealed class SessionCommands
 
     /// <summary>Start the session (Start), or do nothing while one is already starting (async, no double run).</summary>
     public ICommand Start => _start;
+
+    /// <summary>Make a shortcut that starts the session the form describes. It starts nothing itself.</summary>
+    public ICommand MakeShortcut => _makeShortcut;
 
     /// <summary>End the running session cleanly - the target reverts to real time and is never killed (M-10).</summary>
     public ICommand Stop => _stop;
@@ -262,11 +271,35 @@ public sealed class SessionCommands
             return;
         }
 
-        if (TargetIntake.RefusalKey(await Targets.TakeAsync(path)) is { Length: > 0 } refusal)
+        if (await OfferAsync(path) is { } refusal)
         {
-            _shell?.Tell("target.drop_rejected_title", refusal);
+            _shell?.Tell(DroppedTarget.TitleFor(refusal.Key), refusal.Key, refusal.Detail);
         }
     }
+
+    /// <summary>
+    /// Offer a file as what to run: a program or a shortcut to one fills the target, and a shortcut made by this
+    /// program fills the whole form (ADR-35). Nothing starts (rule 7). Null when it was taken.
+    /// </summary>
+    internal async Task<Refusal?> OfferAsync(string path)
+    {
+        Refusal? refusal = null;
+        var taken = await Targets.TakeAsync(path, async request => refusal = await Requests.FillAsync(request));
+        return refusal ?? (TargetIntake.RefusalKey(taken) is { Length: > 0 } key ? new Refusal(key) : null);
+    }
+
+    /// <summary>A date still being computed is waited for, as Start waits for it: the shortcut would otherwise
+    /// keep the one from before.</summary>
+    private async Task MakeShortcutAsync(SessionViewModel session)
+    {
+        if (await session.Setup.WhenMomentCurrentAsync() && session.Setup.CanStart)
+        {
+            _shell?.MakeShortcut(new ShortcutViewModel(session.Setup, session.Planner));
+        }
+    }
+
+    /// <summary>Where a session asked for in words fills the form.</summary>
+    internal SessionRequests Requests { get; }
 
     /// <summary>Where a dropped file or a picked shortcut becomes the target.</summary>
     internal TargetIntake Targets { get; }

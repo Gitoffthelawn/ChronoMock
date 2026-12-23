@@ -120,6 +120,9 @@
   <sys:Double x:Key="CheckBoxSize">20</sys:Double>
   <sys:Double x:Key="CheckTickSize">12</sys:Double>
   <sys:Double x:Key="CheckTickStroke">2</sys:Double>
+
+  <!-- The dot of a chosen radio button. Its ring is CheckBoxSize, so the two controls line up in one card. -->
+  <sys:Double x:Key="RadioDotSize">8</sys:Double>
   <!-- Directional: a uniform margin here would indent the label from the top and bottom as well, and a
        column of checkboxes would stop lining up with the rows above it. -->
   <Thickness x:Key="CheckLabelGap">8,0,0,0</Thickness>
@@ -190,6 +193,10 @@
        🔴 4 below, the smallest step of the scale. It was 2, off the scale, and nothing noticed until the
        spacing guard read the setup phase - the literal guard accepts any value that has a name. -->
   <Thickness x:Key="OptionNoteGap">28,4,0,0</Thickness>
+
+  <!-- The same under a radio button, whose own box is taller than its text and brings the gap with it. With
+       another one on top the note stood as far from its own answer as from the next. -->
+  <Thickness x:Key="ChoiceNoteGap">28,0,0,0</Thickness>
 
   <!-- The fields of an amount and its unit (AmountUnitInput), which is one idea spread over two or three
        controls and therefore needs its widths named together rather than each guessed where it stands.
@@ -369,6 +376,9 @@
        every language, which SettingsWindowTests lays out one by one. -->
   <sys:Double x:Key="SettingsWidth">600</sys:Double>
   <sys:Double x:Key="SettingsFieldWidth">320</sys:Double>
+
+  <!-- The shortcut window is a form too, wider by the button beside its folder. -->
+  <sys:Double x:Key="ShortcutWidth">700</sys:Double>
 
   <!-- The message dialog is the narrowest window: a heading, a few lines of detail and two answers. Wide
        enough that a two-line question does not wrap into four, narrow enough to read as a question rather

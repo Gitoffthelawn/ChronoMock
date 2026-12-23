@@ -105,6 +105,10 @@ public sealed class SessionViewModel : ObservableObject
         Commands = new SessionCommands(this);
     }
 
+    /// <summary>Who is asked what a command line would start. Made when it is asked, so a view model built in a
+    /// test looks for no engine.</summary>
+    internal IRunPlanner Planner { get => field ?? AppPaths.RunPlanner; init; }
+
     /// <summary>The form a session starts from.</summary>
     public SetupViewModel Setup { get; }
 
@@ -633,6 +637,16 @@ public sealed class SessionViewModel : ObservableObject
     /// <summary>Set once the window has begun to close. Checked before each step that would take the session
     /// further, because a launch after that point would be an application nobody asked for any more.</summary>
     private bool _closing;
+
+    /// <summary>Whether the window has begun to close.</summary>
+    internal bool IsClosing => _closing;
+
+    /// <summary>Whether the session is over and left nothing its window would have to say: the application ended
+    /// by itself, the clock covered what it read, nothing speaks against that evidence, nothing was left behind
+    /// and the session is in the history. A window nobody opened may close itself only then (rule 6).</summary>
+    internal bool EndedWithNothingToSay =>
+        StatusKind == SessionStatusKind.Ended && Result.Kind == VerdictKind.Works
+        && !Result.HasEvidenceCaveats && !Result.HasResidue && !History.HasError;
 
     private async Task RunSessionAsync()
     {

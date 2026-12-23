@@ -24,8 +24,8 @@
             },
             {
               "flag": "--preset", "value": "<id>",
-              "en": "Takes the date and time, and the speed, from a preset: a named moment such as the end of the month. `chrono presets` lists them. Not with `--at`, `--mode` or `--scale-duration`, because the preset sets those.",
-              "pl": "Bierze datę, godzinę i tempo z presetu, czyli nazwanego momentu, np. końca miesiąca. Listę wypisuje `chrono presets`. Nie razem z `--at`, `--mode` ani `--scale-duration`, bo te ustawia preset."
+              "en": "Takes the date and time, and the speed, from a preset: a named moment such as the end of the month. `chrono presets` lists them. Not with `--at`, because the preset sets the date.",
+              "pl": "Bierze datę, godzinę i tempo z presetu, czyli nazwanego momentu, np. końca miesiąca. Listę wypisuje `chrono presets`. Nie razem z `--at`, bo datę ustawia preset."
             },
             {
               "flag": "--param", "value": "id=value",

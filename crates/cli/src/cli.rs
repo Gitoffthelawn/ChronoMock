@@ -240,7 +240,7 @@ pub(crate) fn print_usage(to: Stream) {
     say!(to, "       --timeout gives up after N seconds and exits 6, for a pipeline that must not hang; a core that stops answering for 15 s exits 6 on its own");
     say!(to, "       --commands takes the session's commands from standard input, one JSON line each (jump, set_multiplier, query, end), and answers them among the --json events. The session ends on an end command or when standard input closes, if the application has not closed first. Not with --ticks, --set-after or --jump-after");
     say!(to, "       --cwd starts the target in that directory; without it the target inherits ours, and a directory that does not exist stops the session rather than looking like a broken target");
-    say!(to, "       (--preset supplies the moment and mode from presets/<id>.json, exclusive of --at/--mode/--scale-duration; --param fills its parameters, a trial start_date defaults to the target's file date)");
+    say!(to, "       (--preset supplies the moment from presets/<id>.json, so it does not go with --at, and the speed, unless --mode names another; --param fills its parameters, a trial start_date defaults to the target's file date)");
     print_calc_usage(to);
     print_presets_usage(to);
     print_calendars_usage(to);

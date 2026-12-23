@@ -67,6 +67,11 @@ internal static class CalcErrorText
         return Detail(raw);
     }
 
+    /// <summary>The same for a refused command line, which the engine answers with one sentence and a page of
+    /// usage under it. The page is about flags nobody at a window typed.</summary>
+    public static string DescribeRefusedWords(string message, Func<string, string> translate)
+        => Describe((message ?? string.Empty).Trim().Split('\n', 2)[0], translate);
+
     /// <summary>
     /// The engine's own sentence, minus the command-line prefix and the trailing key - shown BESIDE the
     /// translation, never instead of it.

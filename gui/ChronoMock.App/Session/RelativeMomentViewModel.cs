@@ -1,5 +1,3 @@
-using ChronoMock.App.Calc;
-
 namespace ChronoMock.App;
 
 /// <summary>
@@ -11,15 +9,9 @@ namespace ChronoMock.App;
 /// a unit are one line of the form with one error of its own, and the form only needs the moment they give.
 /// </para>
 /// </summary>
-public sealed class RelativeMomentViewModel : ObservableObject
+public sealed class RelativeMomentViewModel : ShiftInput
 {
     private readonly MomentRequests _requests;
-
-    // "+ 1 day" - the commonest relative start, and the same default a fresh calculator shift step opens
-    // on, so the two surfaces do not disagree about what a new delta looks like.
-    private string _sign = StepViewModel.Signs[0];
-    private string _amount = "1";
-    private UnitOption _unit = RelativeMoment.Units.First(u => u.Token == "d");
     private string _errorKey = string.Empty;
 
     /// <param name="requests">What fills the moment field the At row edits, shared with the scenario list,
@@ -30,18 +22,6 @@ public sealed class RelativeMomentViewModel : ObservableObject
     {
         _requests = requests ?? throw new ArgumentNullException(nameof(requests));
     }
-
-    /// <summary>The signs offered - the same pair the calculator's shift step uses.</summary>
-    public IReadOnlyList<string> Signs => StepViewModel.Signs;
-
-    /// <summary>The units offered - the calculator's, minus business days (a session has no calendar).</summary>
-    public IReadOnlyList<UnitOption> Units => RelativeMoment.Units;
-
-    public string Sign { get => _sign; set => Set(ref _sign, value); }
-
-    public string Amount { get => _amount; set => Set(ref _amount, value); }
-
-    public UnitOption Unit { get => _unit; set => Set(ref _unit, value); }
 
     /// <summary>Why the last attempt did not fill the field, or empty when it did.</summary>
     public string ErrorKey
@@ -63,10 +43,7 @@ public sealed class RelativeMomentViewModel : ObservableObject
     /// reads what the panel asks, not a rebuild of it: a test over
     /// <see cref="RelativeMoment.BuildArgs"/> alone would pass over controls bound to nothing.</summary>
     internal IReadOnlyList<string>? CurrentArgs()
-    {
-        var token = RelativeMoment.ShiftToken(_sign, _amount, _unit.Token);
-        return token is null ? null : RelativeMoment.BuildArgs(token, _requests.ZoneBias);
-    }
+        => Token is { } token ? RelativeMoment.BuildArgs(token, _requests.ZoneBias) : null;
 
     /// <summary>
     /// Fill the moment field with now, shifted by this delta. The arithmetic belongs to the engine (months,

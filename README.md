@@ -80,6 +80,8 @@ it exists.
 - **A window and a command line** - the same engine behind both, `--json` and exit codes for CI. The
   window takes a program or a shortcut dropped on it or passed on its command line, and a screen
   reader hears its status and verdict as they change.
+- **Shortcuts with a date** - a Windows shortcut that opens an application on the date you chose, or on a
+  date counted from the day you open it.
 - **Portable, or installed** - the zips need no installer and no administrator rights and run from a USB
   stick, and a signed installer is there for a whole machine. From v0.2.0 on, the programs are signed
   and every release carries checksums and a bill of materials you can [check](#download-and-run).
@@ -184,6 +186,7 @@ type a date, choose a speed, press Start. Before you start, the panel reads the 
 plain language ("The application will see Friday, 25 December 2026, 09:00:00 (UTC+02:00)"), so a
 mistyped year or an off-by-one month is visible while it is still cheap. If the application needs
 command-line arguments or a particular working folder, they are under *Arguments and working folder*.
+To come back to the same date later, *Create shortcut…* beside Start puts it all into a Windows shortcut.
 *Settings* in the title bar holds the window's language (English or Polish), the time zone and the holiday
 calendar it opens with, and whether finished sessions are saved.
 

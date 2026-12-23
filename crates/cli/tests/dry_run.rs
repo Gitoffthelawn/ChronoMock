@@ -331,6 +331,52 @@ fn a_path_that_leads_to_no_file_exits_two_without_starting_anything() {
     );
 }
 
+/// Relative to the crate, where cargo runs its tests, so the folder reads the same on every machine.
+const RECORDED_PLANS: &str = "tests/data/run-plans.json";
+
+/// Two plans with every part a window reads, exactly as recorded beside the tests. The window's own tests read
+/// that file as what the engine answers, so this is one end of a bridge: a change to the plan turns this red,
+/// and a change to what the window makes of it turns that red. A deliberate change is recorded with
+/// `CHRONO_BLESS=1` and read as a diff. The targets are not there, because one that is would bring its machine
+/// into the answer.
+#[test]
+fn a_plan_gives_its_recorded_answer() {
+    let app = [
+        r"C:\nowhere\app.exe", "--at", "2038-01-19T03:14:07", "--zone", "+02:00", "--mode", "x60", "--scale-duration",
+        "--no-embedded", "--force", "--cwd", r"C:\nowhere\data", "--args", r#"--level "3 and 4""#,
+    ];
+    let script = [
+        r"C:\nowhere\script.ps1", "--at", "2030-06-01T12:00:00", "--zone", "-05:00", "--mode", "frozen", "--scale-qpc",
+        "--keep-background-timers", "--no-gecko-sandbox", "--powershell", "5", "--allow-script", "--ticks", "3",
+        "--timeout", "90",
+    ];
+    let plans: Vec<serde_json::Value> = [&app[..], &script[..]].map(recordable_plan).into();
+    let got = serde_json::to_string_pretty(&plans).expect("the plans serialise") + "\n";
+    if std::env::var_os("CHRONO_BLESS").is_some() {
+        std::fs::write(RECORDED_PLANS, &got).expect("the recorded plans are writable");
+        return;
+    }
+    let want = std::fs::read_to_string(RECORDED_PLANS).expect("the recorded plans exist").replace("\r\n", "\n");
+    assert_eq!(got, want, "a plan no longer gives the recorded answer - record a deliberate change with CHRONO_BLESS=1");
+}
+
+/// The plan of `chrono run <words>` without what differs between two machines: where PowerShell is installed
+/// and the bitness this test was built for.
+fn recordable_plan(words: &[&str]) -> serde_json::Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_chrono"))
+        .args(["run", "--dry-run", "--json"])
+        .args(words)
+        .output()
+        .expect("the tool must run");
+    assert_eq!(out.status.code(), Some(2), "a target that is not there: {}", String::from_utf8_lossy(&out.stderr));
+    let mut plan: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a plan");
+    plan["core_bitness"] = "x64".into();
+    if plan["target"]["script"].is_object() {
+        plan["target"]["script"]["program"] = "powershell.exe".into();
+    }
+    plan
+}
+
 // ---------------------------------------------------------------------------------------------
 // R4/3: the plan says what the run does - presets, moments, a bare target name
 // ---------------------------------------------------------------------------------------------
@@ -357,9 +403,14 @@ fn catalogue_with(id: &str, market: &str, moment: &str, multiplier: i64) -> Path
 
 /// The plan of a session on `preset`, run from `dir`.
 fn preset_plan(dir: &std::path::Path, preset: &str) -> std::process::Output {
+    preset_plan_with(dir, preset, &[])
+}
+
+fn preset_plan_with(dir: &std::path::Path, preset: &str, flags: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_chrono"))
         .current_dir(dir)
         .args(["run", &command_interpreter(), "--preset", preset, "--zone", "+00:00", "--dry-run", "--json"])
+        .args(flags)
         .output()
         .expect("the tool must run")
 }
@@ -392,6 +443,27 @@ fn a_preset_counts_business_days_in_its_markets_calendar() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(5), "{said}");
     assert!(said.contains("calc.needs_calendar") && !said.contains("pass --calendar"), "{said}");
+}
+
+/// A preset is a date, and the speed beside it is the one that was named: `--mode` and `--scale-duration`
+/// go with `--preset`, on the preset's own moment.
+#[test]
+fn a_preset_runs_at_the_speed_named_beside_it() {
+    let moment = r#"{"base":{"absolute":"2030-01-01T00:00:00"},"steps":[]}"#;
+    let dir = catalogue_with("own-speed", "null", moment, 10);
+    let plans = [vec![], vec!["--mode", "frozen"], vec!["--mode", "x60", "--scale-duration"]]
+        .map(|flags| preset_plan_with(&dir, "own-speed", &flags));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let said = plans.map(|out| {
+        assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(planned_moment(&out), "2030-01-01T00:00:00");
+        let plan: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a plan");
+        serde_json::json!([plan["time"]["mode"], plan["time"]["multiplier"], plan["time"]["scale_duration"], plan["origin"]["preset"]])
+    });
+    assert_eq!(said[0], serde_json::json!(["multiplier", 10, false, "own-speed"]));
+    assert_eq!(said[1], serde_json::json!(["frozen", null, false, "own-speed"]));
+    assert_eq!(said[2], serde_json::json!(["multiplier", 60, true, "own-speed"]));
 }
 
 /// R4/20, the owner's case on the session side: a preset that counts business days in its market's

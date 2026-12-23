@@ -565,6 +565,74 @@
   </Style>
 
   <!--
+    ============================ Radio button ============================
+
+    The check box as a circle: the same size, the same accent for "on", the same edge for focus. The toolkit's
+    own takes the accent chosen in Windows, so beside a check box of ours the chosen one could be grey and read
+    as switched off. A grid rather than a row, so a long answer wraps.
+  -->
+  <Style TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Background="Transparent">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Ellipse x:Name="Ring"
+                     Width="{StaticResource CheckBoxSize}" Height="{StaticResource CheckBoxSize}"
+                     VerticalAlignment="Center"
+                     Fill="{DynamicResource BrushControlRest}"
+                     Stroke="{DynamicResource BrushControlBorder}"
+                     StrokeThickness="{StaticResource StrokeThin}" />
+            <Ellipse x:Name="Dot"
+                     Width="{StaticResource RadioDotSize}" Height="{StaticResource RadioDotSize}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Fill="{DynamicResource BrushOnAccent}"
+                     Visibility="Collapsed" />
+            <ContentPresenter Grid.Column="1"
+                              Margin="{StaticResource CheckLabelGap}"
+                              VerticalAlignment="Center"
+                              RecognizesAccessKey="True" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Ring" Property="Fill" Value="{DynamicResource BrushAccent}" />
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource BrushAccent}" />
+              <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource BrushGlyphMuted}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource BrushFocusRing}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource BrushDivider}" />
+              <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+            </Trigger>
+            <!-- Chosen AND disabled: dimmed, as on the check box and for its reason. -->
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsChecked" Value="True" />
+                <Condition Property="IsEnabled" Value="False" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Ring" Property="Fill" Value="{DynamicResource BrushControlPressed}" />
+              <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource BrushTextSecondary}" />
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!--
     ============================ Drop-down ============================
 
     The hardest part to draw, because it is three things at once: a face that shows the current choice,
@@ -1396,6 +1464,43 @@
                      Margin="{StaticResource StackGapSm}"
                      Text="{Binding Converter={StaticResource KeyToText}}" />
         </DataTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!--
+    ============================ One of several ============================
+
+    A question with one answer out of a few, each with the sentence that says what it means under it. For
+    answers that need explaining - one that is a word alone belongs in a drop-down.
+
+    The rows are data (ShortcutDateChoice: Label, Note, IsChosen), so a question grows by an item and not by a
+    copy of the markup. Header names the question. It is not drawn, because the card's own heading stands over
+    it, and it is what makes these buttons one group: two such questions on one screen stay apart.
+  -->
+  <Style x:Key="PartOneOf" TargetType="controls:TextNamedList">
+    <Setter Property="AutomationProperties.Name" Value="{Binding Header, RelativeSource={RelativeSource Self}}" />
+    <Setter Property="ItemTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <StackPanel Margin="{StaticResource StackGapSm}">
+            <RadioButton IsChecked="{Binding IsChosen}"
+                         GroupName="{Binding Header, RelativeSource={RelativeSource AncestorType={x:Type controls:TextNamedList}}}"
+                         AutomationProperties.Name="{Binding Label}"
+                         AutomationProperties.HelpText="{Binding Note}">
+              <TextBlock TextWrapping="Wrap" Text="{Binding Label}" />
+            </RadioButton>
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource ChoiceNoteGap}"
+                       Text="{Binding Note}" />
+          </StackPanel>
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="controls:TextNamedList">
+          <ItemsPresenter />
+        </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>

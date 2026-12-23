@@ -28,6 +28,9 @@ pub(crate) struct RunArgs {
     pub(super) zone_bias_min: Option<i32>,
     /// The time flow on the wire: flow, frozen or multiplier.
     pub(super) mode: TimeModeKind,
+    /// Whether `--mode` named it, as against it being the default - which is what decides between it and
+    /// the time mode of a preset.
+    pub(super) mode_given: bool,
     pub(super) multiplier: Option<i64>,
     pub(super) scale_duration: bool,
     /// Also scale QueryPerformanceCounter (ADR-2 reversal, opt-in `--scale-qpc`).
@@ -75,8 +78,8 @@ pub(crate) struct RunArgs {
     /// command of the protocol, handed to the core, and the end of the input the end of the session.
     /// Needs `--json`, and replaces `--ticks`, `--set-after` and `--jump-after`.
     pub(super) commands: bool,
-    /// A named preset id (docs/04 4.3): the moment AND the time mode come from `presets/<id>.json`
-    /// instead of --at/--mode. None = build them from the flags. Exclusive of --at/--mode/--scale-duration.
+    /// A named preset id (docs/04 4.3): the moment comes from `presets/<id>.json` instead of --at, and so
+    /// does the time mode unless --mode names another. None = build both from the flags.
     pub(super) preset: Option<String>,
     /// Preset parameter values from `--param id=value` (docs/04 4.2). Only meaningful with --preset.
     /// In run, a `target_file_creation` hint also resolves from the target's file date.
@@ -266,9 +269,7 @@ impl Switches {
     /// Take `flag` if it is one of these, and say whether it was.
     fn take(&mut self, flag: &str) -> bool {
         let slot = match flag {
-            // ADR-2 reversal, opt-in. NOT a preset-exclusive time flag: a preset carries its own
-            // scale_duration but never scale_qpc, so --scale-qpc is the only source and composes with
-            // --preset (unlike --scale-duration, which would double a preset's own setting).
+            // ADR-2 reversal, opt-in.
             "--scale-qpc" => &mut self.scale_qpc,
             "--force" => &mut self.force,
             "--dry-run" => &mut self.dry_run,
@@ -286,18 +287,16 @@ impl Switches {
 /// The flags that cannot stand together, refused rather than resolved by picking one silently.
 fn check_combinations(
     has_preset: bool,
-    saw_time_flag: bool,
+    has_at: bool,
     has_params: bool,
     engine: EngineFlags,
     report_args_without_report: bool,
 ) -> Result<(), String> {
     let EngineFlags { embedded, elevated_embedded, .. } = engine;
-    // A preset supplies both the moment and the time mode, so combining it with --at/--mode/
-    // --scale-duration would mean two sources.
-    if has_preset && saw_time_flag {
-        return Err("--preset supplies the moment and mode; it cannot be combined with \
-                    --at/--mode/--scale-duration"
-            .into());
+    // Two moments, and nothing to choose between them by. A speed is another matter: `--mode` beside a
+    // preset says which one is meant (`moment::time_mode`).
+    if has_preset && has_at {
+        return Err("--preset supplies the moment; it cannot be combined with --at".into());
     }
     // --param only makes sense with --preset (it fills a preset's declared parameters).
     if has_params && !has_preset {
@@ -382,8 +381,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
     let mut cwd: Option<String> = None;
     let mut at: Option<String> = None;
     let mut zone_bias_min: Option<i32> = None;
-    let mut mode = TimeModeKind::Flow;
-    let mut multiplier: Option<i64> = None;
+    let mut mode: Option<(TimeModeKind, Option<i64>)> = None;
     let mut scale_duration = false;
     let mut engine = EngineFlags { embedded: true, elevated_embedded: false, keep_background_timers: false, gecko_sandbox: true };
     let mut switches = Switches::default();
@@ -395,10 +393,6 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
     let mut report: Option<String> = None;
     let mut preset: Option<String> = None;
     let mut params: HashMap<String, String> = HashMap::new();
-    // Whether any moment/mode flag appeared, so `--preset` (which supplies both) can reject being
-    // combined with them instead of silently ignoring one source.
-    let mut saw_time_flag = false;
-
     // The flags of ONE_VALUE_FLAGS seen so far, so a second one is refused instead of winning.
     let mut given: Vec<&str> = Vec::new();
 
@@ -409,7 +403,6 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             "--at" => {
                 i += 1;
                 at = Some(flag_value(argv, i, "--at", "a moment like 2026-01-31T00:00:00 or +3d")?.to_string());
-                saw_time_flag = true;
             }
             "--preset" => {
                 i += 1;
@@ -430,11 +423,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             }
             "--mode" => {
                 i += 1;
-                let raw = flag_value(argv, i, "--mode", "a value like x60")?;
-                let (m, mult) = parse_mode(raw)?;
-                mode = m;
-                multiplier = mult;
-                saw_time_flag = true;
+                mode = Some(parse_mode(flag_value(argv, i, "--mode", "a value like x60")?)?);
             }
             "--args" => {
                 i += 1;
@@ -453,10 +442,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
                 }
                 cwd = Some(raw.to_string());
             }
-            "--scale-duration" => {
-                scale_duration = true;
-                saw_time_flag = true;
-            }
+            "--scale-duration" => scale_duration = true,
             flag if engine.take(flag) || switches.take(flag) => {}
             "--ticks" => {
                 i += 1;
@@ -500,7 +486,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
         i += 1;
     }
 
-    check_combinations(preset.is_some(), saw_time_flag, !params.is_empty(), engine, switches.report_args && report.is_none())?;
+    check_combinations(preset.is_some(), at.is_some(), !params.is_empty(), engine, switches.report_args && report.is_none())?;
     check_commands(switches, ticks, set_after.is_some(), jump_after.is_some())?;
     check_script_flags(target.as_deref(), powershell, switches.allow_script)?;
 
@@ -510,8 +496,9 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
         cwd,
         at,
         zone_bias_min,
-        mode,
-        multiplier,
+        mode: mode.map_or(TimeModeKind::Flow, |(kind, _)| kind),
+        mode_given: mode.is_some(),
+        multiplier: mode.and_then(|(_, multiplier)| multiplier),
         scale_duration,
         scale_qpc: switches.scale_qpc,
         force: switches.force,
@@ -756,16 +743,18 @@ mod tests {
         assert_eq!(split_args("\"\""), vec![s("")]); // an explicit empty argument
     }
 
-    /// `run --preset` supplies the moment and mode, so combining it with a time flag is a usage
-    /// error - alone (with a target) it parses and carries the id.
+    /// `run --preset` supplies the moment, so a second one from `--at` is a usage error. A speed beside it
+    /// is taken: it says which one is meant.
     #[test]
-    fn run_preset_flag_is_exclusive_of_time_flags() {
+    fn run_preset_flag_is_exclusive_of_a_second_moment_only() {
         let ok = parse_run_args(&["--preset".into(), "month-end".into(), "app.exe".into()]).unwrap();
         assert_eq!(ok.preset.as_deref(), Some("month-end"));
         assert_eq!(ok.target, "app.exe");
         assert!(parse_run_args(&["--preset".into(), "m".into(), "--at".into(), "2020-01-01T00:00:00".into(), "app.exe".into()]).is_err());
-        assert!(parse_run_args(&["--preset".into(), "m".into(), "--mode".into(), "x60".into(), "app.exe".into()]).is_err());
-        assert!(parse_run_args(&["--preset".into(), "m".into(), "--scale-duration".into(), "app.exe".into()]).is_err());
+        assert!(!ok.mode_given, "a default is not a choice");
+        let faster = parse_run_args(&["--preset".into(), "m".into(), "--mode".into(), "x60".into(), "app.exe".into()]).unwrap();
+        assert_eq!((faster.mode_given, faster.mode, faster.multiplier), (true, TimeModeKind::Multiplier, Some(60)));
+        assert!(parse_run_args(&["--preset".into(), "m".into(), "--scale-duration".into(), "app.exe".into()]).unwrap().scale_duration);
     }
 
     /// --param in run needs --preset too.
@@ -1086,7 +1075,7 @@ mod tests {
                 switches: [false, true, false, false, false, false, false, false, false, true, false, false],
                 powershell: PowerShellChoice::Auto,
             };
-            let (mut targets, mut flags_once, mut time_flag) = (0, Vec::new(), false);
+            let (mut targets, mut flags_once) = (0, Vec::new());
             for part in parts {
                 // A flag with its value, other than `--param`, is a flag that takes one value.
                 let word = part.words[0].as_str();
@@ -1098,10 +1087,10 @@ mod tests {
                 }
                 match part.sets.clone()? {
                     Sets::Target(t) => (targets, owed.target) = (targets + 1, t),
-                    Sets::At(at) => (owed.at, time_flag) = (Some(at), true),
+                    Sets::At(at) => owed.at = Some(at),
                     Sets::Preset(id) => owed.preset = Some(id),
                     Sets::Zone(bias) => owed.zone = Some(bias),
-                    Sets::Mode(mode, n) => (owed.mode, owed.multiplier, time_flag) = (mode, n, true),
+                    Sets::Mode(mode, n) => (owed.mode, owed.multiplier) = (mode, n),
                     Sets::Args(args) => owed.args = args,
                     Sets::Cwd(dir) => owed.cwd = Some(dir),
                     Sets::Ticks(n) => owed.ticks = n,
@@ -1124,7 +1113,6 @@ mod tests {
                             .position(|f| *f == flag)?;
                         // A `--no-` switch turns off what is on by default.
                         owed.switches[at] = !flag.starts_with("--no-");
-                        time_flag |= flag == "--scale-duration";
                     }
                 }
             }
@@ -1132,7 +1120,7 @@ mod tests {
             let [_, embedded, elevated, _, _, _, _, json, report_args, _, commands, allow_script] = owed.switches;
             let for_a_script = allow_script || owed.powershell != PowerShellChoice::Auto;
             let steered_twice = owed.ticks > 0 || owed.set_after.is_some() || owed.jump_after.is_some();
-            let contradiction = (owed.preset.is_some() && time_flag)
+            let contradiction = (owed.preset.is_some() && owed.at.is_some())
                 || (!owed.params.is_empty() && owed.preset.is_none())
                 || (elevated && !embedded)
                 || (report_args && owed.report.is_none())

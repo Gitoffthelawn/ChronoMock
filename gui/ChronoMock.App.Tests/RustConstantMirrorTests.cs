@@ -134,6 +134,19 @@ public class RustConstantMirrorTests
             $"the engine writes catalogue schema '{rust}' but the window reads '{PresetCatalogue.SupportedSchema}'");
     }
 
+    /// <summary>The same for the plan of a session, which is how the window reads a session shortcut
+    /// (ADR-35): drifted apart, no shortcut would start anything.</summary>
+    [Fact]
+    public void The_plan_schema_matches_the_one_the_engine_writes()
+    {
+        var plan = ReadRustSource("crates", "cli", "src", "run", "plan.rs");
+        var rust = CaptureOne(plan, @"const PLAN_SCHEMA: &str = ""([^""]+)"";", "PLAN_SCHEMA");
+
+        Assert.True(
+            rust == RunPlan.SupportedSchema,
+            $"the engine writes plan schema '{rust}' but the window reads '{RunPlan.SupportedSchema}'");
+    }
+
     /// <summary>
     /// The note about a full process registry states the registry's size, on the command line and in
     /// the window in both languages. The size is a constant of the control block, and it changed once

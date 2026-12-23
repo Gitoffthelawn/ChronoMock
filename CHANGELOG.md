@@ -17,6 +17,13 @@ Notable changes to Chrono Mock, newest first. The format follows
   typed. The command line still answers in English only.
 - **The window opens where you closed it**, at the same size, and maximized if it was. When that screen
   is no longer connected, it opens in the middle of the main one.
+- **A shortcut that opens an application on a date.** *Create shortcut…*, beside Start, makes a Windows
+  shortcut out of the form: the application, the date, the speed and the options. The date can stay the
+  same, be counted from the moment you open the shortcut (+ 30 days, for example), or come from a
+  scenario worked out anew each time. The Chrono Mock window can stay minimized and close by itself, and
+  it opens when there is something you should know, such as an application that read the real time. A
+  shortcut dropped on the window fills the form again, so it can be changed. In a script,
+  `ChronoMock.exe run <application>` with the options of `chrono run` does the same.
 - **A PowerShell script (`.ps1`) can be the target of a session**, in the window and on the command
   line. It runs in Windows PowerShell 5.1, or in PowerShell 7 when its `#requires` line asks for that,
   and `--powershell 5` or `--powershell 7` decides it for you. The arguments reach the script as you
@@ -46,6 +53,11 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Changed
 
+- **`chrono run --preset` goes together with `--mode` and `--scale-duration`.** The preset gives the date,
+  and a speed on the command line is used instead of the preset's own. The two used to be refused
+  together.
+- **The plan of a PowerShell script says what was asked for.** In the JSON of `--dry-run`,
+  `target.script` also has `asked`, the version from `--powershell`, and `allow_script`.
 - **The window opens in the language Windows is shown in.** On a Polish Windows that is Polish, on any
   other English. It used to be English everywhere. The settings can fix one language for good.
 - **Your own WebView2 arguments stay in force during a session**, set in the registry or in an
@@ -90,6 +102,9 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **Such a program's exit code is the one Windows gives it, also when its main thread ends first.** A
   program that goes on working in another thread ends with that thread's code. The session reported the
   main thread's code instead.
+- **A shortcut picked as the application passes the arguments Windows would pass.** Windows replaces a
+  name such as `%TEMP%` in the arguments of a shortcut with its value. The window put the name itself in
+  the form.
 - **The calendar beside a date field names its months in the language of the window.** It took them from
   the Windows region, so an English window on a Polish computer showed them in Polish. The first day of
   the week still follows the region.

@@ -148,6 +148,7 @@
   "setup.label_args": "Arguments",
   "setup.label_cwd": "Working folder",
   "setup.from_shortcut": "Filled in from the shortcut, with its arguments and working folder - both are under Speed and options.",
+  "setup.from_session_shortcut": "The whole form was filled in from the shortcut: the application, the date and time, and everything under Speed and options.",
 
   // 🔴 The three options, said in words rather than in ours. The shipped panel labels them "Scale
   // duration too", "Scale QPC too" and "Run even if it does not work" - the first two are our vocabulary
@@ -215,6 +216,16 @@
   "target.one_at_a_time": "More than one file was given, and a session runs one application. Choose one program, one script or one shortcut.",
   "target.shortcut_rejected": "This shortcut does not lead to a program (.exe) or a script (.bat, .cmd, .ps1) - a shortcut an installer made does not name one. Pick the program itself instead.",
   "target.program_missing": "That program is not there - it was moved or deleted, or the drive it is on cannot be reached.",
+
+  // A session asked for by a shortcut made here, or by the window's own command line. Under each of these stands
+  // what the engine said, the options in question or the field to set.
+  "launch.title": "Nothing was started",
+  "launch.reading": "Reading the session…",
+  "launch.refused": "The shortcut or the command line describes a session that cannot be started:",
+  "launch.not_taken": "The shortcut or the command line uses options that Chrono Mock's window does not have. Leave them out, or run the same command with chrono.exe in a terminal. The options:",
+  "launch.session_running": "Another session is still running in this window. Wait until it ends, or stop it, and try again.",
+  "launch.not_offered": "The form is filled in, but not all of it, so the session was not started.",
+  "launch.needs_admin": "The form is filled in, but the session was not started: “Reach the web pages of an application that runs as administrator” works only when Chrono Mock runs as administrator. Open Chrono Mock as administrator and try again, or press Start to run without that option.",
 
   // Arguments and working folder (chrono-mock 7.1 pt 1). Collapsed by default: most sessions need neither. The wire and the mechanism have carried both since the protocol was written; only the surfaces did not offer them.
   "launch.cwd_label": "Working folder:",
@@ -726,6 +737,46 @@
   "repository.button": "GitHub",
   "repository.name": "Chrono Mock on GitHub",
   "repository.tip": "Opens github.com/donislawdev/ChronoMock in your browser: the source code, releases and issues. Chrono Mock itself still connects to nothing.",
+
+  // The window that makes a shortcut to a session. {0} is a date with its zone, a scenario's name, a file's path
+  // or Windows' own reason. In now_shifted {0} is the signed number and {1} the unit.
+  "action.make_shortcut": "Create shortcut…",
+  "setup.tip_make_shortcut": "Creates a shortcut that opens this application with this date, speed and options, so you do not have to set the form again. Needs an application and a valid date.",
+  "shortcut.title": "Create a shortcut",
+  "shortcut.section_what": "What the shortcut starts",
+  "shortcut.what_note": "The time zone and everything under Speed and options are kept in the shortcut as they are in the form now. To change them, close this window, change the form and create the shortcut again.",
+  "shortcut.arguments_note": "The application's arguments are written into the shortcut as plain text. Anybody who gets the file can read them, so do not share it if they hold a password or a key.",
+  "shortcut.admin_note": "Chrono Mock is running as administrator, so the shortcut will run as administrator too, and Windows will ask for permission each time you open it.",
+  "shortcut.section_date": "The date and time it starts with",
+  "shortcut.date_fixed": "Always {0}",
+  "shortcut.date_fixed_note": "The same date and time, whenever you open the shortcut.",
+  "shortcut.date_scenario": "The scenario “{0}”, worked out each time you open the shortcut",
+  "shortcut.date_scenario_note": "A scenario that depends on today's date gives a different one on another day.",
+  "shortcut.date_now": "Counted from the moment you open the shortcut",
+  "shortcut.date_now_note": "With + 30 days, a shortcut opened on 1 May starts the application on 31 May.",
+  "shortcut.label_begins": "Opened now, it starts at",
+  "shortcut.checking": "Working out the date…",
+  "shortcut.section_file": "The shortcut",
+  "shortcut.label_name": "Name",
+  "shortcut.label_folder": "Folder",
+  "shortcut.tip_folder": "Pick the folder to put the shortcut in.",
+  "shortcut.background": "Keep the Chrono Mock window minimized",
+  "shortcut.background_note": "Chrono Mock stays on the taskbar and closes by itself when the application ends. Its window opens only if there is something you should know, for example that the application read the real time.",
+  "shortcut.program_note": "The shortcut opens this copy of Chrono Mock: {0}. It stops working if you move or delete that file.",
+  "shortcut.create": "Create shortcut",
+  "shortcut.made": "Shortcut created: {0}",
+  "shortcut.not_made": "The shortcut was not created. {0}",
+  "shortcut.name_missing": "Give the shortcut a name.",
+  "shortcut.name_characters": "The name cannot contain any of these characters: \\ / : * ? \" < > |",
+  "shortcut.folder_needed": "Enter the full path of a folder, or choose one with Browse.",
+  "shortcut.folder_missing": "The shortcut was not created: that folder does not exist. Choose another one.",
+  "shortcut.path_long": "The folder and the name together are too long for Windows. Shorten the name or choose another folder.",
+  "shortcut.arguments_long": "The shortcut was not created: the application's arguments are too long to fit in a shortcut. Shorten them under Speed and options.",
+  "shortcut.replace_title": "Replace the shortcut?",
+  "shortcut.replace": "The folder already has a shortcut with this name. The new one will take its place.",
+  "shortcut.replace_yes": "Replace",
+  "shortcut.description": "Starts {0} on a fake clock: {1}",
+  "shortcut.now_shifted": "{0} {1} from now",
 
   // The settings window. Every choice works the moment it is made, so each group says WHEN its effect shows:
   // the language at once, the zone and the calendar at the next opening, the history from the next session
