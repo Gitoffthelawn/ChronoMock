@@ -65,6 +65,7 @@ mod clock;
 mod connections;
 mod detour;
 mod duration;
+mod engine;
 mod flags;
 mod install;
 mod late;

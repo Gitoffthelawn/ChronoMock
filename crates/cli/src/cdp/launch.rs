@@ -7,6 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use chrono_mech::engine::BACKGROUND_TIMER_SWITCHES;
 use chrono_mech::{PlainChild, Target, TargetStdio};
 
 /// Where a Chromium target keeps the Chromium runtime, which is what makes it one.
@@ -283,15 +284,6 @@ impl Drop for LaunchedChromium {
 /// holding it are gone.
 const PROCESS_END_WAIT_MS: u32 = 2_000;
 
-/// The switches that stop a Chromium engine slowing the timers of a minimized, hidden or covered
-/// window (R4-N28). Measured on Chromium 154 without Chrono Mock: a 16 ms timer in a minimized window
-/// ran 11 to 15 times in ten seconds without them and 625 times with them - as often as in a visible
-/// one. One list for the browser of a Chromium target and the engines inside an application.
-pub const BACKGROUND_TIMER_SWITCHES: [&str; 3] = [
-    "--disable-background-timer-throttling",
-    "--disable-renderer-backgrounding",
-    "--disable-backgrounding-occluded-windows",
-];
 
 /// The tester's own arguments for the browser, with [`BACKGROUND_TIMER_SWITCHES`] ahead of them when the
 /// session keeps timers at speed in hidden windows. Ahead, so a switch of the tester's own on the same

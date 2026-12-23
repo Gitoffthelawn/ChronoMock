@@ -305,6 +305,19 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          cut-off session left running. None reaches past this machine",
     ),
     (
+        "crates/cli/tests/web_engine_start.rs",
+        "spawn",
+        "runs the built binary five times over a script that starts copies of the command interpreter \
+         under the browser's file name, which print their own command line, with two more copies waiting \
+         outside the session for input. No web engine runs and nothing reaches past this machine",
+    ),
+    (
+        "crates/cli/tests/started_outside.rs",
+        "spawn",
+        "runs the built binary twice over a script that has WMI on this machine start a copy of the \
+         command interpreter, which pings the loopback address. Neither reaches past this machine",
+    ),
+    (
         "crates/cli/tests/duration_axis.rs",
         "spawn",
         "runs this test binary's own ignored probe twice, once alone as the control and once under a \

@@ -21,12 +21,11 @@ use std::path::{Path, PathBuf};
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::NO_ERROR;
-use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Registry::{
     RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_DWORD, REG_VALUE_TYPE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
-use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 
+use crate::folders::documents_folder;
 use crate::launch::to_wide;
 use crate::powershell::PowerShell;
 
@@ -129,16 +128,6 @@ pub fn seven_settings_files(program: &Path) -> (Option<PathBuf>, PathBuf) {
     (documents_folder().map(|dir| dir.join("PowerShell").join(SEVEN_SETTINGS)), program.with_file_name(SEVEN_SETTINGS))
 }
 
-/// The user's documents folder, wherever it has been moved to - a synchronised folder often holds it.
-fn documents_folder() -> Option<PathBuf> {
-    // SAFETY: the call allocates the path it answers with, and it is copied before it is freed, once.
-    unsafe {
-        let path = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
-        let text = path.to_string().ok();
-        CoTaskMemFree(Some(path.as_ptr().cast()));
-        text.map(PathBuf::from)
-    }
-}
 
 /// One registry value, of the two kinds the policy is kept in.
 #[derive(Clone, Debug, PartialEq, Eq)]

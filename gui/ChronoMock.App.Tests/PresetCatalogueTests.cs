@@ -50,6 +50,17 @@ public class PresetCatalogueTests
         Assert.Contains("incomplete", e.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The id alone decides here: the same preset with one is read, so nothing else in it is what the
+    /// refusal is about.</summary>
+    [Fact]
+    public void A_preset_without_an_id_is_refused_and_the_same_one_with_an_id_is_read()
+    {
+        static string With(string id) => $$"""{ "schema": "chronomock.presets/1", "presets": [ { "id": "{{id}}", "applies_to": "both", "name": {}, "explains": {}, "parameters": [], "moment": { "base": { "kind": "now" }, "steps": [] } } ], "refused": [] }""";
+
+        Assert.Equal("one", Assert.Single(PresetCatalogueClient.Parse(With("one")).Presets).Id);
+        Assert.Contains("no id", Assert.Throws<CalcException>(() => PresetCatalogueClient.Parse(With(""))).Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Every preset the engine lists - shipped and odd - fills the builder with words the builder has an
     /// option for, once its parameters have values. A word the builder did not know would leave a step on

@@ -193,6 +193,8 @@ const DETOUR_FORBIDDEN: &[&str] = &[
     "vec!",
     "to_string()",
     "to_owned()",
+    "to_vec()",
+    ".collect(",
     "Box::",
     "println!",
     "eprintln!",
@@ -230,6 +232,11 @@ const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ),
     ("inherit_into_debugged_child", "the same, for a child started under a debugger"),
     ("debugged_child_proc", "the thread that waits on a child started under a debugger"),
+    (
+        "webview2_line",
+        "writes the command line of a WebView2 browser the target starts - once per browser, never on a clock read",
+    ),
+    ("browser_of", "reads the command line of a browser already running, asked by `webview2_line` alone"),
 ];
 
 /// The functions on the list above that a detour may reach through its helpers, each with why. Every
@@ -243,6 +250,8 @@ const DETOUR_MAY_REACH: &[(&str, &str)] = &[
         "a detour of process creation gives the child the hook - a process start, not a clock read",
     ),
     ("inherit_into_debugged_child", "the same, for a child started under a debugger"),
+    ("webview2_line", "the detour of process creation writes a browser's command line - a process start"),
+    ("browser_of", "the same, reading the line of a browser already running"),
 ];
 
 /// Every function the hook defines in `text`, by its name and its first line, with the last line of its
@@ -275,6 +284,21 @@ fn hook_functions(text: &str) -> BTreeMap<(String, usize), usize> {
         }
     }
     out
+}
+
+/// The functions of the control block's crate that allocate or can panic, by name. The hook calls into that
+/// crate from its detours, so a function of the hook that calls one of these allocates as well.
+fn allocating_in_ctl() -> BTreeSet<String> {
+    let files = production_sources(&rust_sources_under("crates/ctl/src"));
+    let text = files.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n");
+    let lines: Vec<&str> = text.lines().collect();
+    let names = |((name, _), _): (&(String, usize), &usize)| name.clone();
+    hook_functions(&text).iter().filter(|((_, start), end)| forbidden_in_a_detour(&lines[*start..=**end])).map(names).collect()
+}
+
+/// Whether one of `lines` does what a detour must not ([`DETOUR_FORBIDDEN`]).
+fn forbidden_in_a_detour(lines: &[&str]) -> bool {
+    lines.iter().any(|line| DETOUR_FORBIDDEN.iter().any(|bad| code_only(line).contains(bad)))
 }
 
 /// Whether `code` calls `name` - the name followed by `(`, not as the tail of a longer name or a method.
@@ -328,10 +352,14 @@ fn the_hook_allocates_only_where_it_says_why() {
     let excused: Vec<_> = HOOK_MAY_ALLOCATE.iter().filter(|(name, _)| name.starts_with("h_")).collect();
     assert!(excused.is_empty(), "a detour may not allocate, whatever the reason: {excused:?}");
 
+    let in_ctl = allocating_in_ctl();
+    assert!(in_ctl.contains("read_command_line"), "the scan of the control block's crate went blind: {in_ctl:?}");
+    let calls_ctl = |line: &&str| in_ctl.iter().any(|name| calls(code_only(line), name));
     let allocating: BTreeSet<&str> = functions
         .iter()
         .filter(|((_, start), end)| {
-            lines[*start..=**end].iter().any(|l| DETOUR_FORBIDDEN.iter().any(|bad| code_only(l).contains(bad)))
+            let body = &lines[*start..=**end];
+            forbidden_in_a_detour(body) || body.iter().any(calls_ctl)
         })
         .map(|((name, _), _)| name.as_str())
         .collect();
@@ -2483,6 +2511,7 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
          index past the ring as empty",
     ),
     ("ctl", "Cov", "one process's slot in the control block, read the way `Ctl` is"),
+    ("ctl", "EngineAsk", "two flags, each asked for or not: `to_write` answers all four values"),
     ("ctl", "PendingLoad", "an entry of the control block's table of loads, read the way `Ctl` is"),
     ("ctl", "FullAnchor", "the eight values `write_anchor_full` stores into the control block, read back the way `Ctl` is"),
     (

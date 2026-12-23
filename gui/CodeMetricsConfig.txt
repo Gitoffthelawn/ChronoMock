@@ -20,7 +20,7 @@
 # without. The second pair came out the other way round, which is the honest way of saying the
 # analyzer costs nothing measurable here.
 
-# `CalculatorViewModel` today. The paragraphs below are the history, oldest first.
+# `StateSheetTests` today. The paragraphs below are the history, oldest first.
 #
 # Written for `SessionViewModel`. The runners-up were `MainWindow` at 68 and `CalculatorViewModel` at 67,
 # both inside the 70% band, so this was not one outlier but the shape of the GUI.
@@ -100,7 +100,12 @@
 # divided the same way and are no longer near the ceiling. The 80 is `CalculatorViewModel`, with
 # `StateSheetTests` at 77 and `MainWindow` at 73 behind it (tools/margin.ps1), and the tightened copy at
 # 79 has to fail.
-CA1506: 80
+#
+# 80 to 79 on 2026-12-23, the down door. An answer of the engine is read, and refused, in one place
+# (`EngineAnswer`), so `CalculatorViewModel` no longer checks its parts and measures 78. The 79 is
+# `StateSheetTests`, the catalogue of screens, with `LanguageSwitchTests` at 77 behind the two
+# (tools/margin.ps1), and the tightened copy at 78 has to fail.
+CA1506: 79
 
 # `ScanViews` in the item-name guard, with `SessionReport.Summary` and
 # `CalculatorViewModel.ResolveActivePreset` at 13 behind it (measured 2026-12-22 with tools/margin.ps1). The

@@ -55,11 +55,10 @@
         sandboxed renderer: by asking the engine itself.
       </p>
       <p>
-        At launch the application inherits two environment variables that ask its engine to open
-        a local debugging port. They are appended to whatever switches the application already
-        passes rather than replacing them. The session then watches its own processes for that
-        port to appear, and when it does, every page and every worker behind it goes onto the
-        same clock as the application.
+        The session asks the engine to open a local debugging port. The request is added to
+        whatever switches the application already passes rather than replacing them. The session
+        then watches its own processes for that port to appear, and when it does, every page and
+        every worker behind it goes onto the same clock as the application.
       </p>
       <p>
         One start, one speed, one timeline. A speed change or a jump reaches the application and
@@ -116,11 +115,12 @@
     </div>
 
     <div class="note warning">
-      <p><strong>An application running elevated is out of reach.</strong></p>
+      <p><strong>A WebView2 application running as administrator is out of reach at first.</strong></p>
       <p>
-        An engine hosted by an elevated application ignores the variables the session sets, so its
-        pages stay on the real clock. This is the engine's own rule, not a setting, and there is no
-        way around it from outside.
+        Windows starts the web engine of such an application outside the session, so its pages stay
+        on the real clock and the report says so. Start Chrono Mock without administrator rights, or
+        turn on <a href="/docs/run-an-app/#administrator-pages">the option for applications that run
+        as administrator</a>.
       </p>
     </div>
 
@@ -142,9 +142,9 @@
         conclude nothing happened.
       </p>
       <p>
-        If the engine is configured through a browser-arguments policy in the registry, the
-        session's variable takes precedence for its duration, and the report says so - because a
-        debugging port you set up there would not have been applied.
+        WebView2 runs one browser for every copy of an application. If a copy was open before the
+        session, the page opens in the browser of that copy, on the real clock. Close every copy of
+        the application before you start the session.
       </p>
     </div>
   </section>

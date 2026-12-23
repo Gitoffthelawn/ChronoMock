@@ -1,7 +1,8 @@
 //! `__cdp-embedded`: the probe that proves the embedded-engine channel end to end (docs/09).
 //!
-//! It starts a host the way slice C's native session will - with the two variables that make an
-//! embedded engine open a DevTools port - or takes a host already running, then does what the
+//! It starts a host with the two variables that make an embedded engine open a DevTools port - a native
+//! session needs one of them only, since its hook asks WebView2 on the browser's own command line
+//! (ADR-33) and there is no hook here - or takes a host already running, then does what the
 //! session will do: keeps the family current, lets discovery find the port, attaches to it, shims
 //! every page and worker, and reads each page's title once a second. The bench page writes its
 //! `Date.now()`, `performance.now()` and tick count to the title, so the printout IS the evidence:
@@ -13,16 +14,22 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
+use chrono_mech::engine::{asks_for_debugging, OPEN_ANY_PORT};
+
 use crate::cdp;
 use crate::cdp_attach::{Attacher, Pumped, ShimOrigin};
 use crate::cdp_discover::{Discovery, Notice};
-use crate::embedded::{engine_env, qt_port_told};
+use crate::embedded::{appended, engine_env, qt_port_told, variable};
 use crate::output::{diag, outln};
 use crate::pe::is_windowed_program;
 use crate::zone::{moment_epoch_ms, now_epoch_ms};
 
 const USAGE: &str = "usage: chrono __cdp-embedded --at <YYYY-MM-DDTHH:MM:SS> [--multiplier N] [--seconds S] \
                      [--cwd <dir>] (--launch <host.exe> [args...] | --pid <pid>)";
+
+/// The variable WebView2 reads extra browser switches from, after the host's own (Microsoft Learn,
+/// WebView2 Win32 reference, "Globals").
+const WEBVIEW2_ARGUMENTS_VAR: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
 
 /// How long a turn with nothing to pump waits before the next one. With no attacher yet, nothing
 /// in the loop blocks - discovery is polled, not awaited - and a host that takes a minute to open
@@ -88,7 +95,11 @@ fn parse(argv: &[String]) -> Option<Args> {
 fn launch_host(path: &str, args: &[String], cwd: Option<&str>) -> Result<(chrono_mech::PlainChild, Option<u16>), String> {
     let qt_port = cdp::free_loopback_port().map_err(|e| format!("no free loopback port: {e}"))?;
     let current = chrono_mech::current_environment();
-    let env = engine_env(&current, qt_port, false);
+    let mut env = engine_env(&current, qt_port, false);
+    let webview2 = variable(&current, WEBVIEW2_ARGUMENTS_VAR).unwrap_or("");
+    if !asks_for_debugging(&webview2.encode_utf16().collect::<Vec<u16>>()) {
+        env.push((WEBVIEW2_ARGUMENTS_VAR.to_string(), appended(webview2, &[OPEN_ANY_PORT])));
+    }
     for (name, value) in &env {
         outln!("env {name}={value}");
     }

@@ -5,8 +5,8 @@ use std::ffi::c_void;
 
 use chrono_core::{SessionSpec, TimeMode};
 use chrono_ctl::{
-    ctl_size, read_ended, write_anchor_full, write_core_created, write_core_pid, write_header, write_scale_dur, write_scale_qpc,
-    write_tz_bias, write_zone_name, Ctl, FullAnchor, CTL_LAYOUT_VERSION, CTL_MAGIC,
+    ctl_size, read_ended, write_anchor_full, write_core_created, write_core_pid, write_engine_ask, write_header, write_scale_dur,
+    write_scale_qpc, write_tz_bias, write_zone_name, Ctl, FullAnchor, CTL_LAYOUT_VERSION, CTL_MAGIC,
 };
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, INVALID_HANDLE_VALUE};
 use windows::Win32::System::Memory::{
@@ -19,6 +19,7 @@ use crate::clocks::{qpc_now, quitp_now, sleep_bias_now};
 use crate::failure::{win32_detail, PrepareError};
 use crate::held::ControlView;
 use crate::identity::process_created;
+use crate::engine::EngineAsk;
 use crate::zone_name::SessionZoneName;
 
 /// What `prepare` found under the control block's name before it started.
@@ -166,6 +167,7 @@ pub(crate) unsafe fn write_session(
     a_fake: i64,
     tz_bias: i32,
     zone: &SessionZoneName,
+    engine: EngineAsk,
 ) -> StartClocks { unsafe {
     let multiplier = match spec.mode {
         TimeMode::Flow => 1,
@@ -199,6 +201,7 @@ pub(crate) unsafe fn write_session(
     write_zone_name(ctl, zone.index());
     write_scale_dur(ctl, spec.scale_duration);
     write_scale_qpc(ctl, spec.scale_qpc);
+    write_engine_ask(ctl, engine);
     // The pair that names this session (R4-W2), the pid LAST. Reading our own creation time cannot
     // realistically fail, and if it did the 0 would make every hook refuse to join rather than join
     // a session it cannot tell from another - the target's injection then fails, loudly.

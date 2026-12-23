@@ -47,11 +47,10 @@
         renderera: pytając sam silnik.
       </p>
       <p>
-        Przy starcie aplikacja dziedziczy dwie zmienne środowiskowe, które proszą jej silnik
-        o otwarcie lokalnego portu diagnostycznego. Są dokładane do przełączników, które aplikacja
-        i tak przekazuje, a nie stawiane w ich miejsce. Potem sesja pilnuje własnych procesów, aż
-        ten port się pojawi, a gdy się pojawi, każda strona i każdy worker za nim trafiają na ten
-        sam zegar co aplikacja.
+        Sesja prosi silnik o otwarcie lokalnego portu diagnostycznego. Prośba jest dokładana do
+        przełączników, które aplikacja i tak przekazuje, a nie stawiana w ich miejsce. Potem sesja
+        pilnuje własnych procesów, aż ten port się pojawi, a gdy się pojawi, każda strona i każdy
+        worker za nim trafiają na ten sam zegar co aplikacja.
       </p>
       <p>
         Jeden start, jedno tempo, jedna oś czasu. Zmiana tempa albo skok sięgają aplikacji i jej
@@ -107,11 +106,12 @@
     </div>
 
     <div class="note warning">
-      <p><strong>Aplikacja z podniesionymi uprawnieniami jest poza zasięgiem.</strong></p>
+      <p><strong>Aplikacja z WebView2 uruchomiona jako administrator jest z początku poza zasięgiem.</strong></p>
       <p>
-        Silnik osadzony w aplikacji z podniesionymi uprawnieniami ignoruje zmienne, które ustawia
-        sesja, więc jego strony zostają na prawdziwym zegarze. To jest reguła samego silnika, a nie
-        ustawienie, i nie da się jej obejść z zewnątrz.
+        Windows uruchamia silnik WWW takiej aplikacji poza sesją, więc jej strony zostają na
+        prawdziwym zegarze, a raport to mówi. Uruchom Chrono Mock bez praw administratora albo włącz
+        <a href="/pl/dokumentacja/uruchamianie-aplikacji/#strony-administratora">opcję dla aplikacji
+        działających jako administrator</a>.
       </p>
     </div>
 
@@ -133,9 +133,9 @@
         zamiast pozwolić ci wyciągnąć wniosek, że nic się nie stało.
       </p>
       <p>
-        Jeśli silnik jest konfigurowany polityką argumentów przeglądarki w rejestrze, zmienna sesji
-        ma pierwszeństwo na czas jej trwania, a raport to mówi - bo port diagnostyczny ustawiony tam
-        nie zostałby zastosowany.
+        WebView2 ma jedną przeglądarkę dla wszystkich kopii aplikacji. Jeśli jakaś kopia była otwarta
+        przed sesją, strona otwiera się w przeglądarce tamtej kopii, na prawdziwym zegarze. Zamknij
+        wszystkie kopie aplikacji, zanim zaczniesz sesję.
       </p>
     </div>
   </section>

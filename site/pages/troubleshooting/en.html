@@ -120,6 +120,11 @@
     (<code>inheritance.children_uncovered</code>, <code>inheritance.child_not_injected</code>).
     The report names them. Most often they are of the other bitness: a 64-bit helper of a 32-bit
     application, or the other way round.</li>
+  <li>{{next_release}} <strong>Windows started a program for it</strong>
+    (<code>session.started_outside</code>): through the desktop shell, as administrator, as a
+    scheduled task or through WMI. Such a program does not come out of the application, so the
+    session cannot follow it. The report names it. To test that program, start it with Chrono Mock
+    directly.</li>
   <li><strong>It may read the time from a server</strong>
     (<code>source.network_at_start</code>). The report says so when the application opens a
     network connection. A time that comes from another computer, such as a server, a database or a
@@ -144,6 +149,10 @@
     <code>embedded.engine_unreachable</code>, <code>embedded.discovery_unavailable</code>), its
     pages ran on the real clock. <a href="/webview2-qt-webengine/">WebView2 and Qt WebEngine</a>
     explains how the pages are reached.</li>
+  <li>{{next_release}} <strong>A copy of the application was already open</strong>
+    (<code>embedded.engine_already_running</code>). WebView2 runs one browser for all copies of an
+    application, and the one that was there before the session is not on its clock. Close every
+    copy, wait a few seconds, and start the session again.</li>
   <li><strong>The application runs as administrator</strong>
     (<code>embedded.elevated_host</code>): see <a href="#administrator">Running as
     administrator</a>.</li>

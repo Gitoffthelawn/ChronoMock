@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use chrono_core::{Coverage, Verdict};
-use chrono_mech::{RunningCopy, UncoveredChild};
+use chrono_mech::{RunningCopy, StartedOutside, UncoveredChild};
 use chrono_proto::{Event, FollowedProcess, PROTOCOL_VERSION, ReachedEngine, UNCOVERED_CHILDREN_WIRE_MAX};
 use chronomock::filetime_utc_to_wall;
 
@@ -13,7 +13,7 @@ use crate::cdp_attach::END_WAIT;
 use crate::cdp_audit::{coverage_events, covered_channels, embedded_verdict};
 use crate::cdp_clock::shim_origin_from_state;
 use crate::embedded::{is_renderer_role, is_web_engine_subprocess, role_from_command_line};
-use crate::embedded_bridge::{EmbeddedBridge, KEY_WEB_ENGINE_UNCOVERED, Outcome, reconcile_engine_warnings};
+use crate::embedded_bridge::{EmbeddedBridge, LeftBehind, KEY_WEB_ENGINE_UNCOVERED, Outcome, reconcile_engine_warnings};
 use crate::events::{
     emit, emit_coverage, KEY_HOST_SLEPT, named_process, reported_sleep_ms, sleep_to_announce, SLEPT_REPORTED_MS,
 };
@@ -143,6 +143,15 @@ const KEY_LEFT_RUNNING: &str = "session.left_running";
 /// can end it while one still runs, and `session.left_running` then says that beside it.
 const KEY_FOLLOWED_FAMILY: &str = "session.followed_family";
 
+/// Windows started a program of the application for it - through the desktop shell, as administrator, as a
+/// scheduled task or through WMI - so no hook is in it (`chrono_mech::OutsideStarts`). Says why the list of
+/// uncovered processes holds one the application did not start itself.
+const KEY_STARTED_OUTSIDE: &str = "session.started_outside";
+
+/// The process list could not be read at the session's last look for such programs, so one may be missing
+/// from the report. The verdict stays what the family earned, as for `session.copy_search_failed`.
+const KEY_OUTSIDE_SEARCH_FAILED: &str = "session.outside_search_failed";
+
 /// A process that signed in to the session would not let the core wait on it, so the session could
 /// not see it close and may have ended while it still ran (R5-D3). It used to count as ended, silently.
 const KEY_MEMBER_UNWATCHABLE: &str = "session.member_unwatchable";
@@ -212,6 +221,10 @@ struct EndFacts<'a> {
     jumped_before_zone_name: bool,
     uncovered_children: &'a [UncoveredChild],
     uncovered_children_total: u32,
+    /// Among them is a program Windows started for the application.
+    any_started_outside: bool,
+    /// Whether there was one could not be looked for at the end.
+    outside_unread: bool,
     engines: &'a [ReachedEngine],
     /// What the pages inside the application have to say for themselves.
     page_warnings: Vec<String>,
@@ -247,6 +260,8 @@ fn session_warnings(facts: EndFacts) -> Vec<String> {
     warnings.extend(facts.page_warnings);
     place_policy_keys(&mut warnings, facts.policy_keys);
     let last = [
+        (facts.any_started_outside, KEY_STARTED_OUTSIDE),
+        (facts.outside_unread, KEY_OUTSIDE_SEARCH_FAILED),
         (facts.followed_family, KEY_FOLLOWED_FAMILY),
         (facts.unwatchable_members > 0, KEY_MEMBER_UNWATCHABLE),
         (facts.left_running, KEY_LEFT_RUNNING),
@@ -303,8 +318,10 @@ pub(crate) fn close_session(
     mut policy: PolicySession,
     target_exit: Option<i32>,
 ) -> i32 {
-    // Final fold so a child that joined since the last heartbeat still counts in the family.
+    // Final fold so a child that joined since the last heartbeat still counts in the family, and the last
+    // look for a program Windows started for the application.
     ledger.poll(&mut session);
+    ledger.look_outside(&session);
     let SessionLedger {
         mut family,
         family_pids,
@@ -319,6 +336,8 @@ pub(crate) fn close_session(
         window_seen: _,
         copies_outside,
         copy_search_failed,
+        outside,
+        outside_unread,
     } = ledger;
     let followed = followed.unwrap_or_default();
     // The application may outlive the session - a `--ticks` cutoff, a Stop in the panel - and the
@@ -338,8 +357,15 @@ pub(crate) fn close_session(
     let hosts: Vec<u32> = std::iter::once(session.pid).chain(family_pids.iter().copied()).collect();
     bridge.look_for_webview2_last(&hosts);
     // One last look at the tree under an elevated host, for what appeared in the final second.
-    let known: Vec<u32> = hosts.iter().copied().chain(uncovered_children.iter().map(|c| c.pid)).collect();
-    uncovered_children.extend(bridge.follow_host_tree_last(&known));
+    let known = |children: &[UncoveredChild]| -> Vec<u32> {
+        hosts.iter().copied().chain(children.iter().map(|child| child.pid)).collect()
+    };
+    uncovered_children.extend(bridge.follow_host_tree_last(&known(&uncovered_children)));
+    let left_behind = if left_running {
+        bridge.left_behind(&known(&uncovered_children), session.gave_engine_switches())
+    } else {
+        LeftBehind::default()
+    };
     let pages = bridge.finish(origin, end_by);
     // The engine is let go of, so the registry value that let the session reach it goes too - before
     // the verdict, so the verdict can say how that went.
@@ -354,12 +380,22 @@ pub(crate) fn close_session(
     if pages.engine_missed() {
         family = family.combine(Verdict::Partial);
     }
-    let uncovered_children_total = uncovered_total(
+    let mut uncovered_children_total = uncovered_total(
         session.uncovered_children_total(),
         pages.tree_found,
         duplicated,
         uncovered_children.len(),
     );
+    // The programs Windows started for the application ran on the real clock like a child nobody reached,
+    // and are listed with them.
+    let every_child_named = uncovered_children.len() as u32 == uncovered_children_total;
+    let accounted_for = |pid, created, image: Option<&str>| {
+        session.signed_in(pid, created) || listed_already(&uncovered_children, &copies_outside, pid, image)
+    };
+    let started_outside = outside.map_or_else(StartedOutside::default, |watch| watch.finish(every_child_named, accounted_for));
+    let any_started_outside = started_outside.total > 0;
+    uncovered_children_total = uncovered_children_total.saturating_add(started_outside.total);
+    uncovered_children.extend(started_outside.named);
     // A process nobody reached ran on the real clock: that is "something uncovered" for the family,
     // so the family cannot be `works` (untouchable rule 4 at the session level - the verdict model
     // already says so, this is the fact it was never fed). Folded as a verdict rather than a flag so
@@ -416,8 +452,10 @@ pub(crate) fn close_session(
         jumped_before_zone_name,
         uncovered_children: &uncovered_children,
         uncovered_children_total,
+        any_started_outside,
+        outside_unread,
         engines: &pages.engines,
-        page_warnings: pages.session_warnings(left_running),
+        page_warnings: pages.session_warnings(left_behind),
         target_crashed: target_exit.is_some_and(crate::exit_status::ended_by_crash),
         policy_keys,
         hand_off_key,
@@ -450,6 +488,16 @@ pub(crate) fn close_session(
         fake_end_wall: Some(filetime_utc_to_wall(final_state.fake_ft, final_state.tz_bias)),
     });
     family.exit_code()
+}
+
+/// Whether the report lists the process `pid` that runs `image` already, among the children the hook never
+/// entered or the copies outside the session. Those carry no creation time, so a process that came to have
+/// the pid of one gone since is told apart by its file, where both files are known.
+fn listed_already(children: &[UncoveredChild], copies: &[RunningCopy], pid: u32, image: Option<&str>) -> bool {
+    let same = |other_pid: u32, other: Option<&str>| {
+        other_pid == pid && image.zip(other).is_none_or(|(image, other)| image.eq_ignore_ascii_case(other))
+    };
+    children.iter().any(|child| same(child.pid, child.image.as_deref())) || copies.iter().any(|copy| same(copy.pid, Some(&copy.image)))
 }
 
 /// What the family's end says about a hand-off to a copy outside the session (ADR-4, 2026-11-11): the
@@ -794,6 +842,8 @@ mod tests {
             jumped_before_zone_name: false,
             uncovered_children: &[],
             uncovered_children_total: 0,
+            any_started_outside: false,
+            outside_unread: false,
             engines: &[],
             page_warnings: Vec::new(),
             target_crashed: false,
@@ -823,6 +873,8 @@ mod tests {
             jumped_before_zone_name: true,
             uncovered_children: &children,
             uncovered_children_total: 1,
+            any_started_outside: true,
+            outside_unread: true,
             engines: &[],
             page_warnings: vec!["page.said".to_string()],
             target_crashed: true,
@@ -843,7 +895,8 @@ mod tests {
             "inheritance.children_uncovered",
             "page.said",
         ];
-        let closing = [KEY_HANDED_TO_COPY, KEY_FOLLOWED_FAMILY, KEY_MEMBER_UNWATCHABLE, KEY_LEFT_RUNNING];
+        let closing =
+            [KEY_HANDED_TO_COPY, KEY_STARTED_OUTSIDE, KEY_OUTSIDE_SEARCH_FAILED, KEY_FOLLOWED_FAMILY, KEY_MEMBER_UNWATCHABLE, KEY_LEFT_RUNNING];
         assert_eq!(session_warnings(everything(KEY_LEFT)), [&[KEY_LEFT], &said[..], &closing[..]].concat());
         assert_eq!(session_warnings(everything(KEY_REMOVED)), [&said[..], &[KEY_REMOVED], &closing[..]].concat());
     }
@@ -934,6 +987,19 @@ mod tests {
         assert_eq!(session_reason_key(Verdict::Fails, true, false), "session.family_uncovered_children");
         assert_eq!(Verdict::Works.combine(Verdict::Fails), Verdict::Partial);
         assert_eq!(Verdict::Undetermined.combine(Verdict::Fails), Verdict::Fails);
+    }
+
+    /// A program found outside is the listed one by its pid and its file, and by the pid alone where a file is
+    /// not known: a child the hook could not enter may have gone before it was named.
+    #[test]
+    fn a_program_found_outside_is_matched_with_the_listed_ones_by_pid_and_file() {
+        let child = |image: Option<&str>| UncoveredChild { pid: 7, parent_pid: 1, image: image.map(str::to_string), command_line: None };
+        let copy = [RunningCopy { pid: 9, image: "App.exe".into() }];
+        assert!(listed_already(&[child(Some("Helper.EXE"))], &[], 7, Some("helper.exe")));
+        assert!(!listed_already(&[child(Some("old.exe"))], &[], 7, Some("helper.exe")), "another program had the pid before");
+        assert!(listed_already(&[child(None)], &[], 7, Some("helper.exe")) && listed_already(&[child(Some("old.exe"))], &[], 7, None));
+        assert!(!listed_already(&[child(None)], &copy, 8, None), "another pid");
+        assert!(listed_already(&[], &copy, 9, Some("app.exe")));
     }
 
     /// ADR-4, 2026-11-11. A hand-off to a copy outside the session is the reason whatever else the family

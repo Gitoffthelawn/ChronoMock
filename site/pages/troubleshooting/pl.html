@@ -121,6 +121,11 @@
     (<code>inheritance.children_uncovered</code>, <code>inheritance.child_not_injected</code>).
     Raport podaje ich nazwy. Najczęściej mają drugą bitowość: 64-bitowy pomocnik programu
     32-bitowego albo odwrotnie.</li>
+  <li>{{next_release}} <strong>Windows uruchomił dla niego inny program</strong>
+    (<code>session.started_outside</code>): przez powłokę systemu, jako administrator, jako
+    zaplanowane zadanie albo przez WMI. Taki program nie wychodzi z testowanego programu, więc
+    sesja nie może za nim pójść. Raport podaje jego nazwę. Żeby go przetestować, uruchom go w
+    Chrono Mock bezpośrednio.</li>
   <li><strong>Może czytać czas z serwera</strong> (<code>source.network_at_start</code>). Raport
     mówi o tym, gdy program otwiera połączenie sieciowe. Czas, który przychodzi z innego
     komputera, np. z serwera, bazy danych albo usługi licencji, jest poza zasięgiem każdego
@@ -145,6 +150,10 @@
     <code>embedded.engine_unreachable</code>, <code>embedded.discovery_unavailable</code>), jego
     strony działały na prawdziwym zegarze. Jak sesja do nich dociera, wyjaśnia strona
     <a href="/pl/webview2-qt-webengine/">WebView2 i Qt WebEngine</a>.</li>
+  <li>{{next_release}} <strong>Kopia programu była już otwarta</strong>
+    (<code>embedded.engine_already_running</code>). WebView2 ma jedną przeglądarkę dla wszystkich
+    kopii programu, a ta, która działała przed sesją, nie jest na jej zegarze. Zamknij wszystkie
+    kopie, odczekaj kilka sekund i zacznij sesję jeszcze raz.</li>
   <li><strong>Program działa jako administrator</strong> (<code>embedded.elevated_host</code>):
     patrz <a href="#administrator">Praca jako administrator</a>.</li>
   <li><strong>Program na silniku Gecko Mozilli, np. Firefox</strong>

@@ -421,6 +421,20 @@ fn worth_asking(l: &chrono_mech::Listener, qt_port: Option<u16>, asking: Asking)
 const QT_WEBENGINE_LIBRARIES: [&str; 4] =
     ["Qt6WebEngineCore.dll", "Qt5WebEngineCore.dll", "Qt6WebEngineCored.dll", "Qt5WebEngineCored.dll"];
 
+/// The library every Qt application loads, in the same four builds.
+const QT_CORE_LIBRARIES: [&str; 4] = ["Qt6Core.dll", "Qt5Core.dll", "Qt6Cored.dll", "Qt5Cored.dll"];
+
+/// Whether one of `pids` is a Qt application - the only kind that reads the variable the channel puts in
+/// the environment of a target, and so the only kind that keeps anything of it after the session.
+pub(crate) fn any_uses_qt(pids: &HashSet<u32>) -> bool {
+    pids.iter().any(|&pid| match chrono_mech::process_has_any_module(pid, &QT_CORE_LIBRARIES) {
+        chrono_mech::ModuleProbe::Loaded => true,
+        chrono_mech::ModuleProbe::NotLoaded => false,
+        // One that runs and will not say may be one: what it would keep is an open port, so it is told.
+        chrono_mech::ModuleProbe::Unknown => chrono_mech::process_is_alive(pid),
+    })
+}
+
 /// What the process `pid` shows of an engine (see [`engine_sign`]).
 fn engine_sign_of(pid: u32) -> EngineSign {
     engine_sign(chrono_mech::process_image_path(pid), || chrono_mech::process_has_any_module(pid, &QT_WEBENGINE_LIBRARIES))
@@ -447,15 +461,11 @@ fn engine_sign(image: Option<std::path::PathBuf>, qt: impl FnOnce() -> chrono_me
     }
 }
 
-/// Whether a process of the family has Qt WebEngine loaded - a list read in full that names it. A list
-/// the system would not give is no evidence here: this decides whether to SAY the engine could not bind
-/// its port, which needs an engine there.
+/// Whether a process of the family has Qt WebEngine loaded. This decides whether to SAY the engine could
+/// not bind its port, which needs an engine there: a list the system would not give is no evidence of one.
 fn family_has_qt(family: &HashSet<u32>) -> bool {
-    family
-        .iter()
-        .any(|&pid| chrono_mech::process_has_any_module(pid, &QT_WEBENGINE_LIBRARIES) == chrono_mech::ModuleProbe::Loaded)
+    family.iter().any(|&pid| chrono_mech::process_has_any_module(pid, &QT_WEBENGINE_LIBRARIES) == chrono_mech::ModuleProbe::Loaded)
 }
-
 
 /// Whether the port the Qt engine was told to open is held by something that is not its DevTools
 /// endpoint: a listener on it outside the family, or one inside the family whose retries as DevTools
@@ -850,6 +860,7 @@ mod tests {
         assert_eq!(engine_sign_of(u32::MAX - 3), EngineSign::Runtime, "a process that cannot be asked is not skipped");
         assert!(!family_has_qt(&[std::process::id()].into_iter().collect()));
         assert!(!family_has_qt(&[u32::MAX - 3].into_iter().collect()), "a list the system would not give is no evidence of Qt");
+        assert!(!any_uses_qt(&[std::process::id(), u32::MAX - 3].into_iter().collect()), "nor of a Qt application");
     }
 
     /// A Qt WebEngine host has no ICU data beside its executable, and is a Qt engine by the library it

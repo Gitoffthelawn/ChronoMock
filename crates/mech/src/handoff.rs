@@ -150,7 +150,7 @@ fn file_name(path: &str) -> &str {
 /// A path as the file system compares it: without regard to case, one character for one. A character
 /// whose upper case is longer than itself (the sharp s) stays as it is, because the file system maps
 /// one character to one and would not take two names that differ there for the same file.
-fn fold_case(path: &str) -> String {
+pub(crate) fn fold_case(path: &str) -> String {
     path.chars()
         .map(|c| {
             let mut upper = c.to_uppercase();

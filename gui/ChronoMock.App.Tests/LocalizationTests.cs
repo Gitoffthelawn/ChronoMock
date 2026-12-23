@@ -55,7 +55,7 @@ public class LocalizationTests
         "timer.multimedia_not_scaled", "clock.timegettime_scaled_audio_may_shift",
         "coverage.channel_installed_late",
         "inheritance.ntcreateuserprocess_child_maybe_uncovered",
-        "inheritance.child_not_injected",
+        "inheritance.child_not_injected", "embedded.engine_already_running",
         // Session-level warning keys (SessionVerdict warning_keys).
         "coverage.pid_registry_full", "coverage.session_clock_never_read",
         "inheritance.children_uncovered", "embedded.web_engine_uncovered",
@@ -63,7 +63,8 @@ public class LocalizationTests
         // The embedded-engine channel (docs/09 section 12): the pages inside the application.
         "embedded.web_engine_reached", "embedded.debug_port_open", "embedded.variables_outlive_session", "embedded.engine_unreachable",
         "embedded.discovery_unavailable", "embedded.qt_port_taken", "embedded.zone_is_host",
-        "embedded.registry_arguments_hidden", "embedded.pages_not_released", "embedded.zone_kept",
+        "embedded.engine_outlives_session", "embedded.unfollowed_program_has_pages", "embedded.pages_not_released",
+        "embedded.zone_kept",
         "embedded.webview2_not_reached", "embedded.elevated_host",
         // The one WebView2 value a session may write to the machine registry for an application that runs
         // as administrator (docs/09 section 12.19), and what became of it.
@@ -77,6 +78,8 @@ public class LocalizationTests
         "session.left_running", "session.followed_family",
         // A process of the session the core could not wait on (R5-D3).
         "session.member_unwatchable", "session.handed_to_copy", "session.copy_search_failed",
+        // A program Windows started for the application, which no hook could follow.
+        "session.started_outside", "session.outside_search_failed",
         // An application that ended with the exit code of a crash, after the guard window.
         "session.target_crashed",
         // A TZ of the tester's own, not handed on to the application so the session zone reaches it.

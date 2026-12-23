@@ -41,3 +41,9 @@ reason = "mcp 1.29.0 is pinned by Semgrep 1.188.0. Bearer-token authentication o
 id = "GHSA-53pm-wgxf-c6qf"
 ignoreUntil = 2027-03-21
 reason = "wcmatch 8.5.2 is held below 9 by Semgrep 1.188.0. A slow match of crafted names against multi-star patterns: here the names are the paths of this repository, and the worst case is a slower scan job."
+
+# The same slowness for patterns with several `**`, fixed in 13.0. Semgrep 1.190.0 still requires ~=8.3.
+[[IgnoredVulns]]
+id = "GHSA-5fhc-4v76-7q52"
+ignoreUntil = 2027-03-21
+reason = "wcmatch 8.5.2 is held below 9 by Semgrep 1.190.0. A slow match of long paths against patterns with several globstars: here the paths are those of this repository, and the worst case is a slower scan job."

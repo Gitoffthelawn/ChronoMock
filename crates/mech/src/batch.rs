@@ -20,7 +20,7 @@
 
 use std::path::Path;
 
-use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+use crate::folders::system_folder;
 
 /// Whether `CreateProcessW` would hand this file to the command interpreter: a `.bat` or a `.cmd`,
 /// in any case.
@@ -92,19 +92,6 @@ fn command_interpreter() -> Result<String, String> {
     Ok(format!(r"{}\cmd.exe", system_folder()?))
 }
 
-/// The system folder of this process's bitness: Windows gives a 32-bit process its own one under the
-/// same name.
-pub(crate) fn system_folder() -> Result<String, String> {
-    let mut buffer = [0u16; 260];
-    // SAFETY: the buffer is ours and its length goes with it. The call writes at most that much and
-    // returns how much it wrote, or the size it needs when that is more.
-    let written = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
-    let folder = buffer
-        .get(..written)
-        .filter(|_| written > 0 && written < buffer.len())
-        .ok_or("GetSystemDirectoryW did not name the system folder")?;
-    Ok(String::from_utf16_lossy(folder))
-}
 
 /// The script path, absolute and without a verbatim prefix, which the interpreter cannot run a script
 /// by. `\\?\C:\x` names `C:\x` and `\\?\UNC\host\share` names `\\host\share`. Any other verbatim form

@@ -34,6 +34,12 @@ pub(crate) fn followed(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).map_or_else(|_| path.to_path_buf(), |real| plain(&real))
 }
 
+/// The folder `path` really lies in, with every link and junction on the way followed and no short name
+/// left - the form the engine gives the path of a running program in. `None` when the file cannot be asked.
+pub(crate) fn real_folder(path: &Path) -> Option<PathBuf> {
+    plain(&std::fs::canonicalize(path).ok()?).parent().map(Path::to_path_buf)
+}
+
 /// Whether the last part of `dir` is one of `names`, compared without regard to case, as Windows compares
 /// folder names. How the fixed layouts of the packages are recognised around an executable: the window's
 /// `core\x64\` and `core\x86\`, and the `x86\` folder of the command-line package.
