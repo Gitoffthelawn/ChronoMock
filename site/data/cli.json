@@ -111,8 +111,8 @@
             },
             {
               "flag": "--allow-script", "unreleased": true,
-              "en": "Starts a `.ps1` script that the execution policy of Windows would stop, for this session only and without changing any setting of the computer. Without it such a script is not started and the session says why. Use it only for a script you trust. A policy your organisation sets through Group Policy still applies.",
-              "pl": "Uruchamia skrypt `.ps1`, który zatrzymałyby zasady wykonywania Windows, tylko w tej sesji i bez zmiany żadnego ustawienia komputera. Bez tej opcji taki skrypt się nie uruchamia, a sesja mówi dlaczego. Używaj jej tylko dla skryptu, któremu ufasz. Zasady ustawione przez organizację (zasady grupy) nadal działają."
+              "en": "Starts a `.ps1` script that the execution policy of Windows would stop, for this session only and without changing any setting of the computer. Without it a script that Windows is certain to stop is not started and the session says why. Whether a signature is trusted is checked only by PowerShell itself, once it has started. Use it only for a script you trust. A policy your organisation sets through Group Policy still applies.",
+              "pl": "Uruchamia skrypt `.ps1`, który zatrzymałyby zasady wykonywania Windows, tylko w tej sesji i bez zmiany żadnego ustawienia komputera. Bez tej opcji skrypt, który Windows na pewno zatrzyma, się nie uruchamia, a sesja mówi dlaczego. To, czy podpis skryptu jest zaufany, sprawdza dopiero sam PowerShell, już po starcie. Używaj jej tylko dla skryptu, któremu ufasz. Zasady ustawione przez organizację (zasady grupy) nadal działają."
             }
           ]
         },

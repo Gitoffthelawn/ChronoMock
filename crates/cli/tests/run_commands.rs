@@ -228,6 +228,8 @@ fn an_input_closed_before_the_session_runs_ends_it_once_it_runs() {
 mod properties {
     use super::*;
     use super::search_with::search_with;
+    use chronomock::calc::{parse_civil_datetime, step_instant};
+    use chronomock::grammar::parse_shift;
     use proptest::prelude::*;
     use proptest::sample::select;
 
@@ -256,8 +258,16 @@ mod properties {
     enum Clock {
         Runs,
         RunsAt(i64),
-        /// Moved, to this moment when it was named in the session's own zone.
-        Moved(Option<String>),
+        /// To this instant.
+        MovedTo(i64),
+        /// By this step from where it was.
+        MovedBy(&'static str),
+    }
+
+    /// The instant a wall clock shows it in the zone `bias`, in the ticks of a FILETIME.
+    fn instant(wall: &str, bias: i32) -> i64 {
+        let at = parse_civil_datetime(wall).unwrap_or_else(|e| panic!("{wall}: {e}"));
+        at.to_filetime_utc(bias).unwrap_or_else(|| panic!("{wall} is no instant"))
     }
 
     /// One line, with `ID` where its own id goes.
@@ -305,13 +315,14 @@ mod properties {
         ]);
         prop_oneof![
             3 => moment.clone().prop_map(move |at| {
-                to(format!(r#""kind":"absolute","local":"{at}""#), Owed::Taken(Clock::Moved(Some(at))))
+                to(format!(r#""kind":"absolute","local":"{at}""#), Owed::Taken(Clock::MovedTo(instant(&at, 0))))
             }),
             1 => (moment, -840i32..=840).prop_map(move |(at, bias)| {
-                to(format!(r#""kind":"absolute","local":"{at}","tz_bias_min":{bias}"#), Owed::Taken(Clock::Moved(None)))
+                let moved = Clock::MovedTo(instant(&at, bias));
+                to(format!(r#""kind":"absolute","local":"{at}","tz_bias_min":{bias}"#), Owed::Taken(moved))
             }),
             2 => select(vec!["+1d", "-1d", "+1mo", "-2w", "+3h", "-1y", "+90min"]).prop_map(move |delta| {
-                to(format!(r#""kind":"relative","delta":"{delta}""#), Owed::Taken(Clock::Moved(None)))
+                to(format!(r#""kind":"relative","delta":"{delta}""#), Owed::Taken(Clock::MovedBy(delta)))
             }),
             2 => bad.prop_map(move |(fields, key)| to(fields.to_string(), Owed::Refused(key))),
         ]
@@ -387,13 +398,61 @@ mod properties {
         Ok(())
     }
 
+    /// What one `state` shows: the wall clock, to the second below, how long the session took on the clock
+    /// of the application and on the real one, in milliseconds, and the speed.
+    #[derive(Debug, Clone, Copy)]
+    struct Shown {
+        wall: i64,
+        fake: i64,
+        real: i64,
+        speed: i64,
+    }
+
+    impl Shown {
+        fn of(state: &serde_json::Value) -> Shown {
+            let number = |key: &str| state[key].as_i64().unwrap_or_else(|| panic!("no {key} in {state}"));
+            let wall = state["fake"]["wall"].as_str().unwrap_or_else(|| panic!("no wall clock in {state}"));
+            // The session runs in UTC.
+            Shown { wall: instant(wall, 0), fake: number("elapsed_fake_ms"), real: number("elapsed_real_ms"), speed: number("multiplier") }
+        }
+
+        /// The most the wall clock can have run on by `next`: nothing while it stands, else the real time
+        /// between the two at the faster of their speeds, with room for the moments each was read at.
+        fn runs_on_until(&self, next: &Shown) -> i64 {
+            match self.speed.max(next.speed) {
+                0 => 0,
+                speed => 10_000 * (1_000 + speed * (next.real - self.real + 50)),
+            }
+        }
+    }
+
+    /// The state `next` is the one `asked` leads to from `before`: the wall clock went to where it was sent
+    /// and ran on from there, no further than its speed takes it.
+    fn follows(before: &Shown, asked: &Clock, next: &Shown) -> Result<(), TestCaseError> {
+        prop_assert!(next.fake >= before.fake && next.real >= before.real, "time taken went back: {:?} then {:?}", before, next);
+        let speed = if let Clock::RunsAt(speed) = asked { *speed } else { before.speed };
+        prop_assert_eq!(next.speed, speed, "{:?} then {:?}", before, next);
+        let sent = |wall: i64| match asked {
+            Clock::MovedTo(at) => *at,
+            Clock::MovedBy(delta) => {
+                step_instant(wall, 0, &parse_shift(delta).expect("a step")).expect("a moment a session can show")
+            }
+            Clock::Runs | Clock::RunsAt(_) => wall,
+        };
+        let on = before.runs_on_until(next);
+        let (from, to) = (sent(before.wall), sent(before.wall + on) + on);
+        prop_assert!(
+            (from..=to).contains(&next.wall),
+            "{:?} leads from {:?} to a wall clock in {}..={}, and it shows {:?}", asked, before, from, to, next
+        );
+        Ok(())
+    }
+
     /// The clocks of the session, state by state. The one that measures how long something took never
     /// goes back, whatever was sent. The wall clock goes back only when a jump took it there, and the
     /// state behind a jump or a change of speed shows what was asked for.
     fn clocks_hold(sent: &[(u64, Sent)], events: &[serde_json::Value]) -> Result<(), TestCaseError> {
-        // Moments compare as text once the longer year counts as the later one.
-        let later = |wall: &str| (wall.len(), wall.to_string());
-        let (mut wall, mut elapsed, mut asked) = (None, (0, 0), &Clock::Runs);
+        let (mut before, mut asked) = (None, &Clock::Runs);
         for event in events {
             match event["type"].as_str() {
                 Some("ack") => {
@@ -403,23 +462,46 @@ mod properties {
                     }
                 }
                 Some("state") => {
-                    let now = later(event["fake"]["wall"].as_str().unwrap_or_default());
-                    match std::mem::replace(&mut asked, &Clock::Runs) {
-                        Clock::Moved(None) => {}
-                        Clock::Moved(Some(to)) => prop_assert!(now >= later(to), "a jump to {} shows {}", to, now.1),
-                        Clock::RunsAt(speed) => prop_assert_eq!(&event["multiplier"], *speed, "{}", event),
-                        Clock::Runs => prop_assert!(wall.as_ref().is_none_or(|before| now >= *before), "back from {:?}: {}", wall, event),
+                    let next = Shown::of(event);
+                    let asked = std::mem::replace(&mut asked, &Clock::Runs);
+                    if let Some(before) = before.replace(next) {
+                        follows(&before, asked, &next)?;
                     }
-                    wall = Some(now);
-                    let ran = |key: &str| event[key].as_i64().unwrap_or(-1);
-                    let ran = (ran("elapsed_fake_ms"), ran("elapsed_real_ms"));
-                    prop_assert!(ran.0 >= elapsed.0 && ran.1 >= elapsed.1, "from {:?} ms back to {:?}", elapsed, ran);
-                    elapsed = ran;
                 }
                 _ => {}
             }
         }
         Ok(())
+    }
+
+    /// The canary of the check above: a clock that did not do what it was told is seen, whichever way it was
+    /// told, and one that did is let through.
+    #[test]
+    fn a_clock_that_did_not_move_as_asked_is_seen() {
+        let state = |wall: &str, speed: i64, ms: i64| {
+            serde_json::json!({ "type": "state", "fake": { "wall": wall }, "multiplier": speed, "elapsed_fake_ms": ms, "elapsed_real_ms": ms })
+        };
+        let shows = |clock: Clock, speeds: (i64, i64), wall: &str| {
+            let sent = [(100, command(String::new(), Owed::Taken(clock)))];
+            let events = [state(START, speeds.0, 0), serde_json::json!({ "type": "ack", "id": 100 }), state(wall, speeds.1, 1_000)];
+            clocks_hold(&sent, &events).is_ok()
+        };
+        let stands = (0, 0);
+        for (clock, speeds, there, not_there) in [
+            (Clock::MovedTo(instant(JUMP, 0)), stands, JUMP, vec![START, "2031-06-15T12:00:01"]),
+            (Clock::MovedTo(instant(JUMP, -60)), stands, "2031-06-15T11:00:00", vec![START, JUMP]),
+            (Clock::MovedBy("+1mo"), stands, "2030-02-01T00:00:00", vec![START, "2030-01-31T00:00:00"]),
+            (Clock::MovedBy("-1y"), stands, "2029-01-01T00:00:00", vec![START]),
+            (Clock::MovedBy("+1d"), (60, 60), "2030-01-02T00:01:00", vec!["2030-01-01T00:01:00", "2030-01-02T00:03:00"]),
+            (Clock::RunsAt(60), (0, 60), "2030-01-01T00:01:00", vec!["2029-12-31T23:59:59", "2030-01-01T00:03:00"]),
+            (Clock::Runs, stands, START, vec!["2030-01-01T00:00:01"]),
+        ] {
+            assert!(shows(clock.clone(), speeds, there), "{clock:?} to {there}");
+            for wall in not_there {
+                assert!(!shows(clock.clone(), speeds, wall), "{clock:?} let {wall} through");
+            }
+        }
+        assert!(!shows(Clock::RunsAt(60), stands, START), "a speed that was not taken over");
     }
 
     /// Whatever a client sends a running session, and however fast: every line is answered once and

@@ -209,15 +209,16 @@ impl<'a> Plan<'a> {
         // there (exit 3), so the plan just names this one.
         let own_exe = crate::own_path::own_exe().unwrap_or_default();
         let launch = TargetSpec { path: runs.to_string(), ..target_spec_for(ra) };
+        let script = crate::powershell::host(&launch);
         Plan {
             ra,
             spec,
             origin,
             target: inspect_target(runs, chromium),
             warning_keys: plan_warnings(ra, spec, Path::new(runs), program.is_some(), chromium),
-            script: crate::powershell::host(&launch),
             refusal: crate::powershell::refusal(&launch),
-            core: super::core_choice::choose(&own_exe, &crate::powershell::image_of(&launch), chromium),
+            core: super::core_choice::choose(&own_exe, &crate::powershell::image_of(&launch, script.as_ref()), chromium),
+            script,
             program,
             chromium,
             zone_bias_min,

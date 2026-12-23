@@ -9,7 +9,9 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use chrono_mech::{is_batch_script, is_powershell_script, policy_in_force, ExecutionPolicy, PolicyInForce, PowerShell, ScriptStart};
+use chrono_mech::{
+    is_batch_script, is_powershell_script, policy_in_force, ExecutionPolicy, PolicyInForce, PowerShell, ScriptStart, SevenSettings,
+};
 use chrono_proto::{PowerShellChoice, TargetConsole, TargetSpec};
 
 /// The execution policy blocks the script, and `--allow-script` starts it all the same.
@@ -21,24 +23,32 @@ pub(crate) const KEY_BLOCKED_BY_GROUP_POLICY: &str = "target.script_blocked_by_g
 /// The script needs PowerShell 7, or the tester asked for it, and this computer has none.
 pub(crate) const KEY_NO_POWERSHELL_7: &str = "target.powershell_missing";
 
+/// Which PowerShell the script asks for could not be told, because it is too long to read whole.
+pub(crate) const KEY_TOO_LONG: &str = "target.script_too_long";
+
 /// `Start-Sleep` keeps its real length at every speed. It waits for an event, and those waits are left
 /// alone because a timeout on a device or a network is one too (ADR-7). `Thread.Sleep` follows the speed:
 /// at x10, 5 s took 0.5 s with it and 5.0 s with `Start-Sleep`, in both versions (measured 2026-12-22).
 pub(crate) const KEY_START_SLEEP_REAL: &str = "runtime.powershell_start_sleep_real";
 
-/// The most of a script that is read, far past any script a person writes. What a longer one says at its
-/// end is then not known, so nothing is refused over its signature.
-const MAX_SCRIPT_BYTES: u64 = 8 * 1024 * 1024;
+/// The most of a script that is read, past any script but one that carries a whole program inside. What a
+/// longer one says at its end is then not known, so nothing is refused over its signature, and the tester is
+/// asked which PowerShell it needs.
+const MAX_SCRIPT_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The most read of the small files beside a script: the mark of a download, the settings of PowerShell 7.
 const MAX_SMALL_FILE_BYTES: u64 = 64 * 1024;
 
-/// How PowerShell 7 names the policy in its settings file.
+/// How PowerShell 7 names the policy in its settings file, and where Group Policy stands in it.
 const SEVEN_POLICY_SETTING: &str = "Microsoft.PowerShell:ExecutionPolicy";
+const SEVEN_GROUP_SETTING: [&str; 2] = ["PowerShellPolicies", "ScriptExecution"];
 
-/// What the settings file PowerShell 7 ships with says. An installation whose own file cannot be found
-/// here is a package from the Store, reached through an alias, and nobody can change the file in it.
-const SEVEN_SHIPPED_POLICY: &str = "RemoteSigned";
+/// What the settings file PowerShell 7 ships with says. A package from the Store is reached through an alias,
+/// which does not say where the package keeps that file, and nobody can change the file in it.
+const SEVEN_SHIPPED: SevenSettings = SevenSettings { own: Some(ExecutionPolicy::RemoteSigned), group: None };
+
+/// A settings file that is there and cannot be read or made out here, so what it says is not known.
+const SEVEN_UNREAD: SevenSettings = SevenSettings { own: Some(ExecutionPolicy::Unknown), group: None };
 
 /// The first line of the block a signature is kept in.
 const SIGNATURE_BLOCK: &str = "# SIG # Begin signature block";
@@ -118,11 +128,11 @@ pub(crate) fn script_start(target: &TargetSpec) -> ScriptStart {
 }
 
 /// The file whose header says which bitness the target starts at: the program of PowerShell 7 for a
-/// script it runs, which is installed at one bitness, else the target itself.
-pub(crate) fn image_of(target: &TargetSpec) -> PathBuf {
-    host(target)
-        .filter(|host| host.powershell == PowerShell::Seven)
-        .and_then(|host| host.program)
+/// script it runs, which is installed at one bitness, else the target itself. `host` is what [`host`] said
+/// of the target.
+pub(crate) fn image_of(target: &TargetSpec, host: Option<&Host>) -> PathBuf {
+    host.filter(|host| host.powershell == PowerShell::Seven)
+        .and_then(|host| host.program.clone())
         .unwrap_or_else(|| PathBuf::from(&target.path))
 }
 
@@ -151,6 +161,15 @@ pub(crate) fn refusal(target: &TargetSpec) -> Option<Refusal> {
     let Some(script) = Script::read(path) else {
         return Some(unread());
     };
+    if host.chosen_by == ChosenBy::Default && !script.whole {
+        return Some(Refusal {
+            key: KEY_TOO_LONG,
+            said: format!(
+                "the script is longer than {} MB, so whether it asks for PowerShell 7 further on is not known - pass --powershell 5 or --powershell 7 to say which one runs it",
+                MAX_SCRIPT_BYTES / (1024 * 1024)
+            ),
+        });
+    }
     let in_force = policy_in_force(host.powershell, seven_settings(&host, program));
     blocked(in_force, &script, target.allow_script, host.name())
 }
@@ -185,25 +204,49 @@ fn blocked(in_force: PolicyInForce, script: &Script, allowed: bool, host: &str) 
     })
 }
 
-/// The policy as the two settings files of PowerShell 7 give it, the user's first. Nothing for Windows
-/// PowerShell, which keeps its own in the registry.
-fn seven_settings(host: &Host, program: &Path) -> [Option<String>; 2] {
+/// What the two settings files of PowerShell 7 say, the user's first. Nothing for Windows PowerShell, which
+/// keeps its settings in the registry.
+fn seven_settings(host: &Host, program: &Path) -> [SevenSettings; 2] {
     if host.powershell == PowerShell::Windows {
-        return [None, None];
+        return [SevenSettings::default(); 2];
     }
     let (user, computer) = chrono_mech::seven_settings_files(program);
-    let shipped = || SEVEN_SHIPPED_POLICY.to_string();
-    [
-        user.and_then(|file| read_up_to(&file, MAX_SMALL_FILE_BYTES)).and_then(|bytes| policy_setting(&bytes)),
-        read_up_to(&computer, MAX_SMALL_FILE_BYTES).map_or_else(|| Some(shipped()), |bytes| policy_setting(&bytes)),
-    ]
+    // An alias of the Store is found and still cannot be followed to a file (`powershell_program`).
+    let is_alias = std::fs::metadata(program).is_err();
+    [user.as_deref().map(settings_in).unwrap_or_default(), if is_alias { SEVEN_SHIPPED } else { settings_in(&computer) }]
 }
 
-/// The policy one settings file names. A file that is not JSON, or names none, sets none.
-fn policy_setting(bytes: &[u8]) -> Option<String> {
-    let text = decoded(bytes);
-    let settings: serde_json::Value = serde_json::from_str(&text).ok()?;
-    settings.get(SEVEN_POLICY_SETTING)?.as_str().map(str::to_string)
+/// What one settings file says: nothing when it is not there.
+fn settings_in(file: &Path) -> SevenSettings {
+    if let Ok(false) = file.try_exists() {
+        return SevenSettings::default();
+    }
+    read_up_to(file, MAX_SMALL_FILE_BYTES).map_or(SEVEN_UNREAD, |bytes| settings_from(&bytes))
+}
+
+/// What the text of a settings file says. PowerShell takes the names in it in any case, and a file this
+/// cannot make out may still say something to PowerShell, which reads more than JSON allows: a comment, a
+/// comma at the end.
+fn settings_from(bytes: &[u8]) -> SevenSettings {
+    let Ok(settings) = serde_json::from_str::<serde_json::Value>(&decoded(bytes)) else {
+        return SEVEN_UNREAD;
+    };
+    let policy = |of: &serde_json::Value, name| member(of, name).and_then(serde_json::Value::as_str).map(str::to_string);
+    let group = SEVEN_GROUP_SETTING.iter().try_fold(&settings, |of, name| member(of, name));
+    SevenSettings {
+        own: policy(&settings, SEVEN_POLICY_SETTING).and_then(|name| ExecutionPolicy::named(&name)),
+        group: group.and_then(|group| match member(group, "EnableScripts")? {
+            serde_json::Value::Null => None,
+            serde_json::Value::Bool(on) => ExecutionPolicy::switched(*on, policy(group, "ExecutionPolicy").as_deref()),
+            _ => Some(ExecutionPolicy::Unknown),
+        }),
+    }
+}
+
+/// The member of a JSON object under this name, else the first under it in another case.
+fn member<'a>(object: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
+    let members = object.as_object()?;
+    members.get(name).or_else(|| members.iter().find(|(other, _)| other.eq_ignore_ascii_case(name)).map(|(_, value)| value))
 }
 
 /// What a script file says about itself.
@@ -379,13 +422,81 @@ mod tests {
         assert_eq!(decoded(&[0xFF, 0xFE]), "");
     }
 
+    /// Each row is a settings file and what PowerShell 7.7 made of it (measured 2026-12-23), except that a
+    /// file this cannot make out leaves the policy unknown, so nothing is refused over it.
     #[test]
     fn the_settings_of_powershell_7_name_its_policy() {
-        let named = policy_setting(br#"{ "Microsoft.PowerShell:ExecutionPolicy": "Unrestricted", "Other": 1 }"#);
-        assert_eq!(named.as_deref(), Some("Unrestricted"));
-        for none in [&b"{}"[..], b"not json", br#"{ "Microsoft.PowerShell:ExecutionPolicy": 7 }"#] {
-            assert_eq!(policy_setting(none), None, "{}", String::from_utf8_lossy(none));
+        use ExecutionPolicy as P;
+        for (text, own, group) in [
+            ("{}", None, None),
+            (r#"{ "Microsoft.PowerShell:ExecutionPolicy": "Unrestricted", "Other": 1 }"#, Some(P::Open), None),
+            (r#"{ "microsoft.powershell:executionpolicy": "AllSigned" }"#, Some(P::AllSigned), None),
+            (
+                r#"{ "microsoft.powershell:executionpolicy": "AllSigned", "Microsoft.PowerShell:ExecutionPolicy": "RemoteSigned" }"#,
+                Some(P::RemoteSigned),
+                None,
+            ),
+            (r#"{ "Microsoft.PowerShell:ExecutionPolicy": "Undefined" }"#, None, None),
+            (r#"{ "Microsoft.PowerShell:ExecutionPolicy": 7 }"#, None, None),
+            (r#"{ "PowerShellPolicies": { "ScriptExecution": { "EnableScripts": false } } }"#, None, Some(P::Restricted)),
+            (r#"{ "powershellpolicies": { "scriptexecution": { "enablescripts": false } } }"#, None, Some(P::Restricted)),
+            (
+                r#"{ "PowerShellPolicies": { "ScriptExecution": { "EnableScripts": true, "ExecutionPolicy": "AllSigned" } } }"#,
+                None,
+                Some(P::AllSigned),
+            ),
+            (r#"{ "PowerShellPolicies": { "ScriptExecution": { "EnableScripts": true } } }"#, None, None),
+            (r#"{ "PowerShellPolicies": { "ScriptExecution": { "ExecutionPolicy": "AllSigned" } } }"#, None, None),
+            (r#"{ "PowerShellPolicies": { "ScriptExecution": { "EnableScripts": "false" } } }"#, None, Some(P::Unknown)),
+            (r#"{ "PowerShellPolicies": [] }"#, None, None),
+            (r#"{ "Microsoft.PowerShell:ExecutionPolicy": "AllSigned", } // more than JSON"#, Some(P::Unknown), None),
+            ("not json", Some(P::Unknown), None),
+        ] {
+            assert_eq!(settings_from(text.as_bytes()), SevenSettings { own, group }, "{text}");
         }
+    }
+
+    /// A PowerShell 7 that lost its settings file runs no scripts, and one from the Store, whose file cannot
+    /// be looked at, has the settings it shipped with. A file that is there and is not one says nothing certain.
+    #[test]
+    fn a_settings_file_that_is_not_there_is_told_from_one_that_cannot_be_read() {
+        let dir = unique_temp_dir("chrono-ps-settings");
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let program = dir.join("pwsh.exe");
+        let host = |powershell| Host { powershell, chosen_by: ChosenBy::Tester, program: Some(program.clone()) };
+        let computer = || seven_settings(&host(PowerShell::Seven), &program)[1];
+        assert_eq!(computer(), SEVEN_SHIPPED, "a program that cannot be followed is an alias");
+        std::fs::write(&program, "").expect("a program");
+        assert_eq!(computer(), SevenSettings::default());
+        let file = dir.join("powershell.config.json");
+        std::fs::create_dir(&file).expect("a folder under the file's name");
+        assert_eq!(computer(), SEVEN_UNREAD);
+        std::fs::remove_dir(&file).expect("the folder away");
+        std::fs::write(&file, r#"{ "Microsoft.PowerShell:ExecutionPolicy": "AllSigned" }"#).expect("a file");
+        assert_eq!(computer().own, Some(ExecutionPolicy::AllSigned));
+        assert_eq!(seven_settings(&host(PowerShell::Windows), &program), [SevenSettings::default(); 2], "these are not its files");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A script too long to read whole starts once the tester says which PowerShell runs it. The file here is
+    /// only given its length.
+    #[test]
+    fn a_script_too_long_to_read_whole_needs_the_testers_choice() {
+        let dir = unique_temp_dir("chrono-ps-long");
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let path = dir.join("long.ps1");
+        let file = std::fs::File::create(&path).expect("a script");
+        let refused = |powershell| {
+            let spec = TargetSpec { powershell, allow_script: true, ..target(path.to_str().expect("text")) };
+            refusal(&spec).map(|refusal| refusal.key)
+        };
+        file.set_len(MAX_SCRIPT_BYTES + 1).expect("room");
+        assert_eq!(refused(PowerShellChoice::Auto), Some(KEY_TOO_LONG));
+        assert_ne!(refused(PowerShellChoice::Five), Some(KEY_TOO_LONG));
+        file.set_len(MAX_SCRIPT_BYTES).expect("room");
+        assert_ne!(refused(PowerShellChoice::Auto), Some(KEY_TOO_LONG));
+        drop(file);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A script that is not there is refused before PowerShell is started for it, which would exit as if
@@ -445,7 +556,8 @@ mod tests {
                 let bytes = [mark, bytes].concat();
                 let text = decoded(&bytes);
                 let _ = (crate::requires::asks_for_seven(&text), zone_of(&text));
-                prop_assert_eq!(policy_setting(&bytes), None, "random bytes named a policy: {:?}", bytes);
+                let settings = settings_from(&bytes);
+                prop_assert!(settings.group.is_none() && matches!(settings.own, None | Some(ExecutionPolicy::Unknown)), "random bytes named a policy: {:?}", bytes);
             }
 
             /// The zone in the mark of a download is the first number behind `ZoneId`, whatever else the

@@ -22,9 +22,10 @@ Notable changes to Chrono Mock, newest first. The format follows
   and `--powershell 5` or `--powershell 7` decides it for you. The arguments reach the script as you
   typed them.
 - **A PowerShell script that Windows blocks is named before the start.** Windows has a setting, the
-  execution policy, that says which scripts may run. The session then starts nothing and says why.
-  `--allow-script`, or its option in the window, starts the script all the same, in that session only,
-  and no setting of the computer changes. A block set through Group Policy stays.
+  execution policy, that says which scripts may run. When it is certain to stop this one, the session
+  starts nothing and says why. `--allow-script`, or its option in the window, starts the script all the
+  same, in that session only, and no setting of the computer changes. A block set through Group Policy
+  stays. Whether a signature is trusted is left to PowerShell, which checks it once it has started.
 - **The window takes scripts.** You can pick or drop a `.bat`, `.cmd` or `.ps1` file, or a shortcut to
   one. An option leaves the script's window open when the script ends, so you can read what it wrote.
 - **The report of a faster PowerShell session says that `Start-Sleep` keeps its real length.** PowerShell

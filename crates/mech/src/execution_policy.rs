@@ -11,6 +11,10 @@
 //! the last two in the registry, and PowerShell 7 in two JSON files, which the caller reads. The two
 //! versions are set separately.
 //!
+//! PowerShell 7 also takes Group Policy from those files, where an administrator writes it on a system that
+//! has no registry, and in each scope it asks the registry first (measured 2026-12-23 on 7.7: a file that
+//! switches scripts off stops one started with `-ExecutionPolicy Bypass`).
+//!
 //! A value this does not know is `Unknown`, and nothing is refused over it: PowerShell answers for itself.
 
 use std::path::{Path, PathBuf};
@@ -78,15 +82,32 @@ impl ExecutionPolicy {
         }
     }
 
-    fn named(name: &str) -> ExecutionPolicy {
-        match name.trim().to_ascii_lowercase().as_str() {
+    /// The policy a setting names, or `None` when it names none, which leaves the choice to the next scope.
+    pub fn named(name: &str) -> Option<ExecutionPolicy> {
+        Some(match name.trim().to_ascii_lowercase().as_str() {
+            "" | "undefined" => return None,
             "restricted" | "default" => ExecutionPolicy::Restricted,
             "allsigned" => ExecutionPolicy::AllSigned,
             "remotesigned" => ExecutionPolicy::RemoteSigned,
             "unrestricted" | "bypass" => ExecutionPolicy::Open,
             _ => ExecutionPolicy::Unknown,
-        }
+        })
     }
+
+    /// The policy Group Policy sets with its switch and the name beside it: scripts switched off, or switched
+    /// on under the policy named.
+    pub fn switched(on: bool, name: Option<&str>) -> Option<ExecutionPolicy> {
+        if on { name.and_then(ExecutionPolicy::named) } else { Some(ExecutionPolicy::Restricted) }
+    }
+}
+
+/// What one of the two settings files of PowerShell 7 says about scripts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SevenSettings {
+    /// The setting `Set-ExecutionPolicy` writes.
+    pub own: Option<ExecutionPolicy>,
+    /// What an administrator wrote there, which counts as Group Policy.
+    pub group: Option<ExecutionPolicy>,
 }
 
 /// The policy that decides, and whether Group Policy set it - which nothing on a command line changes.
@@ -96,9 +117,9 @@ pub struct PolicyInForce {
     pub by_group_policy: bool,
 }
 
-/// The policy a script started through `which` meets. `seven_settings` are the user's setting and the
-/// computer's as the two files of PowerShell 7 give them, and mean nothing for Windows PowerShell.
-pub fn policy_in_force(which: PowerShell, seven_settings: [Option<String>; 2]) -> PolicyInForce {
+/// The policy a script started through `which` meets. `seven_settings` are the user's file of PowerShell 7
+/// and the computer's, and say nothing for Windows PowerShell.
+pub fn policy_in_force(which: PowerShell, seven_settings: [SevenSettings; 2]) -> PolicyInForce {
     decide(which, std::env::var(PROCESS_VARIABLE).ok(), seven_settings, &read_registry)
 }
 
@@ -136,40 +157,47 @@ fn text(reading: Option<Reading>) -> Option<String> {
     }
 }
 
-fn decide(which: PowerShell, process: Option<String>, seven_settings: [Option<String>; 2], read: Read) -> PolicyInForce {
-    if let Some(policy) = [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER].into_iter().find_map(|hive| group_policy(which, hive, read)) {
+fn decide(which: PowerShell, process: Option<String>, seven_settings: [SevenSettings; 2], read: Read) -> PolicyInForce {
+    let [user, computer] = seven_settings;
+    let group = group_policy(which, (HKEY_LOCAL_MACHINE, computer.group), read)
+        .or_else(|| group_policy(which, (HKEY_CURRENT_USER, user.group), read));
+    if let Some(policy) = group {
         return PolicyInForce { policy, by_group_policy: true };
     }
+    let own = |hive| text(read(hive, WINDOWS_SETTINGS, POLICY_VALUE)).and_then(|name| ExecutionPolicy::named(&name));
     let settings = match which {
-        PowerShell::Windows => [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].map(|hive| text(read(hive, WINDOWS_SETTINGS, POLICY_VALUE))),
-        PowerShell::Seven => seven_settings,
+        PowerShell::Windows => [own(HKEY_CURRENT_USER), own(HKEY_LOCAL_MACHINE)],
+        PowerShell::Seven => [user.own, computer.own],
     };
-    let policy = std::iter::once(process)
-        .chain(settings)
-        .flatten()
-        .find(|name| !matches!(name.trim().to_ascii_lowercase().as_str(), "" | "undefined"))
-        .map_or_else(|| unset(which, read), |name| ExecutionPolicy::named(&name));
+    let policy = process
+        .and_then(|name| ExecutionPolicy::named(&name))
+        .into_iter()
+        .chain(settings.into_iter().flatten())
+        .next()
+        .unwrap_or_else(|| unset(which, read));
     PolicyInForce { policy, by_group_policy: false }
 }
 
-/// What Group Policy says in one hive, or `None` when it says nothing: scripts switched off, or switched
-/// on under the policy named beside. PowerShell 7 reads the Windows PowerShell key in its place when told to.
-fn group_policy(which: PowerShell, hive: HKEY, read: Read) -> Option<ExecutionPolicy> {
+/// What Group Policy says in one scope, or `None` when it says nothing. The scope is a hive of the registry
+/// and what the settings file of PowerShell 7 for it says, which counts once the hive names neither the switch
+/// nor a policy. PowerShell 7 reads the Windows PowerShell key in place of its own when told to.
+fn group_policy(which: PowerShell, (hive, in_file): (HKEY, Option<ExecutionPolicy>), read: Read) -> Option<ExecutionPolicy> {
     let follows_windows = || read(hive, GROUP_SEVEN, USE_WINDOWS_SETTING) == Some(Reading::Number(1));
     let key = if which == PowerShell::Windows || follows_windows() { GROUP_WINDOWS } else { GROUP_SEVEN };
-    match read(hive, key, ENABLE_SCRIPTS)? {
-        Reading::Number(0) => Some(ExecutionPolicy::Restricted),
-        Reading::Number(1) => text(read(hive, key, POLICY_VALUE)).map(|name| ExecutionPolicy::named(&name)),
-        _ => None,
+    let name = text(read(hive, key, POLICY_VALUE));
+    match read(hive, key, ENABLE_SCRIPTS) {
+        Some(Reading::Number(on @ 0..=1)) => ExecutionPolicy::switched(on == 1, name.as_deref()),
+        _ if name.is_some() || which == PowerShell::Windows => None,
+        _ => in_file,
     }
 }
 
-/// What holds when nothing is set. Windows PowerShell on a Windows that is not a server runs no scripts
-/// then. Elsewhere this does not claim to know: a server and PowerShell 7 come with a setting of their
-/// own, so one with none has been changed by hand.
+/// What holds when nothing is set. PowerShell 7 runs no scripts then (measured 2026-12-23 on 7.7, with its own
+/// settings file taken away), and neither does Windows PowerShell on a Windows that is not a server. A server
+/// comes with a setting of its own, so for one with none this does not claim to know.
 fn unset(which: PowerShell, read: Read) -> ExecutionPolicy {
     let client = || text(read(HKEY_LOCAL_MACHINE, PRODUCT_KEY, PRODUCT_VALUE)).as_deref() == Some(PRODUCT_CLIENT);
-    if which == PowerShell::Windows && client() { ExecutionPolicy::Restricted } else { ExecutionPolicy::Unknown }
+    if which == PowerShell::Seven || client() { ExecutionPolicy::Restricted } else { ExecutionPolicy::Unknown }
 }
 
 /// A string or a number out of the registry. `None` for a value that is not there, is of another kind, or
@@ -223,7 +251,16 @@ mod tests {
     }
 
     fn windows(process: Option<&str>, values: &[(HKEY, &str, &str, Reading)]) -> PolicyInForce {
-        decide(PowerShell::Windows, process.map(str::to_string), [None, None], &registry(values))
+        decide(PowerShell::Windows, process.map(str::to_string), [SevenSettings::default(); 2], &registry(values))
+    }
+
+    fn seven(settings: [SevenSettings; 2], values: &[(HKEY, &str, &str, Reading)]) -> PolicyInForce {
+        decide(PowerShell::Seven, None, settings, &registry(values))
+    }
+
+    /// A settings file that names a policy of its own and nothing else.
+    fn own(policy: ExecutionPolicy) -> SevenSettings {
+        SevenSettings { own: Some(policy), group: None }
     }
 
     /// Each scope decides over every one after it, and one that says `Undefined` or nothing is passed over.
@@ -255,19 +292,37 @@ mod tests {
     #[test]
     fn powershell_7_is_set_separately() {
         use ExecutionPolicy as P;
-        let blocked = (CU, WINDOWS_SETTINGS, POLICY_VALUE, said("Restricted"));
-        let seven = |settings: [Option<&str>; 2], values: &[(HKEY, &str, &str, Reading)]| {
-            decide(PowerShell::Seven, None, settings.map(|s| s.map(str::to_string)), &registry(values))
-        };
+        let (none, shipped) = (SevenSettings::default(), own(P::RemoteSigned));
+        let windows_open = (CU, WINDOWS_SETTINGS, POLICY_VALUE, said("Unrestricted"));
         let is = |policy, by_group_policy| PolicyInForce { policy, by_group_policy };
-        assert_eq!(seven([None, Some("RemoteSigned")], std::slice::from_ref(&blocked)), is(P::RemoteSigned, false));
-        assert_eq!(seven([Some("Unrestricted"), Some("RemoteSigned")], std::slice::from_ref(&blocked)), is(P::Open, false));
-        assert_eq!(seven([None, None], &[blocked]), is(P::Unknown, false));
+        assert_eq!(seven([none, shipped], std::slice::from_ref(&windows_open)), is(P::RemoteSigned, false));
+        assert_eq!(seven([own(P::Open), shipped], std::slice::from_ref(&windows_open)), is(P::Open, false));
+        assert_eq!(seven([none, none], &[windows_open]), is(P::Restricted, false), "nothing set");
 
         let off = (LM, GROUP_WINDOWS, ENABLE_SCRIPTS, Reading::Number(0));
         let follow = (LM, GROUP_SEVEN, USE_WINDOWS_SETTING, Reading::Number(1));
-        assert_eq!(seven([None, Some("RemoteSigned")], std::slice::from_ref(&off)), is(P::RemoteSigned, false));
-        assert_eq!(seven([None, Some("RemoteSigned")], &[off, follow]), is(P::Restricted, true));
+        assert_eq!(seven([none, shipped], std::slice::from_ref(&off)), is(P::RemoteSigned, false));
+        assert_eq!(seven([none, shipped], &[off, follow]), is(P::Restricted, true));
+    }
+
+    /// Group Policy in the settings files of PowerShell 7: it counts over every setting, the computer's file
+    /// over the user's, and in each scope only when the registry of that scope says nothing.
+    #[test]
+    fn group_policy_is_read_from_the_settings_files_too() {
+        use ExecutionPolicy as P;
+        let group = |policy| SevenSettings { own: Some(P::Open), group: Some(policy) };
+        let is = |policy, by_group_policy| PolicyInForce { policy, by_group_policy };
+        assert_eq!(seven([group(P::AllSigned), group(P::Restricted)], &[]), is(P::Restricted, true), "the computer's file");
+        assert_eq!(seven([group(P::AllSigned), own(P::Open)], &[]), is(P::AllSigned, true), "the user's file");
+
+        let on = [(LM, GROUP_SEVEN, ENABLE_SCRIPTS, Reading::Number(1)), (LM, GROUP_SEVEN, POLICY_VALUE, said("RemoteSigned"))];
+        assert_eq!(seven([own(P::Open), group(P::Restricted)], &on), is(P::RemoteSigned, true), "the registry of the same scope");
+        assert_eq!(seven([own(P::Open), group(P::Restricted)], &on[1..]), is(P::Open, false), "a policy with no switch says nothing and still stands for the scope");
+        let user = [(CU, GROUP_SEVEN, ENABLE_SCRIPTS, Reading::Number(1)), (CU, GROUP_SEVEN, POLICY_VALUE, said("Unrestricted"))];
+        assert_eq!(seven([own(P::Open), group(P::Restricted)], &user), is(P::Restricted, true), "the computer's file over the user's registry");
+
+        let windows = decide(PowerShell::Windows, Some("Bypass".into()), [group(P::Restricted); 2], &registry(&[]));
+        assert_eq!(windows, is(P::Open, false), "Windows PowerShell never reads them");
     }
 
     #[test]
@@ -282,8 +337,14 @@ mod tests {
             (" Bypass ", P::Open),
             ("SomethingNew", P::Unknown),
         ] {
-            assert_eq!(ExecutionPolicy::named(name), policy, "{name}");
+            assert_eq!(ExecutionPolicy::named(name), Some(policy), "{name}");
         }
+        for none in ["", " ", "Undefined"] {
+            assert_eq!(ExecutionPolicy::named(none), None, "{none:?}");
+        }
+        assert_eq!(ExecutionPolicy::switched(false, Some("Unrestricted")), Some(P::Restricted));
+        assert_eq!(ExecutionPolicy::switched(true, Some("AllSigned")), Some(P::AllSigned));
+        assert_eq!(ExecutionPolicy::switched(true, None), None);
     }
 
     /// The computer's settings stand beside the program, and the user's in a folder Windows names in full.

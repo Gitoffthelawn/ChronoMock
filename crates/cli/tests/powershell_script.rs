@@ -96,6 +96,22 @@ fn a_script_that_asks_for_powershell_7_gets_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The evidence names the PowerShell that ran the script, not the one the file would get now: this script
+/// asks for the other version once it has started.
+#[test]
+fn the_evidence_names_the_powershell_that_ran_the_script() {
+    let _session = one_real_session_at_a_time();
+    let (dir, script) = script_folder("evidence", &WITNESS.replace("exit 7", "Add-Content -LiteralPath $PSCommandPath \"`n#requires -Version 7\"\nexit 7"));
+    let report = dir.join("evidence.txt");
+    let out = chrono(&script, &["--allow-script", "--report", report.to_str().expect("text")]).output().expect("the tool must run");
+    let said = said(&out);
+    let changed = std::fs::read_to_string(&script).expect("the script");
+    assert!(changed.trim_end().ends_with("#requires -Version 7"), "the script changed itself: {said}");
+    let evidence = std::fs::read_to_string(&report).unwrap_or_else(|e| panic!("no evidence ({e}): {said}"));
+    assert!(evidence.contains("(run by Windows PowerShell 5.1)"), "{evidence}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The run and its plan refuse a blocked script alike, naming the way past it, and it never runs. The
 /// same script under the same policy runs with that option, which is what says the refusal was the
 /// policy's doing.

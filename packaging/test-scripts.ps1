@@ -43,6 +43,9 @@ $scripts = @(
     }
 )
 
+# The year as this computer writes it, which is how both scripts write it: 2581 under the Thai calendar.
+$year = [datetime]::new(2038, 1, 19).ToString('yyyy')
+
 $work = Join-Path ([IO.Path]::GetTempPath()) "chronomock-scripts-$PID"
 $failed = 0
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -60,7 +63,7 @@ try {
             $left = (Test-Path $saw) ? [IO.File]::ReadAllText($saw).Trim() : 'nothing'
 
             $wrong = @()
-            if ($left -notmatch '2038') { $wrong += 'the script did not see the year 2038' }
+            if (-not $left.Contains($year)) { $wrong += "the script did not see the year $year" }
             if (-not $left.EndsWith('[one a] [two]')) { $wrong += 'the script did not get its arguments' }
             if ($said -notmatch '(?m)^\s*exited:.*code 7\b') { $wrong += 'the report does not name the code the script ended with' }
             if ($wrong) {

@@ -198,7 +198,7 @@ jobs:
             }
           }
           $ran = $passed + $failed
-          "| $env:PART | $env:PROPTEST_CASES cases | $ran properties | $failed red | $minutes min |" >> $env:GITHUB_STEP_SUMMARY
+          "| $env:PART | asked for $env:PROPTEST_CASES cases | $ran properties | $failed red | $minutes min |" >> $env:GITHUB_STEP_SUMMARY
           if ($ran -eq 0) {
             Write-Host "::error::No property ran in this part, so it searched nothing - the filter or the build is wrong."
             exit 1
@@ -207,7 +207,7 @@ jobs:
             Write-Host "::error::A property does not hold. The shrunk input is in the log above, and the case is in this part's artifact: commit its proptest-regressions file first, then fix the code."
             exit 1
           }
-          Write-Host "$ran properties held for $env:PROPTEST_CASES cases each, in $minutes minutes."
+          Write-Host "$ran properties held in $minutes minutes, asked for $env:PROPTEST_CASES cases each. A property whose case is a whole session draws fewer, and its test says how many."
           exit 0
 
       # Where proptest writes a failing case: beside `src` for the tests in `src`, and BESIDE THE

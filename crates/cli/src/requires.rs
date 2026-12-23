@@ -3,22 +3,53 @@
 //! PowerShell reads such a line wherever a comment can start, also behind a command, and nowhere else:
 //! not inside the help of a script, which often quotes one, and not in text. So the script is walked the
 //! way PowerShell walks it, past its comments and its text. The test asks PowerShell's own parser about
-//! random scripts, and that is what settled each rule here (measured 2026-12-22 on 5.1).
+//! random scripts, and that is what settled each rule here (measured 2026-12-22 and 2026-12-23 on 5.1).
+//!
+//! One place is left out, because PowerShell has rules of its own there: a comment that touches the argument
+//! of a command, as in `Get-Item $path<# this one #>`. Behind a variable or a number it is read as a comment
+//! here, whatever stands before them.
 //!
 //! A wrong answer starts the script in the other PowerShell. One that needs 7 is then refused by 5.1 in
 //! PowerShell's own words. One that does not would run in 7 with nothing to say so, which is why text
 //! that only quotes the statement is told apart here.
 
+/// What the character before the walk belongs to, which says whether a comment can open here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Behind {
+    /// Nothing: a blank, a separator, a comment or a text that ended.
+    Nothing,
+    /// A word such as a command or a path, where `#` and `<#` are characters like any other.
+    Word,
+    /// A variable, a number or a type, which a comment can stand right behind.
+    Value,
+}
+
+impl Behind {
+    /// What `c` leaves behind it, read after this.
+    fn then(self, c: char) -> Behind {
+        match self {
+            _ if c.is_whitespace() || ";,|&(){}".contains(c) => Behind::Nothing,
+            Behind::Value if c == '=' => Behind::Nothing,
+            Behind::Nothing if c.is_ascii_digit() || "$@[+!".contains(c) => Behind::Value,
+            Behind::Nothing => Behind::Word,
+            same => same,
+        }
+    }
+}
+
 /// Whether the script asks for a PowerShell past 5.1: a version from 6 on, or the Core edition.
 pub(crate) fn asks_for_seven(script: &str) -> bool {
+    // Most scripts hold no such line, and the walk below is slow over the megabytes some carry inside.
+    if !script.split('#').skip(1).any(|behind| behind.get(..8).is_some_and(|word| word.eq_ignore_ascii_case("requires"))) {
+        return false;
+    }
     let mut rest = script;
-    // Whether the character before belongs to a word, where a `#` is a part of it.
-    let mut in_word = false;
+    let mut behind = Behind::Nothing;
     while let Some(c) = rest.chars().next() {
-        if let Some(comment) = rest.strip_prefix("<#") {
+        if let Some(comment) = rest.strip_prefix("<#").filter(|_| behind != Behind::Word) {
             rest = past(comment, "#>");
-            in_word = false;
-        } else if c == '#' && !in_word {
+            behind = Behind::Nothing;
+        } else if c == '#' && behind != Behind::Word {
             let line = rest.split(['\r', '\n']).next().unwrap_or_default();
             if requirements(line).is_some_and(names_seven) {
                 return true;
@@ -29,10 +60,10 @@ pub(crate) fn asks_for_seven(script: &str) -> bool {
             rest = after;
         } else if let Some(after) = past_escaped(rest) {
             rest = after;
-            in_word = true;
+            behind = Behind::Word;
         } else {
             rest = &rest[c.len_utf8()..];
-            in_word = !(c.is_whitespace() || ";,|&(){}=".contains(c));
+            behind = behind.then(c);
         }
     }
     false
@@ -110,14 +141,41 @@ fn requirements(line: &str) -> Option<&str> {
     (word.eq_ignore_ascii_case(WORD) && rest.starts_with(char::is_whitespace)).then_some(rest)
 }
 
+/// The words of the statement, up to where it ends: at a `;` or another mark that ends a command, or at a
+/// comment. A value may stand behind a colon as well as behind a blank.
+fn words(statement: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut rest = statement;
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':');
+        let word = &rest[..word_length(rest)];
+        if word.is_empty() || word.starts_with('#') {
+            return words;
+        }
+        words.push(word);
+        rest = &rest[word.len()..];
+    }
+}
+
+/// How long the word at the start is. Text in quotes is a part of it whatever it holds, and so is what
+/// stands between brackets, where a module is named with its version: `@{ModuleName='a';ModuleVersion='1.0'}`.
+fn word_length(text: &str) -> usize {
+    let mut rest = text;
+    let mut open = 0u32;
+    while let Some(c) = rest.chars().next() {
+        match c {
+            '(' | '{' => open += 1,
+            ')' | '}' if open > 0 => open -= 1,
+            _ if open == 0 && (c.is_whitespace() || ":;|)}".contains(c)) => break,
+            _ => {}
+        }
+        rest = past_text(rest).unwrap_or(&rest[c.len_utf8()..]);
+    }
+    text.len() - rest.len()
+}
+
 fn names_seven(requirements: &str) -> bool {
-    // A value may stand behind a colon as well as behind a blank, and a comment may end the line.
-    let words: Vec<&str> = requirements
-        .split(|c: char| c.is_whitespace() || c == ':')
-        .filter(|word| !word.is_empty())
-        .take_while(|word| !word.starts_with('#'))
-        .collect();
-    words.windows(2).any(|pair| {
+    words(requirements).windows(2).any(|pair| {
         let value = pair[1].trim_matches(|c| quote(c).is_some());
         if names_parameter(pair[0], "Version", 1) {
             value.split('.').next().and_then(|major| major.parse::<u32>().ok()).is_some_and(|major| major >= 6)
@@ -155,6 +213,10 @@ mod tests {
             "#requires -Version:7",
             "Get-Date #requires -Version 7",
             "$mark = '<#'\r#requires -Version 7",
+            "#requires -Version 7;",
+            "#requires -PSEdition Core; Get-Date",
+            "#requires -Modules @{ ModuleName = 'Az'; ModuleVersion = '1.0' } -Version 7",
+            "Write-Output C:\\a<#\n#requires -Version 7",
         ] {
             assert!(asks_for_seven(yes), "{yes}");
         }
@@ -171,6 +233,9 @@ mod tests {
             "Get-Date <# a comment\n#requires -Version 7\n#>",
             "#requires -Version 5.1 # and not -Version 7",
             "$text = @'\n#requires -Version 7\n'@",
+            "#requires -Version 5.1; -Version 7",
+            "#requires -Modules 'x -Version 7'",
+            "$x<#\n#requires -Version 7\n#>",
         ] {
             assert!(!asks_for_seven(no), "{no}");
         }
@@ -199,6 +264,12 @@ mod tests {
             "Write-Output 1;", "$a = '<#'", "$a = \"#>\"", "$a = \"`\"<#\"", "$a = 'it''s <#'", "$a = \u{2018}<#\u{2019}", "`'", "<# help", "help #>",
             "#>", "<# x #>", "<# a #> <# b", "#> <# c", "<# d #> #requires -Version 7", "#> #requires -Version 7", "# <# no block",
             "'#requires -Version 7'", "", "$a = @'", "'@", "$a = @\"", "\"@", "$a = '", "'", "$a = \"", "\"",
+            "#requires -Version 7;", "#requires -PSEdition Core; zq", "#requires -Version '7'; zq", "#requires -Version 5.1; -Version 7",
+            "#requires -Modules 'x -Version 7'", "#requires -Modules 'x #' -Version 7", "#requires -Modules x;y -Version 7",
+            "#requires -Modules @{ModuleName='x';ModuleVersion='1.0'} -Version 7", "zq<#", "zq<# x #>", "Write-Output C:\\zq<#", "`<#",
+            "zq=#requires -Version 7",
+            // At the start of a statement, for the reason the top of this file gives.
+            ";$a<#", ";$a[0]<# x", ";1<# x #>", ";[int]<# x #>1", ";$a#requires -Version 7", ";$a=#requires -Version 7",
         ];
 
         fn script() -> impl Strategy<Value = String> {

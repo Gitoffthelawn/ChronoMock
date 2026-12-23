@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -40,6 +41,11 @@ public static class ProtocolJson
     /// <summary>
     /// Makes a part of a record required when its type leaves no room for its absence. The serializer's own
     /// switch for this asks for every part, and the engine leaves out the ones that are null.
+    /// <para>
+    /// The entries of a list and the texts of a name in several languages are asked for here too, because the
+    /// serializer never looks at those: a null arrived where the type has no place for one. No list of this
+    /// protocol does.
+    /// </para>
     /// </summary>
     private static void RequireWhatIsAlwaysThere(JsonTypeInfo type)
     {
@@ -47,5 +53,22 @@ public static class ProtocolJson
         {
             part.IsRequired = true;
         }
+
+        var lists = type.Properties
+            .Where(p => p.PropertyType != typeof(string) && typeof(IEnumerable).IsAssignableFrom(p.PropertyType))
+            .ToArray();
+        if (lists.Length > 0)
+        {
+            type.OnDeserialized = read =>
+            {
+                if (lists.FirstOrDefault(p => HoldsNull(p.Get?.Invoke(read))) is { } list)
+                {
+                    throw new JsonException($"an entry of '{list.Name}' is not there");
+                }
+            };
+        }
     }
+
+    private static bool HoldsNull(object? list)
+        => (list is IDictionary map ? map.Values : list as IEnumerable)?.Cast<object?>().Contains(null) ?? false;
 }

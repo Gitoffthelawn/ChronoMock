@@ -24,6 +24,11 @@ internal static class ScriptTarget
     /// The bitness of the core that starts a script. A script has none of its own, and its interpreter starts
     /// at the bitness of the core that starts it, so this is the one the interpreter has when a person starts
     /// the script: the system's own.
+    /// <para>
+    /// The exception is a PowerShell 7 installed on a 64-bit Windows only as the 32-bit one. Where it is found
+    /// is the core's rule and is not repeated here, so such a session is refused before the script runs
+    /// (<c>target.bitness_mismatch</c>), and the text says what to choose.
+    /// </para>
     /// </summary>
     internal static PeReader.Machine Machine
         => Environment.Is64BitOperatingSystem ? PeReader.Machine.X64 : PeReader.Machine.X86;

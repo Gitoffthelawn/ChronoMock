@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -148,6 +149,48 @@ public class CoreOutputPropertyTests
         Assert.All(Answers, answer => Assert.NotEqual(answer.Json, Replaced(answer.Json, 7, "null")));
         Assert.False(IsWhole(new ErrorEvent { Key = null!, Origin = "core" }));
         Assert.False(IsWhole(new StateEvent { Fake = new Clock { Wall = null! }, Real = null! }));
+        Assert.False(IsWhole(new CoverageEvent { Uncovered = ["GetTickCount", null!] }));
+    }
+
+    /// <summary>A null where a list holds something is a missing part like any other: in an event, in an answer,
+    /// and in a list inside one of its entries.</summary>
+    [Fact]
+    public void An_entry_that_is_not_there_is_refused()
+    {
+        Assert.Throws<JsonException>(() => EventParser.Parse(
+            """{"type":"coverage","v":1,"pid":1,"kind":"process","covered":[null],"uncovered":[]}"""));
+
+        foreach (var (whole, broken, read) in new[]
+        {
+            ("\"steps\":[\"+1mo\"]", "\"steps\":[null]", Answers[2]),
+            ("\"parameters\":[{", "\"parameters\":[null,{", Answers[0]),
+            ("\"choices\":[{", "\"choices\":[null,{", Answers[0]),
+            ("\"en\":\"Name\"", "\"en\":null", Answers[0]),
+        })
+        {
+            Assert.Contains(whole, read.Json, StringComparison.Ordinal);
+            var refused = Assert.Throws<CalcException>(() => read.Read(read.Json.Replace(whole, broken, StringComparison.Ordinal)));
+            Assert.Contains("incomplete", refused.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>What is wrong with an answer is named for what it is: no JSON, another schema even when its
+    /// parts are others too, or a part that is missing, under the key the window translates.</summary>
+    [Fact]
+    public void An_answer_is_refused_for_what_is_wrong_with_it()
+    {
+        foreach (var (json, says) in new[]
+        {
+            ("{", "not valid JSON"),
+            ("""{"schema":"chronomock.calc/2","moments":[]}""", "chronomock.calc/2"),
+            ("""{"schema":"chronomock.calc/1","moment":{"iso":"2024-02-29T00:00:00"}}""", "(calc.incomplete_result)"),
+            ("null", "(calc.incomplete_result)"),
+            ("{}", "(calc.incomplete_result)"),
+        })
+        {
+            var refused = Assert.Throws<CalcException>(() => CalcClient.Parse(json));
+            Assert.Contains(says, refused.Message, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>The engine's answers, damaged the same way: one is read whole or refused with a reason the
@@ -195,10 +238,8 @@ public class CoreOutputPropertyTests
         (Analysis, CalcClient.Parse),
     ];
 
-    /// <summary>
-    /// Whether every part a record says is always there is, all the way down. An entry of a list that is not
-    /// there is left out of it: the core writes its lists from ones that cannot hold such an entry.
-    /// </summary>
+    /// <summary>Whether every part a record says is always there is, all the way down, the entries of its lists
+    /// among them.</summary>
     private static bool IsWhole(object value)
     {
         if (value is string or JsonElement || value.GetType().IsPrimitive)
@@ -206,9 +247,9 @@ public class CoreOutputPropertyTests
             return true;
         }
 
-        if (value is System.Collections.IEnumerable list)
+        if ((value is IDictionary map ? map.Values : value as IEnumerable) is { } list)
         {
-            return list.Cast<object?>().All(entry => entry is null || IsWhole(entry));
+            return list.Cast<object?>().All(entry => entry is not null && IsWhole(entry));
         }
 
         var nullability = new NullabilityInfoContext();

@@ -136,6 +136,7 @@ public class LocalizationTests
         "target.cwd_missing",
         // A PowerShell script that Windows, or what the script needs, keeps from running (ADR-32).
         "target.script_blocked", "target.script_blocked_by_group_policy", "target.powershell_missing",
+        "target.script_too_long",
         // The application's own start failing while Windows loads it, before the hook's turn (R4-S6).
         "target.loader_dll_not_found", "target.loader_entry_missing", "target.loader_bad_image",
         "target.loader_init_failed", "target.died_while_loading",
@@ -187,6 +188,11 @@ public class LocalizationTests
         ("target.script_blocked", "setup.section_speed"),
         ("target.powershell_missing", "powershell.five"),
         ("target.powershell_missing", "setup.section_speed"),
+        ("target.script_too_long", "powershell.five"),
+        ("target.script_too_long", "powershell.seven"),
+        ("target.script_too_long", "setup.section_speed"),
+        ("target.bitness_mismatch", "powershell.five"),
+        ("target.bitness_mismatch", "setup.section_speed"),
         // Which tab each of the two opening choices shows in.
         ("settings.opening_note", "nav.substitution"),
         ("settings.opening_note", "nav.calculator"),

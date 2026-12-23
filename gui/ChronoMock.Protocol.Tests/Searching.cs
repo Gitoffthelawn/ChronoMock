@@ -54,13 +54,13 @@ internal static class Searching
             return holds(value);
         }
 
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CsCheck_Time")))
+        if (SetFor("CsCheck_Time") || SetFor("CsCheck_Seed"))
         {
-            DrawFixed(gen, Counted, print, cases);
+            gen.Sample(Counted, threads: 1, print: print);
         }
         else
         {
-            gen.Sample(Counted, threads: 1, print: print);
+            DrawFixed(gen, Counted, print, cases);
         }
 
         if (Environment.GetEnvironmentVariable(ReportVariable) is { Length: > 0 } report)
@@ -71,6 +71,10 @@ internal static class Searching
                 string.Create(CultureInfo.InvariantCulture, $"{drawn} {test.TestDisplayName}{Environment.NewLine}"));
         }
     }
+
+    /// <summary>Whether the run was given its seconds, or the seed of a case to draw again. CsCheck reads both
+    /// itself.</summary>
+    private static bool SetFor(string variable) => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variable));
 
     private static void DrawFixed<T>(Gen<T> gen, Func<T, bool> holds, Func<T, string>? print, int cases)
     {

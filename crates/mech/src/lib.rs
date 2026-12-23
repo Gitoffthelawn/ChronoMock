@@ -58,7 +58,7 @@ pub use block::Reclaimed;
 pub use clocks::{host_tz_bias_min, slept_since_boot, unbiased_interrupt_time};
 pub use ending::FamilyEnd;
 pub use environment::{current_environment, environment_block, EnvChange};
-pub use execution_policy::{policy_in_force, seven_settings_files, ExecutionPolicy, PolicyInForce};
+pub use execution_policy::{policy_in_force, seven_settings_files, ExecutionPolicy, PolicyInForce, SevenSettings};
 pub use family::FamilyMember;
 pub use failure::PrepareError;
 pub use handoff::RunningCopy;

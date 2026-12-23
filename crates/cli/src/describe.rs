@@ -73,7 +73,10 @@ pub(crate) fn describe_error(key: &str) -> &'static str {
             "Group Policy does not let this PowerShell script run, so nothing was started - no option of a session changes that, only whoever manages this computer can"
         }
         "target.powershell_missing" => {
-            "the script needs PowerShell 7, and pwsh.exe was not found on this computer - install PowerShell 7, or pass --powershell 5 to try Windows PowerShell 5.1"
+            "PowerShell 7 (pwsh.exe) was not found on this computer, and the script asks for it or --powershell 7 does - install PowerShell 7, or pass --powershell 5 to run the script in Windows PowerShell 5.1"
+        }
+        "target.script_too_long" => {
+            "the script is too long to read whole, so which PowerShell it needs is not known - pass --powershell 5 or --powershell 7 to say which one runs it"
         }
         "target.inject_failed" => "the hook could not be injected into the target",
         // The target's own start failed before the hook got its turn (R4-S6). Windows's error window is

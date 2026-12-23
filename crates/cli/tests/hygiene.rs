@@ -2518,6 +2518,12 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
     ("mech", "Session", "its one open field is the process id, reported the way `PlainChild` reports it"),
     (
         "mech",
+        "SevenSettings",
+        "two policies out of a closed list, each there or not: every pair is a pair of settings files \
+         PowerShell 7 can have, and `policy_in_force` answers each with the first scope that names one",
+    ),
+    (
+        "mech",
         "SessionState",
         "two clocks and the counts the core formats: `clock_at_range_end` compares one field with a constant, \
          `duration_at_range_end` reads a flag",

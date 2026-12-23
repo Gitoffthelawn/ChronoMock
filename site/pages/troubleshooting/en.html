@@ -52,6 +52,10 @@
   <li>{{next_release}} <strong>PowerShell 7 was not found</strong>
     (<code>target.powershell_missing</code>): the script asks for it, or you chose it. Install
     PowerShell 7, or run the script in Windows PowerShell 5.1.</li>
+  <li>{{next_release}} <strong>The PowerShell script is longer than 64 MB</strong>
+    (<code>target.script_too_long</code>). Chrono Mock does not read all of such a script, so it
+    cannot tell which PowerShell it needs. Choose one yourself, in the window or with
+    <a href="/cli-reference/#run-powershell"><code>--powershell</code></a>.</li>
   <li><strong>The file is not a program Chrono Mock can start.</strong> It takes a
     <code>.exe</code>, and {{next_release}} a script: <code>.bat</code>, <code>.cmd</code> or
     <code>.ps1</code>. UWP apps from the Store are not supported. Desktop applications from the

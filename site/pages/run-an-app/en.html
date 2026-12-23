@@ -120,8 +120,9 @@
   <a href="/cli-reference/#run-powershell"><code>--powershell</code></a>.</td></tr>
 <tr id="script-blocked"><td><strong>Start this script even if Windows blocks it</strong></td>
   <td>Windows has a setting, the execution policy, that says which PowerShell scripts may run. When
-  it blocks this one, the session does not start and says why. Ticked, the script starts all the
-  same, in this session only, and no setting of the computer changes. Tick it only for a script
+  it is certain to block this one, the session does not start and says why. Whether a signature is
+  trusted is checked only by PowerShell itself, once it has started. Ticked, the script starts all
+  the same, in this session only, and no setting of the computer changes. Tick it only for a script
   you trust. It goes back to unticked when you pick another application. Same as
   <a href="/cli-reference/#run-allow-script"><code>--allow-script</code></a>.</td></tr>
 <tr id="script-window"><td><strong>Leave the script's window open when it ends</strong></td>

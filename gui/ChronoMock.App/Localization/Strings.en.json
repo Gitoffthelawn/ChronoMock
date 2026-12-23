@@ -333,7 +333,8 @@
   // Checked in the core before either mechanism starts. Without it the failure arrives as target.launch_failed, which blames the application for a folder that is simply not there.
   "target.script_blocked": "Windows does not allow this PowerShell script to run, so nothing was started. If you trust the script, tick “Start this script even if Windows blocks it” under Speed and options and start again - no setting of this computer changes.",
   "target.script_blocked_by_group_policy": "Your organisation's settings (Group Policy) do not allow this PowerShell script to run, so nothing was started. Chrono Mock cannot change that - ask whoever manages this computer.",
-  "target.powershell_missing": "This script needs PowerShell 7, and it was not found on this computer, so nothing was started. Install PowerShell 7, or choose Windows PowerShell 5.1 under Speed and options to try the script there.",
+  "target.powershell_missing": "PowerShell 7 was not found on this computer, so nothing was started. Either the script asks for it or it was chosen for this session. Install PowerShell 7, or choose Windows PowerShell 5.1 under Speed and options to run the script there.",
+  "target.script_too_long": "This script is longer than 64 MB, so Chrono Mock did not read all of it and cannot tell which PowerShell it needs. Nothing was started. Choose Windows PowerShell 5.1 or PowerShell 7 yourself under Speed and options and start again.",
   "target.cwd_missing": "The working folder does not exist - the session did not start. Pick a folder that is there, or leave it empty to start where the application normally would.",
   "target.inject_failed": "Could not attach the fake clock to that application - an antivirus or a hardened application may have blocked it. Check whether your antivirus stopped Chrono Mock.",
   // R4-S6. The application's own start failed while Windows was loading it, before the fake clock got its
@@ -348,7 +349,7 @@
   // R2-S1. The GUI normally catches this itself (HandshakeGate, from the target's PE), so this is the
   // core's own second line of defence - reachable for a target whose real bitness differs from what its
   // file header declares, such as a .NET AnyCPU executable.
-  "target.bitness_mismatch": "That application runs at a different bitness (32-bit or 64-bit) than its file declares, so the part of Chrono Mock picked from the file cannot attach a fake clock to it - this happens with some .NET applications built for any CPU. Copy the diagnostics and report it.",
+  "target.bitness_mismatch": "That application runs at a different bitness (32-bit or 64-bit) than its file declares, so the part of Chrono Mock picked from the file cannot attach a fake clock to it - this happens with some .NET applications built for any CPU. Copy the diagnostics and report it. For a PowerShell script it means that the only PowerShell 7 on this computer is the 32-bit one: choose Windows PowerShell 5.1 under Speed and options, or start the script from the command line with chrono run.",
   "session.already_active": "Another Chrono Mock session is already running - only one at a time.",
   "protocol.no_command": "The session did not start - Chrono Mock received no command to start it. This is a fault in Chrono Mock - copy the diagnostics and report it.",
   "protocol.bad_command": "The session did not start - Chrono Mock received a command it could not read. This is a fault in Chrono Mock - copy the diagnostics and report it.",
