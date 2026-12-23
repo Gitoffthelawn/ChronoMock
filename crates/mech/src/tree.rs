@@ -71,7 +71,9 @@ fn not_older_than(child: Option<u64>, root: Option<u64>) -> bool {
 }
 
 /// One process as the snapshot lists it: its pid, the pid of the process that started it, and the
-/// file name of its executable.
+/// file name of its executable. The three together tell a process from one that got its pid later, as well
+/// as they can without opening it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ProcessEntry {
     pub(crate) pid: u32,
     pub(crate) parent: u32,

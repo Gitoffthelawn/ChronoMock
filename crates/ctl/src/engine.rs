@@ -41,6 +41,7 @@ pub const BACKGROUND_TIMER_SWITCHES: [&str; 3] = [
 const DATA_FOLDER_SWITCH: &str = "--user-data-dir=";
 
 const QUOTE: u16 = b'"' as u16;
+const BACKSLASH: u16 = b'\\' as u16;
 
 /// What the session asks of every WebView2 browser an application of its family starts. Nothing at all is
 /// the default, and what `--no-embedded` leaves.
@@ -74,9 +75,11 @@ impl EngineAsk {
     ///
     /// A line that asks for a port or a pipe of its own keeps that choice: two port switches on one command
     /// line would leave it to the engine which one counts, and the session finds the application's port as well
-    /// as one of its own.
+    /// as one of its own. A line that ends inside quotes gets nothing: what is written after it would become
+    /// part of the application's own last argument.
     pub fn to_write<'a>(self, line: &'a [u16], running: Option<&'a [u16]>) -> impl Iterator<Item = &'static str> + 'a {
-        let wanted = move |asked: bool, switch: &str| running.map_or(asked, |running| carries(running, switch));
+        let takes_more = !ends_inside_quotes(line);
+        let wanted = move |asked: bool, switch: &str| takes_more && running.map_or(asked, |running| carries(running, switch));
         let port = (wanted(self.open_port, OPEN_ANY_PORT) && !asks_for_debugging(line)).then_some(OPEN_ANY_PORT);
         let timers = BACKGROUND_TIMER_SWITCHES
             .into_iter()
@@ -89,6 +92,12 @@ impl EngineAsk {
 #[must_use]
 pub fn asks_for_debugging(line: &[u16]) -> bool {
     words(line).any(|word| starts_with(word, DEBUGGING_PORT_SWITCH) || starts_with(word, DEBUGGING_PIPE_SWITCH))
+}
+
+/// Whether a command line carries a switch a session writes. An application may ask for the same ones itself.
+#[must_use]
+pub fn carries_a_session_switch(line: &[u16]) -> bool {
+    carries(line, OPEN_ANY_PORT) || BACKGROUND_TIMER_SWITCHES.iter().any(|switch| carries(line, switch))
 }
 
 /// Whether a process start is that of a WebView2 browser: its program is [`WEBVIEW2_BROWSER`], and its
@@ -105,14 +114,11 @@ pub fn is_webview2_browser(app: Option<&[u16]>, line: &[u16]) -> bool {
 /// around the folder alone, and around the whole switch is the other way a switch is quoted.
 #[must_use]
 pub fn data_folder(line: &[u16]) -> Option<&[u16]> {
-    let before = |at: usize| at.checked_sub(1).map(|before| line[before]);
-    let opens_a_word = |at: usize| before(at).is_none_or(|c| is_space(c) || c == QUOTE);
-    let at = (0..line.len()).find(|&at| opens_a_word(at) && starts_with(&line[at..], DATA_FOLDER_SWITCH))?;
-    let value = &line[at + DATA_FOLDER_SWITCH.len()..];
+    let word = words(line).find(|word| starts_with(word, DATA_FOLDER_SWITCH))?;
+    let value = &word[DATA_FOLDER_SWITCH.len()..];
     let folder = match value.split_first() {
         Some((&QUOTE, rest)) => up_to(rest, |c| c == QUOTE),
-        _ if before(at) == Some(QUOTE) => up_to(value, |c| c == QUOTE),
-        _ => up_to(value, is_space),
+        _ => value,
     };
     (!folder.is_empty()).then_some(folder)
 }
@@ -141,10 +147,50 @@ fn program_of(line: &[u16]) -> &[u16] {
     }
 }
 
-/// The words of a command line, split at spaces and tabs. Quotes are not read: a path with a space in it
-/// comes out as several words, none of which starts like a switch.
+/// The words of a command line, split where Windows splits them (`CommandLineToArgvW`), so a folder named
+/// `my --type=x` inside quotes is no switch. A word quoted as a whole comes without its quotes, and quotes
+/// inside a word stay in it.
 fn words(line: &[u16]) -> impl Iterator<Item = &[u16]> {
-    line.split(|&c| is_space(c)).filter(|word| !word.is_empty())
+    let mut rest = line;
+    std::iter::from_fn(move || {
+        let start = rest.iter().position(|&c| !is_space(c))?;
+        let mut quoting = Quoting::default();
+        let end = rest[start..].iter().position(|&c| quoting.splits_at(c)).map_or(rest.len(), |length| start + length);
+        let word = &rest[start..end];
+        rest = &rest[end..];
+        Some(match word.split_first() {
+            Some((&QUOTE, inside)) => inside.strip_suffix(&[QUOTE]).unwrap_or(inside),
+            _ => word,
+        })
+    })
+}
+
+/// Whether what is written after a command line would stand inside its last quotes.
+fn ends_inside_quotes(line: &[u16]) -> bool {
+    let mut quoting = Quoting::default();
+    line.iter().for_each(|&c| {
+        quoting.splits_at(c);
+    });
+    quoting.open
+}
+
+/// Where a reader of a command line stands. A quote after an odd number of backslashes is a character of the
+/// word and opens or closes nothing.
+#[derive(Default)]
+struct Quoting {
+    open: bool,
+    escaped: bool,
+}
+
+impl Quoting {
+    /// Take the next character, and say whether it separates two words.
+    fn splits_at(&mut self, c: u16) -> bool {
+        if c == QUOTE && !self.escaped {
+            self.open = !self.open;
+        }
+        self.escaped = c == BACKSLASH && !self.escaped;
+        !self.open && is_space(c)
+    }
 }
 
 /// Whether one of the words of a command line is exactly `switch`.
@@ -211,6 +257,33 @@ mod tests {
         assert!(!is_webview2_browser(None, &[]));
     }
 
+    /// What stands inside the quotes of one argument is that argument's text, whatever it looks like.
+    #[test]
+    fn a_folder_named_like_a_switch_is_no_switch() {
+        let odd = r#"msedgewebview2.exe --user-data-dir="C:\my --type=x --remote-debugging-port=1 --user-data-dir=D:\b" --y"#;
+        assert!(is_webview2_browser(None, &wide(odd)), "a role read out of a folder's name");
+        assert!(!asks_for_debugging(&wide(odd)));
+        assert_eq!(written(PORT, odd, None), [OPEN_ANY_PORT]);
+        let folder = data_folder(&wide(odd)).map(String::from_utf16_lossy);
+        assert_eq!(folder.as_deref(), Some(r"C:\my --type=x --remote-debugging-port=1 --user-data-dir=D:\b"));
+        // The canaries: the same switches as arguments of their own, quoted as a whole too.
+        for (line, browser) in [(r#"msedgewebview2.exe "--type=gpu""#, false), (r#"msedgewebview2.exe "--remote-debugging-port=1""#, true)] {
+            assert_eq!(is_webview2_browser(None, &wide(line)), browser, "{line}");
+            assert_eq!(asks_for_debugging(&wide(line)), browser, "{line}");
+        }
+    }
+
+    /// `\"` is a quote that belongs to the text, so a folder written with a separator before its closing quote
+    /// leaves the quotes open to the end of the line. A switch put there would change the folder.
+    #[test]
+    fn a_line_that_ends_inside_quotes_is_left_as_it_is() {
+        for open in [r#"msedgewebview2.exe --user-data-dir="C:\x\" --y"#, r#"msedgewebview2.exe "C:\x"#] {
+            assert!(written(BOTH, open, None).is_empty(), "{open}");
+        }
+        let closed = r#"msedgewebview2.exe --user-data-dir="C:\x\\" --y"#;
+        assert_eq!(written(PORT, closed, None), [OPEN_ANY_PORT], "two backslashes are one, and the quote closes");
+    }
+
     #[test]
     fn a_browser_that_starts_afresh_gets_what_its_line_does_not_say() {
         assert_eq!(written(PORT, BROWSER, None), [OPEN_ANY_PORT]);
@@ -238,6 +311,9 @@ mod tests {
         assert_eq!(written(EngineAsk::default(), BROWSER, Some(&ours)), [OPEN_ANY_PORT], "opened after that session ended");
         let its_own_port = format!("{BROWSER} --remote-debugging-port=9222");
         assert!(written(PORT, BROWSER, Some(&its_own_port)).is_empty(), "another port is another switch");
+        for (line, carries) in [(ours.as_str(), true), (its_own_port.as_str(), false), (BROWSER, false)] {
+            assert_eq!(carries_a_session_switch(&wide(line)), carries, "{line}");
+        }
     }
 
     #[test]

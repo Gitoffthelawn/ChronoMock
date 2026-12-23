@@ -53,8 +53,11 @@ pub(crate) struct SessionLedger {
     /// cannot say whether the work went to a copy - which it says, rather than nothing.
     pub(crate) copy_search_failed: bool,
     /// The watch for programs of the application that Windows starts for it, looked at once a second. `None`
-    /// until the session begins, and again once the process list could not be read, which is said once.
+    /// until the session begins.
     pub(crate) outside: Option<OutsideStarts>,
+    /// Whether the last such look could not read the process list. What the earlier ones found stands, and
+    /// the report says that it may be short.
+    pub(crate) outside_unread: bool,
 }
 
 impl SessionLedger {
@@ -75,16 +78,25 @@ impl SessionLedger {
             copies_outside: Vec::new(),
             copy_search_failed: false,
             outside: None,
+            outside_unread: false,
         }
     }
 
     /// Look once for a program of the application that Windows started for it (`OutsideStarts`).
     pub(crate) fn look_outside(&mut self, session: &chrono_mech::Session) {
-        let Some(watch) = &mut self.outside else { return };
-        if let Err(why) = session.look_outside(watch) {
-            diag!("chrono core: the process list could not be read, so a program this application has Windows start for it is not looked for: {why}");
-            self.outside = None;
+        if let Some(watch) = &mut self.outside {
+            let look = session.look_outside(watch);
+            self.outside_looked(look);
         }
+    }
+
+    /// One look is over. A process list that could not be read is told to the log when that begins, and the
+    /// next look may well read it.
+    fn outside_looked(&mut self, look: Result<(), String>) {
+        if let (Err(why), false) = (&look, self.outside_unread) {
+            diag!("chrono core: the process list could not be read, so a program this application has Windows start for it was not looked for: {why}");
+        }
+        self.outside_unread = look.is_err();
     }
 
     /// Look for a visible window of the family, until one is seen (ADR-4, 2026-11-11). The children the
@@ -354,6 +366,17 @@ mod tests {
         let family = ledger.family(42);
         assert!(family.contains(&42) && family.contains(&77) && family.contains(&78), "{family:?}");
         assert!(!ledger.hosts(42).contains(&77), "an engine's process is not a host: it carries no client library");
+    }
+
+    /// A look that could not read the process list is a fact for the report only while it is the last one:
+    /// the next look finds what still runs. It never takes the watch away, with what the watch has found.
+    #[test]
+    fn a_look_outside_that_failed_is_remembered_until_one_succeeds() {
+        let mut ledger = SessionLedger::new(Verdict::Works);
+        ledger.outside_looked(Err("snapshot refused".into()));
+        assert!(ledger.outside_unread, "an unread process list was told to the log alone");
+        ledger.outside_looked(Ok(()));
+        assert!(!ledger.outside_unread);
     }
 
     /// The ledger at the family's end: a window seen asks for no copies at all, copies found are kept, and

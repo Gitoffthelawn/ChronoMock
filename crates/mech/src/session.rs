@@ -6,7 +6,7 @@ use std::ffi::c_void;
 
 use chrono_core::Coverage;
 use chrono_ctl::{
-    cov_at, Ctl, mark_ended, MAX_COV_PIDS, read_absolute_dues, read_anchor, read_created, read_dur,
+    cov_at, Ctl, find_pid_slot, mark_ended, MAX_COV_PIDS, read_absolute_dues, read_anchor, read_created, read_dur,
     read_engine_given_switches, read_installed, read_pid, read_pid_count, read_subsystem, read_uncovered_child,
     read_uncovered_children_count, rebase, SUBSYSTEM_CONSOLE, write_anchor,
 };
@@ -412,6 +412,13 @@ impl Session {
     /// `family_alive`. An error is the process list's own.
     pub fn look_outside(&self, watch: &mut OutsideStarts) -> Result<(), String> {
         watch.look(&self.held_pids())
+    }
+
+    /// Whether the hook in the process `pid`, created at `created` where that is known, signed in to this
+    /// session. Read it BEFORE `end`, while the block is still mapped.
+    pub fn signed_in(&self, pid: u32, created: Option<u64>) -> bool {
+        // SAFETY: the block is this session's own, mapped until it ends.
+        unsafe { find_pid_slot(self.ctl(), pid, created) }.is_some()
     }
 
     /// The target's exit code, once it has exited. Whether it has is the signalled process object's to

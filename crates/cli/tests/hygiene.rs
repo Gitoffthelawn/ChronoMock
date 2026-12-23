@@ -236,7 +236,7 @@ const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
         "webview2_line",
         "writes the command line of a WebView2 browser the target starts - once per browser, never on a clock read",
     ),
-    ("command_line_of", "reads the command line of a browser already running, asked by `webview2_line` alone"),
+    ("browser_of", "reads the command line of a browser already running, asked by `webview2_line` alone"),
 ];
 
 /// The functions on the list above that a detour may reach through its helpers, each with why. Every
@@ -251,7 +251,7 @@ const DETOUR_MAY_REACH: &[(&str, &str)] = &[
     ),
     ("inherit_into_debugged_child", "the same, for a child started under a debugger"),
     ("webview2_line", "the detour of process creation writes a browser's command line - a process start"),
-    ("command_line_of", "the same, reading the line of a browser already running"),
+    ("browser_of", "the same, reading the line of a browser already running"),
 ];
 
 /// Every function the hook defines in `text`, by its name and its first line, with the last line of its

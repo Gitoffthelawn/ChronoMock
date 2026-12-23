@@ -328,16 +328,21 @@ pub(crate) unsafe extern "system" fn h_cpiw(
     // Every start this process makes passes here, whatever it was called through and with whatever token,
     // so this is where a WebView2 browser gets a session's switches (ADR-33). The buffer lives until the
     // process is created, which is as long as the call reads it.
-    let mut line = webview2_line(app, cmd);
-    let cmd = line.as_mut().map_or(cmd, |line| line.as_mut_ptr());
-    if session_over() || spawning() || !token.0.is_null() || pi.is_null() {
-        return o(token, app, cmd, pa, ta, inherit, flags, env, cwd, si, pi, new_token);
-    }
-    let r = {
+    let mut browser = webview2_line(app, cmd);
+    let cmd = browser.as_mut().map_or(cmd, |browser| browser.line(cmd));
+    let passed_on = session_over() || spawning() || !token.0.is_null() || pi.is_null();
+    let r = if passed_on {
+        o(token, app, cmd, pa, ta, inherit, flags, env, cwd, si, pi, new_token)
+    } else {
         let _g = enter_spawning();
         o(token, app, cmd, pa, ta, inherit, flags | CREATE_SUSPENDED.0, env, cwd, si, pi, new_token)
     };
-    inherit_into_child(r, pi, flags);
+    if let Some(browser) = browser.filter(|_| r != 0) {
+        browser.succeeded();
+    }
+    if !passed_on {
+        inherit_into_child(r, pi, flags);
+    }
     r
 }}
 

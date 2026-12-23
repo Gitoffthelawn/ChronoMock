@@ -297,6 +297,7 @@ pub(crate) fn run_session(
             let family = ledger.family(session.pid);
             bridge.family(family.iter().copied());
             bridge.look_for_webview2(&ledger.hosts(session.pid));
+            bridge.look_for_webview2_beyond_the_hook(&ledger.uncovered_children, session.gave_engine_switches());
             // The engine of an elevated host is started by a service, so the hook never sees it: the
             // process tree is where it shows (docs/09 section 12.19).
             let named = bridge.follow_host_tree(&family);

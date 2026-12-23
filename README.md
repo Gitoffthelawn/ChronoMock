@@ -526,15 +526,21 @@ reporting success - it is PARTIAL, with the reason spelled out. Run Chrono Mock 
 rights and the application starts without them too, and its pages are reached. An application that has
 to run as administrator is reached by the opt-in below, from a Chrono Mock that runs as administrator.
 
-WebView2 runs one browser for every copy of an application that shares its data folder. When a copy was
-already open before the session, its browser is the one that opens the page, so that page stays on the
+WebView2 runs one web engine for every copy of an application that shares its data folder. When a copy was
+already open before the session, its engine is the one that opens the page, so that page stays on the
 real clock and the report says why. Close every copy, wait a few seconds, and start the session again.
+
+A session cannot follow a 32-bit program that a 64-bit application starts, or the other way round. When
+such a program shows WebView2 pages from the application's data folder, they stay on the real clock, and
+WebView2 can refuse to open one while the application has a page of its own open. The report says so.
+With `--no-embedded` every page opens, on the real clock.
 
 A program the application has Windows start for it - through the desktop shell, as administrator, as a
 scheduled task or through WMI - does not come out of the application, so the session cannot follow it.
 The report names such a program when it says the application started it, or when it lies in the
 application's own folder. An application kept right on the desktop or in the downloads has no folder of
-its own, so there only the first counts. Start the program with Chrono Mock directly to test it.
+its own, so there only the first counts. The session looks for one once a second, so it can miss a
+program that closes within a second or two. Start the program with Chrono Mock directly to test it.
 
 **Reaching the pages of an application that runs as administrator (opt-in, off by default).**
 `chrono run app.exe --elevated-embedded`, or the checkbox "Reach the web pages of an application that

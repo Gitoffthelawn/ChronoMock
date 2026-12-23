@@ -14,7 +14,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use chrono_mech::engine::{DEBUGGING_PORT_SWITCH, OPEN_ANY_PORT};
+use chrono_mech::engine::{asks_for_debugging, OPEN_ANY_PORT};
 
 use crate::cdp;
 use crate::cdp_attach::{Attacher, Pumped, ShimOrigin};
@@ -97,7 +97,7 @@ fn launch_host(path: &str, args: &[String], cwd: Option<&str>) -> Result<(chrono
     let current = chrono_mech::current_environment();
     let mut env = engine_env(&current, qt_port, false);
     let webview2 = variable(&current, WEBVIEW2_ARGUMENTS_VAR).unwrap_or("");
-    if !webview2.contains(DEBUGGING_PORT_SWITCH) {
+    if !asks_for_debugging(&webview2.encode_utf16().collect::<Vec<u16>>()) {
         env.push((WEBVIEW2_ARGUMENTS_VAR.to_string(), appended(webview2, &[OPEN_ANY_PORT])));
     }
     for (name, value) in &env {

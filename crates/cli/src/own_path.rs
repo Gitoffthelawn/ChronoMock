@@ -34,8 +34,8 @@ pub(crate) fn followed(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).map_or_else(|_| path.to_path_buf(), |real| plain(&real))
 }
 
-/// The folder `path` really lies in, with every link and junction on the way followed - the form Windows
-/// gives the path of a running program in. `None` when the file cannot be asked.
+/// The folder `path` really lies in, with every link and junction on the way followed and no short name
+/// left - the form the engine gives the path of a running program in. `None` when the file cannot be asked.
 pub(crate) fn real_folder(path: &Path) -> Option<PathBuf> {
     plain(&std::fs::canonicalize(path).ok()?).parent().map(Path::to_path_buf)
 }

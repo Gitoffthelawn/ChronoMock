@@ -239,7 +239,12 @@ fn describe_session_warning(key: &str) -> &'static str {
         // Measured 2026-12-23: a console opened through the desktop shell ran on the real date and the
         // report said nothing about it (`chrono_mech::OutsideStarts`).
         "session.started_outside" => {
-            "Windows started a program that belongs to this application during the session - through the desktop shell, as administrator, as a scheduled task or through WMI - so the session could not follow it and it ran on the REAL clock; it is listed above by name. To test that program, start it with Chrono Mock directly"
+            "Windows started a program that belongs to this application during the session - through the desktop shell, as administrator, as a scheduled task or through Windows Management Instrumentation (WMI) - so the session could not follow it and it ran on the REAL clock; it is listed above by name. To test that program, start it with Chrono Mock directly"
+        }
+        // The question the line above answers, left open: said, because the report would otherwise read as
+        // "there was none".
+        "session.outside_search_failed" => {
+            "the list of running programs could not be read when the session ended, so the session could not check whether Windows started a program of this application outside it - such a program runs on the real clock and would be missing from this report"
         }
         // A session that outlives the program the tester named is a surprise unless it is explained -
         // a launcher is the case it exists for, a helper that never ends is the case it warns about.
@@ -418,6 +423,11 @@ pub(crate) fn describe_warning(key: &str) -> String {
         }
         "embedded.engine_outlives_session" => {
             "the application and its web engine are still running, and the engine keeps the settings the session gave it - a web view that another process of this application opens from now on may fail to open, until every window of the application is closed and it is started again"
+        }
+        // A child of the other bitness, which the hook cannot enter: it asks WebView2 without the session's
+        // switches, and WebView2 refuses it a page in the browser that has them.
+        "embedded.unfollowed_program_has_pages" => {
+            "this application started a program that the session could not follow. If that program shows web pages too, they ran on the real clock, and one can fail to open while the application has a page of its own open. When that happens, run again with --no-embedded: every page then opens, on the real clock"
         }
         // Read from the browser's own command line by the hook, at the moment the page was opened (ADR-33).
         "embedded.engine_already_running" => {

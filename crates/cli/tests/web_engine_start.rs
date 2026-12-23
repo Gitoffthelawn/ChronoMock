@@ -36,7 +36,7 @@ struct Outside(Child);
 
 impl Outside {
     fn start(browser: &Path, folder: &Path, switches: &str) -> Self {
-        let waits = format!("/d /c \"set /p X= & rem --user-data-dir=\"{}\" {switches} \"", folder.display());
+        let waits = format!("/d /c set /p X= & rem --user-data-dir=\"{}\" {switches}", folder.display());
         let child = Command::new(browser).raw_arg(waits).stdin(Stdio::piped()).stdout(Stdio::null()).spawn();
         Outside(child.expect("the copy of the command interpreter starts"))
     }
@@ -49,6 +49,25 @@ impl Drop for Outside {
     }
 }
 
+/// The line of a script that starts a browser for `data` and keeps the line it was started with.
+fn starts_browser(data: &str) -> String {
+    format!("\"%~dp0msedgewebview2.exe\" /d /c echo %%CMDCMDLINE%% --user-data-dir=\"%~dp0{data}\" > \"%~dp0{data}.txt\"\r\n")
+}
+
+fn waits(seconds: u32) -> String {
+    format!("ping -n {} 127.0.0.1 >nul\r\n", seconds + 1)
+}
+
+/// Asks Windows for a browser whose file is no program, and ends the script with 9 when that worked.
+fn fails_to_start_a_browser(data: &str) -> String {
+    format!(
+        "set FILE=%~dp0broken\\msedgewebview2.exe\r\nset ARGS=--user-data-dir=\"%~dp0{data}\"\r\n\
+         powershell -NoProfile -NonInteractive -Command \"$s = New-Object Diagnostics.ProcessStartInfo; $s.FileName = $env:FILE; \
+         $s.Arguments = $env:ARGS; $s.UseShellExecute = $false; try {{ [void][Diagnostics.Process]::Start($s) }} catch {{ exit 0 }}; \
+         exit 9\" || exit /b 9\r\n"
+    )
+}
+
 /// What one session left behind: the line each browser was started with, and the protocol it wrote.
 struct Session {
     folder: PathBuf,
@@ -59,12 +78,9 @@ struct Session {
 impl Session {
     /// Run a script that starts a browser for each of the three folders, after `pause` seconds of its own.
     fn run(name: &str, pause: u32, options: &[&str]) -> Session {
-        let starts = [NOBODY_HAS, OPEN_WITHOUT_PORT, OPEN_WITH_PORT].map(|data| {
-            format!("\"%~dp0msedgewebview2.exe\" /d /c echo %%CMDCMDLINE%% --user-data-dir=\"%~dp0{data}\" > \"%~dp0{data}.txt\"\r\n")
-        });
+        let starts = [NOBODY_HAS, OPEN_WITHOUT_PORT, OPEN_WITH_PORT].map(starts_browser);
         // The wait at the end keeps the session going past its guard window, so it gives a verdict.
-        let wait = |seconds: u32| format!("ping -n {} 127.0.0.1 >nul\r\n", seconds + 1);
-        Session::of(name, &format!("{}{}{}", wait(pause), starts.concat(), wait(1)), options)
+        Session::of(name, &format!("{}{}{}", waits(pause), starts.concat(), waits(1)), options)
     }
 
     /// Run a script of these `lines` under a session with `options`, beside the two browsers outside it.
@@ -72,6 +88,9 @@ impl Session {
         let folder = scratch(name);
         let browser = folder.join("msedgewebview2.exe");
         std::fs::copy(command_interpreter(), &browser).expect("the command interpreter is copied");
+        let broken = folder.join("broken");
+        std::fs::create_dir_all(&broken).expect("a folder of the test's own");
+        std::fs::write(broken.join("msedgewebview2.exe"), "not a program").expect("the file is written");
         let script = folder.join("start.cmd");
         std::fs::write(&script, format!("@echo off\r\n{lines}")).expect("the script is written");
 
@@ -113,6 +132,24 @@ fn a_browser_gets_the_port_unless_one_without_it_has_the_folder_open() {
     assert!(session.has_port(OPEN_WITH_PORT), "the browser there has it. {}", session.context);
     assert!(session.said.contains(ALREADY_RUNNING), "nothing says why that page is on the real clock. {}", session.context);
     session.done();
+}
+
+/// Whether the report says that a page opened in a browser from outside the session. One older than the session
+/// is that whatever it carries, as the browser an earlier session left with its application does. A start that
+/// failed opened no page anywhere.
+#[test]
+fn a_browser_older_than_the_session_is_told_of_and_a_start_that_failed_is_not() {
+    let _session = one_real_session_at_a_time();
+    for (lines, said) in [
+        (starts_browser(NOBODY_HAS), false),
+        (starts_browser(OPEN_WITH_PORT), true),
+        (fails_to_start_a_browser(OPEN_WITHOUT_PORT), false),
+    ] {
+        let session = Session::of("engine-older", &format!("{lines}{}", waits(1)), &[]);
+        assert!(session.said.contains("\"target_exit_code\":0"), "the script did not do its part. {}", session.context);
+        assert_eq!(session.said.contains(ALREADY_RUNNING), said, "{lines}\n{}", session.context);
+        session.done();
+    }
 }
 
 /// The option that leaves web engines alone: nothing is asked of a browser and nothing is said of one. It

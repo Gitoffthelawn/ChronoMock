@@ -22,7 +22,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use chrono_mech::engine::{names_browser, EngineAsk};
+use chrono_mech::engine::{carries_a_session_switch, names_browser, EngineAsk};
 use chrono_mech::{ModuleProbe, UncoveredChild};
 use chrono_proto::{ReachedEngine, TargetSpec};
 
@@ -36,7 +36,7 @@ use crate::cdp_audit::{
 };
 use crate::cdp_clock::{cdp_release_expr, cdp_set_expr, drift_ms, resync_due};
 use crate::cdp_discover::{any_uses_qt, Discovered, Discovery, Notice};
-use crate::embedded::{engine_env, qt_port_told};
+use crate::embedded::{engine_env, is_web_engine_subprocess, qt_port_told};
 use crate::output::diag;
 use crate::policy_session::{PolicySession, KEY_NAME_MISMATCH};
 use crate::unhooked_tree::UnhookedTree;
@@ -57,6 +57,11 @@ pub(crate) const KEY_VARIABLES_OUTLIVE_SESSION: &str = "embedded.variables_outli
 /// The application outlived the session, and so did a WebView2 browser with the session's switches:
 /// another process of the application may be refused a page in it ([`LeftBehind::webview2`]).
 pub(crate) const KEY_ENGINE_OUTLIVES_SESSION: &str = "embedded.engine_outlives_session";
+/// A program of the application that the hook never entered - one of the other bitness - uses WebView2 as
+/// well, or a 32-bit session could not look whether it does. Its pages are on the real clock, and WebView2
+/// refuses it one while the application's own browser runs for the same data folder, because it asks without
+/// the session's switches (measured 2026-12-23, 0x8007139F).
+pub(crate) const KEY_PAGES_BEYOND_THE_HOOK: &str = "embedded.unfollowed_program_has_pages";
 /// The pages of the application ran on the session clock through its engine's debugging port - said
 /// in place of the strong claim that they read the real clock, which the reached pages refute.
 pub(crate) const KEY_WEB_ENGINE_REACHED: &str = "embedded.web_engine_reached";
@@ -95,6 +100,11 @@ const WEBVIEW2_CLIENT_LIBRARY: &str = "EmbeddedBrowserWebView.dll";
 /// How often the family is asked whether it has loaded WebView2. A look at a process's modules costs a
 /// millisecond or two and the answer only ever turns from no to yes, so once a second is plenty.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
+
+/// How many programs the hook never entered have their modules read in one turn of the session loop. A program
+/// that WebView2 refuses a page may end at once: one measured on 2026-12-23 had the library loaded for 0.27 s.
+/// So these are asked every turn, and this bounds what a crowd of them costs. The next turn goes on from there.
+const LOOKS_BEYOND_AT_ONCE: usize = 4;
 
 /// A process of the family seen with the WebView2 client library loaded, with what its token said and
 /// the file it was started from.
@@ -468,6 +478,9 @@ pub(crate) struct EmbeddedBridge {
     /// The first process of the family seen with the WebView2 client library loaded.
     host: Option<WebView2Host>,
     last_look: Option<Instant>,
+    /// Whether a program the hook never entered was seen with that library, and which one is asked next.
+    pages_beyond_the_hook: bool,
+    next_beyond: usize,
     /// What the closing words depend on beyond the channel: elevation and the registry value.
     reach: Reach,
     /// The engine of an elevated host, found by the process tree once the host is seen.
@@ -501,6 +514,8 @@ impl EmbeddedBridge {
             channel_on: launch.enabled,
             host: None,
             last_look: None,
+            pages_beyond_the_hook: false,
+            next_beyond: 0,
             reach: launch.reach.clone(),
             tree: UnhookedTree::default(),
         };
@@ -535,16 +550,62 @@ impl EmbeddedBridge {
     /// What of the channel stays with an application that outlives the session, asked of the processes that
     /// still run. The browser is one of the engines reached or of the processes the session knows
     /// (`known`): the hook is in it like in any child, unless it could not enter. It has the session's
-    /// switches from the hook (`switches_given`) or from the registry.
+    /// switches from the hook (`switches_given`) or from the registry, and its own command line says whether it
+    /// is one that got them. A line that cannot be read is taken for one that did.
     pub(crate) fn left_behind(&self, known: &[u32], switches_given: bool) -> LeftBehind {
-        let runs_browser = |pid| {
+        let runs_with_switches = |pid| {
             let path = chrono_mech::process_image_path(pid);
             path.is_some_and(|path| names_browser(&path.as_os_str().encode_wide().collect::<Vec<u16>>()))
+                && chrono_mech::name_unhooked(pid, 0)
+                    .command_line
+                    .is_none_or(|line| carries_a_session_switch(&line.encode_utf16().collect::<Vec<u16>>()))
         };
         let mut candidates = self.engines.iter().map(|engine| engine.pid).chain(known.iter().copied());
         LeftBehind {
             qt: any_uses_qt(&self.family),
-            webview2: (switches_given || self.reach.written_name.is_some()) && candidates.any(runs_browser),
+            webview2: (switches_given || self.reach.written_name.is_some()) && candidates.any(runs_with_switches),
+        }
+    }
+
+    /// Ask the programs the hook never entered whether one of them has loaded WebView2, until one has, and say
+    /// so in the report. Nothing is asked before the hook `gave_switches` to a browser: without them there is
+    /// nothing for the two programs to disagree about.
+    pub(crate) fn look_for_webview2_beyond_the_hook(&mut self, children: &[UncoveredChild], gave_switches: bool) {
+        if gave_switches {
+            self.look_beyond_with(children, |pid| chrono_mech::process_has_module(pid, WEBVIEW2_CLIENT_LIBRARY));
+        }
+    }
+
+    fn look_beyond_with(&mut self, children: &[UncoveredChild], has: impl Fn(u32) -> ModuleProbe) {
+        if self.pages_beyond_the_hook {
+            return;
+        }
+        // The engine's own processes show pages for a program and never ask for one, and a 32-bit session
+        // cannot look into them.
+        let is_engine = |child: &&UncoveredChild| child.image.as_deref().is_some_and(is_web_engine_subprocess);
+        let programs: Vec<u32> = children.iter().filter(|child| !is_engine(child)).map(|child| child.pid).collect();
+        let mut read = 0;
+        for _ in 0..programs.len() {
+            let pid = programs[self.next_beyond % programs.len()];
+            self.next_beyond = (self.next_beyond + 1) % programs.len();
+            let uses_webview2 = match has(pid) {
+                ModuleProbe::Loaded => true,
+                ModuleProbe::NotLoaded => {
+                    read += 1;
+                    false
+                }
+                // Windows does not give a 32-bit process the list of a 64-bit one, and that is the child a 32-bit
+                // session cannot enter. "May fail to open" holds for one that cannot be looked into.
+                ModuleProbe::Unknown => cfg!(target_pointer_width = "32") && chrono_mech::process_is_alive(pid),
+            };
+            if uses_webview2 {
+                self.pages_beyond_the_hook = true;
+                self.warn(KEY_PAGES_BEYOND_THE_HOOK);
+                return;
+            }
+            if read == LOOKS_BEYOND_AT_ONCE {
+                return;
+            }
         }
     }
 
@@ -1139,6 +1200,49 @@ mod tests {
         assert_eq!(with(&[1], 1, 0, 0), vec![KEY_DEBUG_PORT_OPEN, KEY_ENGINE_STAMPS_REAL]);
         assert_eq!(with(&[1], 0, 1, 0), vec![KEY_DEBUG_PORT_OPEN, KEY_ANIMATIONS_REAL]);
         assert_eq!(with(&[], 1, 1, 1), vec![KEY_DEBUG_PORT_OPEN]);
+    }
+
+    /// A program the hook never entered is asked about until one is seen to use WebView2. Its engine's own
+    /// processes are not such programs, and a crowd is gone through a few at a time without leaving one out.
+    #[test]
+    fn a_program_the_hook_never_entered_that_uses_webview2_is_told_of() {
+        let child = |pid, image: &str| UncoveredChild { pid, parent_pid: 42, image: Some(image.into()), command_line: None };
+        let asked = std::cell::RefCell::new(Vec::new());
+        let has = |loaded: Option<u32>| {
+            let asked = &asked;
+            move |pid| {
+                asked.borrow_mut().push(pid);
+                if Some(pid) == loaded { ModuleProbe::Loaded } else { ModuleProbe::NotLoaded }
+            }
+        };
+        let mut bridge = EmbeddedBridge::start(&Launch::off(), vec![42], false, 0);
+
+        bridge.look_beyond_with(&[child(70, "msedgewebview2.exe")], has(Some(70)));
+        assert!(asked.borrow().is_empty() && bridge.warnings.is_empty(), "the engine itself is no such program");
+
+        let crowd: Vec<_> = (71..=76).map(|pid| child(pid, "helper.exe")).collect();
+        bridge.look_beyond_with(&crowd, has(None));
+        bridge.look_beyond_with(&crowd, has(None));
+        assert_eq!(*asked.borrow(), [71, 72, 73, 74, 75, 76, 71, 72]);
+        assert!(bridge.warnings.is_empty());
+
+        bridge.look_beyond_with(&crowd, has(Some(73)));
+        assert_eq!(bridge.warnings, [KEY_PAGES_BEYOND_THE_HOOK]);
+        bridge.look_beyond_with(&crowd, |_| panic!("asked after the answer"));
+    }
+
+    /// Without the session's switches on a browser there is nothing to disagree about, so nobody is asked. The
+    /// programs here are the test itself, one more of them than a single turn reads.
+    #[test]
+    fn programs_beyond_the_hook_are_left_alone_until_a_browser_got_the_switches() {
+        let child = UncoveredChild { pid: std::process::id(), parent_pid: 42, image: None, command_line: None };
+        let others = vec![child; LOOKS_BEYOND_AT_ONCE + 1];
+        let mut bridge = EmbeddedBridge::start(&Launch::off(), vec![42], false, 0);
+        for (gave_switches, asked) in [(false, 0), (true, LOOKS_BEYOND_AT_ONCE)] {
+            bridge.look_for_webview2_beyond_the_hook(&others, gave_switches);
+            assert_eq!(bridge.next_beyond, asked);
+        }
+        assert!(bridge.warnings.is_empty(), "this test does not use WebView2");
     }
 
     /// R5-B7, R5-D5: a Qt application that outlives the session keeps the channel's variables, so a web

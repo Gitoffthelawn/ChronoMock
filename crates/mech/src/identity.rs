@@ -5,12 +5,15 @@ use std::ffi::c_void;
 
 use chrono_ctl::command_line::{read_command_line, PROCESS_COMMAND_LINE_INFORMATION};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, FILETIME, HANDLE, WAIT_TIMEOUT};
+use windows::Win32::Storage::FileSystem::GetLongPathNameW;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject,
 };
-use windows::core::{PWSTR, s};
+use windows::core::{PCWSTR, PWSTR, s};
+
+use crate::launch::to_wide;
 
 /// A process this session's family spawned and the hook did not follow into: it ran on the real
 /// clock for as long as it lived, whatever it read. `image` is the executable's file name and
@@ -60,14 +63,36 @@ pub(crate) unsafe fn image_name_of(h: HANDLE) -> Option<String> { unsafe {
     Some(name.to_string())
 }}
 
+/// The full path of a process's executable, with no short (8.3) name in it: two processes of one file
+/// give one path, however each was started.
+///
 /// # Safety
 /// `h` must be an open process handle with at least limited query access.
 pub(crate) unsafe fn image_path_of(h: HANDLE) -> Option<String> { unsafe {
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;
     QueryFullProcessImageNameW(h, PROCESS_NAME_FORMAT(0), PWSTR(buf.as_mut_ptr()), &mut len).ok()?;
-    Some(String::from_utf16_lossy(&buf[..len as usize]))
+    let path = String::from_utf16_lossy(&buf[..len as usize]);
+    Some(without_short_names(&path).unwrap_or(path))
 }}
+
+/// `path` with every short (8.3) name in it written out. Windows gives the path of a process the way its
+/// program was named at the start, links followed and short names left as they were (measured 2026-12-23
+/// in a temporary folder named `RUNNER~1`). `None` when the disk cannot be asked, or the file is gone.
+fn without_short_names(path: &str) -> Option<String> {
+    let given = to_wide(path);
+    let mut long = vec![0u16; given.len().max(512)];
+    loop {
+        // SAFETY: the string is NUL-terminated and the buffer goes with its length. The call writes at most
+        // that much, and answers the length it wrote or, when that is more, the room it needs.
+        let length = unsafe { GetLongPathNameW(PCWSTR(given.as_ptr()), Some(&mut long)) } as usize;
+        match length {
+            0 => return None,
+            _ if length < long.len() => return Some(String::from_utf16_lossy(&long[..length])),
+            _ => long.resize(length + 1, 0),
+        }
+    }
+}
 
 /// `NtQueryInformationProcess` as ntdll exports it. Resolved by name at the call, like the hook
 /// resolves the Nt entry points it detours: the function is documented, the information class used
@@ -188,6 +213,26 @@ pub(crate) mod tests {
             }
             gone
         })
+    }
+
+    /// A drive can be set to keep no short names. The short form is then the long one, and this shows nothing
+    /// there: `tests/started_outside.rs` runs in a folder with a short name on the runners of CI.
+    #[test]
+    fn a_short_name_is_written_out() {
+        use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+        let folder = std::env::temp_dir().join(format!("chrono a folder with a long name {}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder of the test's own");
+        let long = without_short_names(&folder.to_string_lossy()).expect("the folder is there");
+        let mut short = [0u16; 1024];
+        let given = to_wide(&long);
+        // SAFETY: the string is NUL-terminated and the buffer goes with its length.
+        let length = unsafe { GetShortPathNameW(PCWSTR(given.as_ptr()), Some(&mut short)) } as usize;
+        let short = String::from_utf16_lossy(&short[..length]);
+        let written_out = without_short_names(&short);
+        std::fs::remove_dir(&folder).expect("the test's folder goes");
+        assert!(long.ends_with(&*folder.file_name().expect("it has a name").to_string_lossy()), "{long}");
+        assert_eq!(written_out.as_deref(), Some(&*long), "from {short}");
+        assert_eq!(without_short_names(&short), None, "a folder that is gone");
     }
 
     /// A process started here names this one as its parent, and a pid nobody holds names none.

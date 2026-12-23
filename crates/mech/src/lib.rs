@@ -69,7 +69,7 @@ pub use identity::{name_unhooked, process_is_alive, process_parent, UncoveredChi
 pub use launch::{launch_plain, PlainChild, Target};
 pub use listeners::{listening_sockets, Listener, ListenerTable, IPV4_ANY_ADDR, IPV4_LOOPBACK_ADDR};
 pub use machine::native_machine;
-pub use outside::OutsideStarts;
+pub use outside::{OutsideStarts, StartedOutside};
 pub use policy_value::{
     recover_stale, set_for_session, stale_value_present, PolicyRemoval, PolicySet, PolicyValue, Recovery,
 };

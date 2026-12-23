@@ -35,7 +35,8 @@ Notable changes to Chrono Mock, newest first. The format follows
   application can have another program started through the desktop shell, as administrator, as a
   scheduled task or through WMI. Such a program runs on the real clock, where the session cannot follow
   it, and a report could say that everything worked without a word about it. It is now listed by name,
-  and the session is PARTIAL.
+  and the session is PARTIAL. The session looks for one once a second, so it can miss a program that
+  closes within a second or two, and it says when it could not look (`session.outside_search_failed`).
 - **The report says when a web page opened in a copy of the application that was already running**
   (`embedded.engine_already_running`), and when the web engine of an application left running may refuse
   a page to another program of that application (`embedded.engine_outlives_session`).
@@ -48,6 +49,12 @@ Notable changes to Chrono Mock, newest first. The format follows
   environment variable. The session used to replace those from the registry, and said so with
   `embedded.registry_arguments_hidden`, a warning that is gone now.
 
+- **A program of the other bitness can be refused a web page during a session.** A session cannot follow a
+  32-bit program that a 64-bit application starts, or the other way round. When both show WebView2 pages
+  from one data folder, WebView2 can refuse the page to that program while the application has a page of
+  its own open. The report says so (`embedded.unfollowed_program_has_pages`), and with `--no-embedded`
+  every page opens, on the real clock.
+
 ### Security
 
 - **The window package carries .NET 10.0.16.** It is the .NET security release of 2026-12-08, and the
@@ -58,12 +65,14 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
-  environment, or with WebView2 arguments of its own, left that console on the real date.
+  environment, or with WebView2 arguments of its own, left that console on the real clock.
 - **A session no longer stops an application from showing its web pages when a copy of it is already
-  open.** WebView2 shares one browser between the copies and refused the page to the one in the session.
-  The page opens now, on the real clock, and the report says why.
+  open.** WebView2 shares one web engine between the copies and refused the page to the one in the
+  session. The page opens now, on the real clock, and the report says why.
 - **An application left running after a session no longer opens a debugging port in every WebView2 page it
-  opens later.** Only a browser that still runs from the session keeps its port.
+  opens later.** Only a web engine that still runs from the session keeps its port.
+- **A copy of the application is recognised also when it was started through a shortened folder name**, such
+  as `PROGRA~1`. The report could miss that an application had handed its work to such a copy.
 - **A session could stay open for about a minute after its program had ended.** It happened now and then
   with small programs built without a C runtime library, which end by returning from their first function.
   Their session now ends when they do.
