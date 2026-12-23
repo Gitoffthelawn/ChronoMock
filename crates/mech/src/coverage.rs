@@ -2,9 +2,9 @@
 
 use chrono_core::{ChannelCoverage, Coverage};
 use chrono_ctl::{
-    calls_capped, read_calls, read_calls_without_storage, read_failed_channels, read_late_installed, read_timers_at_floor,
-    read_uninjected_children, read_waits_at_floor, read_zone_not_read_again, ChannelCategory, ChannelDef, Cov, CHANNELS,
-    CH_GTC, CH_GTC64, DEADLINE_CHANNELS, IDX_TIMEGETTIME, MAX_COV_PIDS, SUBSYSTEM_CONSOLE,
+    calls_capped, read_calls, read_calls_without_storage, read_engine_already_running, read_failed_channels, read_late_installed,
+    read_timers_at_floor, read_uninjected_children, read_waits_at_floor, read_zone_not_read_again, ChannelCategory, ChannelDef, Cov,
+    CHANNELS, CH_GTC, CH_GTC64, DEADLINE_CHANNELS, IDX_TIMEGETTIME, MAX_COV_PIDS, SUBSYSTEM_CONSOLE,
 };
 
 /// Whether the audit should say that network timeouts inside this process follow the session speed.
@@ -159,6 +159,9 @@ unsafe fn warning_keys(
         // The hook could not have the shared C runtimes read the zone again (ADR-27): a library that asked
         // for the time while the process started may have left them with this machine's zone.
         (read_zone_not_read_again(cov), "session.c_runtime_zone_kept"),
+        // Its WebView2 page opened in a browser another copy of the application was already running, which the
+        // session cannot reach (ADR-33): why its pages kept the real clock, and what to do about it.
+        (read_engine_already_running(cov), "embedded.engine_already_running"),
         // A multimedia timer ran unscaled (class C, winmm and audio, ADR-2).
         (called.contains(&ChannelCategory::TimerObserved), "timer.multimedia_not_scaled"),
         // The target READ the winmm millisecond clock and we SCALED it (partial ADR-2 reversal). Named for
@@ -490,6 +493,19 @@ mod tests {
         let quiet = zeroed_cov();
         let gathered = unsafe { gather_coverage(&quiet as *const Cov, 0, true, false) };
         assert!(!says(&gathered), "the runtimes read the zone again, yet the warning came");
+    }
+
+    /// ADR-33: a page opened in a browser another copy of the application was already running keeps the real
+    /// clock, and the process that opened it says why - no other process does.
+    #[test]
+    fn a_page_opened_in_a_browser_already_running_is_reported() {
+        let says = |c: &Coverage| c.warning_keys.iter().any(|k| k == "embedded.engine_already_running");
+        for (mark, said) in [(1, true), (0, false)] {
+            let mut cov = zeroed_cov();
+            cov.engine_already_running = mark;
+            let gathered = unsafe { gather_coverage(&cov as *const Cov, 0, true, false) };
+            assert_eq!(says(&gathered), said, "marked {mark}");
+        }
     }
 
     /// A channel hooked late is covered, and the audit says the count is a floor.

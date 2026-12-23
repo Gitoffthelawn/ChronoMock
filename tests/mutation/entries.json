@@ -5086,25 +5086,6 @@
     "notHere": ""
   },
   {
-    "name": "r5-w5a the variables outlive a session that ended with its application",
-    "edits": [
-      {
-        "file": "crates/cli/src/embedded_bridge.rs",
-        "from": "        if left_running && self.channel_on {",
-        "to": "        if self.channel_on {"
-      }
-    ],
-    "runner": "rust",
-    "package": "chrono-cli",
-    "target": [
-      "--bins"
-    ],
-    "test": "embedded_bridge::tests::an_application_left_running_with_the_channel_on_is_told_its_engines_will_open_a_port",
-    "match": "exact",
-    "build": "",
-    "notHere": ""
-  },
-  {
     "name": "r5-w5a a process that refuses to be opened is gone",
     "edits": [
       {

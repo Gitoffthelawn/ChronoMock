@@ -17,10 +17,12 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
+use std::os::windows::ffi::OsStrExt;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use chrono_mech::engine::{names_browser, EngineAsk};
 use chrono_mech::{ModuleProbe, UncoveredChild};
 use chrono_proto::{ReachedEngine, TargetSpec};
 
@@ -33,7 +35,7 @@ use crate::cdp_audit::{
     KEY_TIMER_RATE_CAPPED,
 };
 use crate::cdp_clock::{cdp_release_expr, cdp_set_expr, drift_ms, resync_due};
-use crate::cdp_discover::{Discovered, Discovery, Notice};
+use crate::cdp_discover::{any_uses_qt, Discovered, Discovery, Notice};
 use crate::embedded::{engine_env, qt_port_told};
 use crate::output::diag;
 use crate::policy_session::{PolicySession, KEY_NAME_MISMATCH};
@@ -49,9 +51,12 @@ const CALL: Duration = Duration::from_secs(2);
 /// A DevTools endpoint was reached inside the application: a debugging port stands open in it for
 /// as long as its engine runs, and the port is named in `session_verdict.engines`.
 pub(crate) const KEY_DEBUG_PORT_OPEN: &str = "embedded.debug_port_open";
-/// The application outlived the session with the channel's variables in its environment: a web engine
+/// A Qt application outlived the session with the channel's variable in its environment: a web engine
 /// it starts from now on opens a debugging port too, until it is restarted (R5-B7, R5-D5).
 pub(crate) const KEY_VARIABLES_OUTLIVE_SESSION: &str = "embedded.variables_outlive_session";
+/// The application outlived the session, and so did a WebView2 browser with the session's switches:
+/// another process of the application may be refused a page in it ([`LeftBehind::webview2`]).
+pub(crate) const KEY_ENGINE_OUTLIVES_SESSION: &str = "embedded.engine_outlives_session";
 /// The pages of the application ran on the session clock through its engine's debugging port - said
 /// in place of the strong claim that they read the real clock, which the reached pages refute.
 pub(crate) const KEY_WEB_ENGINE_REACHED: &str = "embedded.web_engine_reached";
@@ -66,8 +71,7 @@ pub(crate) const KEY_QT_PORT_TAKEN: &str = "embedded.qt_port_taken";
 /// A page read the host machine's time zone instead of the session's at some point - its engine's zone
 /// override did not reach it, or its process lost the override with the page that held it (R4/16).
 pub(crate) const KEY_ZONE_IS_HOST: &str = "embedded.zone_is_host";
-/// A WebView2 policy value in the registry was hidden by the session's variable for its duration.
-pub(crate) const KEY_REGISTRY_ARGUMENTS_HIDDEN: &str = "embedded.registry_arguments_hidden";
+
 /// A page still open when the session ended did not confirm it was let go, so it may keep the session
 /// clock until it is reloaded or closed.
 const KEY_PAGES_NOT_RELEASED: &str = "embedded.pages_not_released";
@@ -78,9 +82,9 @@ const KEY_ZONE_KEPT: &str = "embedded.zone_kept";
 /// The application loaded WebView2 and the session never reached its web engine, for whatever reason
 /// no other key names - so its pages may have run on the real clock (docs/09 section 12.12).
 pub(crate) const KEY_WEBVIEW2_NOT_REACHED: &str = "embedded.webview2_not_reached";
-/// Said beside the key above when the application's token is elevated: WebView2 ignores the
-/// environment variable the session reaches its engine through for an elevated host (Microsoft Learn,
-/// "Develop secure WebView2 apps"), which is the one reason the channel cannot do its work there.
+/// Said beside the key above when the application's token is elevated: a system service starts the
+/// browser of an elevated host, out of the hook's reach, and WebView2 ignores its environment variable for
+/// one too (Microsoft Learn, "Develop secure WebView2 apps"), so nothing but the machine registry is left.
 pub(crate) const KEY_ELEVATED_HOST: &str = "embedded.elevated_host";
 
 /// The library a WebView2 client loads into its own process when it creates an environment: the
@@ -153,14 +157,6 @@ fn unreached_warnings(host: Option<&WebView2Host>, reached: bool, explained: boo
     out
 }
 
-/// Whether a registry value the tester put in is hidden by the session's variable. Only for an
-/// application that is not elevated: an elevated one ignores the variable and honours the machine
-/// registry (Microsoft Learn, "Develop secure WebView2 apps"), so nothing is hidden from it, and the
-/// registry is not even asked. Pure over the question, so the claim is tested without a machine that
-/// happens to have such a value.
-fn hidden_by_variable(elevated: bool, present: impl FnOnce() -> bool) -> bool {
-    !elevated && present()
-}
 
 /// The three questions put to a process when the family is looked at for WebView2: whether it has the
 /// client library loaded, whether its token is elevated, and the file it was started from. A struct,
@@ -204,62 +200,57 @@ fn zone_back_line(zone: &ZoneTally, machine: &MachineZone<'_>, session: i32) -> 
     )
 }
 
-/// What a native start needs from the channel before the target launches: the variables that make
-/// an engine open its port, the port a Qt engine is told to open, and what there already is to say.
+/// What a native start needs from the channel before the target launches: what makes an engine open its
+/// port, the port a Qt engine is told to open, and what there already is to say.
 pub(crate) struct Launch {
+    /// The variables that reach a Qt engine.
     pub(crate) env: Vec<(String, String)>,
+    /// What the hook writes on the command line of a WebView2 browser (ADR-33).
+    pub(crate) engine: EngineAsk,
     /// The port a Qt engine is told to open: the one reserved for it, or the tester's own (R4-N29).
     /// `None` when the tester's value names no port, or no port could be reserved.
     qt_port: Option<u16>,
     enabled: bool,
-    /// No loopback port could be reserved, so no variable was set and no engine will be found.
+    /// No loopback port could be reserved, so no engine was asked for one and none will be found.
     unavailable: bool,
-    /// A registry policy value the session's variable hides is there (docs/09 section 12.10).
-    pub(crate) registry_hidden: bool,
     /// What the closing words about WebView2 depend on beyond the channel itself.
     reach: Reach,
     /// The engines were given the switches that keep timers at speed in hidden windows (R4-N28): asked
-    /// for, and put in variables an engine reads - an elevated host ignores them.
+    /// for, and put where an engine reads them - the browser of an elevated host is not reached.
     timers_kept: bool,
 }
 
 impl Launch {
-    /// The channel turned off: nothing in the environment, nothing to ask of the engine. What every
+    /// The channel turned off: nothing in the environment, nothing asked of the engine. What every
     /// session gets under `--no-embedded`, and what a Chromium target would get if it came this way.
     /// The bridge still looks at which program loaded WebView2, because a tester who left the pages
     /// alone has not asked to be told nothing about them.
     pub(crate) fn off() -> Launch {
         Launch {
             env: Vec::new(),
+            engine: EngineAsk::default(),
             qt_port: None,
             enabled: false,
             unavailable: false,
-            registry_hidden: false,
             reach: Reach::default(),
             timers_kept: false,
         }
     }
 
-    /// Prepare the channel for a target: reserve the port a Qt engine needs telling, build the two
-    /// variables on top of what the tester already has, and look whether a registry policy is about
-    /// to be hidden. The reads of the machine happen here, the composition in `compose`.
-    ///
-    /// `elevated` is the core's own token. An elevated application ignores the variables (Microsoft
-    /// Learn, "Develop secure WebView2 apps") and honours the machine registry, so nothing is hidden
-    /// from it by them and the policy value is not looked for under that claim.
+    /// Prepare the channel for a target: reserve the port a Qt engine needs telling, and put its variables
+    /// on top of what the tester already has. The reads of the machine happen here, the composition in
+    /// `compose`. `elevated` is the core's own token, and so the application's.
     pub(crate) fn for_target(target: &TargetSpec, elevated: bool) -> Launch {
         if !target.embedded {
             return Launch { reach: Reach::of(elevated), ..Launch::off() };
         }
-        let exe_name = std::path::Path::new(&target.path)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
         let qt_port = cdp::free_loopback_port().ok();
-        let registry_hidden = hidden_by_variable(elevated, || chrono_mech::webview2_arguments_policy_present(&exe_name));
-        let composed = Launch::compose(&chrono_mech::current_environment(), qt_port, registry_hidden, target.keep_background_timers);
-        // An application started elevated ignores the variables, the switches in them included.
-        Launch { reach: Reach::of(elevated), timers_kept: composed.timers_kept && !elevated, ..composed }
+        let composed = Launch::compose(&chrono_mech::current_environment(), qt_port, target.keep_background_timers);
+        // The browser of an elevated application is started by a system service, out of the hook's reach, and
+        // a port into an application with administrator rights is opened only on request (docs/09 section
+        // 12.19) - so nothing is asked of it here, and its timers cannot be said to be kept.
+        let engine = if elevated { EngineAsk::default() } else { composed.engine };
+        Launch { reach: Reach::of(elevated), engine, timers_kept: composed.timers_kept && !elevated, ..composed }
     }
 
     /// Say what the registry value came to, so the closing words can be chosen: whether the tester asked
@@ -269,21 +260,21 @@ impl Launch {
         self.reach.written_name = policy.written_name().map(str::to_string);
     }
 
-    /// The channel's launch from what the machine said: the tester's environment, the port reserved
-    /// for a Qt engine (none when the machine could not hand one out), and whether a registry policy
-    /// is about to be hidden. A machine without a port gets no variables at all - half a channel
-    /// would find WebView2 and silently never Qt. Pure, so the shapes are tested with an environment
-    /// of the test's choosing rather than whatever the tester's machine carries.
-    fn compose(base: &[(String, String)], qt_port: Option<u16>, registry_hidden: bool, keep_timers: bool) -> Launch {
+    /// The channel's launch from what the machine said: the tester's environment and the port reserved
+    /// for a Qt engine (none when the machine could not hand one out). A machine without a port asks
+    /// nothing of any engine - half a channel would find WebView2 and silently never Qt. Pure, so the
+    /// shapes are tested with an environment of the test's choosing rather than whatever the tester's
+    /// machine carries.
+    fn compose(base: &[(String, String)], qt_port: Option<u16>, keep_timers: bool) -> Launch {
         let Some(qt_port) = qt_port else {
-            return Launch { enabled: true, unavailable: true, registry_hidden, ..Launch::off() };
+            return Launch { enabled: true, unavailable: true, ..Launch::off() };
         };
         Launch {
             env: engine_env(base, qt_port, keep_timers),
+            engine: EngineAsk { open_port: true, keep_timers },
             // The port the engine is told: ours, or the tester's own value of the variable, which stands.
             qt_port: qt_port_told(base, qt_port),
             enabled: true,
-            registry_hidden,
             timers_kept: keep_timers,
             ..Launch::off()
         }
@@ -336,6 +327,19 @@ pub(crate) struct Outcome {
     timers_kept: bool,
 }
 
+/// What of the channel an application that outlives the session keeps. Nothing, when it ended with it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct LeftBehind {
+    /// A Qt application: its environment still tells a Qt web engine it starts to open a debugging port, and
+    /// nothing can take that back but a restart (R5-B7, R5-D5).
+    qt: bool,
+    /// A WebView2 browser started with the session's switches. The hook writes nothing on a fresh browser
+    /// after the end (ADR-33), but this one runs on with them, and WebView2 opens a page in it only for a
+    /// program that asks with the same ones. A process the hook is in does, one started after the end does not
+    /// (measured 2026-12-23, 0x8007139F).
+    webview2: bool,
+}
+
 impl Outcome {
     /// Whether the application used WebView2 and the session never reached its engine, with nothing
     /// else in this outcome already saying why. The family cannot be `works` then: its pages may have
@@ -357,19 +361,17 @@ impl Outcome {
     /// session's bias with the host's bias of today, which said nothing about a fake date across a
     /// daylight-saving change: a January date showed an hour off with both biases equal in summer.
     ///
-    /// `left_running` is whether the application outlived the session: with the channel on, its
-    /// environment still tells a web engine it starts to open a debugging port, and nothing can take
-    /// that back but a restart (R5-B7, R5-D5) - said whether or not an engine was reached in the session.
-    pub(crate) fn session_warnings(&self, left_running: bool) -> Vec<String> {
+    /// `left` is what of the channel outlived the session with the application, said whether or not an
+    /// engine was reached and only with the channel on ([`LeftBehind`]).
+    pub(crate) fn session_warnings(&self, left: LeftBehind) -> Vec<String> {
         let mut out = self.warnings.clone();
         out.extend(self.unreached_warnings());
         let pages = !self.seen.is_empty();
         if self.reached {
             out.push(KEY_DEBUG_PORT_OPEN.to_string());
         }
-        if left_running && self.channel_on {
-            out.push(KEY_VARIABLES_OUTLIVE_SESSION.to_string());
-        }
+        let left = [(left.qt, KEY_VARIABLES_OUTLIVE_SESSION), (left.webview2, KEY_ENGINE_OUTLIVES_SESSION)];
+        out.extend(left.iter().filter(|(is, _)| *is && self.channel_on).map(|(_, key)| key.to_string()));
         if pages && self.reached_running > 0 {
             out.push(KEY_CONTEXT_REACHED_RUNNING.to_string());
         }
@@ -528,6 +530,22 @@ impl EmbeddedBridge {
     /// The duration rate the pages run at: the host's, which scales only under `scale_duration`.
     pub(crate) fn scale_duration(&self) -> bool {
         self.scale_duration
+    }
+
+    /// What of the channel stays with an application that outlives the session, asked of the processes that
+    /// still run. The browser is one of the engines reached or of the processes the session knows
+    /// (`known`): the hook is in it like in any child, unless it could not enter. It has the session's
+    /// switches from the hook (`switches_given`) or from the registry.
+    pub(crate) fn left_behind(&self, known: &[u32], switches_given: bool) -> LeftBehind {
+        let runs_browser = |pid| {
+            let path = chrono_mech::process_image_path(pid);
+            path.is_some_and(|path| names_browser(&path.as_os_str().encode_wide().collect::<Vec<u16>>()))
+        };
+        let mut candidates = self.engines.iter().map(|engine| engine.pid).chain(known.iter().copied());
+        LeftBehind {
+            qt: any_uses_qt(&self.family),
+            webview2: (switches_given || self.reach.written_name.is_some()) && candidates.any(runs_browser),
+        }
     }
 
     /// The family as the session now knows it. Pushed to discovery only when it grew - pids are
@@ -930,15 +948,16 @@ mod tests {
         }
     }
 
-    /// The opt-out means no variable in the environment and nothing to look for. On, the machine is
-    /// asked for a port - and what the launch is made of is judged on `compose`, below, with an
-    /// environment of the test's choosing: this machine's own may already carry a debugging switch,
-    /// which `engine_env` honours by adding nothing, and a test that read it would fail on exactly
-    /// the tester's machine it is meant to describe.
+    /// The opt-out means no variable in the environment, nothing asked of a WebView2 browser and nothing to
+    /// look for. On, the machine is asked for a port - and what the launch is made of is judged on
+    /// `compose`, below, with an environment of the test's choosing: this machine's own may already carry a
+    /// debugging port, which `engine_env` honours by adding nothing, and a test that read it would fail on
+    /// exactly the tester's machine it is meant to describe.
     #[test]
     fn the_launch_reads_the_machine_only_when_the_channel_is_on() {
         let off = Launch::for_target(&target(false), false);
         assert!(off.env.is_empty());
+        assert_eq!(off.engine, EngineAsk::default());
         assert!(!off.enabled);
         assert!(!off.unavailable);
 
@@ -949,46 +968,31 @@ mod tests {
     }
 
     /// The engines keep their timers at speed in hidden windows only when the tester asked for it and the
-    /// engines read the variables the switches go in: an elevated application ignores them, so a page it
+    /// switches reach them: the browser of an elevated application is out of the hook's reach, so a page it
     /// hides is still said to be slowed (R4-N28).
     #[test]
     fn the_timer_switches_count_as_given_only_when_the_engine_reads_them() {
         let keep = TargetSpec { keep_background_timers: true, ..target(true) };
         let given = Launch::for_target(&keep, false);
         assert!(given.timers_kept);
-        assert!(given.env.iter().any(|(_, v)| v.contains("--disable-background-timer-throttling")));
-        assert!(!Launch::for_target(&keep, true).timers_kept, "an elevated application ignores the variables");
+        assert_eq!(given.engine, EngineAsk { open_port: true, keep_timers: true });
+        assert!(given.env.iter().any(|(_, v)| v.contains("--disable-background-timer-throttling")), "and for Qt");
+        assert!(!Launch::for_target(&keep, true).timers_kept, "the browser of an elevated application is not reached");
         assert!(!Launch::for_target(&target(true), false).timers_kept, "not asked, not given");
         assert!(!Launch::for_target(&TargetSpec { embedded: false, ..keep }, false).timers_kept, "no channel, no variables");
     }
 
     /// The core's own token is carried into the launch, channel on or off, because the closing words and
-    /// the tree both depend on it. And an elevated application ignores the variables, so no registry
-    /// value is claimed hidden by them - whatever this machine's registry holds.
+    /// the tree both depend on it. And an application with administrator rights is never asked for a port
+    /// here: that is `--elevated-embedded`, which the tester has to choose.
     #[test]
-    fn the_launch_carries_the_cores_elevation_and_claims_nothing_hidden_for_an_elevated_one() {
+    fn the_launch_carries_the_cores_elevation_and_asks_no_port_of_an_elevated_application() {
         for embedded in [false, true] {
             assert!(Launch::for_target(&target(embedded), true).reach.elevated_core);
             assert!(!Launch::for_target(&target(embedded), false).reach.elevated_core);
         }
-        assert!(!Launch::for_target(&target(true), true).registry_hidden);
-    }
-
-    /// A registry value is claimed hidden by the variable only for an application that is not elevated,
-    /// and for an elevated one the registry is not even asked.
-    #[test]
-    fn a_registry_value_is_hidden_by_the_variable_only_for_an_application_that_is_not_elevated() {
-        use std::cell::Cell;
-        let asked = Cell::new(0);
-        let present = || {
-            asked.set(asked.get() + 1);
-            true
-        };
-        assert!(hidden_by_variable(false, present));
-        assert_eq!(asked.get(), 1);
-        assert!(!hidden_by_variable(true, present), "elevated: the variable is ignored, so nothing is hidden");
-        assert_eq!(asked.get(), 1, "and the registry was not asked");
-        assert!(!hidden_by_variable(false, || false), "no value, nothing hidden");
+        assert_eq!(Launch::for_target(&target(true), true).engine, EngineAsk::default());
+        assert!(Launch::for_target(&target(true), false).engine.open_port, "the canary: an ordinary one is asked");
     }
 
     /// What the tester asked for and what was written are carried from the policy to the launch.
@@ -1003,30 +1007,26 @@ mod tests {
         assert_eq!(launch.reach.written_name, None);
     }
 
-    /// From a bare environment the two variables are there - the WebView2 one asking for an
-    /// ephemeral port, the Qt one naming the port that was reserved for it. Without a port there is
-    /// no variable at all, and the launch says the channel is unavailable. The registry finding rides
-    /// through untouched either way.
+    /// From a bare environment a WebView2 browser is asked for a port of its own choosing and the Qt
+    /// variable names the port that was reserved for it. Without a port nothing is asked of either, and the
+    /// launch says the channel is unavailable.
     #[test]
     fn the_launch_is_composed_from_the_environment_and_the_reserved_port() {
-        let on = Launch::compose(&[], Some(45_001), false, false);
+        let on = Launch::compose(&[], Some(45_001), false);
         assert!(on.enabled && !on.unavailable);
         assert_eq!(on.qt_port, Some(45_001));
-        let names: Vec<&str> = on.env.iter().map(|(n, _)| n.as_str()).collect();
-        assert!(names.contains(&"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"), "{names:?}");
-        assert!(names.contains(&"QTWEBENGINE_REMOTE_DEBUGGING"), "{names:?}");
-        let qt = on.env.iter().find(|(n, _)| n == "QTWEBENGINE_REMOTE_DEBUGGING").map(|(_, v)| v.clone()).unwrap();
-        assert_eq!(qt, "127.0.0.1:45001", "the Qt variable names the reserved port");
+        assert_eq!(on.engine, EngineAsk { open_port: true, keep_timers: false });
+        assert_eq!(on.env, vec![("QTWEBENGINE_REMOTE_DEBUGGING".to_string(), "127.0.0.1:45001".to_string())]);
 
-        let no_port = Launch::compose(&[], None, true, false);
+        let no_port = Launch::compose(&[], None, false);
         assert!(no_port.enabled && no_port.unavailable);
         assert!(no_port.env.is_empty(), "half a channel would find WebView2 and never Qt");
-        assert!(no_port.registry_hidden);
+        assert_eq!(no_port.engine, EngineAsk::default());
 
         // The tester's own Qt value stands, and its port is the one discovery asks and watches - the
         // reserved one is never opened by the engine (R4-N29).
         let testers = [("QTWEBENGINE_REMOTE_DEBUGGING".to_string(), "127.0.0.1:9333".to_string())];
-        let theirs = Launch::compose(&testers, Some(45_001), false, false);
+        let theirs = Launch::compose(&testers, Some(45_001), false);
         assert_eq!(theirs.qt_port, Some(9333));
         assert!(theirs.env.iter().all(|(n, _)| n != "QTWEBENGINE_REMOTE_DEBUGGING"), "theirs stands untouched");
     }
@@ -1087,10 +1087,10 @@ mod tests {
             o.zone_missed = 1;
             o
         };
-        assert!(missed_zone(outcome(false, &[], 0, false, &[])).session_warnings(false).is_empty());
-        assert_eq!(missed_zone(outcome(true, &[], 0, true, &[])).session_warnings(false), vec![KEY_DEBUG_PORT_OPEN]);
+        assert!(missed_zone(outcome(false, &[], 0, false, &[])).session_warnings(LeftBehind::default()).is_empty());
+        assert_eq!(missed_zone(outcome(true, &[], 0, true, &[])).session_warnings(LeftBehind::default()), vec![KEY_DEBUG_PORT_OPEN]);
         assert_eq!(
-            missed_zone(outcome(true, &[1], 1, true, &[KEY_ENGINE_UNREACHABLE])).session_warnings(false),
+            missed_zone(outcome(true, &[1], 1, true, &[KEY_ENGINE_UNREACHABLE])).session_warnings(LeftBehind::default()),
             vec![
                 KEY_ENGINE_UNREACHABLE,
                 KEY_DEBUG_PORT_OPEN,
@@ -1100,7 +1100,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            outcome(true, &[1], 0, false, &[]).session_warnings(false),
+            outcome(true, &[1], 0, false, &[]).session_warnings(LeftBehind::default()),
             vec![KEY_DEBUG_PORT_OPEN],
             "pages that read the session's zone are not said to read the host's"
         );
@@ -1108,7 +1108,7 @@ mod tests {
             let mut o = outcome(true, &[1], 0, false, &[]);
             o.hidden_fast = 1;
             o.timers_kept = timers_kept;
-            o.session_warnings(false)
+            o.session_warnings(LeftBehind::default())
         };
         assert_eq!(hidden(false), vec![KEY_DEBUG_PORT_OPEN, KEY_BACKGROUND_TIMERS_SLOWED], "a hidden page's timers slowed (R4-N28)");
         assert_eq!(hidden(true), vec![KEY_DEBUG_PORT_OPEN], "not when the engine was started with that switched off");
@@ -1118,7 +1118,7 @@ mod tests {
             let mut o = outcome(true, seen, 0, false, &[]);
             o.timers_capped = 1;
             o.frames_unreached = 1;
-            o.session_warnings(false)
+            o.session_warnings(LeftBehind::default())
         };
         assert_eq!(floored_and_framed(&[1]), vec![KEY_DEBUG_PORT_OPEN, KEY_TIMER_RATE_CAPPED, KEY_FRAMES_UNREACHED]);
         assert_eq!(floored_and_framed(&[]), vec![KEY_DEBUG_PORT_OPEN]);
@@ -1132,7 +1132,7 @@ mod tests {
         let with = |seen: &[u32], stamps: usize, animated: usize, unread: usize| {
             let mut o = outcome(true, seen, 0, false, &[]);
             (o.engine_stamps, o.animated, o.unread) = (stamps, animated, unread);
-            o.session_warnings(false)
+            o.session_warnings(LeftBehind::default())
         };
         assert_eq!(with(&[1], 0, 0, 0), vec![KEY_DEBUG_PORT_OPEN]);
         assert_eq!(with(&[1], 0, 0, 2), vec![KEY_DEBUG_PORT_OPEN, KEY_CONTEXTS_UNREAD]);
@@ -1141,18 +1141,22 @@ mod tests {
         assert_eq!(with(&[], 1, 1, 1), vec![KEY_DEBUG_PORT_OPEN]);
     }
 
-    /// R5-B7, R5-D5: an application that outlives the session keeps the channel's variables, so a web
+    /// R5-B7, R5-D5: a Qt application that outlives the session keeps the channel's variables, so a web
     /// engine it starts later opens a debugging port too - said whether an engine was reached or not,
     /// and only when the channel was on (with `--no-embedded` nothing was set).
     #[test]
     fn an_application_left_running_with_the_channel_on_is_told_its_engines_will_open_a_port() {
+        let qt = LeftBehind { qt: true, webview2: false };
+        let webview2 = LeftBehind { qt: false, webview2: true };
+        let nothing = LeftBehind::default();
         let reached = outcome(true, &[1], 0, false, &[]);
-        assert_eq!(reached.session_warnings(true), vec![KEY_DEBUG_PORT_OPEN, KEY_VARIABLES_OUTLIVE_SESSION]);
-        assert_eq!(reached.session_warnings(false), vec![KEY_DEBUG_PORT_OPEN], "ended with the session: nothing outlives it");
+        assert_eq!(reached.session_warnings(qt), vec![KEY_DEBUG_PORT_OPEN, KEY_VARIABLES_OUTLIVE_SESSION]);
+        assert_eq!(reached.session_warnings(webview2), vec![KEY_DEBUG_PORT_OPEN, KEY_ENGINE_OUTLIVES_SESSION]);
+        assert_eq!(reached.session_warnings(nothing), vec![KEY_DEBUG_PORT_OPEN], "ended with the session: nothing outlives it");
         let none_reached = outcome(false, &[], 0, false, &[]);
-        assert_eq!(none_reached.session_warnings(true), vec![KEY_VARIABLES_OUTLIVE_SESSION], "an engine it opens later is the case");
+        assert_eq!(none_reached.session_warnings(qt), vec![KEY_VARIABLES_OUTLIVE_SESSION], "an engine it opens later is the case");
         let off = Outcome { channel_on: false, ..outcome(false, &[], 0, false, &[]) };
-        assert!(off.session_warnings(true).is_empty(), "with the channel off nothing was set");
+        assert!(off.session_warnings(qt).is_empty(), "with the channel off nothing was set");
     }
 
     fn host(elevated: Option<bool>) -> Option<WebView2Host> {
@@ -1237,7 +1241,7 @@ mod tests {
         assert!(!with_host(false, &[KEY_DISCOVERY_UNAVAILABLE], host(None)).engine_missed());
         assert!(with_host(false, &[KEY_QT_PORT_TAKEN], host(None)).engine_missed());
         assert_eq!(
-            with_host(false, &[], host(Some(true))).session_warnings(false),
+            with_host(false, &[], host(Some(true))).session_warnings(LeftBehind::default()),
             vec![KEY_WEBVIEW2_NOT_REACHED, KEY_ELEVATED_HOST]
         );
     }

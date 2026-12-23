@@ -18,7 +18,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 pub use launch::{
-    is_chromium_target, is_electron_target, launch_chromium, with_background_timers, BACKGROUND_TIMER_SWITCHES,
+    is_chromium_target, is_electron_target, launch_chromium, with_background_timers,
 };
 pub use session::{
     build_shim, context_kind, inject_page, inject_worker, is_shimmable, is_worker, release_expr, script_identifier, set_expr,

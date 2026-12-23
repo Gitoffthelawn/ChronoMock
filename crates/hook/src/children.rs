@@ -22,6 +22,7 @@ use windows::Win32::System::Threading::{
 use crate::log;
 use crate::block::{bump, ctl_ptr, live_cov};
 use crate::clock::real_quit;
+use crate::engine::webview2_line;
 use crate::flags::{read_flag, thread_has_tls};
 use crate::load::{bitness_differs, ChildPark, load_into_parked, process_created, process_machine};
 use crate::originals::{O_CPA, O_CPIW, O_CPW, O_NTCUP, STATUS_UNSUCCESSFUL};
@@ -324,7 +325,12 @@ pub(crate) unsafe extern "system" fn h_cpiw(
         Some(o) => o,
         None => return 0,
     };
-    if spawning() || !token.0.is_null() || pi.is_null() || session_over() {
+    // Every start this process makes passes here, whatever it was called through and with whatever token,
+    // so this is where a WebView2 browser gets a session's switches (ADR-33). The buffer lives until the
+    // process is created, which is as long as the call reads it.
+    let mut line = webview2_line(app, cmd);
+    let cmd = line.as_mut().map_or(cmd, |line| line.as_mut_ptr());
+    if session_over() || spawning() || !token.0.is_null() || pi.is_null() {
         return o(token, app, cmd, pa, ta, inherit, flags, env, cwd, si, pi, new_token);
     }
     let r = {

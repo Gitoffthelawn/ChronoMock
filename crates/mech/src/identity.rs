@@ -3,7 +3,8 @@
 
 use std::ffi::c_void;
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, FILETIME, HANDLE, UNICODE_STRING, WAIT_TIMEOUT};
+use chrono_ctl::command_line::{read_command_line, PROCESS_COMMAND_LINE_INFORMATION};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, FILETIME, HANDLE, WAIT_TIMEOUT};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_NAME_FORMAT, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -74,19 +75,8 @@ pub(crate) unsafe fn image_path_of(h: HANDLE) -> Option<String> { unsafe {
 pub(crate) type NtQueryInformationProcessFn =
     unsafe extern "system" fn(HANDLE, u32, *mut c_void, u32, *mut u32) -> i32;
 
-/// `ProcessCommandLineInformation`: the information class that answers with the process's command
-/// line as a `UNICODE_STRING` whose buffer follows it in the same block. Not on the documented list
-/// for `NtQueryInformationProcess` - it is the phnt / ReactOS number, an assessment rather than a
-/// source (zasady/03 section 4), chosen over the documented road because that road reads the PEB
-/// of another process and a 32-bit core cannot read a 64-bit PEB. The failure mode of a wrong number
-/// is a status the kernel returns, never a fault: an unknown class is `STATUS_INVALID_INFO_CLASS`,
-/// a short buffer `STATUS_INFO_LENGTH_MISMATCH`, and both read here as "no command line".
-const PROCESS_COMMAND_LINE_INFORMATION: u32 = 60;
-
-/// The command line the process was started with, or `None` when the system will not say (an
-/// unknown class, a command line longer than the buffer, a process that is gone). The buffer is
-/// sized for the longest command line Windows allows plus the string header, so the second case is
-/// a hard ceiling rather than an ordinary one.
+/// The command line the process was started with, or `None` when the system will not say
+/// ([`read_command_line`]).
 ///
 /// # Safety
 /// `h` must be an open process handle with at least limited query access.
@@ -94,29 +84,8 @@ unsafe fn command_line_of(h: HANDLE) -> Option<String> { unsafe {
     let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
     let entry = GetProcAddress(ntdll, s!("NtQueryInformationProcess"))?;
     let query: NtQueryInformationProcessFn = std::mem::transmute(entry);
-    // The longest command line Windows accepts is 32 767 UTF-16 units. The header is the
-    // UNICODE_STRING, then the characters. Aligned to the header by being a Vec of u64.
-    const HEADER: usize = std::mem::size_of::<UNICODE_STRING>();
-    let bytes = HEADER + 32_768 * 2;
-    let mut block: Vec<u64> = vec![0; bytes.div_ceil(8)];
-    let base = block.as_mut_ptr() as *mut u8;
     let mut returned: u32 = 0;
-    let status = query(h, PROCESS_COMMAND_LINE_INFORMATION, base as *mut c_void, bytes as u32, &mut returned);
-    if status < 0 {
-        return None;
-    }
-    let header = std::ptr::read_unaligned(base as *const UNICODE_STRING);
-    let start = header.Buffer.0 as *const u8;
-    let len = header.Length as usize;
-    // The string buffer has to lie inside the block the kernel filled - anything else is not a
-    // command line we read, whatever the header claims.
-    let first = base.add(HEADER) as usize;
-    let end = base.add(bytes) as usize;
-    let s = start as usize;
-    if s < first || s.checked_add(len)? > end {
-        return None;
-    }
-    let units: Vec<u16> = (0..len / 2).map(|i| std::ptr::read_unaligned((start as *const u16).add(i))).collect();
+    let units = read_command_line(|block, size| query(h, PROCESS_COMMAND_LINE_INFORMATION, block, size, &mut returned))?;
     Some(String::from_utf16_lossy(&units))
 }}
 

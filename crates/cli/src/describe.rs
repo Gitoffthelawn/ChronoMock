@@ -236,6 +236,11 @@ fn describe_session_warning(key: &str) -> &'static str {
         "session.left_running" => {
             "the application was still running when the session ended, so it is back on the real date and time now - its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back, a repeating timer it set while its timers were sped up keeps the shorter interval it was given, and a restart gives it a clean run on the real clock"
         }
+        // Measured 2026-12-23: a console opened through the desktop shell ran on the real date and the
+        // report said nothing about it (`chrono_mech::OutsideStarts`).
+        "session.started_outside" => {
+            "Windows started a program that belongs to this application during the session - through the desktop shell, as administrator, as a scheduled task or through WMI - so the session could not follow it and it ran on the REAL clock; it is listed above by name. To test that program, start it with Chrono Mock directly"
+        }
         // A session that outlives the program the tester named is a surprise unless it is explained -
         // a launcher is the case it exists for, a helper that never ends is the case it warns about.
         "session.followed_family" => {
@@ -391,7 +396,7 @@ pub(crate) fn describe_warning(key: &str) -> String {
         }
         // R5-B7, R5-D5: the environment of a process cannot be taken back, so a restart is the remedy.
         "embedded.variables_outlive_session" => {
-            "the application is still running with the setting that makes its web engine open a debugging port - a web view it opens from now on opens that port too, reachable by other programs on this computer, until the application is restarted"
+            "the application is still running with the setting that makes Qt WebEngine open a debugging port - a web view it opens from now on opens that port too, reachable by other programs on this computer, until the application is restarted"
         }
         "embedded.engine_unreachable" => {
             "a web engine inside this application opened a debugging port and answered as one, but the session could not attach to it - its pages ran on the real clock"
@@ -407,11 +412,16 @@ pub(crate) fn describe_warning(key: &str) -> String {
         "embedded.zone_is_host" => {
             "a page inside this application read this machine's time zone instead of the session's at some point, so a local time it showed could differ from the rest of the application, which reads the session zone"
         }
-        "embedded.registry_arguments_hidden" => {
-            "a WebView2 AdditionalBrowserArguments policy value for this application exists in the registry, and the session's environment variable hid it for the session - any flags it carried (a debugging port of your own, say) were not applied"
-        }
+
         "embedded.webview2_not_reached" => {
             "the application loaded WebView2, but the session never reached its web engine, so its pages may have run on the real clock"
+        }
+        "embedded.engine_outlives_session" => {
+            "the application and its web engine are still running, and the engine keeps the settings the session gave it - a web view that another process of this application opens from now on may fail to open, until every window of the application is closed and it is started again"
+        }
+        // Read from the browser's own command line by the hook, at the moment the page was opened (ADR-33).
+        "embedded.engine_already_running" => {
+            "a copy of this application was already running outside the session when it opened a web page, and WebView2 shares one web engine between the copies - so the page ran on the real clock. Close every copy of the application, wait a few seconds, and start it again with Chrono Mock"
         }
         "embedded.elevated_host" => {
             "Chrono Mock is running as administrator, so this application is too, and WebView2 then ignores the setting the session reaches its pages through - run again with --elevated-embedded, or run Chrono Mock without administrator rights"

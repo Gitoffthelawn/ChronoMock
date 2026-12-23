@@ -19,7 +19,7 @@ use crate::cdp_attach::ShimOrigin;
 use crate::cdp_clock::shim_origin_from_state;
 use crate::cdp_session::cdp_session;
 use crate::cli::{CORE_VERSION, this_bitness};
-use crate::embedded_bridge::{EmbeddedBridge, KEY_REGISTRY_ARGUMENTS_HIDDEN, Launch};
+use crate::embedded_bridge::{EmbeddedBridge, Launch};
 use crate::events::{
     emit, emit_coverage, ended_clean, error_event, jump_error_key, named_process, state_event, state_event_from,
 };
@@ -99,9 +99,10 @@ pub(crate) fn core_mode() -> i32 {
         }
     };
 
-    // The embedded-engine channel (docs/09): the two variables that make an engine inside the
-    // application open a local debugging port, and the discovery that uses it - never one without
-    // the other. Off under `--no-embedded`, and then the environment is inherited untouched.
+    // The embedded-engine channel (docs/09): what makes an engine inside the application open a local
+    // debugging port - a variable for Qt, the browser's own command line for WebView2 (ADR-33) - and the
+    // discovery that uses it, never one without the other. Off under `--no-embedded`, and then the
+    // environment is inherited untouched and nothing is written.
     // The core's own token decides two things: whether the application it starts is elevated too (it
     // inherits the token), and whether the tester's request to reach its pages through the machine
     // registry can be met (docs/09 section 12.19). The value is written HERE, before the launch, because
@@ -134,15 +135,11 @@ pub(crate) fn core_mode() -> i32 {
         ),
         script: crate::powershell::script_start(&target),
     };
-    if launch.registry_hidden {
-        // Known before the launch, like the runtime: a registry policy the tester set for this
-        // application is not read while the session's variable is in its environment.
-        runtime_warnings.push(KEY_REGISTRY_ARGUMENTS_HIDDEN.to_string());
-    }
+
     // What the registry step already knows, and the tester is owed before the application runs.
     runtime_warnings.extend(policy.start_keys().iter().cloned());
 
-    match chrono_mech::prepare(&spec, &m_target, &hook) {
+    match chrono_mech::prepare(&spec, &m_target, launch.engine, &hook) {
         Ok(mut prepared) => {
             // Surface a takeover of a previous session's control block so it is not silent, saying how
             // that session had ended (R4-D19). Human diagnostic on stderr, never on the protocol stdout.
@@ -220,6 +217,8 @@ pub(crate) fn core_mode() -> i32 {
                 emit(&policy.ended_before_running());
                 return verdict.exit_code();
             }
+            let folder = crate::own_path::real_folder(std::path::Path::new(&target.path));
+            ledger.outside = Some(prepared.session.outside_starts(folder.as_deref()));
             // Enter the running session: heartbeat, answer queries, end on command,
             // EOF, or target exit.
             run_session(prepared.session, ledger, reader, &launch, spec.scale_duration, policy)
@@ -323,6 +322,7 @@ pub(crate) fn run_session(
             // window, because asking refreshes the watch the window question reads its members from.
             let family_alive = session.family_alive();
             ledger.look_for_window(&session);
+            ledger.look_outside(&session);
             if !family_alive {
                 ledger.note_family_ended(&session);
                 break;

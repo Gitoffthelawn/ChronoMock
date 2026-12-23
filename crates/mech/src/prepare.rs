@@ -12,6 +12,7 @@ use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_SUSPENDED};
 use crate::block::{take_block, write_session, Reclaimed};
 use crate::clocks::{qpc_frequency, qpc_now};
 use crate::coverage::gather_coverage;
+use crate::engine::EngineAsk;
 use crate::failure::PrepareError;
 use crate::identity::image_path_of;
 use crate::inject::inject;
@@ -51,8 +52,9 @@ const GUARD_MS: u32 = 300;
 /// window only once it is really gone. Paid only by such a target: one that runs on was never marked.
 const EXIT_GRACE_MS: u32 = 3_000;
 
-/// Prepare and start a session on `target` using `spec`, injecting `hook_dll`.
-pub fn prepare(spec: &SessionSpec, target: &Target, hook_dll: &Path) -> Result<Prepared, PrepareError> {
+/// Prepare and start a session on `target` using `spec`, injecting `hook_dll`. `engine` is what the session
+/// asks of a WebView2 browser the target or anything it starts brings up (ADR-33).
+pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll: &Path) -> Result<Prepared, PrepareError> {
     // The session gate, not the plain conversion: a zone the hook's local channels cannot carry, or an
     // instant outside the clock's range, is refused here as well as by the caller (R4-S7, R4-S9). The
     // zone comes back from the same check, so there is no default left to fall back on.
@@ -71,7 +73,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, hook_dll: &Path) -> Result<P
 
         let (control, reclaimed) = take_block()?;
         let ctl = control.ctl();
-        let started = write_session(ctl, spec, a_fake, tz_bias, &zone);
+        let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine);
 
         // Launch SUSPENDED so the hook lands before the entry point (the target's own main thread still
         // starts the process first, with its imports' start-up code, R4-N20, ADR-25), and in a job that ends the

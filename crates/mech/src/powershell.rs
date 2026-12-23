@@ -16,7 +16,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::batch::{system_folder, user_path};
+use crate::batch::user_path;
+use crate::folders::system_folder;
 use crate::environment::EnvChange;
 use crate::launch::{quote_arg, quote_path};
 

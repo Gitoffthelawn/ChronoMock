@@ -7,7 +7,7 @@ use std::ffi::c_void;
 use chrono_core::Coverage;
 use chrono_ctl::{
     cov_at, Ctl, mark_ended, MAX_COV_PIDS, read_absolute_dues, read_anchor, read_created, read_dur,
-    read_installed, read_pid, read_pid_count, read_subsystem, read_uncovered_child,
+    read_engine_given_switches, read_installed, read_pid, read_pid_count, read_subsystem, read_uncovered_child,
     read_uncovered_children_count, rebase, SUBSYSTEM_CONSOLE, write_anchor,
 };
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
@@ -21,8 +21,9 @@ use crate::ending::FamilyEnd;
 use crate::family::FamilyMember;
 use crate::handoff::RunningCopy;
 use crate::held::ControlView;
-use crate::identity::{describe_process, UncoveredChild};
+use crate::identity::{describe_process, process_created, UncoveredChild};
 use crate::lock::SessionLock;
+use crate::outside::OutsideStarts;
 
 /// A live, running session. Keeps the control memory mapped and the target handle
 /// open so the core can read state (and later re-anchor) until the session ends.
@@ -400,6 +401,19 @@ impl Session {
         handoff::running_copies(&self.windowed_images(), &members)
     }
 
+    /// A watch for programs of the application that Windows starts for it, with no hook in them
+    /// ([`OutsideStarts`]). `folder` is the application's own.
+    pub fn outside_starts(&self, folder: Option<&std::path::Path>) -> OutsideStarts {
+        // SAFETY: the session holds the target's handle for its whole life.
+        OutsideStarts::new(folder, unsafe { process_created(self.hprocess) })
+    }
+
+    /// Look for such programs once. The processes under which one is looked for are as fresh as the last
+    /// `family_alive`. An error is the process list's own.
+    pub fn look_outside(&self, watch: &mut OutsideStarts) -> Result<(), String> {
+        watch.look(&self.held_pids())
+    }
+
     /// The target's exit code, once it has exited. Whether it has is the signalled process object's to
     /// say, not the code's (R4-N19): 259 is also a code a program can end with, and read as "still
     /// running" it took the launched application's real exit code off the report.
@@ -624,6 +638,13 @@ impl Session {
             }
         }
         out
+    }
+
+    /// Whether a process of this session started a WebView2 browser with the session's switches written on
+    /// its command line (ADR-33).
+    pub fn gave_engine_switches(&self) -> bool {
+        // SAFETY: the block is this session's own, mapped until it ends, and the index is inside its table.
+        (0..MAX_COV_PIDS).any(|i| unsafe { read_engine_given_switches(cov_at(self.ctl(), i)) })
     }
 
     /// How many processes of this session ran with NO coverage slot, because the registry was already

@@ -39,6 +39,8 @@
 
 use std::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 
+pub mod command_line;
+pub mod engine;
 pub mod inject;
 #[cfg(test)]
 mod search;
@@ -767,7 +769,12 @@ pub const CTL_MAGIC: u64 = 0x4348_524F_4E4F_4354; // "CHRONOCT"
 ///
 /// 17: `Cov` gained `zone_not_read_again` (ADR-27, 2026-11-12) after every other field, which widens every
 /// slot. An old hook would leave it at zero where it could not have the C runtimes read the zone again.
-pub const CTL_LAYOUT_VERSION: u32 = 17;
+///
+/// 18: the padding after `ended` became `engine_ask`, and `Cov` gained `engine_already_running` and
+/// `engine_given_switches` after every other field, which widens every slot (ADR-33, 2026-12-23). An old
+/// hook would start a WebView2 browser without the port a new core waits for, now that no variable asks
+/// for it.
+pub const CTL_LAYOUT_VERSION: u32 = 18;
 
 /// How many uncovered children one process's `Cov` can name. Past this the counter still grows, so
 /// the audit says "and N more" rather than losing the number. Sized for what a Chromium browser
@@ -858,9 +865,11 @@ pub struct Ctl {
     /// untouchable rule 3). A core that is killed never writes it, which the pid and `core_created`
     /// cover: a process that can no longer be opened, or one created at another time, is not the core.
     pub ended: u32,
-    /// Keeps `pids` ending on an 8-byte boundary, where `covs` starts. Explicit for the reason the one in
-    /// `Cov` is: `#[repr(C)]` would add it silently and the layout doc would lie.
-    pub _pad: u32,
+    /// What the session asks of a WebView2 browser a process of the family starts, as
+    /// [`engine::EngineAsk::to_bits`] writes it (ADR-33). Stable per session: written once by the mechanism,
+    /// read by the hook at each such start. It also keeps `pids` ending on an 8-byte boundary, where `covs`
+    /// starts.
+    pub engine_ask: u32,
     /// Registered PIDs (parent + children), indexed by reserved slot. A hook publishes its own PID
     /// here LAST, once its coverage slot carries the truth, so the mechanism never reads a pid whose
     /// slot is not yet filled in. A zero means "empty, or reserved but not yet published".
@@ -1038,6 +1047,14 @@ pub struct Cov {
     /// machine's zone. Written once by `install`, before the pid is published, and the core warns
     /// (`session.c_runtime_zone_kept`). Appended after every other field, so no offset inside a slot moves.
     pub zone_not_read_again: u64,
+    /// 1 once this process opened a WebView2 page in a browser that was already running without a debugging
+    /// port - another copy of the application started it outside the session, and WebView2 shares one browser
+    /// between programs with the same data folder (ADR-33). The session cannot reach its pages, and this
+    /// says why.
+    pub engine_already_running: u32,
+    /// 1 once this process started a WebView2 browser with a session's switches written on its line
+    /// (ADR-33). The browser keeps them for as long as it runs, also past the end of the session.
+    pub engine_given_switches: u32,
 }
 
 impl Cov {
@@ -1059,6 +1076,8 @@ impl Cov {
         calls_without_storage: 0,
         exit_began_qpc: 0,
         zone_not_read_again: 0,
+        engine_already_running: 0,
+        engine_given_switches: 0,
     };
 }
 
@@ -1825,6 +1844,23 @@ pub unsafe fn read_zone_name(p: *const Ctl) -> u32 { unsafe {
     read_volatile(addr_of!((*p).zone_name))
 }}
 
+/// Write what the session asks of a WebView2 browser its family starts (stable field, outside the seqlock,
+/// ADR-33). Mechanism side.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn write_engine_ask(p: *mut Ctl, ask: engine::EngineAsk) { unsafe {
+    write_volatile(addr_of_mut!((*p).engine_ask), ask.to_bits());
+}}
+
+/// Read what the session asks of a WebView2 browser its family starts (hook side).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_engine_ask(p: *const Ctl) -> engine::EngineAsk { unsafe {
+    engine::EngineAsk::from_bits(read_volatile(addr_of!((*p).engine_ask)))
+}}
+
 /// Write the scale-duration flag (stable field, outside the seqlock). Mechanism side.
 ///
 /// # Safety
@@ -2525,6 +2561,40 @@ pub unsafe fn read_zone_not_read_again(p: *const Cov) -> bool { unsafe {
     read_volatile(addr_of!((*p).zone_not_read_again)) != 0
 }}
 
+/// Mark that this process opened a WebView2 page in a browser already running without a debugging port
+/// (hook side, ADR-33). Only ever set, so no ordering between processes matters.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Cov`.
+pub unsafe fn mark_engine_already_running(p: *mut Cov) { unsafe {
+    write_volatile(addr_of_mut!((*p).engine_already_running), 1);
+}}
+
+/// Whether the process of this slot opened a WebView2 page in a browser already running without a
+/// debugging port (mechanism side).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Cov`.
+pub unsafe fn read_engine_already_running(p: *const Cov) -> bool { unsafe {
+    read_volatile(addr_of!((*p).engine_already_running)) != 0
+}}
+
+/// Mark that this process started a WebView2 browser with a session's switches (hook side, ADR-33).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Cov`.
+pub unsafe fn mark_engine_given_switches(p: *mut Cov) { unsafe {
+    write_volatile(addr_of_mut!((*p).engine_given_switches), 1);
+}}
+
+/// Whether the process of this slot started a WebView2 browser with a session's switches (mechanism side).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Cov`.
+pub unsafe fn read_engine_given_switches(p: *const Cov) -> bool { unsafe {
+    read_volatile(addr_of!((*p).engine_given_switches)) != 0
+}}
+
 /// The shortest real wait a scaled timeout is allowed to become.
 ///
 /// 🔴 One millisecond, and the difference between it and zero is the whole reason it exists. Integer
@@ -2833,6 +2903,16 @@ mod tests {
         assert_eq!(offset_of!(Cov, calls_without_storage) % 8, 0, "Cov.calls_without_storage is not 8-byte aligned");
         assert_eq!(offset_of!(Cov, exit_began_qpc) % 8, 0, "Cov.exit_began_qpc is not 8-byte aligned");
         assert_eq!(offset_of!(Cov, zone_not_read_again), offset_of!(Cov, exit_began_qpc) + 8, "Cov.zone_not_read_again moved");
+        assert_eq!(
+            offset_of!(Cov, engine_already_running),
+            offset_of!(Cov, zone_not_read_again) + 8,
+            "Cov.engine_already_running moved"
+        );
+        assert_eq!(
+            offset_of!(Cov, engine_given_switches),
+            offset_of!(Cov, engine_already_running) + 4,
+            "Cov.engine_given_switches moved"
+        );
         assert_eq!(size_of::<Cov>() % 8, 0, "a slot would misalign the next one");
         assert_eq!(size_of::<PendingLoad>(), 16, "a pending load is two words and a time");
         // The zone's two fields fill the header up to the first anchor, which a hook of either bitness
@@ -2850,7 +2930,8 @@ mod tests {
             offset_of!(Ctl, pids) + size_of::<[u32; MAX_COV_PIDS]>(),
             "padding the layout does not name sits between pids and covs"
         );
-        assert_eq!(offset_of!(Ctl, ended) + 4, offset_of!(Ctl, _pad), "ended moved out of the header's tail");
+        assert_eq!(offset_of!(Ctl, ended) + 4, offset_of!(Ctl, engine_ask), "ended moved out of the header's tail");
+        assert_eq!(offset_of!(Ctl, engine_ask) + 4, offset_of!(Ctl, pids), "engine_ask moved out of the header's tail");
     }
 
     /// A mark counts only inside the window, ends included, and a slot that was never marked never

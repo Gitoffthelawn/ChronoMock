@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use chrono_core::{Verdict, verdict_from_coverage};
-use chrono_mech::{FamilyMember, RunningCopy, UncoveredChild};
+use chrono_mech::{FamilyMember, OutsideStarts, RunningCopy, UncoveredChild};
 use chrono_proto::{Event, PROTOCOL_VERSION};
 
 use crate::events::{emit_coverage, sleep_to_announce};
@@ -52,6 +52,9 @@ pub(crate) struct SessionLedger {
     /// Whether those copies were to be looked for and the process list could not be read, so the report
     /// cannot say whether the work went to a copy - which it says, rather than nothing.
     pub(crate) copy_search_failed: bool,
+    /// The watch for programs of the application that Windows starts for it, looked at once a second. `None`
+    /// until the session begins, and again once the process list could not be read, which is said once.
+    pub(crate) outside: Option<OutsideStarts>,
 }
 
 impl SessionLedger {
@@ -71,6 +74,16 @@ impl SessionLedger {
             window_seen: false,
             copies_outside: Vec::new(),
             copy_search_failed: false,
+            outside: None,
+        }
+    }
+
+    /// Look once for a program of the application that Windows started for it (`OutsideStarts`).
+    pub(crate) fn look_outside(&mut self, session: &chrono_mech::Session) {
+        let Some(watch) = &mut self.outside else { return };
+        if let Err(why) = session.look_outside(watch) {
+            diag!("chrono core: the process list could not be read, so a program this application has Windows start for it is not looked for: {why}");
+            self.outside = None;
         }
     }
 
