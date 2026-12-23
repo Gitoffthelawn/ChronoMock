@@ -176,6 +176,12 @@ fn the_date_library_is_asked_on_the_systems_the_gates_are_not() {
     let (ci, library) = (workflow("ci.yml"), workflow("library.yml"));
     assert_eq!(library_fault(&ci, &library), None);
 
+    // A release publishes the library, and asks for a green run of ci.yml on its commit. One of a pull request says
+    // nothing about the library on those systems.
+    let release = workflow("release.yml");
+    let asks = |l: &str| l.contains("workflows/ci.yml/runs?") && l.contains(r#"select(.event != "pull_request")"#);
+    assert!(release.lines().any(asks), "a release would take the run of a pull request for an answer about the date library");
+
     for (from, to) in [
         ("uses: ./.github/workflows/library.yml", "uses: ./.github/workflows/other.yml"),
         ("if: github.event_name != 'pull_request'\n", "if: github.event_name == 'workflow_dispatch'\n"),

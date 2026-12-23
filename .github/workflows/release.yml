@@ -62,16 +62,19 @@ jobs:
       # standing between a red commit and a release is somebody's memory of having looked. Asked by
       # WORKFLOW NAME rather than "are all the checks green": a repository accumulates checks, some
       # advisory, and "all green" quietly becomes "none of them said no yet".
+      #
+      # A pull request's run does not count: it leaves the date library out on Linux and macOS unless the change
+      # touches it (ci.yml, the job `library`), and a release publishes that library for both.
       - name: CI must have been green on this exact commit
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           $sha = $env:GITHUB_SHA
-          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" --jq '.workflow_runs[] | "\(.conclusion)|\(.status)|\(.html_url)"'
+          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" --jq '.workflow_runs[] | select(.event != "pull_request") | "\(.conclusion)|\(.status)|\(.html_url)"'
           if ($LASTEXITCODE -ne 0) { throw "cannot read the CI runs for $sha" }
           $lines = @($runs -split "`n" | Where-Object { $_ })
           if ($lines.Count -eq 0) {
-            throw "the CI workflow never ran on $sha. A tag on a commit CI has not seen is a release nothing checked - push the commit to a branch first."
+            throw "the CI workflow never ran on $sha outside a pull request. A tag on a commit CI has not seen is a release nothing checked - merge it to main, or start the CI workflow by hand on its branch."
           }
           $green = $lines | Where-Object { $_.StartsWith('success|') }
           if (-not $green) {
