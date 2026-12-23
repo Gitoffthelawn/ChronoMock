@@ -165,9 +165,9 @@ public sealed class ReverseAnalysisViewModel : ObservableObject
         }
         else
         {
-            // Any other failure (an incomplete reading dereferenced in ApplyAnalysis / ReadingRow) is
-            // surfaced honestly rather than swallowed by this fire-and-forget task (M-11, rule 6). Not a
-            // translated key: this is a .NET fault with no key to map, and the message is all there is.
+            // Any other failure is surfaced honestly rather than swallowed by this fire-and-forget task
+            // (M-11, rule 6). Not a translated key: this is a .NET fault with no key to map, and the message
+            // is all there is.
             ShowAnalysisError(e.Message, string.Empty);
         }
     }

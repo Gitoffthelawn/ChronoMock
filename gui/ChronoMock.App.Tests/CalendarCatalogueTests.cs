@@ -39,14 +39,14 @@ public class CalendarCatalogueTests
     }
 
     /// <summary>An answer missing a list or holding an entry without an id is refused as unreadable, not read
-    /// into nulls that fail later where nothing catches them (review of #132). Reversal probe: drop the check and
-    /// every case parses.</summary>
+    /// into nulls that fail later where nothing catches them (review of #132).</summary>
     [Theory]
     [InlineData("""{ "schema": "chronomock.calendars/1" }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": null, "refused": [] }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [], "refused": null }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ null ], "refused": [] }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ { "id": null, "country": "PL", "name": null } ], "refused": [] }""")]
+    [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ { "id": "", "country": "PL", "name": null } ], "refused": [] }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ { "id": "pl", "name": null } ], "refused": [] }""")]
     public void An_incomplete_answer_is_refused_as_unreadable(string json)
     {

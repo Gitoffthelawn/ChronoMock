@@ -1080,9 +1080,9 @@ public sealed class CalculatorViewModel : ObservableObject
             }
             else
             {
-                // Any other failure (a malformed/incomplete calc result dereferenced in ApplyResult) is
-                // surfaced as an honest error, never silently swallowed by this fire-and-forget task (M-11,
-                // rule 6). A .NET fault, not an engine refusal, so there is no second line to add.
+                // Any other failure is surfaced as an honest error, never silently swallowed by this
+                // fire-and-forget task (M-11, rule 6). A .NET fault, not an engine refusal, so there is no
+                // second line to add.
                 ShowError(e.Message, string.Empty, calendarMissing: false);
             }
         }));
@@ -1189,10 +1189,9 @@ public sealed class CalculatorViewModel : ObservableObject
     /// <param name="mask">The custom format this result was asked with.</param>
     private void ApplyResult(CalcResult result, string mask)
     {
-        // Guard the nested non-nullable pieces too, not just Moment (M-11, tied to L-11): System.Text.Json
-        // does not enforce non-nullability, so an incomplete/other-schema payload can leave Formats or
-        // Metadata null and NRE below (moment.Formats.IsoDate, moment.Metadata.Weekday). Honest error instead.
-        if (result.Moment is not { } moment || moment.Formats is null || moment.Metadata is null)
+        // An answer about a date to read holds no moment and is whole all the same, so only this is asked here.
+        // The parts a moment always has are asked for where the answer is read (EngineAnswer).
+        if (result.Moment is not { } moment)
         {
             ShowError(Tr("calc.err.incomplete_result"), string.Empty, calendarMissing: false);
             return;

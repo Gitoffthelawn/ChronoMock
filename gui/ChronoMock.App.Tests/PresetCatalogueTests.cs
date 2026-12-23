@@ -43,6 +43,7 @@ public class PresetCatalogueTests
     [InlineData("""{ "schema": "chronomock.presets/1", "presets": null, "refused": [] }""")]
     [InlineData("""{ "schema": "chronomock.presets/1", "presets": [], "refused": null }""")]
     [InlineData("""{ "schema": "chronomock.presets/1", "presets": [ null ], "refused": [] }""")]
+    [InlineData("""{ "schema": "chronomock.presets/1", "presets": [ { "id": "", "applies_to": "both", "name": {}, "parameters": [], "moment": { "base": { "kind": "now" }, "steps": [] } } ], "refused": [] }""")]
     public void An_incomplete_answer_is_refused_as_unreadable(string json)
     {
         var e = Assert.Throws<CalcException>(() => PresetCatalogueClient.Parse(json));

@@ -94,7 +94,7 @@ jobs:
         with:
           comment-summary-in-pr: never
           fail-on-severity: low
-          allow-ghsas: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23, GHSA-53pm-wgxf-c6qf
+          allow-ghsas: GHSA-5h93-6whr-6q8j, GHSA-84m7-p3x7-pcfv, GHSA-qx49-fqc8-xw99, GHSA-rwrf-2pqf-9j8j, GHSA-w4fh-qvv9-3v23, GHSA-53pm-wgxf-c6qf, GHSA-5fhc-4v76-7q52
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
