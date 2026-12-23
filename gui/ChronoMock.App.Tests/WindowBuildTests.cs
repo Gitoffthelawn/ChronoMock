@@ -1,3 +1,4 @@
+using System.Windows;
 using ChronoMock.App;
 
 namespace ChronoMock.App.Tests;
@@ -15,6 +16,36 @@ public class WindowBuildTests
     {
         var window = WpfTestHost.InvokeSettled(() => new MainWindow());
         Assert.NotNull(window);
+    }
+
+    /// <summary>Every road into the host, because a window left open slows every later change of language, and
+    /// nothing else would say which test left it.</summary>
+    [Fact]
+    public async Task A_window_a_test_leaves_open_is_closed_with_that_test()
+    {
+        var before = WpfTestHost.Invoke(() => Application.Current.Windows.Count);
+
+        var during = WpfTestHost.Invoke(OpenOne);
+        var settled = WpfTestHost.InvokeSettled(OpenOne);
+        var flowed = await WpfTestHost.RunAsync(async () =>
+        {
+            await Task.Yield();
+            return OpenOne();
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => WpfTestHost.RunAsync<int>(() =>
+        {
+            OpenOne();
+            throw new InvalidOperationException("a test that fails leaves its window as well");
+        }));
+
+        Assert.Equal([before + 1, before + 1, before + 1], [during, settled, flowed]);
+        Assert.Equal(before, WpfTestHost.Invoke(() => Application.Current.Windows.Count));
+
+        static int OpenOne()
+        {
+            _ = new Window();
+            return Application.Current.Windows.Count;
+        }
     }
 
     [Fact]
