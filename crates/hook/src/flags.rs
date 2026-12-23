@@ -120,7 +120,7 @@ pub(crate) fn wait_runs_application<R>(flag: &'static LocalKey<Cell<bool>>, aler
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     thread_local! {
@@ -189,7 +189,7 @@ mod tests {
 
     /// Replace this thread's thread-local vector in its TEB, returning the one it had - so a test can stand
     /// on a thread the loader has taken the storage from. Nothing between two calls may touch a thread-local.
-    fn swap_tls_vector(new: *const *const u8) -> *const *const u8 {
+    pub(crate) fn swap_tls_vector(new: *const *const u8) -> *const *const u8 {
         let old: *const *const u8;
         // SAFETY: this thread's own TEB field, read and written back by the same test.
         #[cfg(target_arch = "x86_64")]

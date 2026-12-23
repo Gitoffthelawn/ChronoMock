@@ -197,11 +197,24 @@ jobs:
           path: tarballs
 
       # Each tarball as ./tarballs/..., because npm reads tarballs/x.tgz as a repository on GitHub.
+      #
+      # A pull request carries the version of the last release until somebody raises it, and npm refuses a
+      # version it has already, after it has read the package and listed what is in it. That refusal alone is
+      # no failure here: it is what every pull request between two releases is told. Any other one is.
       - name: Staged with --dry-run
         run: |
           set -euo pipefail
           for tarball in "chronomock-win32-x64-$VERSION.tgz" "chronomock-$VERSION.tgz"; do
-            npm stage publish "./tarballs/$tarball" --dry-run --access public --tag latest
+            if said="$(npm stage publish "./tarballs/$tarball" --dry-run --access public --tag latest 2>&1)"; then
+              printf '%s\n' "$said"
+            elif grep -qF "You cannot publish over the previously published versions: $VERSION." <<< "$said"; then
+              printf '%s\n' "$said"
+              echo "::notice::npm has $VERSION of this package already, so staging would send nothing. The package itself was read."
+            else
+              printf '%s\n' "$said"
+              echo "::error::npm would refuse $tarball."
+              exit 1
+            fi
           done
 
   stage:

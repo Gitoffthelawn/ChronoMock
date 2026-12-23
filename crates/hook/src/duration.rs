@@ -321,6 +321,15 @@ unsafe fn counter_and_real(o: QpcFn) -> Option<(i64, i64)> { unsafe {
     Some((released.qpc_at(real), real))
 }}
 
+/// Whether `h_qpc` answers this thread with the real counter as it is. A call of the hook's own into a system
+/// clock reaches that export from inside the system (R5-F5), and scaled it corrupts the clock the hook was
+/// reading. A thread without thread-local storage cannot say whose call it is, and gets the same untouched
+/// answer: a counter left real there is safer than a hook clock scaled under itself.
+#[inline]
+fn thread_reads_real_counter() -> bool {
+    read_flag(&OWN_CLOCK).unwrap_or(true)
+}
+
 pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
     // Counted like every other channel (R2-S3). QPC is the hottest clock a process calls, so the cost
     // was measured rather than assumed - and measured as an INTERLEAVED A/B on two hook builds, because
@@ -333,13 +342,10 @@ pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
         Some(o) => *o,
         None => return 0,
     };
-    // A call of the hook's own into a system clock that reaches this export from inside the system (R5-F5):
-    // the real counter, not counted - it is not the application's call, and scaled it corrupts the clock
-    // the hook was reading. A thread without thread-local storage cannot say whose call it is, and gets
-    // the same untouched answer: a counter left real there is safer than a hook clock scaled under itself.
-    // It is not counted as a call without storage either (`enter_detour`), because there the hook's own
-    // reads would count too, and the report would name a gap the hook made itself.
-    if read_flag(&OWN_CLOCK).unwrap_or(true) {
+    // Not counted: a call of the hook's own is not the application's. A call without storage is not counted
+    // as one either (`enter_detour`), because there the hook's own reads would count too, and the report
+    // would name a gap the hook made itself.
+    if thread_reads_real_counter() {
         return o(lp);
     }
     bump(IDX_QPC);
@@ -356,23 +362,36 @@ pub(crate) unsafe extern "system" fn h_qpc(lp: *mut i64) -> i32 { unsafe {
 }}
 
 /// `IDXGISwapChain::GetFrameStatistics` (ADR-34): when the display last showed a frame, on the counter the
-/// process reads. A failed answer goes back as it came, and so does a stamp in a process whose counter is the
-/// real one - because the session let it go, or because the detour of the counter could not be made.
+/// calling thread reads.
 pub(crate) unsafe extern "system" fn h_frame_stats(swap_chain: *mut c_void, stats: *mut FrameStatistics) -> i32 { unsafe {
     let Some(o) = O_FRAME_STATS.get() else {
         return DXGI_ERROR_INVALID_CALL;
     };
     let answer = o(swap_chain, stats);
     bump(IDX_GFS);
+    put_stamp_on_counter(answer, stats, || {
+        O_QPC.get().filter(|_| !thread_reads_real_counter()).and_then(|qpc| counter_and_real(*qpc))
+    });
+    answer
+}}
+
+/// Put the stamp of one `answer` on the counter `clocks` reads, the session's and the real one at one instant.
+/// A failed answer stays as it came, and so does a stamp where the counter is the real one: the thread gets it
+/// untouched, or the session let the process go.
+///
+/// `clocks` is asked after DXGI has answered, so a stamp it took during the call lies behind this now and not
+/// ahead of it.
+///
+/// # Safety
+/// `stats` must be null or what the caller passed to `GetFrameStatistics`.
+unsafe fn put_stamp_on_counter(answer: i32, stats: *mut FrameStatistics, clocks: impl FnOnce() -> Option<(i64, i64)>) { unsafe {
     if answer < 0 || stats.is_null() {
-        return answer;
+        return;
     }
-    // Read after the answer, so a stamp DXGI took during the call lies behind this now and not ahead of it.
-    if let Some((counter, real)) = O_QPC.get().and_then(|qpc| counter_and_real(*qpc)) {
+    if let Some((counter, real)) = clocks() {
         let stamp = core::ptr::addr_of_mut!((*stats).sync_qpc_time);
         core::ptr::write_unaligned(stamp, stamp_on_counter(counter, real, core::ptr::read_unaligned(stamp)));
     }
-    answer
 }}
 
 /// What a frame time stamp asked for before its trampoline is set answers, which no path reaches.
@@ -407,3 +426,46 @@ pub(crate) unsafe extern "system" fn h_timegettime() -> u32 { unsafe {
         None => real(),
     }
 }}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flags::set_flag;
+    use crate::flags::tests::swap_tls_vector;
+
+    /// The one field a session answers for is rewritten, and only in an answer that has it. A stamp left as it
+    /// came is what kept Unity games at their own speed (ADR-34).
+    #[test]
+    fn the_stamp_of_an_answer_goes_on_the_counter_and_nothing_else_moves() {
+        const REAL: i64 = 990;
+        let after = |answer, clocks| {
+            let mut stats =
+                FrameStatistics { present_count: 1, present_refresh_count: 2, sync_refresh_count: 3, sync_qpc_time: REAL, sync_gpu_time: 5 };
+            // SAFETY: a structure of the test's own.
+            unsafe { put_stamp_on_counter(answer, &mut stats, || clocks) };
+            assert_eq!((stats.present_count, stats.present_refresh_count), (1, 2));
+            assert_eq!((stats.sync_refresh_count, stats.sync_gpu_time), (3, 5));
+            stats.sync_qpc_time
+        };
+        let clocks = Some((50_000, 1_000));
+        assert_eq!(after(0, clocks), 49_990, "ten ticks old on the session's counter as well");
+        assert_eq!(after(DXGI_ERROR_INVALID_CALL, clocks), REAL, "a failed answer goes back as it came");
+        assert_eq!(after(0, None), REAL, "a counter left real keeps its stamps real");
+        // SAFETY: null is the case under test.
+        unsafe { put_stamp_on_counter(0, core::ptr::null_mut(), || unreachable!("there is no stamp to put anywhere")) };
+    }
+
+    /// The counter and the stamp are answered alike on one thread, so both ask this one question.
+    #[test]
+    fn a_thread_that_cannot_say_whose_call_it_is_reads_the_real_counter() {
+        assert!(!thread_reads_real_counter(), "a call of the application");
+        let own = set_flag(&OWN_CLOCK, true);
+        assert!(thread_reads_real_counter(), "a call of the hook's own");
+        drop(own);
+        let gone = swap_tls_vector(core::ptr::null());
+        let without_storage = thread_reads_real_counter();
+        swap_tls_vector(gone);
+        assert!(without_storage, "a thread without thread-local storage");
+        assert!(!thread_reads_real_counter(), "with the storage back it is the application's again");
+    }
+}

@@ -63,8 +63,15 @@ impl FrameStatsSite {
 /// at x10, and the engine cut them down to its limit: the game ran between x2.7 and x6. With the distance kept
 /// it ran between x9.5 and x10 (measured 2026-12-23, Unity 2022.3). A stamp and the counter also stay in order,
 /// and one stamp after another never steps back at any speed from x1 up.
+///
+/// That holds at the end of the axis too, where the counter stands still: a stamp given again is older each
+/// time, so behind such a counter it would step back, and it stands at the end with it instead.
 pub fn stamp_on_counter(session_now: i64, real_now: i64, stamp: i64) -> i64 {
-    if stamp == 0 { 0 } else { session_now.saturating_add(stamp.saturating_sub(real_now)) }
+    match (stamp, session_now) {
+        (0, _) => 0,
+        (_, i64::MAX) => i64::MAX,
+        _ => session_now.saturating_add(stamp.saturating_sub(real_now)),
+    }
 }
 
 #[cfg(test)]
@@ -139,5 +146,20 @@ mod tests {
             let ran = (last - first.unwrap_or(last)) as f64 / (599 * FRAME) as f64;
             assert!((ran - rate as f64).abs() < 0.01, "x{rate} ran x{ran}");
         }
+    }
+
+    /// The counter of a session at x1 000 000 comes to the end of its axis in about eleven days and stands
+    /// there. A stamp the display gives again and again walks up to that end with it, and stays.
+    #[test]
+    fn a_stamp_given_again_stands_still_at_the_end_of_the_axis() {
+        let session = |real: i64| dur_qpc_at(i64::MAX - 2_500_000, 1_000, 100_000, real);
+        let mut last = i64::MIN;
+        for now in (1_000..1_100).step_by(10) {
+            let seen = stamp_on_counter(session(now), now, 990);
+            assert!(seen >= last, "at {now}: {seen} after {last}");
+            last = seen;
+        }
+        assert_eq!(last, i64::MAX, "the walk came to the end of the axis");
+        assert_eq!(stamp_on_counter(i64::MAX, 1_100, 0), 0, "no stamp is no stamp there as well");
     }
 }

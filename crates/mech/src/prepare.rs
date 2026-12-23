@@ -104,14 +104,11 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
         let parking = inject(suspended.process(), suspended.thread(), &dll_wide, (ctl, suspended.pid()))?;
 
         // Find the parent's OWN coverage slot (it published its pid in DllMain, before the release, so
-        // this is deterministic) and read the install bitmask. If the hook could not claim a slot
-        // (best-effort failure in the target), report no coverage rather than guessing - honest.
+        // this is deterministic). If the hook could not claim a slot (best-effort failure in the target),
+        // report no coverage rather than guessing - honest.
         let parent_pid = suspended.pid();
         let parent_slot = find_pid_slot(ctl, parent_pid, None);
-        let parent = parent_slot.map(|slot| {
-            let cov = cov_at(ctl, slot);
-            (cov, read_installed(cov))
-        });
+        let parent = parent_slot.map(|slot| cov_at(ctl, slot));
 
         // The program's path, read while it is held before its entry point. Once it has ended the system no
         // longer says (measured 2026-11-12: `QueryFullProcessImageNameW` fails with error 31 on a process
@@ -160,21 +157,23 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
 }
 
 /// Watch a target that has just been let go through the guard window: its coverage at the end of the window,
-/// and how long it lived in milliseconds when it ended inside it (ADR-4). `parent` is its own slot with the
-/// channels installed in it, `released` the moment it was let go, on both clocks.
+/// and how long it lived in milliseconds when it ended inside it (ADR-4). `parent` is its own slot, `released`
+/// the moment it was let go, on both clocks.
 ///
 /// # Safety
 /// `hprocess` must be the target's process handle, and the slot must be a live one.
 unsafe fn watch_guard_window(
     hprocess: HANDLE,
-    parent: Option<(*const Cov, u64)>,
+    parent: Option<*const Cov>,
     (released_at, released_qpc): (Instant, i64),
     spec: &SessionSpec,
 ) -> (Coverage, Option<u64>) { unsafe {
     let waited = WaitForSingleObject(hprocess, GUARD_MS);
     let window_end_qpc = qpc_now();
-    let coverage = parent.map_or_else(Coverage::default, |(cov, installed)| {
-        gather_coverage(cov, installed, spec.scale_duration, spec.scale_qpc)
+    // The channels as they stand at the end of the window: one whose library the application loaded meanwhile
+    // has been added since it was let go.
+    let coverage = parent.map_or_else(Coverage::default, |cov| {
+        gather_coverage(cov, read_installed(cov), spec.scale_duration, spec.scale_qpc)
     });
     if waited != WAIT_TIMEOUT {
         return (coverage, Some(released_at.elapsed().as_millis() as u64));
@@ -184,7 +183,7 @@ unsafe fn watch_guard_window(
     // up to 2.6 s). A mark inside the window counts once the process is really gone, and the time it
     // lived runs to the mark - the end of its own work (ADR-4, 2026-11-12).
     let lived_ms = parent
-        .and_then(|(cov, _)| exit_began_in_window(read_exit_began(cov), released_qpc, window_end_qpc))
+        .and_then(|cov| exit_began_in_window(read_exit_began(cov), released_qpc, window_end_qpc))
         .filter(|_| WaitForSingleObject(hprocess, EXIT_GRACE_MS) == WAIT_OBJECT_0)
         .map(|mark| qpc_span_ms(released_qpc, mark, qpc_frequency()));
     (coverage, lived_ms)

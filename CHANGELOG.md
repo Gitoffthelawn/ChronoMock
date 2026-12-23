@@ -66,13 +66,14 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Fixed
 
-- **A Unity game speeds up.** With every option on, a game that draws with Direct3D and waits for the
-  display could stay at its own speed: the clocks of the game ran at x10 and the gameplay at x1. The engine
-  works out the length of a frame from the moment the display showed it, and Windows went on giving that
-  moment in real time. With `--scale-qpc` it is on the session's clock too, and the report lists it as
-  `IDXGISwapChain::GetFrameStatistics`. Measured on a small test game of our own, built with Unity 2022.3
-  and 6.0, in a window and in full screen: x10 gives between x9.4 and x10. The engine's own limit stays,
-  about x20 at 60 frames a second, and the report now says so with that number.
+- **A Unity game speeds up.** With every option on, a game that draws with Direct3D and waits for
+  the display could stay at its own speed: the clocks of the game ran at x10 and the gameplay at x1.
+  The engine works out the length of a frame from the moment the display showed it, and Windows went
+  on giving that moment in real time. With `--scale-qpc` it is on the session's clock too. The
+  report lists it as `IDXGISwapChain::GetFrameStatistics`, among the channels not covered when the
+  session could not reach it in that game. Measured on a small test game of our own, built with
+  Unity 2022.3 and 6.0, in a window and in full screen: x10 gives between x9.4 and x10. The engine's
+  own limit stays, about x20 at 60 frames a second, and the report now says so with that number.
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
   environment, or with WebView2 arguments of its own, left that console on the real clock.
