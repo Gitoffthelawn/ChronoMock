@@ -1,23 +1,27 @@
-//! The wait axis (ADR-7): delays are scaled (class A), object waits are only counted (class B). The hook's
-//! own waits, which must not be counted, go through here as well.
+//! The wait axis (ADR-7): delays are scaled (class A), object waits are counted and left real unless the
+//! session asks for their limits as well (class B, `limit`). The hook's own waits, which must not be counted,
+//! go through here too.
 
 use std::cell::Cell;
 use std::ffi::c_void;
 
 use chrono_ctl::{
-    bump_waits_at_floor, delay_hit_floor, IDX_MWFMO, IDX_MWFMOEX, IDX_NTDELAY, IDX_SCVCS, IDX_SCVSRW,
-    IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_WFMO, IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME,
+    bump_waits_at_floor, delay_hit_floor, IDX_GQCS, IDX_GQCSEX, IDX_MWFMO, IDX_MWFMOEX, IDX_NTDELAY, IDX_SCVCS,
+    IDX_SCVSRW, IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_WFMO, IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME,
     scale_delay_deadline, scale_delay_interval, scale_wait, wait_hit_floor,
 };
-use windows::Win32::Foundation::{HANDLE, WAIT_FAILED};
-use windows::Win32::System::Threading::{GetCurrentThread, WaitForMultipleObjects, WaitForSingleObject};
+use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HANDLE, WAIT_FAILED};
+use windows::Win32::System::Threading::{
+    GetCurrentThread, WaitForMultipleObjects, WaitForSingleObject, WaitForSingleObjectEx,
+};
 
 use crate::block::{bump, live_cov};
 use crate::clock::{fake_now_and_dur_m, relative_rate};
 use crate::flags::{enter_detour, FlagRestore, set_flag, thread_has_tls, wait_runs_application};
+use crate::limit::{Limit, wait_out};
 use crate::originals::{
-    O_MWFMO, O_MWFMOEX, O_NTDELAY, O_SCVCS, O_SCVSRW, O_SLEEP, O_SLEEPEX, O_SOAW, O_WFMO, O_WFMOEX, O_WFSO,
-    O_WFSOEX, O_WOA, O_WSAWFME, STATUS_UNSUCCESSFUL,
+    O_GQCS, O_GQCSEX, O_MWFMO, O_MWFMOEX, O_NTDELAY, O_SCVCS, O_SCVSRW, O_SLEEP, O_SLEEPEX, O_SOAW, O_WFMO,
+    O_WFMOEX, O_WFSO, O_WFSOEX, O_WOA, O_WSAWFME, STATUS_UNSUCCESSFUL,
 };
 use crate::sleep::{sleep_until, Slept};
 use crate::watch::detached;
@@ -111,11 +115,16 @@ fn note_wait_at_floor() {
     }
 }
 
-/// The scaled timeout, counting the case where the floor had to hold it.
-fn scaled_wait_ms(ms: u32, m: i64) -> u32 {
+/// Count a timeout the floor has to hold at the rate `m` (`note_wait_at_floor`).
+pub(crate) fn note_if_at_floor(ms: u32, m: i64) {
     if wait_hit_floor(ms, m) {
         note_wait_at_floor();
     }
+}
+
+/// The scaled timeout, counting the case where the floor had to hold it.
+pub(crate) fn scaled_wait_ms(ms: u32, m: i64) -> u32 {
+    note_if_at_floor(ms, m);
     scale_wait(ms, m)
 }
 
@@ -209,20 +218,21 @@ pub(crate) unsafe extern "system" fn h_ntdelay(alertable: u8, interval: *const i
     }
 }}
 
-// Wait axis class B (ADR-7, option b): object waits are COUNTED but deliberately NOT scaled.
-// Shortening a wait on a real I/O / hardware / IPC handle would fake a timeout, so each detour
-// forwards the timeout untouched and the audit warns instead. The only subtlety is COUNTING: an
+// Wait axis class B (ADR-7, option b): object waits are COUNTED and NOT scaled, unless the session asks
+// for it (`scale_waits`, ADR-37). Shortening a wait on a real I/O / hardware / IPC handle would fake a
+// timeout, so each detour forwards the timeout untouched and the audit warns instead. With the option the
+// limit runs on the session's clock (`limit`), and the audit warns of the timeouts. The subtlety is that an
 // object-wait export may internally reach another hooked one (WaitForSingleObject -> ...Ex,
 // WaitForMultipleObjects -> ...Ex), so a thread-local guard counts each app-level wait once,
 // attributed to the export the app actually called - an internal cascade passes through uncounted.
-// This guard gates only counting (class B never divides), separate from class A's scaling guard -
-// the two wait families never cross-nest (Sleep/NtDelay do not call WaitForX and vice versa).
+// The same guard keeps a limit from being shortened again at every level of a cascade. It is separate from
+// class A's scaling guard - the two wait families never cross-nest (Sleep/NtDelay do not call WaitForX and
+// vice versa).
 // Measured on Win11 26200 (guard on vs off, psleep) while these stood on kernel32's stubs: the
 // cascades did not reach a hooked partner. Since they stand in kernelbase (2026-09-23) the guard
 // is load-bearing: 64-bit WaitForSingleObject there is `xor r8d, r8d` and a jump to the exported
 // WaitForSingleObjectEx, and 29 other places in kernelbase call that export directly, among them
 // GetOverlappedResult and OutputDebugStringA. The hook's own waits go through `unobserved`.
-// Detached state is irrelevant: we never modify the wait either way.
 //
 // The cascades, measured with every guard off on both bitnesses (R4/10b, `tools/probes/pcascade`):
 // WaitForSingleObject -> ...Ex, WaitForMultipleObjects -> ...Ex, WSAWaitForMultipleEvents ->
@@ -238,13 +248,22 @@ thread_local! {
 }
 
 /// Count an app-level object wait once, unless this is an internal cascade from another hooked
-/// object-wait export (then the outer call already counted it). When this is the top-level call it
-/// returns a guard, held across the forwarded original so the cascade sees the flag set.
-fn enter_observed_wait(idx: usize) -> Option<FlagRestore> {
-    // None is an internal cascade: counted at the top level already.
-    let guard = enter_detour(&OBSERVING_WAIT)?;
-    bump(idx);
-    Some(guard)
+/// object-wait export (then the outer call already counted it, and settled its limit). Answers how long
+/// the wait may last and, when this is the top-level call, a guard, held across the forwarded original so
+/// the cascade sees the flag set.
+fn enter_object_wait(idx: usize, ms: u32) -> (Limit, Option<FlagRestore>) {
+    match enter_detour(&OBSERVING_WAIT) {
+        Some(guard) => {
+            bump(idx);
+            (Limit::asked(ms), Some(guard))
+        }
+        None => (Limit::Real(ms), None),
+    }
+}
+
+/// Whether a wait that answers with one of the `WAIT_*` values ran out of time.
+fn timed_out(ended: &u32) -> bool {
+    *ended == WAIT_TIMEOUT_CODE
 }
 
 /// Run a call of the hook's OWN that may end in an observed wait, with the flag raised and nothing
@@ -260,8 +279,8 @@ pub(crate) unsafe extern "system" fn h_wfso(handle: HANDLE, ms: u32) -> u32 { un
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_WFSO);
-    o(handle, ms)
+    let (limit, _g) = enter_object_wait(IDX_WFSO, ms);
+    wait_out(limit, timed_out, |ms| o(handle, ms))
 }}
 
 pub(crate) unsafe extern "system" fn h_wfsoex(handle: HANDLE, ms: u32, alertable: i32) -> u32 { unsafe {
@@ -269,8 +288,10 @@ pub(crate) unsafe extern "system" fn h_wfsoex(handle: HANDLE, ms: u32, alertable
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_WFSOEX);
-    wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(handle, ms, alertable))
+    let (limit, _g) = enter_object_wait(IDX_WFSOEX, ms);
+    wait_out(limit, timed_out, |ms| {
+        wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(handle, ms, alertable))
+    })
 }}
 
 pub(crate) unsafe extern "system" fn h_wfmo(count: u32, handles: *const HANDLE, wait_all: i32, ms: u32) -> u32 { unsafe {
@@ -278,8 +299,8 @@ pub(crate) unsafe extern "system" fn h_wfmo(count: u32, handles: *const HANDLE, 
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_WFMO);
-    o(count, handles, wait_all, ms)
+    let (limit, _g) = enter_object_wait(IDX_WFMO, ms);
+    wait_out(limit, timed_out, |ms| o(count, handles, wait_all, ms))
 }}
 
 pub(crate) unsafe extern "system" fn h_wfmoex(
@@ -293,8 +314,10 @@ pub(crate) unsafe extern "system" fn h_wfmoex(
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_WFMOEX);
-    wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(count, handles, wait_all, ms, alertable))
+    let (limit, _g) = enter_object_wait(IDX_WFMOEX, ms);
+    wait_out(limit, timed_out, |ms| {
+        wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(count, handles, wait_all, ms, alertable))
+    })
 }}
 
 pub(crate) unsafe extern "system" fn h_soaw(signal: HANDLE, wait: HANDLE, ms: u32, alertable: i32) -> u32 { unsafe {
@@ -302,11 +325,28 @@ pub(crate) unsafe extern "system" fn h_soaw(signal: HANDLE, wait: HANDLE, ms: u3
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_SOAW);
-    wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(signal, wait, ms, alertable))
+    let (limit, _g) = enter_object_wait(IDX_SOAW, ms);
+    let mut signalled = false;
+    wait_out(limit, timed_out, |ms| {
+        wait_runs_application(&OBSERVING_WAIT, alertable != 0, || {
+            // The object is signalled once, with the first part of the wait. The rest only wait.
+            if std::mem::replace(&mut signalled, true) { wait_on(wait, ms, alertable) } else { o(signal, wait, ms, alertable) }
+        })
+    })
 }}
 
-// The message waits live in user32. Same class-B story (count, never scale, forward untouched), and
+/// `WaitForSingleObjectEx` under the detours, for a part of a wait that is counted already.
+///
+/// # Safety
+/// As the API itself.
+unsafe fn wait_on(handle: HANDLE, ms: u32, alertable: i32) -> u32 { unsafe {
+    match O_WFSOEX.get() {
+        Some(o) => o(handle, ms, alertable),
+        None => WaitForSingleObjectEx(handle, ms, alertable != 0).0,
+    }
+}}
+
+// The message waits live in user32. Same class-B story, and
 // the same counting guard - MsgWaitForMultipleObjects reaches ...Ex on 32-bit (measured, R4/10b), not
 // on 64-bit. The Ex form drops fWaitAll and reorders its args (see the fn types), and takes its
 // alertable switch as the MWMO_ALERTABLE bit of its flags.
@@ -324,8 +364,8 @@ pub(crate) unsafe extern "system" fn h_mwfmo(
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_MWFMO);
-    o(count, handles, wait_all, ms, wake_mask)
+    let (limit, _g) = enter_object_wait(IDX_MWFMO, ms);
+    wait_out(limit, timed_out, |ms| o(count, handles, wait_all, ms, wake_mask))
 }}
 
 pub(crate) unsafe extern "system" fn h_mwfmoex(
@@ -339,17 +379,23 @@ pub(crate) unsafe extern "system" fn h_mwfmoex(
         Some(o) => o,
         None => return WAIT_FAILED.0, // no trampoline: fail the wait, never claim it was signalled
     };
-    let _g = enter_observed_wait(IDX_MWFMOEX);
+    let (limit, _g) = enter_object_wait(IDX_MWFMOEX, ms);
     let alertable = flags & MWMO_ALERTABLE_FLAG != 0;
-    wait_runs_application(&OBSERVING_WAIT, alertable, || o(count, handles, ms, wake_mask, flags))
+    wait_out(limit, timed_out, |ms| {
+        wait_runs_application(&OBSERVING_WAIT, alertable, || o(count, handles, ms, wake_mask, flags))
+    })
 }}
 
 // The four waits added on 2026-09-08. Same shape as the family above and for the same reason: a
-// timeout on a condition variable, an address or a socket event can be a real one, so the value is
-// forwarded untouched and only the fact of the call is recorded. What changes is that a target which
-// blocks on one of these is no longer invisible to the audit.
+// timeout on a condition variable, an address or a socket event can be a real one. What changes is that
+// a target which blocks on one of these is no longer invisible to the audit.
 //
-// `enter_observed_wait` matters for WSAWaitForMultipleEvents, which reaches WaitForMultipleObjectsEx
+// The two waits on a condition variable are the ones not made in parts: the thread is not on the variable
+// between two parts, so a wake-up that comes then would be lost. They get their whole limit at the speed they
+// start at and hear of no change. A wait on an address compares the value again before it waits, so nothing
+// is lost there.
+//
+// The guard of `enter_object_wait` matters for WSAWaitForMultipleEvents, which reaches WaitForMultipleObjectsEx
 // (the documentation says so and R4/10b measured it on both bitnesses) - without the guard one blocked
 // thread would be counted twice. This comment used to say the condition-variable waits reach the
 // address wait underneath as well. Measured with every guard off, they reach no hooked wait at all:
@@ -360,8 +406,8 @@ pub(crate) unsafe extern "system" fn h_scvsrw(cv: *mut c_void, lock: *mut c_void
         Some(o) => o,
         None => return 0, // no trampoline: report the failure, never claim the sleep succeeded
     };
-    let _g = enter_observed_wait(IDX_SCVSRW);
-    o(cv, lock, ms, flags)
+    let (limit, _g) = enter_object_wait(IDX_SCVSRW, ms);
+    o(cv, lock, limit.at_this_speed(), flags)
 }}
 
 pub(crate) unsafe extern "system" fn h_scvcs(cv: *mut c_void, cs: *mut c_void, ms: u32) -> i32 { unsafe {
@@ -369,8 +415,8 @@ pub(crate) unsafe extern "system" fn h_scvcs(cv: *mut c_void, cs: *mut c_void, m
         Some(o) => o,
         None => return 0, // no trampoline: report the failure, never claim the sleep succeeded
     };
-    let _g = enter_observed_wait(IDX_SCVCS);
-    o(cv, cs, ms)
+    let (limit, _g) = enter_object_wait(IDX_SCVCS, ms);
+    o(cv, cs, limit.at_this_speed())
 }}
 
 pub(crate) unsafe extern "system" fn h_woa(
@@ -383,8 +429,9 @@ pub(crate) unsafe extern "system" fn h_woa(
         Some(o) => o,
         None => return 0, // no trampoline: report the failure, never claim the wait succeeded
     };
-    let _g = enter_observed_wait(IDX_WOA);
-    o(address, compare, size, ms)
+    let (limit, _g) = enter_object_wait(IDX_WOA, ms);
+    let ran_out = |ended: &i32| *ended == 0 && GetLastError() == ERROR_TIMEOUT;
+    wait_out(limit, ran_out, |ms| o(address, compare, size, ms))
 }}
 
 pub(crate) unsafe extern "system" fn h_wsawfme(
@@ -399,6 +446,52 @@ pub(crate) unsafe extern "system" fn h_wsawfme(
         // WSA_WAIT_FAILED is WAIT_FAILED (0xFFFFFFFF) - fail the wait, never claim it was signalled.
         None => return WAIT_FAILED.0,
     };
-    let _g = enter_observed_wait(IDX_WSAWFME);
-    o(count, events, wait_all, ms, alertable)
+    let (limit, _g) = enter_object_wait(IDX_WSAWFME, ms);
+    wait_out(limit, timed_out, |ms| o(count, events, wait_all, ms, alertable))
 }}
+
+// The waits on a completion port, where a program waits for its files and sockets and, in Node.js and Python's
+// asyncio, for its next timer as well. Neither reaches another hooked export: they end in
+// NtRemoveIoCompletion and its Ex form, and only the Ex form can be alertable.
+
+pub(crate) unsafe extern "system" fn h_gqcs(
+    port: HANDLE,
+    bytes: *mut u32,
+    key: *mut usize,
+    overlapped: *mut *mut c_void,
+    ms: u32,
+) -> i32 { unsafe {
+    let o = match O_GQCS.get() {
+        Some(o) => o,
+        None => return 0, // no trampoline: report the failure, never claim a packet came
+    };
+    let (limit, _g) = enter_object_wait(IDX_GQCS, ms);
+    // The packet of an operation that failed answers 0 as well, with the operation it belongs to beside it.
+    let no_packet = || overlapped.is_null() || core::ptr::read_unaligned(overlapped).is_null();
+    let ran_out = |ended: &i32| port_wait_ran_out(ended) && no_packet();
+    wait_out(limit, ran_out, |ms| o(port, bytes, key, overlapped, ms))
+}}
+
+pub(crate) unsafe extern "system" fn h_gqcsex(
+    port: HANDLE,
+    entries: *mut c_void,
+    count: u32,
+    removed: *mut u32,
+    ms: u32,
+    alertable: i32,
+) -> i32 { unsafe {
+    let o = match O_GQCSEX.get() {
+        Some(o) => o,
+        None => return 0, // no trampoline: report the failure, never claim a packet came
+    };
+    let (limit, _g) = enter_object_wait(IDX_GQCSEX, ms);
+    wait_out(limit, port_wait_ran_out, |ms| {
+        wait_runs_application(&OBSERVING_WAIT, alertable != 0, || o(port, entries, count, removed, ms, alertable))
+    })
+}}
+
+/// Whether a wait on a completion port that has just answered `ended` says that its time ran out.
+fn port_wait_ran_out(ended: &i32) -> bool {
+    // SAFETY: reads this thread's own last error.
+    *ended == 0 && unsafe { GetLastError() }.0 == WAIT_TIMEOUT_CODE
+}

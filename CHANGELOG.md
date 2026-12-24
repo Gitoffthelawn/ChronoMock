@@ -36,8 +36,17 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **The window takes scripts.** You can pick or drop a `.bat`, `.cmd` or `.ps1` file, or a shortcut to
   one. An option leaves the script's window open when the script ends, so you can read what it wrote.
 - **The report of a faster PowerShell session says that `Start-Sleep` keeps its real length.** PowerShell
-  waits for it in a way a session leaves alone. `[Threading.Thread]::Sleep` follows the session's speed.
-- **The Python and Node packages take the two options too**, as `powershell` and `allow_script`.
+  waits for it in a way a session leaves alone unless you ask for it with `--scale-waits`.
+  `[Threading.Thread]::Sleep` follows the session's speed.
+- **The timers of .NET, Python, Java and Node.js can follow the speed** with `--scale-waits`, or with
+  "Also speed up waits with a time limit" in the window. Many of them are waits for something with a time
+  limit, which a session used to leave at their real length: at x60 the clock of such an application ran
+  sixty times faster and its one-second timer still fired once a second. The option goes together with
+  `--scale-duration`. Node.js and some timers of Python and Java need `--scale-qpc` too. It is off by
+  default, because an application can then give up on a slow server or disk too early, and the report of
+  such a session says so (`wait.time_limits_scaled`).
+- **The Python and Node packages take the new options too**, as `powershell`, `allow_script` and
+  `scale_waits`.
 - **The report names a program that Windows started for the application** (`session.started_outside`). An
   application can have another program started through the desktop shell, as administrator, as a
   scheduled task or through WMI. Such a program runs on the real clock, where the session cannot follow
@@ -62,6 +71,14 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Changed
 
+- **In the window, "Also speed up timers and countdowns inside the application" is ticked from the
+  start.** Without it only the date and the time followed the speed, and an application chosen to run at
+  x60 looked as if nothing had happened to it. Untick it to bring the old behaviour back. An application
+  that times its network requests by the time since Windows started can give up on a slow server
+  earlier at a high speed, and the report says so. On the command line `--scale-duration` is still
+  something you ask for.
+- **The report lists two more time channels**, `GetQueuedCompletionStatus` and
+  `GetQueuedCompletionStatusEx`, 49 in all. Python and Node.js wait in them.
 - **`chrono run --preset` goes together with `--mode` and `--scale-duration`.** The preset gives the date,
   and a speed on the command line is used instead of the preset's own. The two used to be refused
   together.
@@ -92,8 +109,8 @@ Notable changes to Chrono Mock, newest first. The format follows
   second. After a return to x1 a timer set at x60 went on firing sixty times a second. With
   `--scale-duration`, or its option in the window, timers and long sleeps are now set again for the time
   they have left, at every change and in every program of the session. Waits for something other than
-  time keep their real length, as before, and so do the timers that Java, Python, Node.js and modern
-  .NET build on them.
+  time keep their real length without `--scale-waits`, and so do the timers that Java, Python, Node.js
+  and modern .NET build on them.
 - **A jump reaches a timer set for a date and time.** A jump past that date fires it, and a jump back
   holds it, as Windows does when the clock of the computer is changed. The windows of the application
   hear that the time changed as well, so a clock or a calendar that waits for that message shows the new

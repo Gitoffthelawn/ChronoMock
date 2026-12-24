@@ -110,6 +110,9 @@ pub(crate) fn describe_error(key: &str) -> &'static str {
             "the time zone sent to the core is missing or outside the range it accepts (-14:59 to +14:59)"
         }
         "time.bad_mode" => "the requested time mode is not one this core knows",
+        "time.scale_waits_alone" => {
+            "scale_waits needs scale_duration - a time limit is kept on the clock that option speeds up, so alone it would change nothing"
+        }
         "time.bad_multiplier" => "the requested speed is outside the range this core accepts",
         "protocol.version_mismatch" => "the client and the core speak different protocol versions",
         "protocol.no_command" | "protocol.bad_command" | "protocol.expected_start" => {
@@ -329,13 +332,13 @@ fn describe_runtime_warning(key: &str) -> &'static str {
             "this .NET app's Stopwatch uses QueryPerformanceCounter, which is left real, so a Stopwatch timer does not scale (DateTime does, and Environment.TickCount does with --scale-duration)"
         }
         "runtime.powershell_start_sleep_real" => {
-            "Start-Sleep in this script takes its real time however fast the session runs, because PowerShell waits for it on a system object and those waits are left real - [Threading.Thread]::Sleep(milliseconds) follows the session speed"
+            "Start-Sleep in this script takes its real time however fast the session runs, because PowerShell waits for it on a system object and those waits are left real (--scale-waits speeds them up) - [Threading.Thread]::Sleep(milliseconds) follows the session speed without it"
         }
         "runtime.java_nanotime_qpc" => {
             "this Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does)"
         }
         "runtime.javascript_date_qpc" => {
-            "Node.js and Deno read the system clock once a minute and count the time in between with QueryPerformanceCounter, which is left real - so in a faster session the date moves at its normal pace and leaps ahead once a minute, and a jump ahead takes up to a minute to reach the program (--scale-qpc makes the date follow the speed)"
+            "Node.js and Deno read the system clock once a minute and count the time in between with QueryPerformanceCounter, which is left real - so in a faster session the date moves at its normal pace and leaps ahead once a minute, and a jump ahead takes up to a minute to reach the program (--scale-qpc makes the date follow the speed, and the timers follow it with --scale-qpc and --scale-waits together)"
         }
         "runtime.unity_frame_time_qpc" => {
             "a Unity game: the engine moves the game on by QueryPerformanceCounter, which is left real, so the gameplay keeps its own speed however fast the session runs - --scale-qpc speeds it up (dates and times the game reads follow the session without it)"
@@ -355,30 +358,6 @@ fn describe_runtime_warning(key: &str) -> &'static str {
 /// shown verbatim (honest fallback).
 pub(crate) fn describe_warning(key: &str) -> String {
     let text = match key {
-        "wait.object_waits_not_scaled" => {
-            "object waits are hooked but left real - an I/O or hardware timeout is not shortened"
-        }
-        // The floor is coverage with a cost, so it is named like the other two opt-in costs above it.
-        // Without this line the key itself reached the report, which is the raw-jargon shape the GUI
-        // side had just been cleaned of.
-        "wait.timeout_collapsed" => {
-            "some waits were too short to divide by the full speed factor and ran at this tool's \
-             shortest step (1 ms) instead - that part of the application did not accelerate"
-        }
-        "timer.interval_floored" => {
-            "some timers were too short to divide by the full speed factor and fired at the shortest \
-             interval allowed (10 ms for window timers, set by Windows, 1 ms for the others) - that part \
-             of the application ran slower than the rest of the session"
-        }
-        // Sits next to the object-wait line on purpose: that one says an I/O timeout is not shortened,
-        // and for a library that measures its own timeout from the tick count this one says otherwise.
-        "wait.network_timeouts_scaled" => {
-            "this application opened a network connection - a network library that measures its own \
-             timeout from the tick count (WinHTTP, for one) follows the session speed, so a server slower \
-             than that timeout divided by the speed makes a request fail, even though the waits \
-             underneath stay real"
-        }
-        "timer.multimedia_not_scaled" => "the multimedia timer (timeSetEvent) is observed but not scaled",
         // The coverage has a cost, so it is named - the same shape as the QPC opt-in's warning. winmm is
         // also the audio path, and the scheduler timeSetEvent stays untouched, so this is about a clock
         // being read, never about when sound is queued.
@@ -494,11 +473,6 @@ pub(crate) fn describe_warning(key: &str) -> String {
         "time.host_slept" => {
             "the computer slept during the session - the session clock stood still while it slept, as during a pause (sleep is never multiplied by the speed factor)"
         }
-        // ADR-36: the hook sets running timers again at every jump and change of speed, and this names the
-        // ones it could not.
-        "timer.left_behind" => {
-            "some of this application's timers were already running when the session jumped or changed speed, and they could not be set again - such a timer keeps the speed it was set at until the application sets it anew (to avoid it, start the session at the speed you want)"
-        }
         k if k.starts_with("session.") => describe_session_warning(k),
         "embedded.pages_not_released" => {
             "a page inside the application did not confirm it was handed back to the real clock when the session ended, so it may keep the session date until it is reloaded or closed"
@@ -519,12 +493,13 @@ pub(crate) fn describe_warning(key: &str) -> String {
         "coverage.channel_installed_late" => {
             "the channels listed above as hooked only once their module loaded miss the calls made before that, so their counts are floors - and a scaled one made a single jump when it joined the session clock"
         }
+        k if k.starts_with("wait.") || k.starts_with("timer.") => describe_wait_warning(k),
         k if k.starts_with("chromium.") => describe_chromium_warning(k),
         k if k.starts_with("runtime.") => describe_runtime_warning(k),
         "qpc.scaled_render_may_distort" => {
             "QueryPerformanceCounter is being scaled (--scale-qpc), so a QPC-timed monotonic/elapsed clock accelerates - but a target that times its rendering or animation off QPC may look distorted"
         }
-        _ => describe_thread_warning(key),
+        _ => "",
     };
     if text.is_empty() {
         key.to_string()
@@ -533,11 +508,42 @@ pub(crate) fn describe_warning(key: &str) -> String {
     }
 }
 
-/// The words for a key about calls the hook let by on a thread it could not keep its flags on. Split from
-/// `describe_warning` for the reason `describe_chromium_warning` is, its length being the workspace's
-/// ceiling, and reached through its last arm, so no line is added there.
-fn describe_thread_warning(key: &str) -> &'static str {
+/// The words for the keys about waits and timers: what a session does to their length, and what that costs. Split
+/// from `describe_warning` for the reason `describe_chromium_warning` is, its length being the workspace's
+/// ceiling.
+fn describe_wait_warning(key: &str) -> &'static str {
     match key {
+        "wait.object_waits_not_scaled" => {
+            "waits on system objects are left real, so an I/O or hardware timeout is not shortened - many timers of .NET, Python, Java and Node.js are such waits and keep their normal pace too (--scale-waits speeds them up)"
+        }
+        "wait.time_limits_scaled" => {
+            "the time limits this application waits with run at the session speed (--scale-waits) - a disk, a server or another program still takes its normal time to answer, so the application may give up on it too early and report an error it would not report otherwise"
+        }
+        // The floor is coverage with a cost, so it is named like the other two opt-in costs above it.
+        // Without this line the key itself reached the report, which is the raw-jargon shape the GUI
+        // side had just been cleaned of.
+        "wait.timeout_collapsed" => {
+            "some waits were too short to divide by the full speed factor and ran at this tool's \
+             shortest step (1 ms) instead - that part of the application did not accelerate"
+        }
+        "timer.interval_floored" => {
+            "some timers were too short to divide by the full speed factor and fired at the shortest \
+             interval allowed (10 ms for window timers, set by Windows, 1 ms for the others) - that part \
+             of the application ran slower than the rest of the session"
+        }
+        // Sits next to the object-wait line on purpose: that one says an I/O timeout is not shortened,
+        // and for a library that measures its own timeout from the tick count this one says otherwise.
+        "wait.network_timeouts_scaled" => {
+            "this application opened a network connection - a network library that measures its own \
+             timeout from the tick count (WinHTTP, for one) follows the session speed, so a server slower \
+             than that timeout divided by the speed makes a request fail"
+        }
+        "timer.multimedia_not_scaled" => "the multimedia timer (timeSetEvent) is observed but not scaled",
+        // ADR-36: the hook sets running timers again at every jump and change of speed, and this names the
+        // ones it could not.
+        "timer.left_behind" => {
+            "some of this application's timers were already running when the session jumped or changed speed, and they could not be set again - such a timer keeps the speed it was set at until the application sets it anew (to avoid it, start the session at the speed you want)"
+        }
         "wait.thread_without_storage" => {
             "some waits or timers ran on a thread without thread-local storage - one Windows was ending, or one started without it - where this tool cannot tell an application's call from one Windows makes inside another, so it let them run at real speed and that part of the application did not accelerate"
         }

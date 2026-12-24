@@ -167,6 +167,7 @@ fn evidence_flags(ra: &RunArgs) -> String {
     let switches = [
         (ra.scale_duration, "--scale-duration"),
         (ra.scale_qpc, "--scale-qpc"),
+        (ra.scale_waits, "--scale-waits"),
         (ra.force, "--force"),
         (!ra.embedded, "--no-embedded"),
         (ra.elevated_embedded, "--elevated-embedded"),

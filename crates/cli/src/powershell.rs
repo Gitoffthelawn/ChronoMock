@@ -27,8 +27,9 @@ pub(crate) const KEY_NO_POWERSHELL_7: &str = "target.powershell_missing";
 pub(crate) const KEY_TOO_LONG: &str = "target.script_too_long";
 
 /// `Start-Sleep` keeps its real length at every speed. It waits for an event, and those waits are left
-/// alone because a timeout on a device or a network is one too (ADR-7). `Thread.Sleep` follows the speed:
-/// at x10, 5 s took 0.5 s with it and 5.0 s with `Start-Sleep`, in both versions (measured 2026-12-22).
+/// alone because a timeout on a device or a network is one too (ADR-7), unless the session asks for them as
+/// well (ADR-37). `Thread.Sleep` follows the speed without it: at x10, 5 s took 0.5 s with it and 5.0 s with
+/// `Start-Sleep`, in both versions (measured 2026-12-22).
 pub(crate) const KEY_START_SLEEP_REAL: &str = "runtime.powershell_start_sleep_real";
 
 /// The most of a script that is read, past any script but one that carries a whole program inside. What a
@@ -136,9 +137,10 @@ pub(crate) fn image_of(target: &TargetSpec, host: Option<&Host>) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(&target.path))
 }
 
-/// What a session that speeds elapsed time up says beforehand about a PowerShell script.
-pub(crate) fn warning(target: &Path, scale_duration: bool) -> Option<&'static str> {
-    (scale_duration && is_powershell_script(target)).then_some(KEY_START_SLEEP_REAL)
+/// What a session that speeds elapsed time up, but not the waits with a time limit, says beforehand about a
+/// PowerShell script.
+pub(crate) fn warning(target: &Path, scale_duration: bool, scale_waits: bool) -> Option<&'static str> {
+    (scale_duration && !scale_waits && is_powershell_script(target)).then_some(KEY_START_SLEEP_REAL)
 }
 
 /// Why this target would not run as a script, or `None` when it is not one or nothing certain stops it.
@@ -512,9 +514,10 @@ mod tests {
 
     #[test]
     fn a_faster_session_says_what_start_sleep_does() {
-        assert_eq!(warning(Path::new("it.ps1"), true), Some(KEY_START_SLEEP_REAL));
-        assert_eq!(warning(Path::new("it.ps1"), false), None, "nothing is speeded up, so nothing is left behind");
-        assert_eq!(warning(Path::new("it.bat"), true), None);
+        assert_eq!(warning(Path::new("it.ps1"), true, false), Some(KEY_START_SLEEP_REAL));
+        assert_eq!(warning(Path::new("it.ps1"), false, false), None, "nothing is speeded up, so nothing is left behind");
+        assert_eq!(warning(Path::new("it.ps1"), true, true), None, "Start-Sleep is one of the waits this session speeds up");
+        assert_eq!(warning(Path::new("it.bat"), true, false), None);
     }
 
     /// The window is left open only when it is the script's own.

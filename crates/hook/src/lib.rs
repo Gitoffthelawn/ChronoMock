@@ -25,9 +25,10 @@
 //! through untouched. `Sleep`, `SleepEx`, and the shared funnel `NtDelayExecution` are covered
 //! (ADR-7 class A) - a thread-local guard scales an internal cascade (Sleep or SleepEx bottoming
 //! out on NtDelayExecution) exactly once. The kernel32 object waits (`WaitForSingleObject(Ex)`,
-//! `WaitForMultipleObjects(Ex)`, `SignalObjectAndWait`, ADR-7 class B) are COUNTED but deliberately
-//! NOT scaled - shortening a wait on real I/O would fake a timeout, so they ride their own `observed`
-//! bucket with an audit warning, and a separate thread-local guard counts each app-level wait once.
+//! `WaitForMultipleObjects(Ex)`, `SignalObjectAndWait`, ADR-7 class B) are COUNTED and NOT scaled unless
+//! the session asks (`limit`, ADR-37) - shortening a wait on real I/O would fake a timeout, so they ride
+//! their own `observed` bucket with an audit warning, and a separate thread-local guard counts each
+//! app-level wait once. So are the waits on a completion port (`GetQueuedCompletionStatus(Ex)`).
 //! The user32 message waits (`MsgWaitForMultipleObjects(Ex)`) join them on the same guard when the
 //! target has user32 loaded (resolved lazily, honest partial if absent). The settable waitable timers
 //! (`SetWaitableTimer(Ex)`, ADR-7 class C) ARE scaled - a relative due-time and a periodic lPeriod
@@ -74,6 +75,7 @@ mod flags;
 mod follow;
 mod install;
 mod late;
+mod limit;
 mod load;
 mod notify;
 mod originals;

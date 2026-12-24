@@ -135,6 +135,10 @@ public class StateSheetTests
 
             total += RenderSetup("setup-configured", PhaseStates.SetupConfigured()).Count;
 
+            // The one default whose absence the header names, and the option that greys out with it.
+            total += Shows(RenderSetup("setup-no-timers-folded", PhaseStates.SetupWithoutTimers()), "setup.chip_no_duration");
+            total += RenderSetup("setup-no-timers", PhaseStates.SetupWithoutTimers(), "SpeedSection").Count;
+
             // The form Set up again lands on, with the note about the one field it could not fill. The
             // note used to live on the result screen only, and Set up again now leaves that screen. The
             // note itself is held to account in LayoutGuardTests, which runs in the gate - this sheet only

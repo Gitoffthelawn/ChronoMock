@@ -212,7 +212,20 @@
     time follow the speed, unless you tick
     <a href="/docs/run-an-app/#timers"><strong>Also speed up timers and countdowns inside the
     application</strong></a> (<code>--scale-duration</code>). A wait for something else to happen,
-    such as a file or another program, keeps its real length either way.</li>
+    such as a file or another program, keeps its real length.</li>
+  <li>{{next_release}} <strong>Timers of a .NET, Python, Java or Node.js application still do not
+    follow the speed</strong> (<code>wait.object_waits_not_scaled</code>). Many of them are waits for
+    something with a time limit, which keep their real length unless you tick
+    <a href="/docs/run-an-app/#time-limits"><strong>Also speed up waits with a time
+    limit</strong></a> (<code>--scale-waits</code>). In Node.js, and for some timers of Python and
+    Java, tick <a href="/docs/run-an-app/#elapsed"><strong>Also speed up timers that measure elapsed
+    time</strong></a> (<code>--scale-qpc</code>) as well. With only the first of the two, timers in
+    Node.js come late.</li>
+  <li>{{next_release}} <strong>The application gives up on something too early</strong>
+    (<code>wait.time_limits_scaled</code>). With <strong>Also speed up waits with a time
+    limit</strong> ticked, a limit of 30 seconds is half a second at ×60, and a server or a disk
+    takes as long as it always did. An error about a timeout may then come from the session and not
+    from the application. Repeat the test at a lower speed or without that option.</li>
   <li><strong>A stopwatch inside the application does not speed up</strong>
     (<code>runtime.dotnet_stopwatch_qpc</code>, <code>runtime.python_monotonic_qpc</code>,
     <code>runtime.java_nanotime_qpc</code>). .NET <code>Stopwatch</code>, Python 3.13+

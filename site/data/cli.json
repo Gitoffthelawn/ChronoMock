@@ -44,13 +44,18 @@
             },
             {
               "flag": "--scale-duration",
-              "en": "Also speeds up what measures elapsed time: the time since Windows started, pauses and timers. Without it only the date and time run faster, and a one-minute pause still takes a minute. A wait for something else to happen, such as a file or another program, keeps its real length either way. A timer set for a date and time follows the session's clock with or without it.",
-              "pl": "Przyspiesza też to, co mierzy upływ czasu: czas od startu Windows, pauzy i timery. Bez tej opcji szybciej biegną tylko data i godzina, a minutowa pauza dalej trwa minutę. Czekanie na coś innego, np. na plik albo inny program, zawsze trwa naprawdę. Timer ustawiony na konkretną datę i godzinę idzie za zegarem sesji z tą opcją i bez niej."
+              "en": "Also speeds up what measures elapsed time: the time since Windows started, pauses and timers. Without it only the date and time run faster, and a one-minute pause still takes a minute. A wait for something else to happen, such as a file or another program, keeps its real length. A timer set for a date and time follows the session's clock with or without it.",
+              "pl": "Przyspiesza też to, co mierzy upływ czasu: czas od startu Windows, pauzy i timery. Bez tej opcji szybciej biegną tylko data i godzina, a minutowa pauza dalej trwa minutę. Czekanie na coś innego, np. na plik albo inny program, trwa tyle, co naprawdę. Timer ustawiony na konkretną datę i godzinę idzie za zegarem sesji z tą opcją i bez niej."
             },
             {
               "flag": "--scale-qpc",
               "en": "Also speeds up the precise counter stopwatches read: Python 3.13+ `time.monotonic`, .NET `Stopwatch`, Java `System.nanoTime`. Off by default, because an application that times its animation with that counter can then look distorted.",
               "pl": "Przyspiesza też dokładny licznik, z którego czytają stopery: Python 3.13+ `time.monotonic`, .NET `Stopwatch`, Java `System.nanoTime`. Domyślnie wyłączone, bo program, który mierzy nim animację, może wtedy wyglądać na zniekształcony."
+            },
+            {
+              "flag": "--scale-waits", "unreleased": true,
+              "en": "Also shortens waits that have a time limit: at `x60` a program that waits up to 30 seconds for an answer gives up after half a second. Many timers of .NET, Python and Java are built on such waits, and so is `Start-Sleep` in PowerShell, so they follow the speed too. The timers of Node.js, and the rest of those in Python and Java, need `--scale-qpc` as well. Works only together with `--scale-duration`. Off by default, because the application can then give up on a slow server or disk too early and show an error.",
+              "pl": "Skraca też czekania, które mają limit czasu: przy `x60` program, który czeka na odpowiedź najwyżej 30 sekund, rezygnuje po pół sekundy. Na takich czekaniach opiera się wiele timerów w .NET, Pythonie i Javie oraz `Start-Sleep` w PowerShellu, więc one też idą wtedy za tempem. Timery w Node.js i pozostałe w Pythonie i Javie potrzebują jeszcze `--scale-qpc`. Działa tylko razem z `--scale-duration`. Domyślnie wyłączone, bo program może wtedy za wcześnie zrezygnować z czekania na wolny serwer albo dysk i pokazać błąd."
             }
           ]
         },

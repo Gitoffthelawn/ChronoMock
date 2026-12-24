@@ -65,7 +65,15 @@
 <tr id="timers"><td><strong>Also speed up timers and countdowns inside the application</strong></td>
   <td>Timers, waits and countdowns follow the speed too, not only the date and time on the clock:
   a reminder set for an hour comes after a minute at ×60. Same as
-  <a href="/cli-reference/#run-scale-duration"><code>--scale-duration</code></a>.</td></tr>
+  <a href="/cli-reference/#run-scale-duration"><code>--scale-duration</code></a>.
+  {{next_release}} Ticked from the start.</td></tr>
+<tr id="time-limits"><td><strong>Also speed up waits with a time limit</strong></td>
+  <td>{{next_release}} Many timers of applications written in .NET, Python and Java are waits that
+  run out after a set time, and follow the speed only with this ticked. The timers of Node.js, and
+  the rest of those in Python and Java, need <a href="#elapsed"><strong>Also speed up timers that
+  measure elapsed time</strong></a> as well. The price: at ×60 an application that gives a server 30
+  seconds to answer gives it half a second, so it can show an error the real one would not. Same as
+  <a href="/cli-reference/#run-scale-waits"><code>--scale-waits</code></a>.</td></tr>
 <tr id="elapsed"><td><strong>Also speed up timers that measure elapsed time</strong></td>
   <td>The clocks an application measures how long something took with follow the speed too. A
   Unity game speeds up only with this ticked. It
@@ -186,7 +194,8 @@
   <li>{{next_release}} Both reach the application while it runs. Its timers and countdowns take a new
     speed only if you ticked <a href="#timers"><strong>Also speed up timers and countdowns inside the
     application</strong></a> before the start. When it was not ticked, a line under the speed says
-    so.</li>
+    so. Timers built on waits also need <a href="#time-limits"><strong>Also speed up waits with a
+    time limit</strong></a>.</li>
   <li>Next to <strong>Running</strong> is the verdict so far.</li>
   <li><strong>Stop session</strong> puts the application back on the real clock. It does not close
     the application, and the result says if it is still running.</li>

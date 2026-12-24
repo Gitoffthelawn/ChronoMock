@@ -29,8 +29,8 @@ const FIRST_ID = 2;
 // `--ticks`, `--set-after` and `--jump-after` steer the clock in the program's own way and do not go
 // with commands, and `--dry-run` starts no session.
 const VALUE_FLAGS = ['at', 'preset', 'zone', 'mode', 'timeout', 'args', 'cwd', 'report', 'powershell'];
-const SWITCHES = ['scale_duration', 'scale_qpc', 'report_args', 'force', 'no_embedded', 'elevated_embedded',
-  'keep_background_timers', 'no_gecko_sandbox', 'allow_script'];
+const SWITCHES = ['scale_duration', 'scale_qpc', 'scale_waits', 'report_args', 'force', 'no_embedded',
+  'elevated_embedded', 'keep_background_timers', 'no_gecko_sandbox', 'allow_script'];
 const OPTIONS = [...VALUE_FLAGS, 'params', ...SWITCHES, 'program'];
 
 // The most of the program's standard error a result keeps. A console application writes its own

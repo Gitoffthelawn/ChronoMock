@@ -28,6 +28,7 @@ public sealed class SessionRequestsTests
         Assert.Equal((@"C:\nowhere\app.exe", "--level \"3 and 4\"", @"C:\nowhere\data"), (form.TargetPath, form.TargetArgs, form.WorkingFolder));
         Assert.Equal(("2038-01-19T03:14:07", -120, 60L), (form.Moment, form.Zone.BiasMinutes, form.Mode.Rate));
         Assert.Equal((true, false, true, false), (form.ScaleDuration, form.ScaleQpc, form.Force, form.ReachEmbedded));
+        Assert.True(form.ScaleWaits);
         Assert.Equal((false, false), (form.KeepBackgroundTimers, form.GeckoSandboxOff));
         Assert.Equal(ScriptStart.None, form.Script);
     }
@@ -64,7 +65,7 @@ public sealed class SessionRequestsTests
                 ? [@"C:\nowhere\script.ps1", "--at", "2030-06-01T12:00:00", "--zone", "-05:00", "--mode", "frozen", "--scale-qpc",
                     "--keep-background-timers", "--no-gecko-sandbox", "--allow-script", "--powershell", "5"]
                 : [@"C:\nowhere\app.exe", "--at", "2038-01-19T03:14:07", "--zone", "+02:00", "--mode", "x60", "--scale-duration",
-                    "--force", "--no-embedded", "--cwd", @"C:\nowhere\data", "--args", "--level \"3 and 4\""],
+                    "--scale-waits", "--force", "--no-embedded", "--cwd", @"C:\nowhere\data", "--args", "--level \"3 and 4\""],
             words);
     }
 

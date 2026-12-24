@@ -34,6 +34,8 @@ windows = { workspace = true }
 [dev-dependencies]
 toml = "1.1"
 proptest = { workspace = true }
+# The waits on a completion port and on socket events, which only a test of them calls (tests/time_limits.rs).
+windows = { workspace = true, features = ["Win32_Networking_WinSock", "Win32_System_IO"] }
 
 # Build-time only: embeds the application icon into chrono.exe via the Windows SDK resource
 # compiler. Not linked into the shipped binary (like cc), so it needs no third-party notice.

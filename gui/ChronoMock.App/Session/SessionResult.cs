@@ -45,6 +45,7 @@ internal sealed class SessionResult
         "session.followed_family", "session.gecko_sandbox_off", "session.squirrel_starter_skipped",
         "session.tz_variable_removed", "session.zone_unnamed",
         "timer.multimedia_not_scaled", "wait.network_timeouts_scaled", "wait.object_waits_not_scaled",
+        "wait.time_limits_scaled",
     ];
 
     /// <summary>

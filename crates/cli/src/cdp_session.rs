@@ -511,6 +511,7 @@ mod tests {
                 multiplier: Some(60),
                 scale_duration: false,
                 scale_qpc: false,
+                scale_waits: false,
             },
             watch.now(),
         )

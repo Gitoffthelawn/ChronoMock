@@ -60,6 +60,7 @@ internal static class SessionWords
     [
         (setup.ScaleDuration, "--scale-duration"),
         (setup.ScaleQpc, "--scale-qpc"),
+        (setup.ScaleWaits, "--scale-waits"),
         (setup.KeepBackgroundTimers, "--keep-background-timers"),
         (setup.GeckoSandboxOff, "--no-gecko-sandbox"),
         (setup.Force, "--force"),

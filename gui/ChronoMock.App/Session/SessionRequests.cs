@@ -148,6 +148,7 @@ internal sealed class SessionRequests
             WorkingFolder = plan.Target.Cwd ?? string.Empty,
             ScaleDuration = plan.Time.ScaleDuration,
             ScaleQpc = plan.Time.ScaleQpc,
+            ScaleWaits = plan.Time.ScaleWaits,
             Force = plan.Session.Force,
             Embedded = chromium || plan.Session.Embedded,
             ElevatedEmbedded = plan.Session.ElevatedEmbedded,

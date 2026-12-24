@@ -175,6 +175,10 @@ pub struct SessionSpec {
     /// scale_duration because scaling QPC also scales a target's QPC-timed rendering (a risk the tick
     /// axis does not carry), so it is a deliberate, separate choice.
     pub scale_qpc: bool,
+    /// Whether the time limits of object waits run at the session's speed too (ADR-37, opt-in). Only with
+    /// scale_duration, whose clock they are kept on. Separate from it because a limit can be the timeout of a
+    /// disk, a network or another program, which then runs out on an answer that came in its normal time.
+    pub scale_waits: bool,
 }
 
 /// The verdict about whether time substitution took effect (chrono-mock.md 7.1).

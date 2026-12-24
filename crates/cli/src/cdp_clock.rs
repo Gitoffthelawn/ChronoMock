@@ -730,6 +730,7 @@ mod tests {
             multiplier,
             scale_duration: false,
             scale_qpc: false,
+            scale_waits: false,
         }
     }
 

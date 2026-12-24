@@ -419,10 +419,12 @@ export interface SessionOptions {
   zone?: string;
   /** How the clock runs: `flow` at real speed, `frozen` standing still, `x60` sixty times as fast. */
   mode?: 'flow' | 'frozen' | `x${number}`;
-  /** The application's sleeps and timers run at the session's speed too, so at `x60` a timer set for an hour fires after a minute. Waits on objects and multimedia timers keep their real length. */
+  /** The application's sleeps and timers run at the session's speed too, so at `x60` a timer set for an hour fires after a minute. Multimedia timers keep their real length, and so do waits on objects without `scale_waits`. */
   scale_duration?: boolean;
   /** The high-resolution counter runs at the session's speed too - where .NET Stopwatch, Java nanoTime and Python 3.13+ monotonic read elapsed time, and a Unity game reads how far to move in each frame. */
   scale_qpc?: boolean;
+  /** Waits with a time limit run out at the session's speed too, which is what speeds up many timers of .NET, Python, Java and Node.js. The application may then give up on a slow server or disk too early. Works only with `scale_duration`, and in Node.js only with `scale_qpc` as well. */
+  scale_waits?: boolean;
   /** Seconds after which the session gives up and ends with exit code 6. */
   timeout?: number;
   /** The application's arguments, in one text as a command line writes them, like `--profile "C:/test profile"`. */

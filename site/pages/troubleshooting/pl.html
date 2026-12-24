@@ -213,7 +213,21 @@
     data i godzina, chyba że zaznaczysz
     <a href="/pl/dokumentacja/uruchamianie-aplikacji/#minutniki"><strong>Also speed up timers and
     countdowns inside the application</strong></a> (<code>--scale-duration</code>). Czekanie na
-    coś innego, np. na plik albo inny program, i tak trwa tyle, co naprawdę.</li>
+    coś innego, np. na plik albo inny program, trwa tyle, co naprawdę.</li>
+  <li>{{next_release}} <strong>Minutniki programu w .NET, Pythonie, Javie albo Node.js dalej nie idą
+    za tempem</strong> (<code>wait.object_waits_not_scaled</code>). Wiele z nich to czekania na coś z
+    limitem czasu, które trwają tyle, co naprawdę, chyba że zaznaczysz
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#limity-czasu"><strong>Also speed up waits with a
+    time limit</strong></a> (<code>--scale-waits</code>). W Node.js, a także dla części minutników w
+    Pythonie i Javie, zaznacz jeszcze
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
+    measure elapsed time</strong></a> (<code>--scale-qpc</code>). Z samą pierwszą z tych dwóch opcji
+    minutniki w Node.js się spóźniają.</li>
+  <li>{{next_release}} <strong>Program za wcześnie z czegoś rezygnuje</strong>
+    (<code>wait.time_limits_scaled</code>). Z zaznaczonym <strong>Also speed up waits with a time
+    limit</strong> limit 30 sekund to przy ×60 pół sekundy, a serwer albo dysk odpowiada w tym samym
+    czasie co zawsze. Błąd o przekroczonym czasie może wtedy pochodzić z sesji, a nie z programu.
+    Powtórz test przy mniejszym tempie albo bez tej opcji.</li>
   <li><strong>Stoper w programie nie przyspiesza</strong>
     (<code>runtime.dotnet_stopwatch_qpc</code>, <code>runtime.python_monotonic_qpc</code>,
     <code>runtime.java_nanotime_qpc</code>). <code>Stopwatch</code> w .NET,

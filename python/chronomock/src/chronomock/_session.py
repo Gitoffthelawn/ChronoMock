@@ -38,8 +38,8 @@ FIRST_ID = 2
 # `--ticks`, `--set-after` and `--jump-after` steer the clock in the program's own way and do not go
 # with commands, and `--dry-run` starts no session.
 VALUE_FLAGS = ("at", "preset", "zone", "mode", "timeout", "args", "cwd", "report", "powershell")
-SWITCHES = ("scale_duration", "scale_qpc", "report_args", "force", "no_embedded", "elevated_embedded",
-            "keep_background_timers", "no_gecko_sandbox", "allow_script")
+SWITCHES = ("scale_duration", "scale_qpc", "scale_waits", "report_args", "force", "no_embedded",
+            "elevated_embedded", "keep_background_timers", "no_gecko_sandbox", "allow_script")
 
 # The most of the program's standard error a result keeps. A console application writes its own output
 # there, and an application that writes without end must not fill the memory of the test that runs it.
@@ -106,6 +106,7 @@ def session(
     mode: str | None = None,
     scale_duration: bool = False,
     scale_qpc: bool = False,
+    scale_waits: bool = False,
     timeout: int | None = None,
     args: str | None = None,
     cwd: str | os.PathLike[str] | None = None,
@@ -132,8 +133,9 @@ def session(
     key of the refusal and what the program said, and its `result`.
     """
     values = {"at": at, "preset": preset, "params": params, "zone": zone, "mode": mode,
-              "scale_duration": scale_duration, "scale_qpc": scale_qpc, "timeout": timeout, "args": args,
-              "cwd": cwd, "report": report, "report_args": report_args, "force": force,
+              "scale_duration": scale_duration, "scale_qpc": scale_qpc, "scale_waits": scale_waits,
+              "timeout": timeout, "args": args, "cwd": cwd, "report": report, "report_args": report_args,
+              "force": force,
               "no_embedded": no_embedded, "elevated_embedded": elevated_embedded,
               "keep_background_timers": keep_background_timers, "no_gecko_sandbox": no_gecko_sandbox,
               "powershell": powershell, "allow_script": allow_script}

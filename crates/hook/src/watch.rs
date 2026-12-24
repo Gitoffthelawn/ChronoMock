@@ -321,7 +321,7 @@ fn core_exit_code(handle: HANDLE) -> Option<u32> {
 fn ensure_watcher() {
     // Relaxed load first, and it is the hot path that pays for it. `detached()` calls this on nearly
     // every detour - every clock read, every scaled wait, every timer arm, though not the waits that are
-    // only counted (`enter_observed_wait`) - and `compare_exchange` emits a LOCKED
+    // only counted (`enter_object_wait`) - and `compare_exchange` emits a LOCKED
     // read-modify-write whether or not it succeeds. So the one-time setup below was charging a bus
     // lock to the hottest path this product has, forever, to re-learn a fact settled once.
     //

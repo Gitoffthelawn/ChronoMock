@@ -285,6 +285,7 @@ internal static class SessionReport
         WorkingFolder = setup.WorkingFolder,
         ScaleDuration = setup.ScaleDuration,
         ScaleQpc = setup.ScaleQpc,
+        ScaleWaits = setup.ScaleWaits,
         KeepBackgroundTimers = setup.KeepBackgroundTimers,
         GeckoSandboxOff = setup.GeckoSandboxOff,
         PowerShell = setup.Script.PowerShell,

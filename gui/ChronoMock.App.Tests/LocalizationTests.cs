@@ -52,6 +52,7 @@ public class LocalizationTests
         // Coverage warning keys (CoverageEvent warning_keys).
         "source.network_at_start", "wait.object_waits_not_scaled", "wait.timeout_collapsed",
         "timer.interval_floored", "wait.network_timeouts_scaled", "wait.thread_without_storage",
+        "wait.time_limits_scaled",
         "timer.multimedia_not_scaled", "clock.timegettime_scaled_audio_may_shift",
         "coverage.channel_installed_late",
         "inheritance.ntcreateuserprocess_child_maybe_uncovered",
@@ -128,7 +129,7 @@ public class LocalizationTests
         // Vanish reasons (VanishedEvent reason_key, shown inside report.vanish_detail).
         "target.single_instance_suspected", "target.handed_off_uncovered", "target.crashed", "target.restarted_without_admin",
         // Start/fatal error keys, surfaced as the status headline (RELEASE-001).
-        "core.hook_dll_missing", "time.bad_mode", "time.bad_multiplier", "moment.invalid",
+        "core.hook_dll_missing", "time.bad_mode", "time.bad_multiplier", "time.scale_waits_alone", "moment.invalid",
         // The session gate (R4-S7, R4-S9): a moment the clock cannot hold, and a zone it cannot carry.
         "moment.out_of_range", "time.bad_zone",
         // In-flight jump rejections (Event::Error answering a jump command). Both were missing from

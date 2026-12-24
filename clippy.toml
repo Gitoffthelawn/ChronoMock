@@ -116,6 +116,9 @@
 #
 # Lowered 2026-12-23 (a session shortcut, ADR-35): `parse_run_args` lost the checks that moved to the moment and
 # stands at 136. The holders are `describe_warning` and `with_preset_flaw` at 139.
+#
+# Measured 2026-12-24 (ADR-37): `describe_warning` gave its `wait.*` and `timer.*` keys to `describe_wait_warning`
+# when one more would have taken it to 141. The holder is `with_preset_flaw` at 139. The ceiling did not move.
 too-many-lines-threshold = 139
 
 # A tie at 25: `run::driver_run` and `report::render_report`. This happens to be clippy's own

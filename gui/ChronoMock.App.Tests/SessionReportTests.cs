@@ -27,6 +27,7 @@ public class SessionReportTests
         WorkingFolder: @"C:\work",
         ScaleDuration: true,
         ScaleQpc: false,
+        ScaleWaits: true,
         KeepBackgroundTimers: true,
         GeckoSandboxOff: true,
         Force: false,
@@ -50,9 +51,9 @@ public class SessionReportTests
         Assert.Equal(setup.TargetArgs, record.TargetArgs);
         Assert.Equal(setup.WorkingFolder, record.WorkingFolder);
         Assert.Equal(
-            (true, false, true, true, false, false, true),
-            (record.ScaleDuration, record.ScaleQpc, record.KeepBackgroundTimers, record.GeckoSandboxOff, record.Force,
-                record.Embedded, record.ElevatedEmbedded));
+            (true, false, true, true, true, false, false, true),
+            (record.ScaleDuration, record.ScaleQpc, record.ScaleWaits, record.KeepBackgroundTimers, record.GeckoSandboxOff,
+                record.Force, record.Embedded, record.ElevatedEmbedded));
         Assert.Equal((TargetSpec.PowerShellSeven, false, true), (record.PowerShell, record.AllowScript, record.KeepWindow));
         Assert.Equal("partial", record.Verdict);
         Assert.Equal("2031-05-06T12:00:00Z", record.EndedAtUtc);

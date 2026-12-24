@@ -107,7 +107,8 @@
   "session.chip_unobserved": "could not be watched:",
   "session.chip_warnings": "warnings:",
   "setup.already_running": "A session is already running.",
-  "setup.chip_duration": "duration scaled",
+  "setup.chip_no_duration": "timers at normal pace",
+  "setup.chip_waits": "time limits shortened",
   "setup.chip_qpc": "QPC scaled",
   "setup.chip_force": "forced start",
   "setup.chip_no_embedded": "web pages not reached",
@@ -158,6 +159,7 @@
   // and an acronym only a Windows developer knows, and the third never says what "it" is. Every one of
   // these sentences was already written correctly, in the tooltip nobody reads first.
   "setup.opt_duration": "Also speed up timers and countdowns inside the application",
+  "setup.opt_waits": "Also speed up waits with a time limit (timers in .NET, Python, Java and Node.js)",
   "setup.opt_qpc": "Also speed up timers that measure elapsed time (Stopwatch, nanoTime, monotonic)",
   "setup.opt_force": "Start even if the fake clock turns out not to work",
   "setup.opt_embedded": "Reach the web pages inside the application",
@@ -185,6 +187,7 @@
 
   // The two options that can cost something. The tooltip carries the full story; these carry the part a
   // reader has to weigh BEFORE ticking, where the decision is made rather than a hover away from it.
+  "setup.opt_waits_note": "The application may then give up on a slow server or disk too early and show an error. Some timers in Java, and all of them in Node.js, also need the option below.",
   "setup.opt_qpc_note": "Unity games speed up only with this ticked. Can make animation and video inside the application look wrong.",
   "setup.opt_force_note": "The session is then marked unreliable everywhere it appears.",
   "setup.opt_embedded_note": "Opens a local debugging port in the application's web engine for the session. Other programs on this computer can reach it while the application runs.",
@@ -479,11 +482,13 @@
 
   // Coverage warning keys the core raises (CoverageEvent warning_keys), and the vanish reason (VanishedEvent reason_key, shown inside report.vanish_detail). Wording mirrors the CLI report (describe_warning). The Chromium (CDP) warnings live in the section below. RELEASE-002.
   "source.network_at_start": "The application opened a network connection - it may read the time from a server, which no local clock can change.",
-  "wait.object_waits_not_scaled": "Waits on system objects are left on the real clock on purpose - an I/O or hardware timeout is not shortened.",
+  "wait.object_waits_not_scaled": "Waits on system objects are left on the real clock on purpose, so an I/O or hardware timeout is not shortened. Many timers of .NET, Python, Java and Node.js are such waits and keep their normal pace too. To speed them up, tick “Also speed up waits with a time limit” before the start.",
+  "wait.time_limits_scaled": "The time limits this application waits with run at the speed of the session, because “Also speed up waits with a time limit” was ticked. A disk, a server or another program still takes its normal time to answer, so the application may give up on it too early and report an error it would not report otherwise.",
+  "time.scale_waits_alone": "Speeding up waits with a time limit works only together with speeding up timers and countdowns - the session did not start.",
   "wait.timeout_collapsed": "Some of this application's waits were too short to divide by the full speed factor, so they ran at the shortest step this tool uses (1 ms) instead. That part of the application did not accelerate - a lower speed makes it exact again.",
   "timer.interval_floored": "Some of this application's timers were too short to divide by the full speed factor, so they fired at the shortest interval allowed (10 ms for window timers, set by Windows, and 1 ms for the others). That part of the application ran slower than the rest of the session - a lower speed makes it exact again.",
   "wait.thread_without_storage": "Some of this application's waits or timers ran on a thread without thread-local storage - one Windows was ending, or one started without it. There this tool cannot tell the application's call from one Windows makes inside another, so it let them run at real speed. That part of the application did not accelerate.",
-  "wait.network_timeouts_scaled": "This application opened a network connection. A network library that measures its own timeout from the system tick count, such as WinHTTP, follows the session speed - so a server slower than that timeout divided by the speed makes a request fail, even though the waits underneath stay on the real clock.",
+  "wait.network_timeouts_scaled": "This application opened a network connection. A network library that measures its own timeout from the system tick count, such as WinHTTP, follows the session speed - so a server slower than that timeout divided by the speed makes a request fail.",
   "timer.multimedia_not_scaled": "The multimedia timer (timeSetEvent) is observed but not scaled.",
   "clock.timegettime_scaled_audio_may_shift": "The winmm clock timeGetTime is being scaled with the rest of the duration axis, so an application that paces itself from it follows the session - but a media application that positions audio from that clock may drift.",
   "coverage.channel_installed_late": "The functions listed as coming under the fake clock late were hooked only once their own module loaded, so calls the application made before that are missing from their counts - and a scaled one's clock jumped once when it joined.",
@@ -571,9 +576,9 @@
   "runtime.python_monotonic_qpc": "This Python app measures time with perf_counter and monotonic - both use QueryPerformanceCounter on Python 3.13+, which is left real, so a timer built on them does not scale (time.time and the wall clock do).",
   "runtime.python_perfcounter_qpc": "This Python app's perf_counter uses QueryPerformanceCounter, which is left real, so a perf_counter timer does not scale - on Python 3.13+ monotonic uses QPC too (time.time and the wall clock do scale).",
   "runtime.dotnet_stopwatch_qpc": "This .NET app's Stopwatch uses QueryPerformanceCounter, which is left real, so a Stopwatch timer does not scale (DateTime does, and Environment.TickCount does once “Also speed up timers and countdowns inside the application” is on).",
-  "runtime.powershell_start_sleep_real": "Start-Sleep in this script takes its real time however fast the session runs. [Threading.Thread]::Sleep(milliseconds) follows the session speed.",
+  "runtime.powershell_start_sleep_real": "Start-Sleep in this script takes its real time however fast the session runs. To speed it up, tick “Also speed up waits with a time limit” before the start. [Threading.Thread]::Sleep(milliseconds) follows the session speed without it.",
   "runtime.java_nanotime_qpc": "This Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does).",
-  "runtime.javascript_date_qpc": "Node.js and Deno read the system clock once a minute and count the time in between by themselves. In a faster session the date in such a program therefore moves at its normal pace and leaps ahead once a minute, and a jump ahead can take up to a minute to reach it. To make the date follow the speed, tick “Also speed up timers that measure elapsed time” before the start.",
+  "runtime.javascript_date_qpc": "Node.js and Deno read the system clock once a minute and count the time in between by themselves. In a faster session the date in such a program therefore moves at its normal pace and leaps ahead once a minute, and a jump ahead can take up to a minute to reach it. To make the date follow the speed, tick “Also speed up timers that measure elapsed time” before the start. For its timers to follow, tick “Also speed up waits with a time limit” as well.",
   "runtime.unity_frame_time_qpc": "A Unity game: the gameplay keeps its own speed however fast the session runs. To speed it up, tick “Also speed up timers that measure elapsed time” before the start. Dates and times the game reads follow the session either way.",
   "runtime.unity_delta_time_capped": "A Unity game: the engine limits how far it moves the game on in a single frame (Time.maximumDeltaTime, a third of a second unless the game changes it). So the gameplay stops speeding up at about ×20 when the game shows 60 frames a second, and at about ×10 when it shows 30. Dates and times still run at the speed of the session.",
 
@@ -1006,6 +1011,7 @@
   "tip.zone": "The session time zone - a fixed offset with no daylight saving. The date and time above are read in it.",
   "tip.mode": "How fast the fake clock runs: ×1 is real speed, frozen stops it, and the rest run that many times faster.",
   "tip.scale_duration": "Also speed up timers, sleeps and countdowns inside the app - not just the wall clock.",
+  "tip.scale_waits": "Many timers are a wait with a time limit: background timers in .NET, threading.Timer in Python, java.util.Timer, setTimeout in Node.js, Start-Sleep in PowerShell. With this on, those limits run out at the speed of the session and follow a change of speed. Works only with the option above ticked.",
   "tip.scale_qpc": "Stopwatch in .NET, nanoTime in Java and monotonic in Python then run at the speed of the session. The gameplay of Unity games speeds up too, up to a limit the engine sets. Animation and video inside the application can look wrong.",
   "tip.embedded": "On by default. An application with a built-in web engine (WebView2, Qt WebEngine) runs its pages in a process the clock hook cannot enter. With this on, the engine is asked to open a local debugging port for the session and the pages follow the session clock through it. Untick it to leave those pages on the real clock and open no port.",
   "tip.elevated_embedded": "Off by default. An application that runs as administrator makes WebView2 ignore the setting the session reaches its pages through, so they stay on the real clock. With this on, the session writes one WebView2 option under HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments, in a value named after the application's file, and removes it when the session ends. It needs Chrono Mock to run as administrator and an application started from an .exe. While it is set, every program started under that file name gets the debugging port too, and the application you start has administrator rights. A value left by a session that ended abruptly is removed the next time you start with this on.",

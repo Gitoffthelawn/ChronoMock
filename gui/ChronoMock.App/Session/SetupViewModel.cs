@@ -32,8 +32,9 @@ public sealed class SetupViewModel : ObservableObject
     private ZoneOption _selectedZone;
     private ModeOption _selectedMode;
     private bool _showingRate; // guard: following a running session's rate is not the user choosing a mode
-    private bool _scaleDuration;
+    private bool _scaleDuration = true;
     private bool _scaleQpc;
+    private bool _scaleWaits;
     private bool _forceStart;
     private bool _reachEmbedded = true;
     private bool _reachElevatedEmbedded;
@@ -139,6 +140,7 @@ public sealed class SetupViewModel : ObservableObject
         _workingFolder,
         _scaleDuration,
         _scaleQpc,
+        _scaleWaits,
         _keepBackgroundTimers,
         _geckoSandboxOff,
         _forceStart,
@@ -373,9 +375,39 @@ public sealed class SetupViewModel : ObservableObject
 
     /// <summary>Scale the duration axis too (chrono-mock 11.1 pt 4): with a multiplier, timers, sleeps and
     /// tick counts advance N times as well, so a countdown or animation runs N times faster - not just the
-    /// wall clock. Off by default (the wall clock alone covers date-dependent behaviour) - a duration-based
-    /// target like a countdown needs it. Maps to the wire <c>scale_duration</c> the core already accepts.</summary>
-    public bool ScaleDuration { get => _scaleDuration; set => Set(ref _scaleDuration, value); }
+    /// wall clock. ON by default in the window: a tester who picks x60 and sees the date run while the
+    /// countdown beside it stands reads it as a speed that does not work (owner, 2026-12-24). The command line
+    /// keeps it opt-in. Maps to the wire <c>scale_duration</c>.</summary>
+    public bool ScaleDuration
+    {
+        get => _scaleDuration;
+        set
+        {
+            if (Set(ref _scaleDuration, value))
+            {
+                RaisePropertyChanged(nameof(LeavesTimers));
+                RaisePropertyChanged(nameof(ScaleWaitsEnabled));
+                // The time limits are kept on the clock this option speeds up, so without it they go too: a box
+                // left ticked and greyed would claim a session the core refuses.
+                if (!value)
+                {
+                    ScaleWaits = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>The opt-out, for the folded header's chip, as <see cref="LeavesEmbeddedPages"/> is.</summary>
+    public bool LeavesTimers => !_scaleDuration;
+
+    /// <summary>Whether the option below can be changed now: idle, and the one it rides on still on.</summary>
+    public bool ScaleWaitsEnabled => IsIdle && _scaleDuration;
+
+    /// <summary>Also run the time limits of object waits at the session's speed (ADR-37): many timers of .NET,
+    /// Python, Java and Node.js are such a wait. Off by default, because a limit can be the timeout of a disk or
+    /// a server, which then runs out on an answer that came in its normal time. Maps to the wire
+    /// <c>scale_waits</c>.</summary>
+    public bool ScaleWaits { get => _scaleWaits; set => Set(ref _scaleWaits, value); }
 
     /// <summary>Also scale QueryPerformanceCounter (ADR-2 reversal, opt-in). QPC backs the monotonic/elapsed
     /// clock of Python 3.13+ (monotonic/perf_counter), .NET (Stopwatch) and Java (nanoTime) - with this on,
@@ -628,6 +660,8 @@ public sealed class SetupViewModel : ObservableObject
         WorkingFolder = record.WorkingFolder;
         ScaleDuration = record.ScaleDuration;
         ScaleQpc = record.ScaleQpc;
+        // A record edited by hand can ask for it alone, which the core refuses and the greyed box could not undo.
+        ScaleWaits = record.ScaleWaits && record.ScaleDuration;
         KeepBackgroundTimers = record.KeepBackgroundTimers;
         GeckoSandboxOff = record.GeckoSandboxOff;
         Script.Load(record);
@@ -692,6 +726,7 @@ public sealed class SetupViewModel : ObservableObject
     {
         RaiseStartChanged();
         RaisePropertyChanged(nameof(ElevatedEmbeddedEnabled));
+        RaisePropertyChanged(nameof(ScaleWaitsEnabled));
     }
 
     /// <summary>A new form or a new session: how the target was filled in is no longer worth saying.</summary>

@@ -58,10 +58,16 @@
           <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
                      VerticalAlignment="Center"
                      Text="{Binding Setup.SelectedMode.LabelKey, Converter={StaticResource KeyToText}}" />
+          <!-- Shown when the default is turned OFF, as the chip of the web pages below is. -->
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
-                  Visibility="{Binding Setup.ScaleDuration, Converter={StaticResource BoolToVis}}">
+                  Visibility="{Binding Setup.LeavesTimers, Converter={StaticResource BoolToVis}}">
             <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
-                       Text="{DynamicResource setup.chip_duration}" />
+                       Text="{DynamicResource setup.chip_no_duration}" />
+          </Border>
+          <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
+                  Visibility="{Binding Setup.ScaleWaits, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                       Text="{DynamicResource setup.chip_waits}" />
           </Border>
           <Border Style="{StaticResource PartBadge}" Margin="{StaticResource SpaceXs}"
                   Visibility="{Binding Setup.ScaleQpc, Converter={StaticResource BoolToVis}}">
@@ -462,6 +468,13 @@
           <CheckBox Content="{DynamicResource setup.opt_duration}" IsChecked="{Binding Setup.ScaleDuration}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.scale_duration}"
                     Margin="{StaticResource StackGapSm}" />
+          <!-- ADR-37: rides on the box above, so it greys out with it. OFF by default, because the time limit it
+               shortens can be the timeout of a disk or a server, and that cost stands under the box. -->
+          <CheckBox Content="{DynamicResource setup.opt_waits}" IsChecked="{Binding Setup.ScaleWaits}"
+                    IsEnabled="{Binding Setup.ScaleWaitsEnabled}" ToolTip="{DynamicResource tip.scale_waits}"
+                    Margin="{StaticResource StackGapSm}" />
+          <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
+                     Text="{DynamicResource setup.opt_waits_note}" />
           <CheckBox Content="{DynamicResource setup.opt_qpc}" IsChecked="{Binding Setup.ScaleQpc}"
                     IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.scale_qpc}"
                     Margin="{StaticResource StackGapSm}" />

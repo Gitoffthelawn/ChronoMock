@@ -477,8 +477,10 @@ mod tests {
                     keep_window,
                 },
             );
-            let time = (moment.clone(), mode, option::of(any::<i64>()), any::<[bool; 2]>()).prop_map(
-                |(moment, mode, multiplier, [scale_duration, scale_qpc])| TimeSpec { moment, mode, multiplier, scale_duration, scale_qpc },
+            let time = (moment.clone(), mode, option::of(any::<i64>()), any::<[bool; 3]>()).prop_map(
+                |(moment, mode, multiplier, [scale_duration, scale_qpc, scale_waits])| {
+                    TimeSpec { moment, mode, multiplier, scale_duration, scale_qpc, scale_waits }
+                },
             );
             let id = edge_u64;
             prop_oneof![

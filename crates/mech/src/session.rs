@@ -17,7 +17,7 @@ use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject}
 use crate::{ending, family, handoff, tree, zone_name};
 use crate::change_events::ChangeEvents;
 use crate::clocks::{qpc_now, quitp_now, real_system_filetime, sleep_bias_now};
-use crate::coverage::{gather_coverage, only_console, uncovered_from_attempts};
+use crate::coverage::{gather_coverage, only_console, Scaled, uncovered_from_attempts};
 use crate::ending::FamilyEnd;
 use crate::family::FamilyMember;
 use crate::handoff::RunningCopy;
@@ -53,12 +53,8 @@ pub struct Session {
     /// The key name the zone is handed out under, and whether a jump has left the period it holds in
     /// (ADR-26).
     zone: zone_name::SessionZoneName,
-    /// The duration axis is opt-in - coverage gathering needs it to know whether the
-    /// Duration channels are expected.
-    scale_duration: bool,
-    /// The QPC axis is a SEPARATE opt-in from the duration axis, so coverage gathering needs its own
-    /// flag to know whether the QueryPerformanceCounter channel is expected (R2-S3).
-    scale_qpc: bool,
+    /// What the session's options speed up besides the date, which says what channels its coverage expects.
+    scaled: Scaled,
     /// Which registry slots have already been reported, so `poll_new_coverage` emits each process
     /// exactly once. Indexed by SLOT, not by pid: Windows recycles pids, and two processes in one
     /// session can carry the same one - keyed by pid, the second would have been silently swallowed
@@ -95,8 +91,7 @@ pub(crate) struct SessionStart {
     pub(crate) sleep_bias0: i64,
     pub(crate) tz_bias: i32,
     pub(crate) zone: zone_name::SessionZoneName,
-    pub(crate) scale_duration: bool,
-    pub(crate) scale_qpc: bool,
+    pub(crate) scaled: Scaled,
     pub(crate) root_image: Option<String>,
     pub(crate) changes: ChangeEvents,
     pub(crate) lock: SessionLock,
@@ -260,8 +255,7 @@ impl Session {
             sleep_bias0: start.sleep_bias0,
             tz_bias: start.tz_bias,
             zone: start.zone,
-            scale_duration: start.scale_duration,
-            scale_qpc: start.scale_qpc,
+            scaled: start.scaled,
             reported_slots,
             consumed_children: vec![0; MAX_COV_PIDS],
             family: family::Family::new(MAX_COV_PIDS, start.parent_slot),
@@ -553,7 +547,7 @@ impl Session {
                 }
                 let cov = cov_at(self.ctl(), i);
                 let coverage =
-                    gather_coverage(cov, read_installed(cov), self.scale_duration, self.scale_qpc);
+                    gather_coverage(cov, read_installed(cov), self.scaled);
                 self.reported_slots[i] = true;
                 out.push((pid, coverage));
             }
@@ -655,7 +649,7 @@ impl Session {
                 let cov = cov_at(self.ctl(), i);
                 out.push((
                     pid,
-                    gather_coverage(cov, read_installed(cov), self.scale_duration, self.scale_qpc),
+                    gather_coverage(cov, read_installed(cov), self.scaled),
                 ));
             }
         }

@@ -30,6 +30,7 @@ internal sealed record SessionSetup(
     string WorkingFolder,
     bool ScaleDuration,
     bool ScaleQpc,
+    bool ScaleWaits,
     bool KeepBackgroundTimers,
     bool GeckoSandboxOff,
     bool Force,
@@ -46,6 +47,7 @@ internal sealed record SessionSetup(
         Multiplier = Mode.Multiplier,
         ScaleDuration = ScaleDuration,
         ScaleQpc = ScaleQpc,
+        ScaleWaits = ScaleWaits,
     };
 
     /// <summary>The session plan for this setup. It reads the target's header and asks whether files beside

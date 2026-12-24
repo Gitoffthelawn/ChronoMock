@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use chrono_ctl::armed::Clocks;
-use chrono_ctl::{clock_fence, Ctl, read_anchor, read_anchor_with, read_clocks_with, read_scale_dur, sleep_bias};
+use chrono_ctl::{clock_fence, Ctl, read_anchor, read_anchor_with, read_clocks_with, read_scale_dur, read_scale_waits, sleep_bias};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Performance::QueryPerformanceCounter;
@@ -15,6 +15,7 @@ use windows::core::s;
 
 use crate::block::{ctl_ptr, still_ours};
 use crate::flags::set_flag;
+use crate::limit::SCALE_WAITS;
 use crate::originals::{InterruptFn, O_QIT, O_QPC, O_QUIT, O_QUITP};
 use crate::watch::detached;
 
@@ -31,13 +32,15 @@ pub(crate) static SCALE_DUR: AtomicBool = AtomicBool::new(false);
 static SLEEP_BIAS_SEEN: AtomicI64 = AtomicI64::new(0);
 
 /// What `install` reads once, before any detour exists: whether the session scales durations, which the
-/// deadline detours ask on every call (R5-D2), and the precise clock the anchors stand on, resolved in
+/// deadline detours ask on every call (R5-D2), whether it scales the limits of object waits as well, which
+/// their detours ask, and the precise clock the anchors stand on, resolved in
 /// kernelbase while no detour can be in the way (R5-P2) - kernel32 does not export it.
 ///
 /// # Safety
 /// Called from `install` only, with `ctl` the session's mapped block.
 pub(crate) unsafe fn read_session_clocks(ctl: *const Ctl) { unsafe {
     SCALE_DUR.store(read_scale_dur(ctl), Ordering::Relaxed);
+    SCALE_WAITS.store(read_scale_waits(ctl), Ordering::Relaxed);
     if let Ok(kernelbase) = GetModuleHandleA(s!("kernelbase.dll"))
         && let Some(f) = GetProcAddress(kernelbase, s!("QueryUnbiasedInterruptTimePrecise"))
     {

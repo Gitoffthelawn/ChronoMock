@@ -1027,7 +1027,7 @@ pub(crate) mod tests {
         let out = render_report(&r);
         assert!(out.contains("PARTIAL"), "got:\n{out}");
         assert!(out.contains("pid 1234: KUSER_SHARED_DATA"), "got:\n{out}");
-        assert!(out.contains("object waits are hooked"), "got:\n{out}");
+        assert!(out.contains("waits on system objects are left real"), "got:\n{out}");
         // An unknown warning key is shown verbatim - we never invent an explanation.
         assert!(out.contains("some.unknown_key"), "got:\n{out}");
     }

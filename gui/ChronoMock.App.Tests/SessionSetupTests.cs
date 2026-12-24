@@ -24,8 +24,9 @@ public class SessionSetupTests
         Assert.Equal(300, time.Moment.TzBiasMin);
         Assert.Equal("frozen", time.Mode);
         Assert.Null(time.Multiplier);
-        Assert.False(time.ScaleDuration); // off by default
+        Assert.True(time.ScaleDuration); // on by default in the window, opt-in on the command line
         Assert.False(time.ScaleQpc); // off by default (ADR-2)
+        Assert.False(time.ScaleWaits); // off by default (ADR-37)
     }
 
     [Fact]
@@ -45,11 +46,49 @@ public class SessionSetupTests
     {
         // The QPC toggle (A3, ADR-2 reversal) flows to the wire so a QPC-based timer (Python monotonic,
         // .NET Stopwatch, Java nanoTime) accelerates with the multiplier too. Separate from scale_duration.
-        var vm = new SessionViewModel { Setup = { ScaleQpc = true } };
+        var vm = new SessionViewModel { Setup = { ScaleQpc = true, ScaleDuration = false } };
         Assert.True(vm.Setup.Current.Time().ScaleQpc);
         Assert.False(vm.Setup.Current.Time().ScaleDuration); // independent of scale_duration
 
         vm.Setup.ScaleQpc = false;
         Assert.False(vm.Setup.Current.Time().ScaleQpc);
+    }
+
+    /// <summary>The time limits run on the clock the timers option speeds up, and the core refuses a start that
+    /// asks for them alone. So the form cannot hold that: the box greys out and clears with the one it rides on,
+    /// and a record edited to say it is read without it.</summary>
+    [Fact]
+    public void Time_limits_go_only_with_the_timers()
+    {
+        var vm = new SessionViewModel { Setup = { ScaleWaits = true } };
+        Assert.True(vm.Setup.Current.Time().ScaleWaits);
+        Assert.True(vm.Setup.ScaleWaitsEnabled);
+        Assert.False(vm.Setup.LeavesTimers);
+
+        var told = new List<string?>();
+        vm.Setup.PropertyChanged += (_, change) => told.Add(change.PropertyName);
+        vm.Setup.ScaleDuration = false;
+
+        Assert.False(vm.Setup.ScaleWaits);
+        Assert.False(vm.Setup.ScaleWaitsEnabled);
+        Assert.True(vm.Setup.LeavesTimers);
+        string[] shown = [nameof(SetupViewModel.ScaleWaits), nameof(SetupViewModel.ScaleWaitsEnabled), nameof(SetupViewModel.LeavesTimers)];
+        Assert.Empty(shown.Except(told));
+
+        vm.Setup.ScaleDuration = true;
+        Assert.False(vm.Setup.ScaleWaits); // ticking the timers again asks for nothing more
+
+        vm.Setup.Load(new SessionRecord
+        {
+            TargetPath = @"C:\apps\ledger.exe",
+            MomentLocal = "2038-01-19T03:14:07",
+            TzBiasMin = 0,
+            Mode = "flow",
+            Verdict = "works",
+            EndedAtUtc = "2031-05-06T12:00:00Z",
+            ScaleDuration = false,
+            ScaleWaits = true,
+        });
+        Assert.False(vm.Setup.Current.Time().ScaleWaits);
     }
 }

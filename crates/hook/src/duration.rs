@@ -94,6 +94,23 @@ fn released_quit() -> Option<i64> {
     RELEASED.get().map(|r| r.quit_at(real_quit()))
 }
 
+/// The session's elapsed-time clock (its QUIT, 100 ns) as every duration channel of this process answers it,
+/// before and after the session lets go, or the real one when there is nothing to answer from.
+pub(crate) fn elapsed_now() -> i64 {
+    // Once the session has let go: on from where the axis stood (rule 3).
+    let after = || released_quit().unwrap_or_else(real_quit);
+    if detached() {
+        return after();
+    }
+    let Some(p) = ctl_ptr() else {
+        return real_quit();
+    };
+    // SAFETY: the block stays mapped for as long as the process lives.
+    let (dur, real, released_at) = unsafe { dur_now(p as *const Ctl) };
+    // Ownership checked after the read (R2-S6).
+    if still_ours(p as *const Ctl) { dur.quit_at(real, released_at) } else { after() }
+}
+
 /// The duration axes as the session answers them now: the anchor and the real QUIT read in one window,
 /// and the instant this process was let go at, read after that clock (0 while the session holds it).
 ///
@@ -171,41 +188,13 @@ pub(crate) unsafe extern "system" fn h_tick_kb() -> u64 { unsafe { tick64_or(&O_
 pub(crate) unsafe extern "system" fn h_tick32() -> u32 { unsafe { tick32_or(&O_TICK32) } }
 pub(crate) unsafe extern "system" fn h_tick32_kb() -> u32 { unsafe { tick32_or(&O_TICK32_KB) } }
 
-/// `QueryUnbiasedInterruptTime` once the session has let go: on from where the axis stood (rule 3), the
-/// real call when nothing could be released or there is nowhere to write the answer.
-///
-/// # Safety
-/// `lp` is the caller's out pointer, null or writable, as the API itself requires.
-unsafe fn quit_after_session(lp: *mut u64) -> i32 { unsafe {
-    match released_quit() {
-        Some(v) if !lp.is_null() => {
-            core::ptr::write_unaligned(lp, v as u64);
-            1
-        }
-        _ => O_QUIT.get().map(|o| o(lp)).unwrap_or(0),
-    }
-}}
-
 pub(crate) unsafe extern "system" fn h_quit(lp: *mut u64) -> i32 { unsafe {
     bump(IDX_QUIT);
-    if detached() {
-        return quit_after_session(lp);
+    if lp.is_null() {
+        // Nowhere to write an answer, which Windows says itself.
+        return O_QUIT.get().map(|o| o(lp)).unwrap_or(0);
     }
-    if !lp.is_null() {
-        match ctl_ptr() {
-            Some(p) => {
-                let (dur, real, released_at) = dur_now(p as *const Ctl);
-                let fake = dur.quit_at(real, released_at) as u64;
-                if !still_ours(p as *const Ctl) {
-                    return quit_after_session(lp);
-                }
-                core::ptr::write_unaligned(lp, fake);
-            }
-            // No control block (unreachable: CTL_PTR is set before these hooks install) - defer to the
-            // real value rather than fake a zero.
-            None => return O_QUIT.get().map(|o| o(lp)).unwrap_or(0),
-        }
-    }
+    core::ptr::write_unaligned(lp, elapsed_now() as u64);
     1 // nonzero BOOL = success
 }}
 

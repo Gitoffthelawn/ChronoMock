@@ -7,7 +7,7 @@ use chrono_core::{SessionSpec, TimeMode};
 use chrono_ctl::frame_stats::FrameStatsSite;
 use chrono_ctl::{
     ctl_size, read_ended, write_anchor_full, write_core_created, write_core_pid, write_engine_ask, write_frame_stats, write_header,
-    write_scale_dur, write_scale_qpc, write_tz_bias, write_zone_name, Ctl, FullAnchor, CTL_LAYOUT_VERSION, CTL_MAGIC,
+    write_scale_dur, write_scale_qpc, write_scale_waits, write_tz_bias, write_zone_name, Ctl, FullAnchor, CTL_LAYOUT_VERSION, CTL_MAGIC,
 };
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, INVALID_HANDLE_VALUE};
 use windows::Win32::System::Memory::{
@@ -203,6 +203,7 @@ pub(crate) unsafe fn write_session(
     write_zone_name(ctl, zone.index());
     write_scale_dur(ctl, spec.scale_duration);
     write_scale_qpc(ctl, spec.scale_qpc);
+    write_scale_waits(ctl, spec.scale_waits);
     write_engine_ask(ctl, engine);
     write_frame_stats(ctl, frame_stats);
     // The pair that names this session (R4-W2), the pid LAST. Reading our own creation time cannot

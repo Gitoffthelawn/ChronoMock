@@ -331,6 +331,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          reads which of its timers fired from a scratch file. Neither reaches past this machine",
     ),
     (
+        "crates/cli/tests/time_limits.rs",
+        "spawn",
+        "runs this test binary's own ignored probe twice, under a session through the built binary, and \
+         reads which of its waits ran out from a scratch file. Neither reaches past this machine",
+    ),
+    (
         "crates/cli/tests/session_end.rs",
         "spawn",
         "runs this test binary's own ignored probe twice, once alone as the control and once under a \

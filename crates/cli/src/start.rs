@@ -241,6 +241,10 @@ pub(crate) fn startable(target: &TargetSpec) -> Result<(), (i32, &'static str)> 
 
 pub(crate) fn build_spec(time: &TimeSpec) -> Result<SessionSpec, (i32, &'static str)> {
     let mode = start_time_mode(time).map_err(|key| (1, key))?;
+    // Its limits are kept on the clock the other option speeds up. Alone it would do nothing, and say nothing.
+    if time.scale_waits && !time.scale_duration {
+        return Err((1, "time.scale_waits_alone"));
+    }
     let moment = Moment {
         local: time.moment.local.clone().unwrap_or_default(),
         tz_bias_min: time.moment.tz_bias_min,
@@ -248,7 +252,13 @@ pub(crate) fn build_spec(time: &TimeSpec) -> Result<SessionSpec, (i32, &'static 
     // Checked here, before anything is launched, with the key that names the fault. `prepare` checks
     // again for itself, but by then the target's command line has been built.
     chrono_core::session_instant(&moment).map_err(|e| (1, moment_error_key(&e)))?;
-    Ok(SessionSpec { moment, mode, scale_duration: time.scale_duration, scale_qpc: time.scale_qpc })
+    Ok(SessionSpec {
+        moment,
+        mode,
+        scale_duration: time.scale_duration,
+        scale_qpc: time.scale_qpc,
+        scale_waits: time.scale_waits,
+    })
 }
 
 /// What the core says when it took over a previous session's control block, or `None` when there was
@@ -432,6 +442,7 @@ mod tests {
             multiplier: Some(m),
             scale_duration: false,
             scale_qpc: false,
+            scale_waits: false,
         };
 
         assert!(build_spec(&spec(60)).is_ok());
@@ -458,6 +469,7 @@ mod tests {
             multiplier: None,
             scale_duration: false,
             scale_qpc: false,
+            scale_waits: false,
         };
         assert!(build_spec(&spec("2038-01-01T00:00:00", Some(-899))).is_ok());
         assert_eq!(build_spec(&spec("2038-01-01T00:00:00", None)).err(), Some((1, "time.bad_zone")));
@@ -551,6 +563,7 @@ mod tests {
                 multiplier: None,
                 scale_duration: false,
                 scale_qpc: false,
+                scale_waits: false,
             },
             force: false,
         })

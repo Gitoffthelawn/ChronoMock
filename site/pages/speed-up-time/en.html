@@ -76,6 +76,11 @@
           where Python 3.13+ <code>monotonic</code>, .NET <code>Stopwatch</code> and Java
           <code>nanoTime</code> read elapsed time, and what a Unity game moves by. It is off by
           default because scaling it destabilised rendering in testing.</li>
+        <li><code>--scale-waits</code> {{next_release}} shortens object waits too, together with
+          <code>--scale-duration</code>. Many timers of .NET, Python and Java are such waits, and
+          the timers of Node.js are waits measured by the high-resolution counter, so they need all
+          three. It is off by default because a wait for a server or a disk has a limit as well, and
+          a shorter one can run out before the answer comes.</li>
       </ul>
       <p>
         If the multiplier appears to do nothing to a countdown, this is almost always why.
@@ -87,6 +92,9 @@
 
 <span class="c"># A Python or .NET app measuring elapsed time on the high-resolution counter</span>
 <span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc
+
+<span class="c"># The same app when its timers are waits with a time limit (in the next release)</span>
+<span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc --scale-waits
 
 <span class="c"># A Unity game: the engine itself stops at about x20 at 60 frames a second</span>
 <span class="p">chrono</span> run "C:\apps\Game.exe" --mode x10 --scale-duration --scale-qpc</pre>
@@ -120,9 +128,9 @@
         <li><strong>It does not reach every wait that is already running.</strong> {{next_release}}
           When you change the speed, the timers and sleeps of the application are set again for the
           time they have left, and at a jump so is a timer set for a date. A wait for something other
-          than time, such as a file or another thread, keeps its real length, and Java, Python and
-          Node.js build most of their timers on such waits. In versions up to 0.6.1 a change reached
-          only the timers set after it.</li>
+          than time, such as a file or another thread, keeps its real length unless you add
+          <code>--scale-waits</code>, and Java, Python and Node.js build most of their timers on such
+          waits. In versions up to 0.6.1 a change reached only the timers set after it.</li>
         <li><strong>It does not slow time down.</strong> Multipliers are whole numbers of one
           and above, plus a frozen clock at zero.</li>
       </ul>

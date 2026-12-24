@@ -224,6 +224,10 @@ pub struct TimeSpec {
     /// it defaults to false (QPC left real). Separate from scale_duration - it carries a render risk.
     #[serde(default)]
     pub scale_qpc: bool,
+    /// Also run the time limits of object waits at the session's speed (ADR-37, opt-in). Goes only with
+    /// scale_duration, and a start without it is refused as `time.scale_waits_alone`. Additive: absent is off.
+    #[serde(default)]
+    pub scale_waits: bool,
 }
 
 /// One covered channel and how many times the target has called it so far.
@@ -533,8 +537,9 @@ mod tests {
             "time":{"moment":{"kind":"absolute","local":"2038-01-19T03:14:07","tz_bias_min":0,"delta":null},
             "mode":"flow","multiplier":null,"scale_duration":false,"scale_qpc":false}}"#;
         match parse_command(line).expect("an older client's start still parses") {
-            Command::Start { force, target, .. } => {
+            Command::Start { force, target, time, .. } => {
                 assert!(!force, "a missing force must not run anyway");
+                assert!(!time.scale_waits, "an older client never asked for its time limits to be shortened");
                 // The opposite default for the embedded-engine channel (docs/09): reaching the pages
                 // inside the application is the coverage promise, and the opt-out is the flag a
                 // client has to send. An older client that never heard of it gets the promise.
@@ -587,8 +592,9 @@ mod tests {
                 },
                 mode: TimeModeKind::Multiplier,
                 multiplier: Some(60),
-                scale_duration: false,
+                scale_duration: true,
                 scale_qpc: false,
+                scale_waits: true,
             },
             force: false,
         };
@@ -599,6 +605,7 @@ mod tests {
             Command::Start { id, time, target, .. } => {
                 assert_eq!(id, 1);
                 assert_eq!(time.multiplier, Some(60));
+                assert!(time.scale_waits && time.scale_duration && !time.scale_qpc);
                 assert_eq!(target.console, TargetConsole::New);
                 assert!(target.elevated_embedded, "the option has to survive the wire");
                 assert_eq!(target.powershell, PowerShellChoice::Seven);

@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
 use chrono_ctl::{
-    Cov, cov_at_mut, Ctl, header_is_ours, IDX_CONNECT, IDX_FTLFT, IDX_GDTZI, IDX_GLT, IDX_GST, IDX_GSTAFT,
+    Cov, cov_at_mut, Ctl, header_is_ours, IDX_CONNECT, IDX_FTLFT, IDX_GDTZI, IDX_GLT, IDX_GQCS, IDX_GQCSEX, IDX_GST, IDX_GSTAFT,
     IDX_GSTPAFT, IDX_GTC, IDX_GTC64, IDX_GTZI, IDX_GTZIFY, IDX_LFTFT, IDX_MWFMO, IDX_MWFMOEX, IDX_NTCUP,
     IDX_NTDELAY, IDX_NTQSI, IDX_NTQST, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT, IDX_QUITP, IDX_SCVCS,
     IDX_SCVSRW, IDX_SETCTIMER, IDX_SETTIMER, IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_STSL, IDX_STSLEX, IDX_SWT, IDX_SWTEX,
@@ -47,7 +47,7 @@ use crate::late::{HOOK_FAILED, INSTALL_DONE, LATE_TODO, pin_module};
 use crate::load::process_created;
 use crate::notify::refresh_c_runtime_zones;
 use crate::originals::{
-    O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
+    O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GQCS, O_GQCSEX, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
     O_GTZIFY, O_KILLTIMER, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT,
     O_QITP, O_QPC, O_QUIT, O_QUITP, O_SCVCS, O_SCVSRW, O_SETCTIMER, O_SETTIMER, O_SLEEP, O_SLEEPEX, O_SOAW, O_STSL,
     O_STSLEX, O_SWT, O_SWTEX, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB, O_TIMEGETTIME, O_TIMESETEVENT, O_TLTST,
@@ -60,7 +60,7 @@ use crate::timers::{
     h_tp_group, h_tp_release,
 };
 use crate::waits::{
-    h_mwfmo, h_mwfmoex, h_ntdelay, h_scvcs, h_scvsrw, h_sleep, h_sleepex, h_soaw, h_wfmo, h_wfmoex, h_wfso,
+    h_gqcs, h_gqcsex, h_mwfmo, h_mwfmoex, h_ntdelay, h_scvcs, h_scvsrw, h_sleep, h_sleepex, h_soaw, h_wfmo, h_wfmoex, h_wfso,
     h_wfsoex, h_woa, h_wsawfme, WAIT_TIMEOUT_CODE,
 };
 use crate::wall::{h_glt, h_gst, h_gstaft, h_gstpaft, h_ntqsi, h_ntqst};
@@ -283,6 +283,9 @@ unsafe fn make_duration_hooks(pending: &mut u64, k32: HMODULE, ntdll: HMODULE) {
     make_hook(pending, k32, ntdll, IDX_SCVCS, h_scvcs as *const () as *mut c_void, &O_SCVCS);
     make_hook(pending, k32, ntdll, IDX_WOA, h_woa as *const () as *mut c_void, &O_WOA);
     make_hook(pending, k32, ntdll, IDX_WSAWFME, h_wsawfme as *const () as *mut c_void, &O_WSAWFME);
+    // The waits on a completion port, where Node.js and asyncio wait for their next timer (ADR-37).
+    make_hook(pending, k32, ntdll, IDX_GQCS, h_gqcs as *const () as *mut c_void, &O_GQCS);
+    make_hook(pending, k32, ntdll, IDX_GQCSEX, h_gqcsex as *const () as *mut c_void, &O_GQCSEX);
     make_hook(pending, k32, ntdll, IDX_SETTIMER, h_settimer as *const () as *mut c_void, &O_SETTIMER);
     make_hook(pending, k32, ntdll, IDX_SETCTIMER, h_setctimer as *const () as *mut c_void, &O_SETCTIMER);
     // Beside them, so a window timer the application kills is not set again by a change of speed (ADR-36).

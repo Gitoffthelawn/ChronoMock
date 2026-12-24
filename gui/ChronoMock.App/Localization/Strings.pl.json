@@ -105,7 +105,8 @@
   "session.chip_unobserved": "nie dało się obserwować:",
   "session.chip_warnings": "ostrzeżenia:",
   "setup.already_running": "Sesja już działa.",
-  "setup.chip_duration": "trwanie skalowane",
+  "setup.chip_no_duration": "liczniki bez przyspieszenia",
+  "setup.chip_waits": "limity czasu skrócone",
   "setup.chip_qpc": "QPC skalowane",
   "setup.chip_force": "start wymuszony",
   "setup.chip_no_embedded": "bez stron WWW",
@@ -156,6 +157,7 @@
   // and an acronym only a Windows developer knows, and the third never says what "it" is. Every one of
   // these sentences was already written correctly, in the tooltip nobody reads first.
   "setup.opt_duration": "Przyspiesz też liczniki i odliczanie wewnątrz aplikacji",
+  "setup.opt_waits": "Przyspiesz też czekanie z limitem czasu (timery w .NET, Pythonie, Javie i Node.js)",
   "setup.opt_qpc": "Przyspiesz też liczniki mierzące upływ czasu (Stopwatch, nanoTime, monotonic)",
   "setup.opt_force": "Uruchom nawet wtedy, gdy okaże się, że fałszywy zegar nie działa",
   "setup.opt_embedded": "Sięgnij do stron WWW wewnątrz aplikacji",
@@ -183,6 +185,7 @@
 
   // The two options that can cost something. The tooltip carries the full story; these carry the part a
   // reader has to weigh BEFORE ticking, where the decision is made rather than a hover away from it.
+  "setup.opt_waits_note": "Aplikacja może wtedy za wcześnie przestać czekać na wolny serwer albo dysk i pokazać błąd. Część timerów w Javie i wszystkie w Node.js wymagają też opcji poniżej.",
   "setup.opt_qpc_note": "Gry na Unity przyspieszają tylko z tą opcją. Animacja i wideo wewnątrz aplikacji mogą wyglądać źle.",
   "setup.opt_force_note": "Sesja jest wtedy wszędzie oznaczona jako niewiarygodna.",
   "setup.opt_embedded_note": "Otwiera na czas sesji lokalny port debugowania w silniku WWW aplikacji. Inne programy na tym komputerze mogą z niego korzystać, dopóki aplikacja działa.",
@@ -458,11 +461,13 @@
 
   // Coverage warning keys the core raises (CoverageEvent warning_keys), and the vanish reason (VanishedEvent reason_key, shown inside report.vanish_detail). Wording mirrors the CLI report (describe_warning). The Chromium (CDP) warnings live in the section below. RELEASE-002.
   "source.network_at_start": "Aplikacja otworzyła połączenie sieciowe - może czytać czas z serwera, na który żaden lokalny zegar nie ma wpływu.",
-  "wait.object_waits_not_scaled": "Oczekiwania na obiekty systemowe są świadomie zostawione na prawdziwym zegarze - limit czasu I/O albo sprzętu nie jest skracany.",
+  "wait.object_waits_not_scaled": "Oczekiwania na obiekty systemowe są świadomie zostawione na prawdziwym zegarze, więc limit czasu I/O albo sprzętu nie jest skracany. Wiele timerów w .NET, Pythonie, Javie i Node.js to właśnie takie oczekiwania, więc też biegną zwykłym tempem. Aby je przyspieszyć, zaznacz przed startem „Przyspiesz też czekanie z limitem czasu”.",
+  "wait.time_limits_scaled": "Limity czasu, z którymi ta aplikacja na coś czeka, biegną w tempie sesji, bo zaznaczona była opcja „Przyspiesz też czekanie z limitem czasu”. Dysk, serwer albo inny program nadal odpowiada w swoim zwykłym czasie, więc aplikacja może za wcześnie przestać na niego czekać i zgłosić błąd, którego normalnie by nie było.",
+  "time.scale_waits_alone": "Przyspieszenie czekania z limitem czasu działa tylko razem z przyspieszeniem liczników i odliczania - sesja nie wystartowała.",
   "wait.timeout_collapsed": "Część oczekiwań tej aplikacji była za krótka, żeby podzielić je przez pełny mnożnik, więc przebiegły w najkrótszym kroku, jakiego to narzędzie używa (1 ms). Ta część aplikacji nie przyspieszyła - mniejsza prędkość sprawi, że będzie dokładnie.",
   "timer.interval_floored": "Część timerów tej aplikacji była za krótka, żeby podzielić je przez pełny mnożnik, więc biegły w najkrótszym dozwolonym odstępie (10 ms dla timerów okien, tyle wymusza Windows, i 1 ms dla pozostałych). Ta część aplikacji działała wolniej niż reszta sesji - mniejsza prędkość sprawi, że będzie dokładnie.",
   "wait.thread_without_storage": "Część oczekiwań albo timerów tej aplikacji biegła na wątku bez pamięci lokalnej wątku - kończonym przez Windows albo uruchomionym bez niej. Tam to narzędzie nie odróżni wywołania aplikacji od wywołania, które Windows robi wewnątrz innego, więc zostawiło je w prawdziwym tempie. Ta część aplikacji nie przyspieszyła.",
-  "wait.network_timeouts_scaled": "Ta aplikacja otworzyła połączenie sieciowe. Biblioteka sieciowa, która sama odmierza limit czasu z systemowego licznika, na przykład WinHTTP, idzie za prędkością sesji - więc serwer wolniejszy niż ten limit podzielony przez prędkość sprawi, że żądanie się nie powiedzie, choć oczekiwania pod spodem zostają na prawdziwym zegarze.",
+  "wait.network_timeouts_scaled": "Ta aplikacja otworzyła połączenie sieciowe. Biblioteka sieciowa, która sama odmierza limit czasu z systemowego licznika, na przykład WinHTTP, idzie za prędkością sesji - więc serwer wolniejszy niż ten limit podzielony przez prędkość sprawi, że żądanie się nie powiedzie.",
   "timer.multimedia_not_scaled": "Timer multimedialny (timeSetEvent) jest obserwowany, ale nie skalowany.",
   "clock.timegettime_scaled_audio_may_shift": "Zegar winmm timeGetTime jest skalowany razem z resztą osi trwania, więc aplikacja odmierzająca z niego własne tempo podąża za sesją - ale aplikacja multimedialna pozycjonująca dźwięk z tego zegara może dryfować.",
   "coverage.channel_installed_late": "Funkcje z listy „Pod fałszywy zegar trafiły później” zostały podpięte dopiero po załadowaniu swojego modułu, więc wywołań sprzed tej chwili nie ma w ich licznikach - a zegar funkcji skalowanej wykonał przy dołączeniu jednorazowy skok.",
@@ -539,9 +544,9 @@
   "runtime.python_monotonic_qpc": "Ta aplikacja Python mierzy czas przez perf_counter i monotonic - oba używają QueryPerformanceCounter w Pythonie 3.13+, który zostaje realny, więc licznik na nich oparty nie skaluje (time.time i zegar ścienny tak).",
   "runtime.python_perfcounter_qpc": "perf_counter tej aplikacji Python używa QueryPerformanceCounter, który zostaje realny, więc licznik na perf_counter nie skaluje - w Pythonie 3.13+ monotonic też używa QPC (time.time i zegar ścienny skalują).",
   "runtime.dotnet_stopwatch_qpc": "Stopwatch tej aplikacji .NET używa QueryPerformanceCounter, który zostaje realny, więc licznik na Stopwatch nie skaluje (DateTime tak, a Environment.TickCount dopiero przy włączonym „Przyspiesz też liczniki i odliczanie wewnątrz aplikacji”).",
-  "runtime.powershell_start_sleep_real": "Start-Sleep w tym skrypcie trwa tyle co naprawdę, niezależnie od tempa sesji. [Threading.Thread]::Sleep(milisekundy) idzie w tempie sesji.",
+  "runtime.powershell_start_sleep_real": "Start-Sleep w tym skrypcie trwa tyle co naprawdę, niezależnie od tempa sesji. Aby go przyspieszyć, zaznacz przed startem „Przyspiesz też czekanie z limitem czasu”. [Threading.Thread]::Sleep(milisekundy) idzie w tempie sesji bez tej opcji.",
   "runtime.java_nanotime_qpc": "System.nanoTime tej aplikacji Java używa QueryPerformanceCounter, który zostaje realny, więc licznik na nanoTime nie skaluje (System.currentTimeMillis tak).",
-  "runtime.javascript_date_qpc": "Node.js i Deno czytają zegar systemowy raz na minutę, a czas pomiędzy odliczają same. Dlatego przy szybszej sesji data w takim programie biegnie zwykłym tempem i raz na minutę przeskakuje do przodu, a skok naprzód może do niego dotrzeć dopiero po minucie. Aby data szła za tempem sesji, zaznacz przed startem „Przyspiesz też liczniki mierzące upływ czasu”.",
+  "runtime.javascript_date_qpc": "Node.js i Deno czytają zegar systemowy raz na minutę, a czas pomiędzy odliczają same. Dlatego przy szybszej sesji data w takim programie biegnie zwykłym tempem i raz na minutę przeskakuje do przodu, a skok naprzód może do niego dotrzeć dopiero po minucie. Aby data szła za tempem sesji, zaznacz przed startem „Przyspiesz też liczniki mierzące upływ czasu”. Aby szły za nim także timery programu, zaznacz również „Przyspiesz też czekanie z limitem czasu”.",
   "runtime.unity_frame_time_qpc": "Gra na silniku Unity: rozgrywka biegnie własnym tempem, bez względu na tempo sesji. Aby ją przyspieszyć, zaznacz przed startem „Przyspiesz też liczniki mierzące upływ czasu”. Daty i godziny, które gra czyta, i tak idą za sesją.",
   "runtime.unity_delta_time_capped": "Gra na silniku Unity: silnik ogranicza, o ile posuwa grę w jednej klatce (Time.maximumDeltaTime, jedna trzecia sekundy, chyba że gra to zmieni). Dlatego rozgrywka przestaje przyspieszać przy około ×20, gdy gra pokazuje 60 klatek na sekundę, i przy około ×10, gdy pokazuje 30. Daty i godziny nadal idą w tempie sesji.",
 
@@ -965,6 +970,7 @@
   "tip.zone": "Strefa czasowa sesji - stały offset bez zmiany czasu. Data i godzina powyżej są w niej liczone.",
   "tip.mode": "Jak szybko idzie fałszywy zegar: ×1 to zwykłe tempo, zamrożony go zatrzymuje, reszta idzie tyle razy szybciej.",
   "tip.scale_duration": "Przyśpiesz też liczniki, uśpienia i odliczania w aplikacji - nie tylko zegar ścienny.",
+  "tip.scale_waits": "Wiele timerów to czekanie z limitem czasu: timery działające w tle w .NET, threading.Timer w Pythonie, java.util.Timer, setTimeout w Node.js, Start-Sleep w PowerShellu. Z tą opcją te limity mijają w tempie sesji i idą za zmianą tempa. Działa tylko przy zaznaczonej opcji powyżej.",
   "tip.scale_qpc": "Stopwatch w .NET, nanoTime w Javie i monotonic w Pythonie idą wtedy w tempie sesji. Rozgrywka w grach na Unity też przyspiesza, ale tylko do granicy, którą wyznacza silnik gry. Animacja i wideo wewnątrz aplikacji mogą wyglądać źle.",
   "tip.embedded": "Domyślnie włączone. Aplikacja z wbudowanym silnikiem WWW (WebView2, Qt WebEngine) uruchamia swoje strony w procesie, do którego hook zegara nie wchodzi. Z tą opcją silnik jest proszony o otwarcie na czas sesji lokalnego portu debugowania, a strony idą za zegarem sesji przez ten port. Odznacz, aby zostawić te strony na realnym zegarze i nie otwierać portu.",
   "tip.elevated_embedded": "Domyślnie wyłączone. Aplikacja uruchomiona jako administrator sprawia, że WebView2 pomija ustawienie, przez które sesja dociera do jej stron, więc zostają na realnym zegarze. Po włączeniu sesja zapisuje jedną opcję WebView2 w HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments, w wartości nazwanej jak plik aplikacji, i usuwa ją po końcu sesji. Wymaga Chrono Mock uruchomionego jako administrator i aplikacji startowanej z pliku .exe. Dopóki jest ustawiona, każdy program uruchomiony pod tą nazwą pliku też dostaje port diagnostyczny, a uruchamiana aplikacja ma uprawnienia administratora. Wartość zostawiona przez sesję, która zakończyła się awaryjnie, jest usuwana przy następnym starcie z tą opcją.",
