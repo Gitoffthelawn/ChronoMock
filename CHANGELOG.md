@@ -47,6 +47,15 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **The report says why a Unity game does not speed up** (`runtime.unity_frame_time_qpc`). Its gameplay
   follows the speed only with `--scale-qpc`, or with "Also speed up timers that measure elapsed time" in
   the window. Without that option a session used to say only that the engine has a limit of its own.
+- **The report says why the date in a Node.js or Deno program does not keep up**
+  (`runtime.javascript_date_qpc`). Such a program reads the system clock once a minute and counts the
+  time in between by itself. In a faster session its date moves at the normal pace and leaps ahead once
+  a minute, and a jump ahead can take up to a minute to reach it. With `--scale-qpc` the date follows
+  the speed.
+- **The window says when the timers of an application do not follow the speed.** Under the speed of a
+  running session stands a line about it when "Also speed up timers and countdowns inside the
+  application" was not ticked at the start.
+- **`SetCoalescableTimer` is on the session's clock**, like the other timers.
 - **The report says when a web page opened in a copy of the application that was already running**
   (`embedded.engine_already_running`), and when the web engine of an application left running may refuse
   a page to another program of that application (`embedded.engine_outlives_session`).
@@ -78,6 +87,21 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Fixed
 
+- **A change of speed reaches the timers of an application that is already running.** After a change from
+  x1 to x60 the clock in its window ran faster, and a one-second timer behind it still fired once a
+  second. After a return to x1 a timer set at x60 went on firing sixty times a second. With
+  `--scale-duration`, or its option in the window, timers and long sleeps are now set again for the time
+  they have left, at every change and in every program of the session. Waits for something other than
+  time keep their real length, as before, and so do the timers that Java, Python, Node.js and modern
+  .NET build on them.
+- **A jump reaches a timer set for a date and time.** A jump past that date fires it, and a jump back
+  holds it, as Windows does when the clock of the computer is changed. The windows of the application
+  hear that the time changed as well, so a clock or a calendar that waits for that message shows the new
+  date at once. The warning `timer.absolute_due_converted`, which said that such a timer stays where it
+  was, is gone. When the session cannot reach a running timer, the report has the new
+  `timer.left_behind`.
+- **An application left running after a session gets its timers back at their real length.** They used to
+  keep the shorter interval until the application set them again.
 - **A Unity game speeds up.** With every option on, a game that draws with Direct3D and waits for
   the display could stay at its own speed: the clocks of the game ran at x10 and the gameplay at x1.
   The engine works out the length of a frame from the moment the display showed it, and Windows went

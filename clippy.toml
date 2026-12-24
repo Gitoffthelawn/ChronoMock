@@ -82,7 +82,7 @@
 # Lowered 2026-10-14 (R5 wave 3): `hook::install` gave its wall and zone detours to `make_wall_hooks`
 # and its QPC group to `make_qpc_hooks` and went to 142, and `parse_run_args` had already gone to 146 in
 # wave 2. The holder is now `report::describe_warning` at 149 (two new keys, `time.host_slept` and
-# `timer.absolute_due_converted`), then `cdp_embedded_probe` at 147 and `parse_run_args` at 146 (measured
+# a key about timers that is gone since), then `cdp_embedded_probe` at 147 and `parse_run_args` at 146 (measured
 # by `tools/margin.ps1 -Rust`).
 #
 # Lowered 2026-10-14 (R5 wave 4): `describe_warning` gave its `session.*` keys to

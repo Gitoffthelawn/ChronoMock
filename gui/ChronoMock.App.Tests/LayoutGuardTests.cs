@@ -813,6 +813,7 @@ public class LayoutGuardTests
         yield return ("setup with a bad date", SetupView(PhaseStates.SetupWithBadDate()));
         yield return ("setup configured", SetupView(PhaseStates.SetupConfigured()));
         yield return ("session running", SessionView(SessionStates.Running()));
+        yield return ("session whose timers keep their pace", SessionView(SessionStates.RunningWithTimersAtTheirOwnPace()));
         yield return ("session with the audit open", SessionView(SessionStates.RunningWithCoverageWarnings(), "AuditSection"));
         yield return ("session with a failed command", SessionView(SessionStates.InFlightError()));
         yield return ("session ended", SessionView(SessionStates.Ended()));

@@ -175,6 +175,7 @@ public class StateSheetTests
             var total = 0;
 
             total += RenderSession("session-running", SessionStates.Running()).Count;
+            total += RenderSession("session-timers-note", SessionStates.RunningWithTimersAtTheirOwnPace()).Count;
             total += RenderSession(
                 "session-audit",
                 SessionStates.RunningWithCoverageWarnings(),
@@ -189,6 +190,10 @@ public class StateSheetTests
             total += RenderedFloor(
                 "session-floor",
                 new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.Running()) }).Count;
+            // The longest text this screen can hold under its buttons, at the same floor.
+            total += RenderedFloor(
+                "session-timers-note-floor",
+                new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.RunningWithTimersAtTheirOwnPace()) }).Count;
 
             return total;
         });

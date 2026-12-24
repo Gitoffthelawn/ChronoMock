@@ -8,9 +8,10 @@
 //! entirely rather than listed as uncovered. Under x60 that left `timeGetTime` 138 694 ms adrift
 //! from `GetTickCount`, two clocks that both mean "milliseconds since boot".
 //!
-//! Seven channels can land here: `timeGetTime` and `SetTimer` are SCALED (their absence is a hole in
-//! the acceleration, not just in the audit), `timeSetEvent`, both message waits and the socket wait
-//! are observed. Those six ride the `scale_duration` opt-in. The seventh is the frame time stamp of dxgi,
+//! Eight channels can land here: `timeGetTime`, `SetTimer` and `SetCoalescableTimer` are SCALED (their absence
+//! is a hole in the acceleration, not just in the audit), `timeSetEvent`, both message waits and the socket
+//! wait are observed. Those seven ride the `scale_duration` opt-in, and `KillTimer` comes with the two window
+//! timers, so the hook knows which ones are still there. The eighth is the frame time stamp of dxgi,
 //! scaled under `scale_qpc`: it is hooked at an address the core found, not at an export (`late_target`,
 //! ADR-34). The connection observer used to be here too, on ws2_32's `connect`, and left this list when it
 //! moved to ntdll, which is never late.
@@ -40,9 +41,9 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use chrono_ctl::{
-    CHANNELS, ChannelDef, ChannelModule, Ctl, IDX_GFS, IDX_MWFMO, IDX_MWFMOEX, IDX_SETTIMER, IDX_TIMEGETTIME,
-    IDX_TIMESETEVENT, IDX_WSAWFME, read_frame_stats, read_installed, read_late_installed, set_channels_installed,
-    set_failed_channels, set_late_installed,
+    CHANNEL_COUNT, CHANNELS, ChannelDef, ChannelModule, Ctl, IDX_GFS, IDX_MWFMO, IDX_MWFMOEX, IDX_SETCTIMER,
+    IDX_SETTIMER, IDX_TIMEGETTIME, IDX_TIMESETEVENT, IDX_WSAWFME, read_frame_stats, read_installed, read_late_installed,
+    set_channels_installed, set_failed_channels, set_late_installed,
 };
 use minhook::{MH_STATUS, MinHook};
 use windows::Win32::Foundation::HMODULE;
@@ -50,14 +51,18 @@ use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleA, GetModuleHandleExA, GetModuleHandleExW, GetProcAddress,
 };
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows::core::{PCSTR, PCWSTR};
+use windows::core::{PCSTR, PCWSTR, s};
 
 use crate::log;
 use crate::block::{ctl_ptr, DETACHED, live_cov, still_ours};
 use crate::duration::{h_frame_stats, h_timegettime};
+use crate::follow::{find_window_question, kills_are_seen};
 use crate::install::headers_of;
-use crate::originals::{O_FRAME_STATS, O_MWFMO, O_MWFMOEX, O_QPC, O_SETTIMER, O_TIMEGETTIME, O_TIMESETEVENT, O_WSAWFME};
-use crate::timers::{h_settimer, h_timesetevent};
+use crate::originals::{
+    O_FRAME_STATS, O_KILLTIMER, O_MWFMO, O_MWFMOEX, O_QPC, O_SETCTIMER, O_SETTIMER, O_TIMEGETTIME, O_TIMESETEVENT,
+    O_WSAWFME,
+};
+use crate::timers::{h_killtimer, h_setctimer, h_settimer, h_timesetevent};
 use crate::waits::{h_mwfmo, h_mwfmoex, h_wsawfme};
 
 /// Channels whose module was absent at `DllMain` and which the session still wants. Filled ONCE by
@@ -114,6 +119,7 @@ fn late_site(idx: usize) -> Option<(*mut c_void, &'static dyn Trampoline)> {
         IDX_MWFMO => (h_mwfmo as *const () as *mut c_void, &O_MWFMO),
         IDX_MWFMOEX => (h_mwfmoex as *const () as *mut c_void, &O_MWFMOEX),
         IDX_SETTIMER => (h_settimer as *const () as *mut c_void, &O_SETTIMER),
+        IDX_SETCTIMER => (h_setctimer as *const () as *mut c_void, &O_SETCTIMER),
         IDX_TIMESETEVENT => (h_timesetevent as *const () as *mut c_void, &O_TIMESETEVENT),
         IDX_TIMEGETTIME => (h_timegettime as *const () as *mut c_void, &O_TIMEGETTIME),
         IDX_WSAWFME => (h_wsawfme as *const () as *mut c_void, &O_WSAWFME),
@@ -276,6 +282,34 @@ unsafe fn late_one(
     }
 }}
 
+/// The bit `KillTimer` goes through a batch under. It is no channel, so the bit is none of theirs and is taken
+/// out of what the batch answers.
+const KILL_BIT: u64 = 1 << 63;
+const _: () = assert!(CHANNEL_COUNT < 63);
+
+/// Create the detour on `KillTimer`, once user32 is there and before the ones that set window timers: a batch
+/// that fails goes on one by one in this order, and a timer the application killed unseen must never be set
+/// again (ADR-36).
+///
+/// # Safety
+/// `user32` must be the live, pinned handle of user32.
+unsafe fn late_kill(created: &mut Vec<(u64, usize)>, user32: HMODULE) { unsafe {
+    if O_KILLTIMER.get().is_some() {
+        return;
+    }
+    find_window_question(user32);
+    let Some(target) = GetProcAddress(user32, s!("KillTimer")).map(|function| function as *const () as usize) else {
+        return;
+    };
+    match MinHook::create_hook(target as *mut c_void, h_killtimer as *const () as *mut c_void) {
+        Ok(original) => {
+            O_KILLTIMER.set_from(original);
+            created.push((KILL_BIT, target));
+        }
+        Err(e) => log(&format!("[chrono_hook] late: create_hook KillTimer failed: {e:?}")),
+    }
+}}
+
 /// One look for modules that arrived after `DllMain`, and an install for whatever is now reachable.
 ///
 /// Ordering is the whole safety argument here (R2). Every module handle and every export address is
@@ -306,6 +340,9 @@ pub(crate) unsafe fn late_scan() { unsafe {
             continue;
         }
         let Some(m) = late_module(ch) else { continue };
+        if matches!(idx, IDX_SETTIMER | IDX_SETCTIMER) {
+            late_kill(&mut created, m);
+        }
         match late_site(idx) {
             Some((detour, slot)) => late_one(&mut created, m, idx, detour, slot),
             // A late channel with no site: a test holds this to never, and should it happen the channel
@@ -323,6 +360,10 @@ pub(crate) unsafe fn late_scan() { unsafe {
     // instead of reading it as a module that never arrived.
     let (newly, failed) =
         enable_late(&created, |batch| queue_and_apply(batch), |bit, target| enable_one_late(bit, target));
+    if newly & KILL_BIT != 0 {
+        kills_are_seen();
+    }
+    let (newly, failed) = (newly & !KILL_BIT, failed & !KILL_BIT);
     let failed_now = HOOK_FAILED.fetch_or(failed, Ordering::Relaxed) | failed;
     if let Some(c) = live_cov() {
         if newly != 0 {
@@ -427,7 +468,7 @@ mod tests {
         for (idx, ch) in CHANNELS.iter().enumerate() {
             assert_eq!(late_site(idx).is_some(), LATE_CHANNELS & ch.bit != 0, "{}", ch.name);
         }
-        assert_eq!(LATE_CHANNELS.count_ones(), 7, "seven channels live in a module that may arrive late");
+        assert_eq!(LATE_CHANNELS.count_ones(), 8, "eight channels live in a module that may arrive late");
     }
 
     /// Late detours go on in one batch, one freeze for all of them. Only a batch that fails falls back to

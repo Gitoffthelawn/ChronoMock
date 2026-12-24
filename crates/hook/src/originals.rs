@@ -167,6 +167,39 @@ pub(crate) type CpiwFn = unsafe extern "system" fn(
     *mut HANDLE,
 ) -> i32;
 
+/// `SetCoalescableTimer` (winuser.h): `SetTimer` with the tolerance after it.
+pub(crate) type SetCoalescableTimerFn = unsafe extern "system" fn(*mut c_void, usize, u32, *const c_void, u32) -> usize;
+/// `KillTimer` (winuser.h): the window, or null for a timer of the calling thread, and the timer's number.
+pub(crate) type KillTimerFn = unsafe extern "system" fn(*mut c_void, usize) -> i32;
+/// `IsWindow` (winuser.h). Called by the hook, never detoured.
+pub(crate) type IsWindowFn = unsafe extern "system" fn(*mut c_void) -> i32;
+/// `TpAllocTimer`, which `CreateThreadpoolTimer` and the timer queues make every timer with: where the timer
+/// goes, the callback, its context and the environment.
+pub(crate) type TpAllocTimerFn =
+    unsafe extern "system" fn(*mut *mut c_void, *const c_void, *const c_void, *const CallbackEnvironment) -> i32;
+/// `TpReleaseTimer`, which `CloseThreadpoolTimer` is under another name.
+pub(crate) type TpReleaseTimerFn = unsafe extern "system" fn(*mut c_void);
+/// `TpReleaseCleanupGroupMembers`, which `CloseThreadpoolCleanupGroupMembers` is under another name: the group,
+/// whether to cancel what is pending, and a context for the group's own callback.
+pub(crate) type TpReleaseGroupMembersFn = unsafe extern "system" fn(*mut c_void, i32, *mut c_void);
+
+/// The start of `TP_CALLBACK_ENVIRON` (winnt.h), the same in every version of it.
+#[repr(C)]
+pub(crate) struct CallbackEnvironment {
+    pub(crate) version: u32,
+    pub(crate) pool: *mut c_void,
+    pub(crate) cleanup_group: *mut c_void,
+}
+
+/// `NtQueryTimer`: the timer, the class of the question, the answer, its size and the size written. Called by
+/// the hook, never detoured.
+pub(crate) type NtQueryTimerFn = unsafe extern "system" fn(HANDLE, i32, *mut c_void, u32, *mut u32) -> i32;
+/// `NtWaitForSingleObject`: the object, whether the wait is alertable, and the time in the form
+/// `NtDelayExecution` takes it. Called by the hook, never detoured.
+pub(crate) type NtWaitFn = unsafe extern "system" fn(HANDLE, u8, *const i64) -> i32;
+/// `RtlDllShutdownInProgress`. Called by the hook, never detoured.
+pub(crate) type ShutdownInProgressFn = unsafe extern "system" fn() -> u8;
+
 pub(crate) static O_GSTAFT: OnceLock<FtFn> = OnceLock::new();
 pub(crate) static O_GSTPAFT: OnceLock<FtFn> = OnceLock::new();
 pub(crate) static O_GST: OnceLock<StFn> = OnceLock::new();
@@ -215,6 +248,12 @@ pub(crate) static O_TIMESETEVENT: OnceLock<TimeSetEventFn> = OnceLock::new();
 pub(crate) static O_TIMEGETTIME: OnceLock<TimeGetTimeFn> = OnceLock::new();
 pub(crate) static O_TPTIMER: OnceLock<SetTpTimerFn> = OnceLock::new();
 pub(crate) static O_TPTIMEREX: OnceLock<SetTpTimerExFn> = OnceLock::new();
+pub(crate) static O_SETCTIMER: OnceLock<SetCoalescableTimerFn> = OnceLock::new();
+// No channels: the hook hears through these that a timer it remembers is no more (ADR-36).
+pub(crate) static O_KILLTIMER: OnceLock<KillTimerFn> = OnceLock::new();
+pub(crate) static O_TPALLOC: OnceLock<TpAllocTimerFn> = OnceLock::new();
+pub(crate) static O_TPRELEASE: OnceLock<TpReleaseTimerFn> = OnceLock::new();
+pub(crate) static O_TPGROUP: OnceLock<TpReleaseGroupMembersFn> = OnceLock::new();
 pub(crate) static O_NTCUP: OnceLock<NtcupFn> = OnceLock::new();
 pub(crate) static O_NTDIOCF: OnceLock<NtDeviceIoControlFileFn> = OnceLock::new();
 

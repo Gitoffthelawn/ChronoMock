@@ -7,9 +7,9 @@
 //! callbacks read the real clock. The README says so under its limits.
 //!
 //! The modules, by what they answer:
-//! - the session: `prepare`, `block` and `inject` start one, `session` is the live one, `lock` keeps it the
-//!   only one, `coverage` reads what the hook covered, `held` releases what a failed start leaves, `failure`
-//!   words it
+//! - the session: `prepare`, `block` and `inject` start one, `session` is the live one, `change_events` tells
+//!   its processes that the clock changed, `lock` keeps it the only one, `coverage` reads what the hook
+//!   covered, `held` releases what a failed start leaves, `failure` words it
 //! - its processes: `launch` with `batch`, `powershell`, `environment`, `stdio` and `job` starts them,
 //!   `identity`, `tree` and `family` tell them apart, `handoff` and `ending` see to their end
 //! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
@@ -22,6 +22,7 @@
 
 mod batch;
 mod block;
+mod change_events;
 mod clocks;
 mod coverage;
 mod ending;

@@ -386,14 +386,15 @@ cover something is worse than one that says what it cannot do.
 
 **Other limits:**
 
-- **A jump changes what the application sees, not when it wakes up.** Waits and timers already
-  scheduled with the kernel keep the length they were given when they started - divided by the speed
-  under `--scale-duration` for the sleeps and timers the session scales, real for the object waits and
-  multimedia timers it only counts. That includes a timer set for a date and time: its due time is
-  turned into a wait from the moment it is set, so a later jump or speed change does not move it. A
-  jump forward past it does not fire it early, and a jump back does not hold it back - Windows itself
-  would move such a timer when the system clock changes. Most applications poll the clock, so jumps
-  work in practice - but not all of them do
+- **A jump or a change of speed does not reach every wait that is already running.** The timers and long
+  sleeps an application has set are set again for the time they have left: at a jump those for a date and
+  time, and at a change of speed also those for a length of time, under `--scale-duration`. The rest goes
+  on as it was. Waits for something other than time (an event, a file, another thread) and multimedia
+  timers always run at real speed, and Java, Python, Node.js and modern .NET build most of their own
+  timers on such waits. Two kinds of timer can be changed only by the thread that set them - a window
+  timer without a window and a kernel timer with a completion routine - so they keep the speed they were
+  set at, and the report says so (`timer.left_behind`). Most applications also look at the clock now and
+  then, and they see a jump when they do
 - **The session time zone is a fixed offset with no daylight saving.** A session set to Poland stays
   at the offset you chose whether its clock is in March or in July, so a run that crosses a real DST
   boundary drifts an hour from what that zone would really show. Forcing an application through a DST

@@ -30,6 +30,16 @@ internal static class SessionStates
         return vm;
     }
 
+    /// <summary>
+    /// Running without the option for timers, so the note about what the speed does not reach stands under it.
+    /// </summary>
+    public static SessionViewModel RunningWithTimersAtTheirOwnPace()
+    {
+        var vm = Running();
+        vm.TimersKeepTheirPace = true;
+        return vm;
+    }
+
     /// <summary>Running, with coverage reported and two warnings the reader has to be able to act on.</summary>
     public static SessionViewModel RunningWithCoverageWarnings()
     {

@@ -2437,8 +2437,8 @@
     "edits": [
       {
         "file": "crates/hook/src/waits.rs",
-        "from": "let requested = core::ptr::read_unaligned(interval);",
-        "to": "let requested = *interval;"
+        "from": "let asked = core::ptr::read_unaligned(interval);",
+        "to": "let asked = *interval;"
       }
     ],
     "runner": "rust",

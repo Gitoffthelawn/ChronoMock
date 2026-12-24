@@ -24,18 +24,27 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 
+use chrono_ctl::armed::Clocks;
 use chrono_ctl::{
-    bump_absolute_dues, bump_timers_at_floor, IDX_SETTIMER, IDX_SWT, IDX_SWTEX, IDX_TIMESETEVENT,
-    IDX_TPTIMER, IDX_TPTIMEREX, scale_timer_due, scale_timer_elapse, scale_timer_period,
-    scale_timer_period_ms, timer_elapse_hit_floor, timer_period_hit_floor,
+    bump_timers_at_floor, IDX_SETCTIMER, IDX_SETTIMER, IDX_SWT, IDX_SWTEX, IDX_TIMESETEVENT, IDX_TPTIMER,
+    IDX_TPTIMEREX, scale_timer_due, scale_timer_elapse, scale_timer_period, scale_timer_period_ms,
+    timer_elapse_hit_floor, timer_period_hit_floor,
 };
 use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 
 use crate::block::{bump, live_cov};
-use crate::clock::{dur_multiplier, fake_now_and_dur_m, ft_to_i64, i64_to_ft, relative_of};
+use crate::clock::{ft_to_i64, i64_to_ft, session_clocks};
 use crate::flags::{enter_detour, FlagRestore};
-use crate::originals::{O_SETTIMER, O_SWT, O_SWTEX, O_TIMESETEVENT, O_TPTIMER, O_TPTIMEREX};
-use crate::watch::detached;
+use crate::follow::{
+    close_group, forget, pool_timer, pool_timer_created, Remember, scaled_tolerance, set_and_remember, waitable_timer,
+    window_timer,
+};
+use crate::originals::{
+    CallbackEnvironment, O_KILLTIMER, O_SETCTIMER, O_SETTIMER, O_SWT, O_SWTEX, O_TIMESETEVENT, O_TPALLOC, O_TPGROUP,
+    O_TPRELEASE, O_TPTIMER, O_TPTIMEREX, STATUS_UNSUCCESSFUL,
+};
+use crate::table::{How, Key};
 
 thread_local! {
     static SCALING_TIMER: Cell<bool> = const { Cell::new(false) };
@@ -44,7 +53,7 @@ thread_local! {
 /// Record that one timer could not be divided by the full multiplier (R5, D8) - the timer twin of
 /// `note_wait_at_floor`, for the same reason: a timer held at a floor still runs faster, just not by M,
 /// and rule 27 says that part is named rather than left silent.
-fn note_timer_at_floor() {
+pub(crate) fn note_timer_at_floor() {
     if let Some(p) = live_cov() {
         unsafe { bump_timers_at_floor(p) }
     }
@@ -59,21 +68,10 @@ fn scaled_timer_period<P: Copy + Into<i64>>(period: P, m: i64, scale: fn(P, i64)
     scale(period, m)
 }
 
-/// A waitable or thread-pool timer's due (100 ns, FILETIME convention) as the kernel gets it: an absolute
-/// due converted on the wall's speed, counted (`note_absolute_due`), a relative one divided by `rel_m`.
-fn timer_due(due: i64, fake_now: i64, wall_m: i64, rel_m: i64) -> i64 {
-    if due >= 0 {
-        note_absolute_due();
-    }
-    scale_timer_due(due, fake_now, wall_m, rel_m)
-}
-
-/// Count one absolute deadline this process had converted (R5-D2), so the core can tell whether one was
-/// pending when the session jumped or changed speed.
-pub(crate) fn note_absolute_due() {
-    if let Some(p) = live_cov() {
-        unsafe { bump_absolute_dues(p) }
-    }
+/// A waitable or thread-pool timer's due (100 ns, FILETIME convention) as the kernel gets it: a date turned
+/// into the real time until the session's clock reaches it, a length of time divided by its rate.
+fn timer_due(due: i64, now: &Clocks) -> i64 {
+    scale_timer_due(due, now.wall, now.wall_m, now.length_m)
 }
 
 /// Decide whether this settable-timer call is the top-level app call we should scale. Returns the
@@ -88,12 +86,32 @@ fn try_enter_timer(idx: usize) -> Option<FlagRestore> {
     // The guard is raised whether or not the core is still there. Symmetric to try_enter_wait
     // (R2-S4): with the core gone an internal cascade (SetWaitableTimer -> SetWaitableTimerEx, should
     // a Windows version take that path) must still count as ONE application call rather than two
-    // (rule 4). Nothing else is decided here - the caller asks `fake_now_and_dur_m` for the clock and
+    // (rule 4). Nothing else is decided here - the caller asks `session_clocks` for the clock and
     // the rate together, and a detached session answers None there, so the arguments are forwarded
     // untouched. This used to return a multiplier of its own, read from a second snapshot of the
     // control block that nothing tied to the one the due date was measured against.
     Some(guard)
 }
+
+/// Set a kernel timer through `set`, which takes the due and the period Windows is to have, and remember it
+/// for the next change of the session's clock (`follow`). A null due, which Windows refuses, and a session
+/// that is over go through as they came.
+///
+/// # Safety
+/// `due`, when it is not null, must point to a due, aligned or not.
+unsafe fn set_kernel_timer(timer: HANDLE, due: *const i64, period: i32, how: How, set: impl Fn(*const i64, i32) -> i32) -> i32 { unsafe {
+    if due.is_null() {
+        return set(due, period);
+    }
+    set_and_remember(Key::Waitable { handle: timer.0 as usize }, || {
+        let Some(now) = session_clocks() else {
+            return (set(due, period), Remember::Nothing);
+        };
+        let asked = core::ptr::read_unaligned(due);
+        let answer = set(&timer_due(asked, &now), scaled_timer_period(period, now.length_m, scale_timer_period));
+        (answer, if answer == 0 { Remember::AsItWas } else { waitable_timer(asked, period, how, &now) })
+    })
+}}
 
 pub(crate) unsafe extern "system" fn h_swt(
     timer: HANDLE,
@@ -109,17 +127,11 @@ pub(crate) unsafe extern "system" fn h_swt(
     };
     match try_enter_timer(IDX_SWT) {
         // _guard held across the whole original call, so an internal cascade to SetWaitableTimerEx
-        // passes through uncounted and unscaled. A null due (the API would reject it) or a detach
-        // mid-call falls through to the original untouched.
-        Some(_guard) => match (due.is_null(), fake_now_and_dur_m()) {
-            (false, Some((fake_now, m))) => {
-                let rel_m = relative_of(m);
-                let scaled_due = timer_due(core::ptr::read_unaligned(due), fake_now, m, rel_m);
-                let scaled_period = scaled_timer_period(period, rel_m, scale_timer_period);
-                o(timer, &scaled_due as *const i64, scaled_period, pfn, arg, resume)
-            }
-            _ => o(timer, due, period, pfn, arg, resume),
-        },
+        // passes through uncounted and unscaled.
+        Some(_guard) => {
+            let how = How::Waitable { routine: !pfn.is_null(), resume: resume != 0, tolerable: 0 };
+            set_kernel_timer(timer, due, period, how, |due, period| o(timer, due, period, pfn, arg, resume))
+        }
         None => o(timer, due, period, pfn, arg, resume),
     }
 }}
@@ -138,24 +150,62 @@ pub(crate) unsafe extern "system" fn h_swtex(
         None => return 0,
     };
     match try_enter_timer(IDX_SWTEX) {
-        Some(_guard) => match (due.is_null(), fake_now_and_dur_m()) {
-            (false, Some((fake_now, m))) => {
-                let rel_m = relative_of(m);
-                let scaled_due = timer_due(core::ptr::read_unaligned(due), fake_now, m, rel_m);
-                let scaled_period = scaled_timer_period(period, rel_m, scale_timer_period);
-                o(timer, &scaled_due as *const i64, scaled_period, pfn, arg, wake_context, tolerable_delay)
-            }
-            _ => o(timer, due, period, pfn, arg, wake_context, tolerable_delay),
-        },
+        Some(_guard) => {
+            // A context is what makes this call resume a sleeping machine (MS Learn, `SetWaitableTimerEx`).
+            let how = How::Waitable { routine: !pfn.is_null(), resume: !wake_context.is_null(), tolerable: tolerable_delay };
+            set_kernel_timer(timer, due, period, how, |due, period| {
+                o(timer, due, period, pfn, arg, wake_context, tolerable_delay)
+            })
+        }
         None => o(timer, due, period, pfn, arg, wake_context, tolerable_delay),
     }
 }}
 
-// SetTimer (user32, ADR-7 class C): scale the uElapse interval so WM_TIMER arrives in step with the
-// fake clock. A relative interval only (no absolute form, no INFINITE), and no cross-channel cascade
-// (SetTimer bottoms out on the NtUserSetTimer syscall, not another hooked export), so no re-entrancy
-// guard - just count and scale. Detached -> pass the real interval through. The HWND, timer id, and
-// TIMERPROC are forwarded untouched - the scaled interval below USER_TIMER_MINIMUM is Windows' clamp.
+/// Set a window timer through `set`, which takes the interval and the tolerance Windows is to have, and
+/// remember it for the next change of the session's clock (`follow`). The window, the timer's number and its
+/// procedure go through as they came, and a scaled interval under `USER_TIMER_MINIMUM` is Windows' to lift.
+fn set_window_timer(
+    hwnd: *mut c_void,
+    id: usize,
+    elapse: u32,
+    timer_proc: *const c_void,
+    tolerance: Option<u32>,
+    set: impl Fn(u32, u32) -> usize,
+) -> usize {
+    let given = tolerance.unwrap_or(0);
+    let set_on = |now: &Clocks| {
+        // Windows lifts the scaled interval to its minimum, so this timer runs slower than the session.
+        // Counted, because nothing else would say so (R5, D8).
+        if timer_elapse_hit_floor(elapse, now.length_m) {
+            note_timer_at_floor();
+        }
+        set(scale_timer_elapse(elapse, now.length_m), scaled_tolerance(given, now.length_m))
+    };
+    let remember = |key: Key, answer: usize, now: &Clocks| match answer {
+        0 => Remember::AsItWas,
+        _ => window_timer(key, timer_proc as usize, tolerance, elapse, now),
+    };
+    if hwnd.is_null() {
+        // Windows gives a timer without a window its number, so it is remembered after the call. That is soon
+        // enough: only this thread can set it, and the watcher leaves it alone.
+        let Some(now) = session_clocks() else { return set(elapse, given) };
+        let answer = set_on(&now);
+        // SAFETY: reads this thread's own number.
+        let key = Key::Thread { thread: unsafe { GetCurrentThreadId() }, id: answer };
+        return set_and_remember(key, || (answer, remember(key, answer, &now)));
+    }
+    let key = Key::Window { window: hwnd as usize, id };
+    set_and_remember(key, || {
+        let Some(now) = session_clocks() else { return (set(elapse, given), Remember::Nothing) };
+        let answer = set_on(&now);
+        (answer, remember(key, answer, &now))
+    })
+}
+
+// SetTimer and SetCoalescableTimer (user32, ADR-7 class C): scale the uElapse interval so WM_TIMER arrives in
+// step with the session's clock. A relative interval only (no absolute form, no INFINITE). Neither reaches the
+// other's export on Windows 11, and the guard they share with the other timers keeps it one call if a version
+// of Windows ever does.
 pub(crate) unsafe extern "system" fn h_settimer(
     hwnd: *mut c_void,
     id: usize,
@@ -166,17 +216,42 @@ pub(crate) unsafe extern "system" fn h_settimer(
         Some(o) => o,
         None => return 0,
     };
-    bump(IDX_SETTIMER);
-    if detached() {
-        return o(hwnd, id, elapse, timer_proc);
+    match try_enter_timer(IDX_SETTIMER) {
+        Some(_guard) => set_window_timer(hwnd, id, elapse, timer_proc, None, |elapse, _| o(hwnd, id, elapse, timer_proc)),
+        None => o(hwnd, id, elapse, timer_proc),
     }
-    let m = dur_multiplier();
-    // Windows lifts the scaled interval to its minimum, so this timer runs slower than the session.
-    // Counted, because nothing else would say so (R5, D8).
-    if timer_elapse_hit_floor(elapse, m) {
-        note_timer_at_floor();
+}}
+
+pub(crate) unsafe extern "system" fn h_setctimer(
+    hwnd: *mut c_void,
+    id: usize,
+    elapse: u32,
+    timer_proc: *const c_void,
+    tolerance: u32,
+) -> usize { unsafe {
+    let o = match O_SETCTIMER.get() {
+        Some(o) => o,
+        None => return 0,
+    };
+    match try_enter_timer(IDX_SETCTIMER) {
+        Some(_guard) => set_window_timer(hwnd, id, elapse, timer_proc, Some(tolerance), |elapse, tolerance| {
+            o(hwnd, id, elapse, timer_proc, tolerance)
+        }),
+        None => o(hwnd, id, elapse, timer_proc, tolerance),
     }
-    o(hwnd, id, scale_timer_elapse(elapse, m), timer_proc)
+}}
+
+// KillTimer (user32), no channel: the application lets a window timer go, so the hook must not set it again.
+pub(crate) unsafe extern "system" fn h_killtimer(hwnd: *mut c_void, id: usize) -> i32 { unsafe {
+    forget(if hwnd.is_null() {
+        Key::Thread { thread: GetCurrentThreadId(), id }
+    } else {
+        Key::Window { window: hwnd as usize, id }
+    });
+    match O_KILLTIMER.get() {
+        Some(o) => o(hwnd, id),
+        None => 0,
+    }
 }}
 
 // timeSetEvent (winmm, ADR-7 class C, OBSERVED): count the multimedia timer but never scale its
@@ -201,30 +276,34 @@ pub(crate) unsafe extern "system" fn h_timesetevent(
 
 // Thread-pool timers (kernel32, ADR-7 class C): SetThreadpoolTimer / SetThreadpoolTimerEx share the
 // time structure of SetWaitableTimer - a FILETIME due (absolute converted to a scaled relative
-// interval, relative scaled), an msPeriod, and an msWindowLength - so they scale the same way. The
-// detour is STATELESS (no per-timer state), which is what makes it safe under the thread pool's
-// concurrency: SetThreadpoolTimer may be called from many threads, and a callback (running on a
-// worker thread) may re-arm the timer, but each call just reads the shared anchor (seqlock) and
-// scales. The class-C thread-local guard SCALING_TIMER counts each app-level call once and handles a
-// Set -> ...Ex cascade - being thread-local, a worker-thread re-arm gets its own fresh guard.
+// interval, relative scaled), an msPeriod, and an msWindowLength - so they scale the same way. The timer
+// queues of kernel32 set their timers through the second one as well. A callback on a worker thread may set
+// its timer again while another thread closes it, which is why the table of `follow` is locked by timer. The
+// class-C thread-local guard SCALING_TIMER counts each app-level call once and handles a Set -> ...Ex
+// cascade - being thread-local, a call on a worker thread gets its own fresh guard.
 
-/// Scale a thread-pool timer's FILETIME due, msPeriod, and msWindowLength for a top-level app call.
-/// Returns the scaled `(due_ft, period, window)` to forward, or None to forward the originals
-/// unchanged (NULL due = cancel, or the core detached mid-call). Shared by both detours.
+/// Set a thread-pool timer through `set`, which takes the due, the period and the window Windows is to have,
+/// and remember it for the next change of the session's clock (`follow`). A null due puts the timer out.
 ///
 /// # Safety
 /// `pft`, when non-null, must point to a valid FILETIME, aligned or not.
-unsafe fn scale_tp_timer(pft: *const FILETIME, period: u32, window: u32) -> Option<(FILETIME, u32, u32)> { unsafe {
-    if pft.is_null() {
-        return None; // NULL = cancel: forward untouched
-    }
-    // One snapshot for both halves: the due date is absolute, so the rate it is divided by has to be
-    // the rate that belongs to this `fake_now` and not to whatever the block said a moment earlier.
-    let (fake_now, m) = fake_now_and_dur_m()?; // detached: forward untouched
-    let rel_m = relative_of(m);
-    let scaled_due = timer_due(ft_to_i64(core::ptr::read_unaligned(pft)), fake_now, m, rel_m);
-    let scaled_period = scaled_timer_period(period, rel_m, scale_timer_period_ms);
-    Some((i64_to_ft(scaled_due), scaled_period, scale_timer_elapse(window, rel_m)))
+unsafe fn set_tp_timer<R>(
+    timer: *mut c_void,
+    pft: *const FILETIME,
+    period: u32,
+    window: u32,
+    set: impl Fn(*const FILETIME, u32, u32) -> R,
+) -> R { unsafe {
+    set_and_remember(Key::Pool { timer: timer as usize }, || {
+        let clocks = if pft.is_null() { None } else { session_clocks() };
+        let Some(now) = clocks else {
+            return (set(pft, period, window), Remember::Nothing);
+        };
+        let due = ft_to_i64(core::ptr::read_unaligned(pft));
+        let scaled_period = scaled_timer_period(period, now.length_m, scale_timer_period_ms);
+        let answer = set(&i64_to_ft(timer_due(due, &now)), scaled_period, scale_timer_elapse(window, now.length_m));
+        (answer, pool_timer(due, period, window, &now))
+    })
 }}
 
 pub(crate) unsafe extern "system" fn h_set_tp_timer(pti: *mut c_void, pft: *const FILETIME, period: u32, window: u32) { unsafe {
@@ -234,10 +313,7 @@ pub(crate) unsafe extern "system" fn h_set_tp_timer(pti: *mut c_void, pft: *cons
     };
     match try_enter_timer(IDX_TPTIMER) {
         // _guard held across the whole original call, so a Set -> ...Ex cascade passes through once.
-        Some(_guard) => match scale_tp_timer(pft, period, window) {
-            Some((ft, p, w)) => o(pti, &ft as *const FILETIME, p, w),
-            None => o(pti, pft, period, window),
-        },
+        Some(_guard) => set_tp_timer(pti, pft, period, window, |pft, period, window| o(pti, pft, period, window)),
         None => o(pti, pft, period, window),
     }
 }}
@@ -253,10 +329,42 @@ pub(crate) unsafe extern "system" fn h_set_tp_timer_ex(
         None => return 0,
     };
     match try_enter_timer(IDX_TPTIMEREX) {
-        Some(_guard) => match scale_tp_timer(pft, period, window) {
-            Some((ft, p, w)) => o(pti, &ft as *const FILETIME, p, w),
-            None => o(pti, pft, period, window),
-        },
+        Some(_guard) => set_tp_timer(pti, pft, period, window, |pft, period, window| o(pti, pft, period, window)),
         None => o(pti, pft, period, window),
+    }
+}}
+
+// The life of a thread-pool timer (ntdll), no channels: the hook sets such a timer again only while it knows
+// the timer is there (`follow::pool_timer_created`). Every way of creating and closing one passes these three,
+// the timer queues included (measured 2026-12-24 on both bitnesses, `tools/probes/ptpool`).
+pub(crate) unsafe extern "system" fn h_tp_alloc(
+    timer: *mut *mut c_void,
+    callback: *const c_void,
+    context: *const c_void,
+    environment: *const CallbackEnvironment,
+) -> i32 { unsafe {
+    let o = match O_TPALLOC.get() {
+        Some(o) => o,
+        None => return STATUS_UNSUCCESSFUL,
+    };
+    let status = o(timer, callback, context, environment);
+    if status >= 0 {
+        // The environment is the caller's, and Windows has just read it.
+        let group = if environment.is_null() { core::ptr::null_mut() } else { (*environment).cleanup_group };
+        pool_timer_created(core::ptr::read_unaligned(timer) as usize, group as usize);
+    }
+    status
+}}
+
+pub(crate) unsafe extern "system" fn h_tp_release(timer: *mut c_void) { unsafe {
+    forget(Key::Pool { timer: timer as usize });
+    if let Some(o) = O_TPRELEASE.get() {
+        o(timer);
+    }
+}}
+
+pub(crate) unsafe extern "system" fn h_tp_group(group: *mut c_void, cancel: i32, context: *mut c_void) { unsafe {
+    if let Some(o) = O_TPGROUP.get() {
+        close_group(group as usize, || o(group, cancel, context));
     }
 }}

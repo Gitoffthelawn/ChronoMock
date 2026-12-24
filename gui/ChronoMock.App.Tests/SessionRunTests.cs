@@ -82,6 +82,29 @@ public class SessionRunTests
     }
 
     /// <summary>
+    /// The session phase says that timers keep their normal pace exactly when they do (ADR-36): the option for
+    /// them was off at the start, and the program is not a Chromium one, whose pages follow the speed anyway.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task A_session_says_whether_the_timers_of_the_application_follow_its_speed(bool scaleDuration, bool keepTheirPace)
+    {
+        var core = new FakeCoreConnection(
+            [FakeCoreConnection.ReadyFor(Target)],
+            command => command is StartCommand ? [new EndedEvent { V = ProtocolJson.ProtocolVersion, Clean = true }] : []);
+        var vm = ViewModel(new InMemorySessionHistoryStore(), core);
+        vm.Setup.ScaleDuration = scaleDuration;
+        core.End();
+        await vm.StartAsync().WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+        Assert.Equal(keepTheirPace, vm.TimersKeepTheirPace);
+        var time = new TimeSpec { Mode = "flow", Moment = new MomentSpec { Kind = "relative", Delta = "+1d" }, ScaleDuration = scaleDuration };
+        var chromium = SessionPlan.Build(Target, time) with { IsCdp = true };
+        Assert.False(chromium.TimersKeepTheirPace);
+    }
+
+    /// <summary>
     /// R5-P10, R5-D51: the new form comes back at the mode the last session STARTED with. The live speed moves
     /// the Mode list while the session runs, and the form used to open at the speed it was left at - a run
     /// started in flow came back at x60. Reversal probe: drop the restore and the last assertion fails on x60.

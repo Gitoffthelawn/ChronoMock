@@ -50,6 +50,7 @@ fn is_qpc_axis_warning(key: &str) -> bool {
             | "runtime.python_perfcounter_qpc"
             | "runtime.dotnet_stopwatch_qpc"
             | "runtime.java_nanotime_qpc"
+            | "runtime.javascript_date_qpc"
             | "runtime.unity_frame_time_qpc"
     )
 }
@@ -107,6 +108,10 @@ fn fingerprint_target(target_path: &std::path::Path) -> Vec<String> {
         match name.to_ascii_lowercase().as_str() {
             "python.exe" | "pythonw.exe" => add(&mut keys, "runtime.python_perfcounter_qpc"),
             "java.exe" | "javaw.exe" => add(&mut keys, "runtime.java_nanotime_qpc"),
+            // Both run on V8, which on Windows reads the system clock once a minute and adds QPC to it in
+            // between. Measured 2026-12-24, Node 26.15 and Deno 2.4: at x60 the date ran at x1 and leapt an
+            // hour once a minute, and a jump ahead reached it at the end of that minute.
+            "node.exe" | "deno.exe" => add(&mut keys, "runtime.javascript_date_qpc"),
             "dotnet.exe" => add(&mut keys, "runtime.dotnet_stopwatch_qpc"),
             _ => {}
         }
@@ -259,6 +264,15 @@ mod tests {
         std::fs::write(&native_target, b"").unwrap();
         assert!(detect_runtime_warnings(&native_target, false).is_empty());
         std::fs::remove_dir_all(&native).ok();
+    }
+
+    #[test]
+    fn a_javascript_runtime_is_told_from_its_name_and_its_date_follows_with_the_counter() {
+        for name in ["node.exe", "Deno.EXE"] {
+            let target = std::path::Path::new("C:/nowhere").join(name);
+            assert_eq!(detect_runtime_warnings(&target, false), ["runtime.javascript_date_qpc"]);
+            assert_eq!(detect_runtime_warnings(&target, true), ["qpc.scaled_render_may_distort"]);
+        }
     }
 
     #[test]

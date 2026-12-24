@@ -238,6 +238,17 @@
     czasu licznikiem czasu od startu Windows, np. WinHTTP, idzie za tempem sesji, więc serwer wolniejszy
     niż ten limit podzielony przez tempo kończy zapytanie błędem. Do tej części testu wybierz
     mniejsze tempo albo zostaw minutniki i odliczania w prawdziwym tempie.</li>
+  <li>{{next_release}} <strong>Część minutników została przy starym tempie, gdy je
+    zmieniłeś</strong> (<code>timer.left_behind</code>). Już odmierzały czas, a Windows pozwala
+    zmienić taki minutnik tylko wątkowi, który go nastawił. Uruchom sesję od razu w docelowym
+    tempie. W wersjach do 0.6.1 nowego tempa nie przejmował żaden minutnik, który już
+    działał.</li>
+  <li>{{next_release}} <strong>Data w programie na Node.js albo Deno nie nadąża</strong>
+    (<code>runtime.javascript_date_qpc</code>). Taki program czyta zegar systemowy raz na minutę, a
+    czas pomiędzy odlicza sam, więc jego data biegnie zwykłym tempem i raz na minutę przeskakuje do
+    przodu, a skok naprzód może do niego dotrzeć dopiero po minucie. Zaznacz
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
+    measure elapsed time</strong></a> (<code>--scale-qpc</code>), a data pójdzie za tempem.</li>
   <li>{{next_release}} <strong>Gra na Unity w ogóle nie przyspiesza</strong>
     (<code>runtime.unity_frame_time_qpc</code>). Zaznacz
     <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that

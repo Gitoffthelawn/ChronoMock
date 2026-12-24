@@ -72,7 +72,7 @@ public class LocalizationTests
         "embedded.policy_value_stale", "embedded.policy_value_foreign", "embedded.policy_not_written",
         "embedded.policy_name_mismatch",
         "time.fake_clock_clamped", "time.duration_axis_clamped",
-        "time.host_slept", "timer.absolute_due_converted",
+        "time.host_slept", "timer.left_behind",
         // The application outlived the session and was let go (docs/01 section 8.4), and the session
         // outlived the program it launched and went on for what that program started (ADR-16).
         "session.left_running", "session.followed_family",
@@ -113,6 +113,8 @@ public class LocalizationTests
         "runtime.go_wall_clock_unreachable",
         "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
         "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.unity_frame_time_qpc",
+        // The date itself, in a program on Node.js or Deno.
+        "runtime.javascript_date_qpc",
         // What Start-Sleep does in a faster session on a PowerShell script (ADR-32).
         "runtime.powershell_start_sleep_real",
         // QPC scaling render caution (A2), shown when --scale-qpc replaces the runtime.*_qpc warnings.

@@ -6,15 +6,16 @@ use std::ffi::c_void;
 
 use chrono_core::Coverage;
 use chrono_ctl::{
-    cov_at, Ctl, find_pid_slot, mark_ended, MAX_COV_PIDS, read_absolute_dues, read_anchor, read_created, read_dur,
-    read_engine_given_switches, read_installed, read_pid, read_pid_count, read_subsystem, read_uncovered_child,
-    read_uncovered_children_count, rebase, SUBSYSTEM_CONSOLE, write_anchor,
+    cov_at, Ctl, find_pid_slot, mark_ended, MAX_COV_PIDS, read_anchor, read_created, read_dur,
+    read_engine_given_switches, read_installed, read_pid, read_pid_count, read_subsystem, read_timers_left_behind,
+    read_uncovered_child, read_uncovered_children_count, rebase, SUBSYSTEM_CONSOLE, write_anchor,
 };
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
 use windows::Win32::System::Memory::{MEMORY_MAPPED_VIEW_ADDRESS, UnmapViewOfFile};
 use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 
 use crate::{ending, family, handoff, tree, zone_name};
+use crate::change_events::ChangeEvents;
 use crate::clocks::{qpc_now, quitp_now, real_system_filetime, sleep_bias_now};
 use crate::coverage::{gather_coverage, only_console, uncovered_from_attempts};
 use crate::ending::FamilyEnd;
@@ -75,6 +76,9 @@ pub struct Session {
     /// The full path of the launched process's executable, read before it was let go: once it has ended
     /// the system no longer says (ADR-4, 2026-11-11). `None` when it would not say even then.
     root_image: Option<String>,
+    /// What every jump and change of speed is announced on, so the processes of the session set their timers
+    /// again (ADR-36).
+    changes: ChangeEvents,
     /// The session lock, held for as long as the session lives. Dropped last, so a second core
     /// cannot start until this one has released the control block it was using.
     _lock: SessionLock,
@@ -94,6 +98,7 @@ pub(crate) struct SessionStart {
     pub(crate) scale_duration: bool,
     pub(crate) scale_qpc: bool,
     pub(crate) root_image: Option<String>,
+    pub(crate) changes: ChangeEvents,
     pub(crate) lock: SessionLock,
 }
 
@@ -261,6 +266,7 @@ impl Session {
             consumed_children: vec![0; MAX_COV_PIDS],
             family: family::Family::new(MAX_COV_PIDS, start.parent_slot),
             root_image: start.root_image,
+            changes: start.changes,
             _lock: start.lock,
         }
     }
@@ -449,7 +455,9 @@ impl Session {
     /// a later clock and answer above where the axis then carried on. The wall anchor goes through the
     /// same clamped projection the hook serves and `state` reports (R4-S7a).
     pub fn set_multiplier(&self, m: i64) {
-        let done = unsafe { rebase(self.ctl_mut(), m, quitp_now, qpc_now) };
+        let ctl = self.ctl_mut();
+        // SAFETY: the block of this session, mapped until it ends, and one write.
+        let done = unsafe { self.changes.announce(ctl, || rebase(ctl, m, quitp_now, qpc_now)) };
         // Bank the fake time spent at the OLD rate before the new one starts, so elapsed stays an
         // integral over the whole session instead of being rescaled by whatever the latest rate is.
         self.close_rate_segment(done.now, done.old_m);
@@ -461,7 +469,14 @@ impl Session {
     pub fn jump(&self, to_ft: i64) {
         let now = quitp_now();
         let (_, _, cur_m) = unsafe { read_anchor(self.ctl()) };
-        unsafe { write_anchor(self.ctl_mut(), to_ft, now, cur_m) };
+        self.land(to_ft, now, cur_m);
+    }
+
+    /// Put the wall clock on `to_ft` at the real instant `now`, and tell the processes of the session.
+    fn land(&self, to_ft: i64, now: i64, m: i64) {
+        let ctl = self.ctl_mut();
+        // SAFETY: the block of this session, mapped until it ends, and one write.
+        unsafe { self.changes.announce(ctl, || write_anchor(ctl, to_ft, now, m)) };
         self.zone.note_landing(to_ft);
     }
 
@@ -502,19 +517,19 @@ impl Session {
         // From the clock the target actually reads, clamp included - see `set_multiplier` (R4-S7a).
         let fake_now = project_fake_ft(a_fake, a_real, now, cur_m);
         let target = chrono_core::step_target(fake_now, self.tz_bias, step)?;
-        unsafe { write_anchor(self.ctl_mut(), target, now, cur_m) };
-        self.zone.note_landing(target);
+        self.land(target, now, cur_m);
         Ok(())
     }
 
-    /// How many absolute deadlines the whole family has had converted so far (R5-D2). The core asks it at
-    /// every jump and speed change: a deadline converted before the clock moved fires where the old clock
-    /// would have reached it, which the audit says (`timer.absolute_due_converted`). Every slot is read,
-    /// published or not - a slot reserved by a process whose hook has not finished yet counts zero, and one
-    /// whose process has ended still holds what it counted (S-9).
-    pub fn absolute_dues_total(&self) -> u64 {
+    /// How many timers of the whole family a jump or a change of speed did not reach so far (ADR-36), which
+    /// the audit says (`timer.left_behind`). Every slot is read, published or not - a slot reserved by a
+    /// process whose hook has not finished yet counts zero, and one whose process has ended still holds what
+    /// it counted (S-9). Read it before the session puts the speed back to x1 at its end, which is a change
+    /// of speed like any other.
+    pub fn timers_left_behind_total(&self) -> u64 {
         (0..MAX_COV_PIDS).fold(0u64, |sum, slot| {
-            sum.saturating_add(unsafe { read_absolute_dues(cov_at(self.ctl(), slot)) })
+            // SAFETY: the block is this session's own, mapped until it ends, and the index is inside its table.
+            sum.saturating_add(unsafe { read_timers_left_behind(cov_at(self.ctl(), slot)) })
         })
     }
 

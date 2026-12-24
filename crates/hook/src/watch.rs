@@ -15,17 +15,20 @@ use chrono_ctl::{Ctl, read_ended};
 use chrono_ctl::inject::STILL_ACTIVE_CODE;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Threading::{
-    CreateThread, ExitProcess, GetCurrentThread, GetExitCodeProcess, INFINITE, OpenThread, THREAD_CREATION_FLAGS,
+    CreateThread, ExitProcess, GetExitCodeProcess, INFINITE, OpenThread, THREAD_CREATION_FLAGS,
     THREAD_QUERY_LIMITED_INFORMATION, THREAD_SYNCHRONIZE,
 };
 
 use crate::log;
 use crate::block::{CORE_PID, ctl_ptr, DETACHED, still_ours};
+use crate::change::Changes;
+use crate::clock::{clocks_in_the_block, real_quit, session_clocks};
 use crate::duration::release_duration_axes;
+use crate::follow::{let_timers_go, settle_windows};
 use crate::late::{late_pending, late_scan};
 use crate::notify::{after_let_go, after_let_go_thread};
 use crate::threads::{main_thread_id, program_left, trust_thread_flags, Left, ThreadEnd, Threads};
-use crate::waits::{wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
+use crate::waits::{pause, wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
 
 /// A SYNCHRONIZE handle to the core process, which the watcher waits on.
 static CORE_HANDLE: OnceLock<usize> = OnceLock::new();
@@ -97,6 +100,10 @@ fn late_poll_interval(tries: u32) -> u32 {
 /// case pays no timed wait at all. A target that never loads one of them keeps looking for the whole
 /// session, backing off to one look a second (`late_poll_interval`).
 ///
+/// The same wait hears that the session jumped or changed speed, and this thread then sets the application's
+/// running timers again (`Changes::take_in`, ADR-36). A window timer half-way through its period takes two
+/// steps, so for a moment after a change the wait is a timed one as well (`settle_windows`).
+///
 /// The same wait takes in the program: its main thread, and once that has ended, its other threads one after
 /// another (`Program`). The watcher is a thread of the program's process, and Windows ends a process when its last
 /// thread ends, so a program that ends by returning from its entry point, without `ExitProcess`, would run
@@ -108,6 +115,7 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     let mut program = Program { threads: Threads::new(main_thread), ended: None };
     if let Some(&h) = CORE_HANDLE.get() {
         let handle = HANDLE(h as *mut c_void);
+        let mut changes = Changes::since_joining();
         let mut tries: u32 = 0;
         let mut said = false;
         loop {
@@ -116,19 +124,24 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
             // pulls in early may already be there, and sleeping before the first look would hand
             // back a whole interval for nothing.
             late_scan();
-            let polling = late_pending() || program.asking();
-            let interval = if polling { late_poll_interval(tries) } else { INFINITE };
+            changes.take_in();
+            let polling = (late_pending() || program.asking()).then(|| late_poll_interval(tries));
+            let interval = shortest([polling, changes.poll_ms(), settle_windows(session_clocks).map(whole_ms)]);
             tries = tries.saturating_add(1);
             let thread = program.threads.first();
-            let mut result = match thread {
-                Some(thread) => wait_any_raw(&[handle, thread], interval),
-                None => wait_raw(handle, interval),
-            };
-            if program.after_wait(result) {
+            let mut result = wait_for_news(handle, thread, &mut changes, interval);
+            if result == WAIT_CHANGE_CODE {
+                if !changes.take_in() {
+                    // The event stands and nothing changed: it is another session's by now. The core of this
+                    // one is gone then, which the next wait says. The pause keeps this from spinning.
+                    pause(SPURIOUS_PAUSE_MS);
+                }
+                result = WAIT_TIMEOUT_CODE;
+            } else if program.after_wait(result) {
                 program.look();
             }
             if thread.is_some() && matches!(result, WAIT_SECOND_OBJECT_CODE | WAIT_FAILED_CODE) {
-                // The thread ended, or the two-object wait failed: the core's own state is read on the
+                // The thread ended, or a wait that took it in failed: the core's own state is read on the
                 // next wait, not from this one.
                 result = WAIT_TIMEOUT_CODE;
             }
@@ -140,13 +153,16 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
                         log("[chrono_hook] a wait on the core failed while the core runs - watching on");
                         said = true;
                     }
-                    pause_watcher(WATCH_RETRY_MS);
+                    pause(WATCH_RETRY_MS);
                 }
             }
         }
     }
+    // What the session's clocks said last, which the timers still running are to be set by.
+    let last = clocks_in_the_block();
     release_duration_axes();
     DETACHED.store(true, Ordering::SeqCst);
+    let_timers_go(|| last.map(|last| last.let_go(real_quit())));
     // The program goes back to the real clock, its C runtimes to this machine's zone, which they read again
     // now that the zone channel answers with it, and its windows hear that the time changed. This thread is
     // the hook's own and holds no lock.
@@ -154,6 +170,43 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     // The process's code if the program's threads ended while the core went, and this one is the last.
     program.code()
 }}
+
+/// Wait for the core to go, for the program's `thread` to end and for the session's clock to change, whichever
+/// comes first. Answers what a wait on the first two would, or `WAIT_CHANGE_CODE`.
+///
+/// # Safety
+/// `core` and `thread` must be handles to wait on.
+unsafe fn wait_for_news(core: HANDLE, thread: Option<HANDLE>, changes: &mut Changes, interval: u32) -> u32 { unsafe {
+    let change = changes.next();
+    let result = match (thread, change) {
+        (Some(thread), Some(change)) => wait_any_raw(&[core, thread, change], interval),
+        (Some(thread), None) => wait_any_raw(&[core, thread], interval),
+        (None, Some(change)) => match wait_any_raw(&[core, change], interval) {
+            WAIT_SECOND_OBJECT_CODE => WAIT_CHANGE_CODE,
+            other => other,
+        },
+        (None, None) => wait_raw(core, interval),
+    };
+    if result == WAIT_FAILED_CODE
+        && let Some(change) = change
+        && wait_raw(change, 0) == WAIT_FAILED_CODE
+    {
+        // The event is the one that no longer answers, so the core and the thread are waited on without it.
+        changes.go_deaf();
+        return WAIT_TIMEOUT_CODE;
+    }
+    result
+}}
+
+/// The shortest of the waits asked for, or an endless one when none is.
+fn shortest(waits: [Option<u32>; 3]) -> u32 {
+    waits.into_iter().flatten().min().unwrap_or(INFINITE)
+}
+
+/// A real time (100 ns) in whole milliseconds, rounded up so the wait is not over before it.
+fn whole_ms(time: i64) -> u32 {
+    u32::try_from(time.saturating_add(9_999) / 10_000).unwrap_or(INFINITE - 1)
+}
 
 /// What the watcher knows of the program whose process it is in.
 ///
@@ -210,8 +263,14 @@ impl Program {
     }
 }
 
-/// `WAIT_OBJECT_0 + 1` as the raw value the two-object wait returns: the program's thread ended.
+/// `WAIT_OBJECT_0 + 1` as the raw value the wait returns: the program's thread ended.
 const WAIT_SECOND_OBJECT_CODE: u32 = 1;
+
+/// `WAIT_OBJECT_0 + 2`: the session's clock changed.
+const WAIT_CHANGE_CODE: u32 = 2;
+
+/// How long the watcher pauses when it was woken for a change that is not there.
+const SPURIOUS_PAUSE_MS: u32 = 50;
 
 /// `WAIT_FAILED` as the raw value a wait returns.
 const WAIT_FAILED_CODE: u32 = u32::MAX;
@@ -256,15 +315,6 @@ fn read_core_wait(result: u32, exit_code: impl FnOnce() -> Option<u32>) -> CoreW
 fn core_exit_code(handle: HANDLE) -> Option<u32> {
     let mut code: u32 = 0;
     unsafe { GetExitCodeProcess(handle, &mut code) }.ok().map(|()| code)
-}
-
-/// Pause the watcher for `ms` without a `Sleep`, which the hook counts and scales as the application's
-/// own under `--scale-duration`. A wait on this thread's own handle cannot be signalled while the thread
-/// runs, so it times out after `ms`, and `wait_raw` keeps it out of the audit.
-fn pause_watcher(ms: u32) {
-    unsafe {
-        let _ = wait_raw(GetCurrentThread(), ms);
-    }
 }
 
 /// Spawn the watcher once, lazily - NOT from DllMain, to stay clear of the loader lock.
@@ -581,7 +631,7 @@ mod tests {
     #[test]
     fn the_watcher_pause_lasts_its_interval() {
         let started = std::time::Instant::now();
-        pause_watcher(40);
+        pause(40);
         let waited = started.elapsed();
         assert!(waited >= std::time::Duration::from_millis(30), "the pause returned after {waited:?}");
     }

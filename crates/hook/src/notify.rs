@@ -116,15 +116,16 @@ struct TimeChange {
     post: PostMessageFn,
 }
 
-/// Tell this process's own top-level windows that the time changed, once the program is let go (ADR-30):
-/// for it, it has - its wall is back on the real clock and its zone channel answers with this machine's
-/// zone. A program that worked its zone out once and keeps it works it out again on that message, as the
+/// Tell this process's own top-level windows that the time changed, as Windows does when its own clock is set:
+/// when the session jumps to another date (ADR-36), and once the program is let go (ADR-30), when its wall is
+/// back on the real clock and its zone channel answers with this machine's zone. A program that shows the date
+/// or counts to one works it out again on that message. So does one that keeps its zone, as the
 /// WebView2 browser does for the pages it runs. Measured 2026-11-17: the page of a WebView2 application that
 /// outlived a session at +05:30 kept the borrowed `Asia/Calcutta` (ADR-26) after the session, and was on
 /// this machine's zone 0.7 s after its browser got the message. Posted, never sent, so no window of the
 /// program runs on this thread. Only through the user32 the program has already loaded: a program without
 /// it has no window, and the hook never loads it itself.
-unsafe fn tell_windows_time_changed() { unsafe {
+pub(crate) unsafe fn tell_windows_time_changed() { unsafe {
     let Ok(user32) = GetModuleHandleA(s!("user32.dll")) else {
         return;
     };

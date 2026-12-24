@@ -173,13 +173,20 @@
                    its own line between the clocks and this card on the first render and read as an
                    orphan: a fact about the buttons, floating above them. -->
               <HeaderedContentControl.Tag>
-                <WrapPanel x:Name="SpeedFact">
-                  <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
-                             VerticalAlignment="Center"
-                             Text="{DynamicResource setup.contract_speed}" />
-                  <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
-                             Text="{Binding MultiplierText}" />
-                </WrapPanel>
+                <StackPanel>
+                  <WrapPanel x:Name="SpeedFact">
+                    <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                               VerticalAlignment="Center"
+                               Text="{DynamicResource setup.contract_speed}" />
+                    <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
+                               Text="{Binding MultiplierText}" />
+                  </WrapPanel>
+                  <!-- What the buttons above do NOT reach in this session. Without it somebody who presses ×60
+                       and watches a countdown go on at its own pace takes the speed for broken. -->
+                  <TextBlock x:Name="TimersNote" Style="{StaticResource PartNote}" TextWrapping="Wrap"
+                             Text="{DynamicResource session.timers_note}"
+                             Visibility="{Binding TimersKeepTheirPace, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
               </HeaderedContentControl.Tag>
             </HeaderedContentControl>
 

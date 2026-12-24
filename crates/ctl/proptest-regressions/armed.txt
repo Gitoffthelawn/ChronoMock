@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4ec64dcf30da745cfde56c56f946ff49554f721bee0d2019c1ae85208afefe43 # shrinks to now = Clocks { real: -4588511636263012667, session: 0, wall: 0, wall_m: 0, length_m: 0 }, due = 0, for_a_date = false, rest = [0, 0, 0], real = 4634860400591763141

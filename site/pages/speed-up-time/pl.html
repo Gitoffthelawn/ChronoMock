@@ -117,7 +117,12 @@
         <li><strong>Nie rusza zegara systemowego.</strong> To jest sens, a nie ograniczenie -
           ale oznacza, że cokolwiek czyta czas z serwera, z bazy danych albo z innej maszyny,
           pozostaje nietknięte, a audyt powie ci, kiedy tak się dzieje.</li>
-        <li><strong>Skok zmienia to, co aplikacja widzi, a nie to, kiedy się budzi.</strong> Uśpienia i timery już przekazane jądru zachowują długość, którą dostały przy nastawieniu. Większość aplikacji odpytuje zegar, więc skoki w praktyce działają - ale nie wszystkie.</li>
+        <li><strong>Nie dosięga każdego czekania, które już trwa.</strong> {{next_release}}
+          Gdy zmieniasz tempo, minutniki i uśpienia aplikacji są nastawiane od nowa na czas, który
+          im został, a przy skoku także minutnik nastawiony na datę. Czekanie na coś innego niż
+          czas, np. na plik albo inny wątek, trwa tyle, co naprawdę, a Java, Python i Node.js
+          opierają na takim czekaniu większość swoich minutników. W wersjach do 0.6.1 zmiana
+          dosięgała tylko minutników nastawionych po niej.</li>
         <li><strong>Nie spowalnia czasu.</strong> Mnożniki to liczby całkowite od jedynki w
           górę plus zamrożony zegar w zerze.</li>
       </ul>

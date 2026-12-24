@@ -39,6 +39,7 @@
 
 use std::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 
+pub mod armed;
 pub mod command_line;
 pub mod engine;
 pub mod frame_stats;
@@ -70,6 +71,29 @@ pub const CTL_LOCK_NAME: &str = concat!("Local", "\\", "ChronoCtl.lock");
 
 /// The lock name as NUL-terminated UTF-16.
 pub static CTL_LOCK_NAME_W: [u16; 21] = ascii_utf16_z(CTL_LOCK_NAME);
+
+/// The events that say the session changed speed or jumped, as NUL-terminated UTF-16 names (ADR-36).
+///
+/// Every process of the session waits on them, and Windows has no event that wakes every waiter and is
+/// ready again by itself. So there are a few, taken in turn: change number `n` is announced on event
+/// `n % CHANGE_EVENTS`, which stands set until the turn comes back to it. A process that has seen change `n`
+/// waits for the event of `n + 1`, so one that was busy when it was set finds it set later. A change is
+/// missed only by a process that `CHANGE_EVENTS` of them pass between its look and its wait, and then only
+/// until the next one.
+pub static CHANGE_EVENT_NAMES_W: [[u16; 24]; CHANGE_EVENTS] = [
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change0")),
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change1")),
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change2")),
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change3")),
+];
+
+/// How many events announce a change in turn ([`CHANGE_EVENT_NAMES_W`]).
+pub const CHANGE_EVENTS: usize = 4;
+
+/// The event change number `change` is announced on.
+pub fn change_event(change: u32) -> usize {
+    change as usize % CHANGE_EVENTS
+}
 
 /// ASCII string to a NUL-terminated UTF-16 array, at compile time.
 ///
@@ -218,6 +242,8 @@ pub const CH_SETTIMER: u64 = 1 << 29;
 pub const CH_TIMESETEVENT: u64 = 1 << 30;
 /// Coverage bit: `SetThreadpoolTimer` is hooked (thread-pool timer, due-time + period scaled, ADR-7 class C).
 pub const CH_TPTIMER: u64 = 1 << 31;
+/// Coverage bit: `SetCoalescableTimer` is hooked (user32 interval, `SetTimer` with a tolerance beside it).
+pub const CH_SETCTIMER: u64 = 1 << 46;
 /// Coverage bit: `SetThreadpoolTimerEx` is hooked (thread-pool timer, due-time + period scaled, ADR-7 class C).
 pub const CH_TPTIMEREX: u64 = 1 << 32;
 /// Coverage bit: `NtCreateUserProcess` is hooked (direct process creation, observed not injected, ADR-3).
@@ -298,12 +324,13 @@ pub const IDX_QITP: usize = 42;
 pub const IDX_QUITP: usize = 43;
 pub const IDX_GTZIFY: usize = 44;
 pub const IDX_GFS: usize = 45;
+pub const IDX_SETCTIMER: usize = 46;
 
 /// Number of channels tracked (wall-clock, session zone, duration axis, object/message/condition/
 /// address/socket waits, settable timers, multimedia timer, thread-pool timers, direct process
 /// creation, network connect, the QPC axis, the winmm millisecond clock, the interrupt-time clocks,
-/// the zone of a given year, the frame time stamp).
-pub const CHANNEL_COUNT: usize = 46;
+/// the zone of a given year, the frame time stamp, the window timer with a tolerance).
+pub const CHANNEL_COUNT: usize = 47;
 
 /// The channels that carry an ABSOLUTE deadline - the settable and thread-pool timers and
 /// `NtDelayExecution` - and so are installed in EVERY session, not only under `scale_duration` (R5-D2).
@@ -727,6 +754,7 @@ pub const CHANNELS: [ChannelDef; CHANNEL_COUNT] = [
     ChannelDef { bit: CH_QUITP, name: "QueryUnbiasedInterruptTimePrecise", module: ChannelModule::KernelBase, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_GTZIFY, name: "GetTimeZoneInformationForYear", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Zone },
     ChannelDef { bit: CH_GFS, name: "IDXGISwapChain::GetFrameStatistics", module: ChannelModule::Dxgi, category: ChannelCategory::Qpc },
+    ChannelDef { bit: CH_SETCTIMER, name: "SetCoalescableTimer", module: ChannelModule::User32, category: ChannelCategory::Duration },
 ];
 
 /// Marks the control block as one WE built. The section name is fixed and lives in a namespace any
@@ -806,7 +834,10 @@ pub const CTL_MAGIC: u64 = 0x4348_524F_4E4F_4354; // "CHRONOCT"
 ///
 /// 19: a channel for the frame time stamp, which widens every slot, and `Ctl` gained `frame_stats` after every
 /// other field (ADR-34, 2026-12-23).
-pub const CTL_LAYOUT_VERSION: u32 = 19;
+///
+/// 20: a channel for `SetCoalescableTimer`, which widens every slot, and `absolute_dues` in `Cov` became
+/// `timers_left_behind` in the same place (ADR-36, 2026-12-24).
+pub const CTL_LAYOUT_VERSION: u32 = 20;
 
 /// How many uncovered children one process's `Cov` can name. Past this the counter still grows, so
 /// the audit says "and N more" rather than losing the number. Sized for what a Chromium browser
@@ -1051,14 +1082,12 @@ pub struct Cov {
     /// volatile RMW that can lose a bump and never invents one. Appended after every other field, so
     /// no offset inside a slot moves.
     pub timers_at_floor: u64,
-    /// Absolute deadlines this process set - a timer or a `NtDelayExecution` aimed at a wall-clock
-    /// instant - that the hook turned into a real delay (R5-D2). The conversion uses the speed of the
-    /// moment it is made, so a deadline still pending when the session jumps or changes speed fires where
-    /// the old clock would have reached it, while Windows moves its own absolute timers with the clock.
-    /// The core asks this count at every jump and speed change and warns when one came before it
-    /// (`timer.absolute_due_converted`). Counted like `timers_at_floor`, and appended after every other
-    /// field, so no offset inside a slot moves.
-    pub absolute_dues: u64,
+    /// Timers of this process that a jump or a change of speed did not reach (ADR-36). The hook sets the
+    /// application's timers again when the session's clock changes, and the ones it cannot - a kernel timer
+    /// with a completion routine, which belongs to the thread that set it, or one the hook had no room to
+    /// remember - go on at the speed, or towards the moment, they were set by. Only the watcher writes it,
+    /// once per change, so nothing is lost and the core can say it (`timer.left_behind`).
+    pub timers_left_behind: u64,
     /// Hooked waits, object waits and timers this process made on a thread without thread-local storage
     /// (2026-10-28): one Windows is ending, or one started without it. The hook keeps its cascade flags
     /// there, so on such a thread it cannot tell an application's call from a cascade and passes every
@@ -1107,7 +1136,7 @@ impl Cov {
         created: 0,
         failed_channels: 0,
         timers_at_floor: 0,
-        absolute_dues: 0,
+        timers_left_behind: 0,
         calls_without_storage: 0,
         exit_began_qpc: 0,
         zone_not_read_again: 0,
@@ -1476,6 +1505,27 @@ unsafe fn wall_fields(p: *const Ctl) -> (i64, i64, i64) { unsafe {
         read_volatile(addr_of!((*p).a_real)),
         read_volatile(addr_of!((*p).multiplier)),
     )
+}}
+
+/// How many times the session's clock has been written, which is the number of its last change: a jump or a
+/// change of speed (`rebase`, `write_anchor`), and the anchor the session starts from. One being written is
+/// not counted yet.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn change_count(p: *const Ctl) -> u32 { unsafe {
+    let seq = read_volatile(addr_of!((*p).seq));
+    fence(Ordering::Acquire);
+    seq >> 1
+}}
+
+/// Every clock of the session at one instant: the wall anchor, the duration anchor and the real QUIT, read
+/// in one seqlock window (R4-S3, see `rebase`).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_clocks_with(p: *const Ctl, clock: impl Fn() -> i64) -> ((i64, i64, i64), DurAnchor, i64) { unsafe {
+    read_consistent(p, || (wall_fields(p), dur_fields(p), clock()))
 }}
 
 /// The duration anchor with its rate, as one snapshot: what the tick count, `timeGetTime` and QUIT are
@@ -2561,22 +2611,23 @@ pub unsafe fn read_timers_at_floor(p: *const Cov) -> u64 { unsafe {
     read_volatile(addr_of!((*p).timers_at_floor))
 }}
 
-/// Count one absolute deadline turned into a real delay (hook side, this process's own `Cov`, R5-D2).
+/// Add `more` timers that kept the clock they were set by when the session changed speed or jumped (hook
+/// side, this process's own `Cov`, ADR-36).
 ///
 /// # Safety
 /// `p` must point to a live, correctly aligned `Cov`.
-pub unsafe fn bump_absolute_dues(p: *mut Cov) { unsafe {
-    let slot = addr_of_mut!((*p).absolute_dues);
+pub unsafe fn add_timers_left_behind(p: *mut Cov, more: u64) { unsafe {
+    let slot = addr_of_mut!((*p).timers_left_behind);
     let cur = read_volatile(slot);
-    write_volatile(slot, cur.wrapping_add(1));
+    write_volatile(slot, cur.wrapping_add(more));
 }}
 
-/// How many absolute deadlines this process had converted so far (mechanism side, per-process `Cov`).
+/// How many timers of this process were left behind by a change so far (mechanism side, per-process `Cov`).
 ///
 /// # Safety
 /// `p` must point to a live, correctly aligned `Cov`.
-pub unsafe fn read_absolute_dues(p: *const Cov) -> u64 { unsafe {
-    read_volatile(addr_of!((*p).absolute_dues))
+pub unsafe fn read_timers_left_behind(p: *const Cov) -> u64 { unsafe {
+    read_volatile(addr_of!((*p).timers_left_behind))
 }}
 
 /// Count one hooked call passed through on a thread without thread-local storage (hook side, this
@@ -2875,10 +2926,16 @@ mod tests {
     /// which no other test in this workspace would notice.
     #[test]
     fn the_utf16_object_names_match_the_strings_they_come_from() {
+        let change = |n: usize| format!("{CTL_SECTION_NAME}.change{n}");
+        let changes: Vec<String> = (0..CHANGE_EVENTS).map(change).collect();
+        let events = changes.iter().zip(&CHANGE_EVENT_NAMES_W).map(|(text, wide)| (text.as_str(), &wide[..]));
         for (text, wide) in [
             (CTL_SECTION_NAME, &CTL_SECTION_NAME_W[..]),
             (CTL_LOCK_NAME, &CTL_LOCK_NAME_W[..]),
-        ] {
+        ]
+        .into_iter()
+        .chain(events)
+        {
             let expected: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
             assert_eq!(wide, expected.as_slice(), "wide form of {text:?} drifted");
             assert_eq!(*wide.last().expect("non-empty"), 0, "not NUL-terminated");
@@ -3840,6 +3897,7 @@ mod tests {
             (IDX_QUITP, CH_QUITP),
             (IDX_GTZIFY, CH_GTZIFY),
             (IDX_GFS, CH_GFS),
+            (IDX_SETCTIMER, CH_SETCTIMER),
         ];
         assert_eq!(expected.len(), CHANNEL_COUNT, "every channel is listed here, so a new one cannot skip this check");
         assert_eq!(CHANNELS.len(), CHANNEL_COUNT);
@@ -3864,8 +3922,8 @@ mod tests {
     }
 
     /// R5-A11: a module has a DLL name to be looked up by exactly when it may be missing at `DllMain`, and
-    /// the late set read off the table is the seven channels written out here by hand - the message waits and
-    /// the window timer in user32, the multimedia timer and clock in winmm, the socket wait, and the frame
+    /// the late set read off the table is the eight channels written out here by hand - the message waits and
+    /// the two window timers in user32, the multimedia timer and clock in winmm, the socket wait, and the frame
     /// time stamp. A session looks for the last under `scale_qpc` alone, for the rest under `scale_duration`.
     #[test]
     fn the_late_channels_are_read_off_the_table_and_their_modules_have_a_name() {
@@ -3877,7 +3935,7 @@ mod tests {
                 assert_eq!(name.last(), Some(&0), "{module:?} is not NUL-terminated");
             }
         }
-        let duration = CH_MWFMO | CH_MWFMOEX | CH_SETTIMER | CH_TIMESETEVENT | CH_TIMEGETTIME | CH_WSAWFME;
+        let duration = CH_MWFMO | CH_MWFMOEX | CH_SETTIMER | CH_SETCTIMER | CH_TIMESETEVENT | CH_TIMEGETTIME | CH_WSAWFME;
         assert_eq!(LATE_CHANNELS, duration | CH_GFS);
         assert_eq!(late_channels_wanted(false, false), 0, "a session that scales neither axis looks for nothing");
         assert_eq!(late_channels_wanted(true, false), duration);

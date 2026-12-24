@@ -117,7 +117,12 @@
         <li><strong>It does not touch the system clock.</strong> That is the point, not a
           limitation - but it means anything reading the time from a server, a database or
           another machine is unaffected, and the audit will tell you when that happens.</li>
-        <li><strong>A jump changes what the application sees, not when it wakes up.</strong> Sleeps and timers already handed to the kernel keep the length they were given when they were set. Most applications poll the clock, so jumps work in practice - not all of them do.</li>
+        <li><strong>It does not reach every wait that is already running.</strong> {{next_release}}
+          When you change the speed, the timers and sleeps of the application are set again for the
+          time they have left, and at a jump so is a timer set for a date. A wait for something other
+          than time, such as a file or another thread, keeps its real length, and Java, Python and
+          Node.js build most of their timers on such waits. In versions up to 0.6.1 a change reached
+          only the timers set after it.</li>
         <li><strong>It does not slow time down.</strong> Multipliers are whole numbers of one
           and above, plus a frozen clock at zero.</li>
       </ul>

@@ -11,6 +11,7 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOU
 use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_SUSPENDED};
 
 use crate::block::{take_block, write_session, Reclaimed};
+use crate::change_events::ChangeEvents;
 use crate::clocks::{qpc_frequency, qpc_now};
 use crate::coverage::gather_coverage;
 use crate::engine::EngineAsk;
@@ -77,6 +78,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
 
         let (control, reclaimed) = take_block()?;
         let ctl = control.ctl();
+        let changes = ChangeEvents::make();
         let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine, frame_stats);
 
         // Launch SUSPENDED so the hook lands before the entry point (the target's own main thread still
@@ -150,6 +152,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
             scale_duration: spec.scale_duration,
             scale_qpc: spec.scale_qpc,
             root_image,
+            changes,
             lock,
         });
         Ok(Prepared { coverage, session, vanished_lived_ms, reclaimed, start_job_note })

@@ -116,4 +116,27 @@ public class SessionLayoutTests
         Assert.Equal(note.FontSize, error.FontSize);
         Assert.NotEqual(note.Foreground, error.Foreground);
     }
+
+    /// <summary>
+    /// What the speed buttons do not reach stands right under them, whole, and only in a session where it is
+    /// true (ADR-36). Reversal probe: take the Visibility binding off TimersNote and the second session shows it.
+    /// </summary>
+    [Fact]
+    public void The_note_about_timers_stands_under_the_speed_only_when_they_keep_their_pace()
+    {
+        var (with, without) = WpfTestHost.InvokeSettled(() => (Speed(true), Speed(false)));
+
+        Assert.True(with.Note.IsVisible && with.Note.Bounds.Height > 0, "the session does not say that timers keep their pace");
+        Assert.True(with.Note.Bounds.Top >= with.Speed.Bounds.Bottom, "the note is not under the speed the core reports");
+        Assert.False(without.Note.IsVisible, "the note stands in a session whose timers follow the speed");
+
+        static (LaidOutElement Speed, LaidOutElement Note) Speed(bool timersKeepTheirPace)
+        {
+            var model = timersKeepTheirPace ? SessionStates.RunningWithTimersAtTheirOwnPace() : SessionStates.Running();
+            var view = new SessionPhaseView { DataContext = model };
+            LayoutProbe.Settle(view);
+            var elements = LayoutProbe.Walk(view);
+            return (elements.Single(e => e.Name == "SpeedFact"), elements.Single(e => e.Name == "TimersNote"));
+        }
+    }
 }

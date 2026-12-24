@@ -287,9 +287,7 @@ pub(crate) fn run_session(
         match rx.recv_timeout(wait) {
             Ok(Command::End { .. }) => break,
             Ok(cmd) => {
-                if apply_command(&mut NativeClock { session: &mut session, bridge: &mut bridge }, cmd) {
-                    ledger.note_clock_moved(session.absolute_dues_total());
-                }
+                apply_command(&mut NativeClock { session: &mut session, bridge: &mut bridge }, cmd);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {} // the tick below handles it
             Err(mpsc::RecvTimeoutError::Disconnected) => break, // stdin closed

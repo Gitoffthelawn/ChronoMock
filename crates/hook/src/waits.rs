@@ -10,16 +10,16 @@ use chrono_ctl::{
     scale_delay_deadline, scale_delay_interval, scale_wait, wait_hit_floor,
 };
 use windows::Win32::Foundation::{HANDLE, WAIT_FAILED};
-use windows::Win32::System::Threading::{WaitForMultipleObjects, WaitForSingleObject};
+use windows::Win32::System::Threading::{GetCurrentThread, WaitForMultipleObjects, WaitForSingleObject};
 
 use crate::block::{bump, live_cov};
 use crate::clock::{fake_now_and_dur_m, relative_rate};
-use crate::flags::{enter_detour, FlagRestore, set_flag, wait_runs_application};
+use crate::flags::{enter_detour, FlagRestore, set_flag, thread_has_tls, wait_runs_application};
 use crate::originals::{
     O_MWFMO, O_MWFMOEX, O_NTDELAY, O_SCVCS, O_SCVSRW, O_SLEEP, O_SLEEPEX, O_SOAW, O_WFMO, O_WFMOEX, O_WFSO,
     O_WFSOEX, O_WOA, O_WSAWFME, STATUS_UNSUCCESSFUL,
 };
-use crate::timers::note_absolute_due;
+use crate::sleep::{sleep_until, Slept};
 use crate::watch::detached;
 
 /// `WAIT_OBJECT_0` as the raw value the trampoline returns: the first handle waited on was signalled.
@@ -50,17 +50,27 @@ pub(crate) unsafe fn wait_raw(h: HANDLE, ms: u32) -> u32 { unsafe {
     })
 }}
 
-/// Wait on two objects through the original `WaitForMultipleObjects`, unseen by the audit - the hook's own
-/// wait, as `wait_raw` is for one.
+/// Wait on any of several objects through the original `WaitForMultipleObjects`, unseen by the audit - the
+/// hook's own wait, as `wait_raw` is for one.
 ///
 /// # Safety
-/// Both must be valid handles to wait on.
-pub(crate) unsafe fn wait_any_raw(handles: &[HANDLE; 2], ms: u32) -> u32 { unsafe {
+/// They must be valid handles to wait on, one at least and no more than Windows takes in one wait (64).
+pub(crate) unsafe fn wait_any_raw(handles: &[HANDLE], ms: u32) -> u32 { unsafe {
     unobserved(|| match O_WFMO.get() {
-        Some(o) => o(2, handles.as_ptr(), 0, ms),
+        Some(o) => o(handles.len() as u32, handles.as_ptr(), 0, ms),
         None => WaitForMultipleObjects(handles, false, ms).0,
     })
 }}
+
+/// Pause this thread for `ms` without a `Sleep`, which the hook counts and scales as the application's own under
+/// `--scale-duration`. A wait on this thread's own handle cannot be signalled while the thread runs, so it
+/// times out after `ms`, and `wait_raw` keeps it out of the audit.
+pub(crate) fn pause(ms: u32) {
+    // SAFETY: the handle that stands for the calling thread is always valid on it.
+    unsafe {
+        let _ = wait_raw(GetCurrentThread(), ms);
+    }
+}
 
 // Wait axis (ADR-7 class A): divide a blocking wait's timeout by the duration multiplier so
 // a thread that blocks on time wakes in lockstep with the scaled clock it reads. INFINITE and
@@ -87,7 +97,7 @@ pub(crate) unsafe fn wait_any_raw(handles: &[HANDLE; 2], ms: u32) -> u32 { unsaf
 // a thread outside any wait. Before, the flag stayed up and every later Sleep of that thread ran real.
 
 thread_local! {
-    static SCALING_WAIT: Cell<bool> = const { Cell::new(false) };
+    pub(crate) static SCALING_WAIT: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Record that one wait could not be divided by the full multiplier, so the audit can say so.
@@ -135,7 +145,6 @@ fn try_enter_wait(idx: usize) -> Option<(i64, FlagRestore)> {
 /// and the kernel compares it with the real clock.
 fn absolute_delay(deadline: i64) -> Option<i64> {
     let (fake_now, wall_m) = fake_now_and_dur_m()?;
-    note_absolute_due();
     Some(scale_delay_deadline(deadline, fake_now, wall_m))
 }
 
@@ -168,31 +177,35 @@ pub(crate) unsafe extern "system" fn h_sleepex(ms: u32, alertable: i32) -> u32 {
 // and a null passes through. It stands in every session for that reason, and without scale_duration every
 // Sleep of the application reaches it unscaled (`relative_rate`). Its original is the kernel wait of every
 // scaled wait, so this is where the flag goes down for an alertable one, whether the call came from the
-// application or down a cascade (R4-N7).
+// application or down a cascade (R4-N7), and where a long one is made to hear of a change of the session's
+// clock (`sleep_until`, ADR-36).
 pub(crate) unsafe extern "system" fn h_ntdelay(alertable: u8, interval: *const i64) -> i32 { unsafe {
     let o = match O_NTDELAY.get() {
         Some(o) => o,
         None => return STATUS_UNSUCCESSFUL, // no trampoline: no delay happened, so do not report success
     };
     let kernel_wait = |interval: *const i64| wait_runs_application(&SCALING_WAIT, alertable != 0, || o(alertable, interval));
-    match try_enter_wait(IDX_NTDELAY) {
-        Some((m, _guard)) => {
-            if interval.is_null() {
-                kernel_wait(interval)
-            } else {
-                let requested = core::ptr::read_unaligned(interval);
-                let forwarded = if requested > 0 {
-                    absolute_delay(requested).unwrap_or(requested)
-                } else {
-                    if delay_hit_floor(requested, m) {
-                        note_wait_at_floor();
-                    }
-                    scale_delay_interval(requested, m)
-                };
-                kernel_wait(&forwarded as *const i64)
+    let entered = try_enter_wait(IDX_NTDELAY);
+    if interval.is_null() {
+        return kernel_wait(interval);
+    }
+    let asked = core::ptr::read_unaligned(interval);
+    let (due, delay) = match entered {
+        Some(_) if asked > 0 => (asked, absolute_delay(asked).unwrap_or(asked)),
+        Some((m, _)) => {
+            if delay_hit_floor(asked, m) {
+                note_wait_at_floor();
             }
+            (asked, scale_delay_interval(asked, m))
         }
-        None => kernel_wait(interval),
+        // Down from a `Sleep`, which has divided it already. On a thread without thread-local storage it is the
+        // application's own delay, which goes on as it came.
+        None if thread_has_tls() => (asked.saturating_mul(relative_rate()), asked),
+        None => return kernel_wait(interval),
+    };
+    match sleep_until(due, delay, alertable) {
+        Slept::Over(status) => status,
+        Slept::Left(left) => kernel_wait(&left),
     }
 }}
 

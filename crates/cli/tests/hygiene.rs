@@ -227,6 +227,7 @@ const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ("pin_self", "pins the hook's own module during the install"),
     ("late_scan", "the watcher thread's look for modules that arrived late, outside every detour"),
     ("late_one", "creates one late detour on the watcher thread"),
+    ("late_kill", "creates the late detour on `KillTimer`, on the watcher thread"),
     ("late_target", "finds a late channel's function on the watcher thread, before its detour is made"),
     ("enable_one_late", "switches one late detour on, on the watcher thread"),
     (
@@ -2498,6 +2499,14 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
          `dur_*_at` functions with the rate held to at least 1, because a detour must never panic",
     ),
     ("ctl", "QpcAnchor", "the QPC twin of `DurAnchor`, projected the same saturating way"),
+    (
+        "ctl",
+        "Clocks",
+        "the session's clocks at one instant: every sum with them saturates and a rate below 1 counts as 1, \
+         and the property `any_value_is_answered` draws them all",
+    ),
+    ("ctl", "Armed", "one timer as it was set, answered for any value the way `Clocks` is, by the same property"),
+    ("ctl", "Due", "an instant on one of the two clocks, taken from it by a saturating subtraction"),
     (
         "ctl",
         "FrameStatsSite",

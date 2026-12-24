@@ -8,7 +8,7 @@ use chrono_ctl::{
     Cov, cov_at_mut, Ctl, header_is_ours, IDX_CONNECT, IDX_FTLFT, IDX_GDTZI, IDX_GLT, IDX_GST, IDX_GSTAFT,
     IDX_GSTPAFT, IDX_GTC, IDX_GTC64, IDX_GTZI, IDX_GTZIFY, IDX_LFTFT, IDX_MWFMO, IDX_MWFMOEX, IDX_NTCUP,
     IDX_NTDELAY, IDX_NTQSI, IDX_NTQST, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT, IDX_QUITP, IDX_SCVCS,
-    IDX_SCVSRW, IDX_SETTIMER, IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_STSL, IDX_STSLEX, IDX_SWT, IDX_SWTEX,
+    IDX_SCVSRW, IDX_SETCTIMER, IDX_SETTIMER, IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_STSL, IDX_STSLEX, IDX_SWT, IDX_SWTEX,
     IDX_TIMEGETTIME, IDX_TIMESETEVENT, IDX_TLTST, IDX_TLTSTEX, IDX_TPTIMER, IDX_TPTIMEREX, IDX_WFMO,
     IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME, image_subsystem, late_channels_wanted, LoadGate,
     pass_load_gate, publish_pid, read_core_created, read_core_pid, read_ended, read_scale_dur,
@@ -34,6 +34,7 @@ use windows::core::{PCSTR, PCWSTR, s};
 
 use crate::log;
 use crate::block::{COV_PTR, COV_SLOT, CTL_PTR};
+use crate::change::hear_changes;
 use crate::children::{h_cpa, h_cpiw, h_cpw, h_ntcup};
 use crate::clock::{read_session_clocks, SCALE_DUR};
 use crate::connections::h_ntdiocf;
@@ -41,17 +42,23 @@ use crate::detour::{enable_or_take_back, make_hook, make_kernelbase_copy_hook};
 use crate::duration::{
     h_qit, h_qitp, h_qpc, h_quit, h_quitp, h_tick, h_tick32, h_tick32_kb, h_tick_kb, h_timegettime,
 };
-use crate::late::{HOOK_FAILED, INSTALL_DONE, LATE_TODO};
+use crate::follow::{find_questions, find_window_question, kills_are_seen};
+use crate::late::{HOOK_FAILED, INSTALL_DONE, LATE_TODO, pin_module};
 use crate::load::process_created;
 use crate::notify::refresh_c_runtime_zones;
 use crate::originals::{
     O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
-    O_GTZIFY, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT, O_QITP,
-    O_QPC, O_QUIT, O_QUITP, O_SCVCS, O_SCVSRW, O_SETTIMER, O_SLEEP, O_SLEEPEX, O_SOAW, O_STSL, O_STSLEX,
-    O_SWT, O_SWTEX, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB, O_TIMEGETTIME, O_TIMESETEVENT, O_TLTST,
-    O_TLTSTEX, O_TPTIMER, O_TPTIMEREX, O_WFMO, O_WFMOEX, O_WFSO, O_WFSOEX, O_WOA, O_WSAWFME,
+    O_GTZIFY, O_KILLTIMER, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT,
+    O_QITP, O_QPC, O_QUIT, O_QUITP, O_SCVCS, O_SCVSRW, O_SETCTIMER, O_SETTIMER, O_SLEEP, O_SLEEPEX, O_SOAW, O_STSL,
+    O_STSLEX, O_SWT, O_SWTEX, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB, O_TIMEGETTIME, O_TIMESETEVENT, O_TLTST,
+    O_TLTSTEX, O_TPALLOC, O_TPGROUP, O_TPRELEASE, O_TPTIMER, O_TPTIMEREX, O_WFMO, O_WFMOEX, O_WFSO, O_WFSOEX, O_WOA,
+    O_WSAWFME,
 };
-use crate::timers::{h_set_tp_timer, h_set_tp_timer_ex, h_settimer, h_swt, h_swtex, h_timesetevent};
+use crate::sleep::find_wait;
+use crate::timers::{
+    h_killtimer, h_set_tp_timer, h_set_tp_timer_ex, h_setctimer, h_settimer, h_swt, h_swtex, h_timesetevent, h_tp_alloc,
+    h_tp_group, h_tp_release,
+};
 use crate::waits::{
     h_mwfmo, h_mwfmoex, h_ntdelay, h_scvcs, h_scvsrw, h_sleep, h_sleepex, h_soaw, h_wfmo, h_wfmoex, h_wfso,
     h_wfsoex, h_woa, h_wsawfme, WAIT_TIMEOUT_CODE,
@@ -277,6 +284,14 @@ unsafe fn make_duration_hooks(pending: &mut u64, k32: HMODULE, ntdll: HMODULE) {
     make_hook(pending, k32, ntdll, IDX_WOA, h_woa as *const () as *mut c_void, &O_WOA);
     make_hook(pending, k32, ntdll, IDX_WSAWFME, h_wsawfme as *const () as *mut c_void, &O_WSAWFME);
     make_hook(pending, k32, ntdll, IDX_SETTIMER, h_settimer as *const () as *mut c_void, &O_SETTIMER);
+    make_hook(pending, k32, ntdll, IDX_SETCTIMER, h_setctimer as *const () as *mut c_void, &O_SETCTIMER);
+    // Beside them, so a window timer the application kills is not set again by a change of speed (ADR-36).
+    if let Some(user32) = pin_module(s!("user32.dll")) {
+        find_window_question(user32);
+        if let Some(kill) = GetProcAddress(user32, s!("KillTimer")) {
+            make_plumbing_hook("KillTimer", kill as *const () as *mut c_void, h_killtimer as *const () as *mut c_void, &O_KILLTIMER);
+        }
+    }
     make_hook(pending, k32, ntdll, IDX_TIMESETEVENT, h_timesetevent as *const () as *mut c_void, &O_TIMESETEVENT);
     make_hook(pending, k32, ntdll, IDX_TIMEGETTIME, h_timegettime as *const () as *mut c_void, &O_TIMEGETTIME);
 }}
@@ -296,6 +311,20 @@ unsafe fn make_deadline_hooks(pending: &mut u64, k32: HMODULE, ntdll: HMODULE) {
     make_hook(pending, k32, ntdll, IDX_SWTEX, h_swtex as *const () as *mut c_void, &O_SWTEX);
     make_hook(pending, k32, ntdll, IDX_TPTIMER, h_set_tp_timer as *const () as *mut c_void, &O_TPTIMER);
     make_hook(pending, k32, ntdll, IDX_TPTIMEREX, h_set_tp_timer_ex as *const () as *mut c_void, &O_TPTIMEREX);
+    // The life of a thread-pool timer, which one has to be sure of to set it again (ADR-36).
+    if let Some(alloc) = GetProcAddress(ntdll, s!("TpAllocTimer")) {
+        make_plumbing_hook("TpAllocTimer", alloc as *const () as *mut c_void, h_tp_alloc as *const () as *mut c_void, &O_TPALLOC);
+    }
+    if let Some(release) = GetProcAddress(ntdll, s!("TpReleaseTimer")) {
+        make_plumbing_hook(
+            "TpReleaseTimer", release as *const () as *mut c_void, h_tp_release as *const () as *mut c_void, &O_TPRELEASE,
+        );
+    }
+    if let Some(group) = GetProcAddress(ntdll, s!("TpReleaseCleanupGroupMembers")) {
+        make_plumbing_hook(
+            "TpReleaseCleanupGroupMembers", group as *const () as *mut c_void, h_tp_group as *const () as *mut c_void, &O_TPGROUP,
+        );
+    }
 }}
 
 /// The wall clock and the session zone - the channels every session substitutes, whatever it asked for.
@@ -628,6 +657,10 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     };
 
     read_session_clocks(ctl);
+    // What a change of the session's clock is heard and followed with (ADR-36), before a detour can set a timer.
+    hear_changes(ctl);
+    find_questions(ntdll);
+    find_wait(ntdll);
 
     let pending = make_channel_hooks(ctl, k32, ntdll);
     make_child_hooks(k32);
@@ -646,6 +679,9 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
             set_channels_installed(c, 0);
         }
         return Err(InstallError::Failed(why));
+    }
+    if O_KILLTIMER.get().is_some() {
+        kills_are_seen();
     }
     if let Some(c) = cov {
         set_channels_installed(c, pending);

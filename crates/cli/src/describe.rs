@@ -230,11 +230,10 @@ fn describe_session_warning(key: &str) -> &'static str {
         // The session does not stop the application (docs/01 section 8.4), so the tester is left with
         // one that changed clocks under their hands. Says which way each clock went, because "back to
         // real time" alone reads as "the counters went back too" - and it was exactly that, a 316 s
-        // step back at x60, that letting go used to do. A repeating timer is the exception, and it is
-        // named: its period was shortened once, when it was set, and the release changes only what is
-        // read or set from then on.
+        // step back at x60, that letting go used to do. A timer that only its own thread can set is the
+        // exception, and it is named: the release sets the others for their real length (ADR-36).
         "session.left_running" => {
-            "the application was still running when the session ended, so it is back on the real date and time now - its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back, a repeating timer it set while its timers were sped up keeps the shorter interval it was given, and a restart gives it a clean run on the real clock"
+            "the application was still running when the session ended, so it is back on the real date and time now - its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back, and timers it set while they were sped up have their real length again, except the few that only the application itself can change - a restart gives it a clean run on the real clock"
         }
         // Measured 2026-12-23: a console opened through the desktop shell ran on the real date and the
         // report said nothing about it (`chrono_mech::OutsideStarts`).
@@ -334,6 +333,9 @@ fn describe_runtime_warning(key: &str) -> &'static str {
         }
         "runtime.java_nanotime_qpc" => {
             "this Java app's System.nanoTime uses QueryPerformanceCounter, which is left real, so a nanoTime timer does not scale (System.currentTimeMillis does)"
+        }
+        "runtime.javascript_date_qpc" => {
+            "Node.js and Deno read the system clock once a minute and count the time in between with QueryPerformanceCounter, which is left real - so in a faster session the date moves at its normal pace and leaps ahead once a minute, and a jump ahead takes up to a minute to reach the program (--scale-qpc makes the date follow the speed)"
         }
         "runtime.unity_frame_time_qpc" => {
             "a Unity game: the engine moves the game on by QueryPerformanceCounter, which is left real, so the gameplay keeps its own speed however fast the session runs - --scale-qpc speeds it up (dates and times the game reads follow the session without it)"
@@ -492,10 +494,10 @@ pub(crate) fn describe_warning(key: &str) -> String {
         "time.host_slept" => {
             "the computer slept during the session - the session clock stood still while it slept, as during a pause (sleep is never multiplied by the speed factor)"
         }
-        // R5-D2, R5-D35: said only when a deadline was converted BEFORE the clock moved, the one case in
-        // which a converted deadline can fire at a moment the application did not mean.
-        "timer.absolute_due_converted" => {
-            "this application set a timer or a wait for a given date and time, and the session then jumped or changed speed - such a deadline is turned into a delay when it is set, at the speed in force then, so one still pending when the clock moved fires where the old clock would have reached it, while Windows moves its own such timers along with the clock"
+        // ADR-36: the hook sets running timers again at every jump and change of speed, and this names the
+        // ones it could not.
+        "timer.left_behind" => {
+            "some of this application's timers were already running when the session jumped or changed speed, and they could not be set again - such a timer keeps the speed it was set at until the application sets it anew (to avoid it, start the session at the speed you want)"
         }
         k if k.starts_with("session.") => describe_session_warning(k),
         "embedded.pages_not_released" => {
