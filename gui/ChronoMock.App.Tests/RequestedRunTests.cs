@@ -13,12 +13,12 @@ public sealed class RequestedRunTests
     private static string Target => SessionPlan.DefaultTargetPath()
         ?? throw new InvalidOperationException("the sample target is not built - build the solution first");
 
-    private static FakeCoreConnection CoreEndingWith(string verdict, bool caveat = false) => new(
+    private static FakeCoreConnection CoreEndingWith(string verdict, params string[] warnings) => new(
         [FakeCoreConnection.ReadyFor(Target)],
         command => command is StartCommand
             ?
             [
-                new CoverageEvent { V = ProtocolJson.ProtocolVersion, WarningKeys = caveat ? SessionResult.WarningsThatUndoEvidence : [] },
+                new CoverageEvent { V = ProtocolJson.ProtocolVersion, WarningKeys = warnings },
                 new VerdictEvent { V = ProtocolJson.ProtocolVersion, Verdict = verdict, ReasonKey = "verdict.reason." + verdict },
                 new EndedEvent { V = ProtocolJson.ProtocolVersion, Clean = true },
             ]
@@ -58,14 +58,31 @@ public sealed class RequestedRunTests
     public async Task A_window_that_was_not_asked_to_keep_away_stays()
         => Assert.Equal((false, WindowState.Normal, null), await Run(FakePlanner.Application, CoreEndingWith("works"), background: false));
 
-    /// <summary>Rule 6: whatever takes away from the session's result is said, so the window comes up with it.</summary>
+    /// <summary>Rule 6: whatever takes away from the session's result, went wrong or was left behind is said, so the
+    /// window comes up with it - for a warning this window has never heard of as well.</summary>
     [Theory]
-    [InlineData("partial", false)]
-    [InlineData("fails", false)]
-    [InlineData("undetermined", false)]
-    [InlineData("works", true)]
-    public async Task A_window_in_the_background_comes_up_when_there_is_something_to_say(string verdict, bool caveat)
-        => Assert.Equal((false, WindowState.Normal, null), await Run(FakePlanner.Application, CoreEndingWith(verdict, caveat), background: true));
+    [InlineData("partial")]
+    [InlineData("fails")]
+    [InlineData("undetermined")]
+    [InlineData("works", "coverage.session_clock_never_read")]
+    [InlineData("works", "runtime.dotnet_stopwatch_qpc", "session.target_crashed")]
+    [InlineData("works", "embedded.policy_value_left")]
+    [InlineData("works", "session.added_later")]
+    public async Task A_window_in_the_background_comes_up_when_there_is_something_to_say(string verdict, params string[] warnings)
+        => Assert.Equal((false, WindowState.Normal, null), await Run(FakePlanner.Application, CoreEndingWith(verdict, warnings), background: true));
+
+    /// <summary>What only explains how such an application runs is the same at every start: a window that came up for
+    /// it would come up after every session of every .NET application.</summary>
+    [Fact]
+    public async Task A_window_in_the_background_closes_over_warnings_that_only_explain()
+    {
+        Assert.All(SessionResult.WarningsThatOnlyExplain, key => Assert.NotEqual(key, TranslationKeyConverter.Resolve(key)));
+        Assert.Empty(SessionResult.WarningsThatOnlyExplain.Intersect(SessionResult.WarningsThatUndoEvidence));
+
+        Assert.Equal(
+            (true, WindowState.Minimized, null),
+            await Run(FakePlanner.Application, CoreEndingWith("works", SessionResult.WarningsThatOnlyExplain), background: true));
+    }
 
     [Fact]
     public async Task A_window_somebody_opened_meanwhile_stays_open()

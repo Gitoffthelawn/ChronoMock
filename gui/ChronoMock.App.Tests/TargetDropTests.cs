@@ -99,6 +99,21 @@ public class TargetDropTests
         Assert.Null(vm.Setup.TargetPath);
     }
 
+    /// <summary>A result stands over the form, so a target taken over one is seen only when the result is left.</summary>
+    [Fact]
+    public async Task A_program_that_is_taken_leaves_the_result_and_one_that_is_not_does_not()
+    {
+        var vm = new SessionViewModel();
+        var left = 0;
+        var intake = new TargetIntake(vm.Setup, () => left++);
+
+        await intake.TakeAsync(Task.FromResult(TargetIntake.Offer.Refused(TargetTaken.Missing)));
+        Assert.Equal(0, left);
+
+        await intake.TakeAsync(Task.FromResult(TargetIntake.Offer.OfProgram(@"C:\apps\app.exe")));
+        Assert.Equal((1, @"C:\apps\app.exe"), (left, vm.Setup.TargetPath));
+    }
+
     [Fact]
     public async Task A_shortcut_fills_the_target_its_arguments_and_its_folder_and_says_so()
     {

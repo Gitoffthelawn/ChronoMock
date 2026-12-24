@@ -55,8 +55,8 @@ public sealed class SessionCommands
     internal SessionCommands(SessionViewModel session)
     {
         DiagnosticsCopy = SummaryCopy.Sibling();
-        Targets = new TargetIntake(session.Setup);
-        Requests = new SessionRequests(session.Setup, () => session.Planner);
+        Targets = new TargetIntake(session.Setup, session.BeginNewSession);
+        Requests = new SessionRequests(session.Setup, () => session.Planner, session.BeginNewSession);
 
         // One reading of each gate, shared by the command that asks it and the watch that tells the command
         // when its answer changed - so the two can never disagree about what the gate is.
@@ -123,7 +123,7 @@ public sealed class SessionCommands
         // Window-dependent actions. CanExecute follows the data gate alone - the shell is checked in Execute,
         // so a shell-less render draws them exactly as the shipped panel would and a shell-less Execute is a
         // no-op rather than a crash. They read _shell late, so AttachShell before the first click is enough.
-        _chooseTarget = new AsyncRelayCommand(() => ChooseTargetAsync(session.Setup), idle);
+        _chooseTarget = new AsyncRelayCommand(ChooseTargetAsync, idle);
         _browseFolder = new RelayCommand(
             () =>
             {
@@ -258,7 +258,7 @@ public sealed class SessionCommands
     // A program the dialog has already found is taken as it was. A shortcut is read off the window's thread
     // for the program, arguments and folder it starts (R5-D80), and one that leads to no program says so, as
     // a dropped one does. Out of the constructor, whose every lambda counts against its complexity ceiling.
-    private async Task ChooseTargetAsync(SetupViewModel setup)
+    private async Task ChooseTargetAsync()
     {
         if (_shell?.PickExecutable() is not { } path)
         {
@@ -267,7 +267,7 @@ public sealed class SessionCommands
 
         if (!TargetIntake.IsShortcut(path))
         {
-            setup.SetTarget(path);
+            Targets.Take(path);
             return;
         }
 
@@ -284,7 +284,8 @@ public sealed class SessionCommands
     internal async Task<Refusal?> OfferAsync(string path)
     {
         Refusal? refusal = null;
-        var taken = await Targets.TakeAsync(path, async request => refusal = await Requests.FillAsync(request));
+        var taken = await Targets.TakeAsync(
+            path, async (request, isNewest) => refusal = await Requests.FillAsync(request, isNewest));
         return refusal ?? (TargetIntake.RefusalKey(taken) is { Length: > 0 } key ? new Refusal(key) : null);
     }
 

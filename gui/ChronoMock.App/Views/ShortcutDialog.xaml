@@ -168,6 +168,7 @@
     <Border Grid.Row="3" Style="{StaticResource PartFooter}">
       <DockPanel LastChildFill="False">
         <Button x:Name="CloseButton" DockPanel.Dock="Right" Click="OnCloseClick" IsCancel="True"
+                IsEnabled="{Binding CanClose}"
                 Content="{DynamicResource dialog.close}"
                 MinWidth="{StaticResource DialogButtonMinWidth}" />
         <Button x:Name="CreateButton" DockPanel.Dock="Right" Style="{StaticResource PartPrimaryAction}"

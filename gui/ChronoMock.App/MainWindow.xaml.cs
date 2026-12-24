@@ -258,9 +258,12 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private async Task OfferAsync(string? path, string noTarget)
     {
-        var refusal = path is not null ? await _session.Commands.OfferAsync(path)
-            : noTarget.Length > 0 ? new Refusal(noTarget)
-            : null;
+        var refusal = noTarget.Length > 0 ? new Refusal(noTarget) : null;
+        if (path is not null)
+        {
+            refusal = await _session.Commands.OfferAsync(path);
+        }
+
         if (refusal is not null)
         {
             _shell.Tell(DroppedTarget.TitleFor(refusal.Key), refusal.Key, refusal.Detail);

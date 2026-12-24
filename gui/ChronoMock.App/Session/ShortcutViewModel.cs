@@ -56,7 +56,7 @@ public sealed class ShortcutViewModel : ObservableObject
     private readonly AsyncRelayCommand _create;
     private readonly RelayCommand _chooseFolder;
     private IShellInteraction? _shell;
-    private string _name = string.Empty;
+    private string _name;
     private bool _nameIsSuggested = true;
     private string _folder;
     private bool _inBackground = true;
@@ -65,6 +65,8 @@ public sealed class ShortcutViewModel : ObservableObject
     private string _refusal = string.Empty;
     private string _problem = string.Empty;
     private string _made = string.Empty;
+    private bool _isSaving;
+    private bool _isAbandoned;
 
     internal ShortcutViewModel(
         SetupViewModel setup, IRunPlanner planner, ShortcutPlace? place = null, Func<string, string>? translate = null)
@@ -132,12 +134,14 @@ public sealed class ShortcutViewModel : ObservableObject
     public string Folder { get => _folder; set { if (Set(ref _folder, value)) { PlaceChanged(); } } }
 
     /// <summary>Translation key for what is wrong with the name or the folder, empty when nothing is.</summary>
-    public string PlaceProblemKey
-        => _name.Trim().Length == 0 ? "shortcut.name_missing"
-            : _name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? "shortcut.name_characters"
-            : !IsWholePath(_folder) ? "shortcut.folder_needed"
-            : FullPath.Length > ShortcutFile.LongestPath ? "shortcut.path_long"
-            : string.Empty;
+    public string PlaceProblemKey => _name.Trim() switch
+    {
+        "" => "shortcut.name_missing",
+        var name when name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 => "shortcut.name_characters",
+        _ when !IsWholePath(_folder) => "shortcut.folder_needed",
+        _ when FullPath.Length > ShortcutFile.LongestPath => "shortcut.path_long",
+        _ => string.Empty,
+    };
 
     public bool HasPlaceProblem => PlaceProblemKey.Length > 0;
 
@@ -172,6 +176,10 @@ public sealed class ShortcutViewModel : ObservableObject
 
     public bool CanCreate => _isAccepted && !HasPlaceProblem;
 
+    /// <summary>Whether the dialog may close. Not while the shortcut is being written: whether it was made is said
+    /// here and nowhere else.</summary>
+    public bool CanClose => !_isSaving;
+
     public ICommand Create => _create;
 
     public ICommand ChooseFolder => _chooseFolder;
@@ -194,8 +202,13 @@ public sealed class ShortcutViewModel : ObservableObject
         return _answer.RunAsync(ct => _planner.PlanAsync(words, ct), Accept, Decline);
     }
 
-    /// <summary>The dialog is closing: stop asking.</summary>
-    internal void Abandon() => _answer.Abandon();
+    /// <summary>The dialog has closed: stop asking, and do not write a shortcut that is still being looked
+    /// into.</summary>
+    internal void Abandon()
+    {
+        _isAbandoned = true;
+        _answer.Abandon();
+    }
 
     /// <summary>What the shortcut starts this window with, or null while the date is not one.</summary>
     internal LaunchRequest? Request()
@@ -324,31 +337,78 @@ public sealed class ShortcutViewModel : ObservableObject
             return;
         }
 
-        var (folder, path) = (_folder, FullPath);
-        var target = new ShortcutTarget(_place.Program, line, _place.StartIn);
-        var look = new ShortcutLook(Description(), IconFile(), _place.AsAdministrator);
+        var path = FullPath;
         try
         {
-            // Off the window's thread, both of them: a folder on a share that has gone answers after seconds.
-            var isThere = await Task.Run(() => Directory.Exists(folder) ? File.Exists(path) : (bool?)null);
-            if (isThere is null)
+            if (await WriteAsync(_folder, path, new(_place.Program, line, _place.StartIn), new(Description(), IconFile(), _place.AsAdministrator)))
             {
-                Problem = _translate("shortcut.folder_missing");
-                return;
+                Made = TextFormat.Translate(_translate, "shortcut.made", path);
             }
-
-            if (isThere == true && _shell?.Confirm("shortcut.replace_title", "shortcut.replace", "shortcut.replace_yes") != true)
-            {
-                return;
-            }
-
-            await Task.Run(() => ShortcutFile.Save(path, target, look));
-            Made = TextFormat.Translate(_translate, "shortcut.made", path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Problem = TextFormat.Translate(_translate, "shortcut.not_made", e.Message);
         }
+    }
+
+    /// <summary>Write the shortcut, over another one only on a yes. False when none was written: the folder is not
+    /// there, which is said, or the answer was no, or the dialog has closed meanwhile.</summary>
+    private async Task<bool> WriteAsync(string folder, string path, ShortcutTarget target, ShortcutLook look)
+    {
+        while (true)
+        {
+            // Off the window's thread, as the writing is: a folder on a share that has gone answers after seconds.
+            var isThere = await Task.Run(() => Directory.Exists(folder) ? File.Exists(path) : (bool?)null);
+            if (_isAbandoned)
+            {
+                return false;
+            }
+
+            if (isThere is null)
+            {
+                Problem = _translate("shortcut.folder_missing");
+                return false;
+            }
+
+            if (isThere == true && _shell?.Confirm("shortcut.replace_title", "shortcut.replace", "shortcut.replace_yes") != true)
+            {
+                return false;
+            }
+
+            if (await SaveAsync(path, target, look, mayReplace: isThere == true))
+            {
+                return true;
+            }
+
+            // Somebody else has put one there since it was looked for, so it is asked about as any other is.
+        }
+    }
+
+    /// <summary>The writing itself, during which the dialog stays. False when a file is there that nobody has said
+    /// may be replaced.</summary>
+    private async Task<bool> SaveAsync(string path, ShortcutTarget target, ShortcutLook look, bool mayReplace)
+    {
+        SetSaving(true);
+        try
+        {
+            if (!mayReplace)
+            {
+                return await Task.Run(() => ShortcutFile.TryCreate(path, target, look));
+            }
+
+            await Task.Run(() => ShortcutFile.Save(path, target, look));
+            return true;
+        }
+        finally
+        {
+            SetSaving(false);
+        }
+    }
+
+    private void SetSaving(bool isSaving)
+    {
+        _isSaving = isSaving;
+        RaisePropertyChanged(nameof(CanClose));
     }
 
     /// <summary>The application's own icon, so the shortcut is known by it. A script has none, and gets this

@@ -77,6 +77,17 @@ public sealed class SessionWordsTests
         Assert.Equal([@"C:\work\tools\app.exe", "--cwd", @"C:\work\data", "--args", "--cwd x"], request.Words);
     }
 
+    /// <summary>The engine takes its options in any order, so the application is found wherever it stands, and what
+    /// another option took is left alone.</summary>
+    [Theory]
+    [InlineData(@"run --at +1d tools\app.exe", @"--at +1d C:\work\tools\app.exe")]
+    [InlineData(@"run --force --cwd data --mode x60 app.exe", @"--force --cwd C:\work\data --mode x60 C:\work\app.exe")]
+    [InlineData(@"run --args --cwd app.exe", @"--args --cwd C:\work\app.exe")]
+    [InlineData(@"run --args app.exe", @"--args app.exe")]
+    [InlineData(@"run app.exe other.exe", @"C:\work\app.exe other.exe")]
+    public void A_relative_application_is_read_from_the_start_folder_wherever_it_stands(string line, string words)
+        => Assert.Equal(WindowsCommandLine.Split(words), LaunchRequest.Parse(WindowsCommandLine.Split(line), Start)!.Words);
+
     [Theory]
     [InlineData("--in-background", "--in-background run app.exe")]
     [InlineData("--dry-run", "run app.exe --dry-run")]
@@ -104,7 +115,7 @@ public sealed class SessionWordsTests
         // Read from another folder the second time: the paths are whole by then, so it must not matter.
         var again = LaunchRequest.Parse(first.ToWords(), @"D:\elsewhere")!;
         return (again.Background, again.KeepScriptWindow) == (first.Background, first.KeepScriptWindow)
-               && again.Words.Zip(first.Words).All(pair => pair.First == pair.Second || !Path.IsPathFullyQualified(pair.Second));
+               && again.Words.SequenceEqual(first.Words);
     });
 
     // ---- the form as words ---------------------------------------------------------------------------------

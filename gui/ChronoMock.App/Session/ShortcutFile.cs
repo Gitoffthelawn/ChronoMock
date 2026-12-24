@@ -38,24 +38,32 @@ internal static class ShortcutFile
     /// ending <see cref="LocalFile.Replace"/> gives the file it writes first.</summary>
     internal const int LongestPath = 230;
 
+    /// <summary>Write the shortcut, over the one that is there if there is one.</summary>
     /// <exception cref="IOException">It could not be written, or was not kept as written.</exception>
     /// <exception cref="UnauthorizedAccessException">The folder does not let this account write.</exception>
     internal static void Save(string path, ShortcutTarget target, ShortcutLook look)
+        => LocalFile.Replace(path, scratch => WriteWhole(scratch, target, look));
+
+    /// <summary>Write the shortcut where there is none. False when one is there by now, which stays as it
+    /// was.</summary>
+    /// <inheritdoc cref="Save"/>
+    internal static bool TryCreate(string path, ShortcutTarget target, ShortcutLook look)
+        => LocalFile.TryCreate(path, scratch => WriteWhole(scratch, target, look));
+
+    private static void WriteWhole(string scratch, ShortcutTarget target, ShortcutLook look)
     {
         try
         {
-            LocalFile.Replace(path, scratch =>
-            {
-                ShellShortcut.Write(scratch, target, look);
-                if (!IsKept(ShellShortcut.Read(scratch), target))
-                {
-                    throw new ShortcutNotKeptException();
-                }
-            });
+            ShellShortcut.Write(scratch, target, look);
         }
         catch (COMException e)
         {
             throw new IOException(e.Message, e);
+        }
+
+        if (!IsKept(ShellShortcut.Read(scratch), target))
+        {
+            throw new ShortcutNotKeptException();
         }
     }
 

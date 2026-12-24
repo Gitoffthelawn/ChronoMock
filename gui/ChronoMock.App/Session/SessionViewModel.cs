@@ -642,11 +642,12 @@ public sealed class SessionViewModel : ObservableObject
     internal bool IsClosing => _closing;
 
     /// <summary>Whether the session is over and left nothing its window would have to say: the application ended
-    /// by itself, the clock covered what it read, nothing speaks against that evidence, nothing was left behind
-    /// and the session is in the history. A window nobody opened may close itself only then (rule 6).</summary>
+    /// by itself and did not crash, the clock covered what it read, nothing went wrong on the way, nothing was
+    /// left behind and the session is in the history. A window nobody opened may close itself only then
+    /// (rule 6).</summary>
     internal bool EndedWithNothingToSay =>
         StatusKind == SessionStatusKind.Ended && Result.Kind == VerdictKind.Works
-        && !Result.HasEvidenceCaveats && !Result.HasResidue && !History.HasError;
+        && !_result.HasSomethingToReport && !Result.HasResidue && !History.HasError;
 
     private async Task RunSessionAsync()
     {

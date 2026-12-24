@@ -147,6 +147,17 @@ public class RustConstantMirrorTests
             $"the engine writes plan schema '{rust}' but the window reads '{RunPlan.SupportedSchema}'");
     }
 
+    /// <summary>The window finds the application in a command line by knowing which options take the next word.
+    /// The engine reads all of those through <c>flag_value</c>, save <c>--args</c>, which takes anything.</summary>
+    [Fact]
+    public void The_options_the_window_gives_a_value_are_the_ones_the_engine_does()
+    {
+        var args = ReadRustSource("crates", "cli", "src", "run", "args.rs");
+        var taken = Regex.Matches(args, @"flag_value\(argv, i, ""(--[a-z-]+)""").Select(m => m.Groups[1].Value).Append("--args");
+
+        Assert.Equal(taken.Order(StringComparer.Ordinal), LaunchRequest.OptionsWithValue.Order(StringComparer.Ordinal));
+    }
+
     /// <summary>
     /// The note about a full process registry states the registry's size, on the command line and in
     /// the window in both languages. The size is a constant of the control block, and it changed once

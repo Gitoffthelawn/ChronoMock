@@ -23,6 +23,14 @@ internal sealed record LaunchRequest(bool Background, bool KeepScriptWindow, IRe
     /// <summary>The one option of <c>chrono run</c> whose value may look like an option.</summary>
     private const string Arguments = "--args";
 
+    /// <summary>The options of <c>chrono run</c> that take the word after them. RustConstantMirrorTests holds them
+    /// to the engine's own: with one missing here, its value would be taken for the application.</summary>
+    internal static readonly string[] OptionsWithValue =
+    [
+        Arguments, "--at", "--cwd", "--jump-after", "--mode", "--param", "--powershell", "--preset", "--report",
+        "--set-after", "--ticks", "--timeout", "--zone",
+    ];
+
     /// <summary>The first word this window does not take, or null. It is refused rather than left out: a
     /// session started without something that was asked for is not the session that was asked for.</summary>
     internal string? Unknown { get; private init; }
@@ -53,31 +61,43 @@ internal sealed record LaunchRequest(bool Background, bool KeepScriptWindow, IRe
         }
 
         string[] words = [.. args.Skip(options.Length + 1)];
-        MakeWhole(words, startFolder);
+        var takenBy = TakenBy(words);
+        MakeWhole(words, takenBy, startFolder);
         return new LaunchRequest(options.Contains(BackgroundSwitch), options.Contains(KeepScriptWindowSwitch), words)
         {
             Unknown = options.FirstOrDefault(option => option is not (BackgroundSwitch or KeepScriptWindowSwitch))
-                ?? OptionsIn(words).FirstOrDefault(word => word is "--dry-run" or "--json"),
+                ?? words.Where((_, i) => takenBy[i] is null).FirstOrDefault(word => word is "--dry-run" or "--json"),
         };
     }
 
-    /// <summary>The words that are options of <c>chrono run</c>, not the value of <see cref="Arguments"/>, which
-    /// takes the next word whatever it looks like.</summary>
-    private static IEnumerable<string> OptionsIn(string[] words)
-        => words.Where((word, i) => word.StartsWith("--", StringComparison.Ordinal) && !IsValueOfArguments(words, i));
+    private static bool IsOption(string word) => word.StartsWith("--", StringComparison.Ordinal);
 
-    /// <summary>Whether the word at <paramref name="at"/> is what an <see cref="Arguments"/> before it took. Counted
-    /// back over the run of them, because one of them can be the value of another.</summary>
-    private static bool IsValueOfArguments(string[] words, int at)
-        => words.Take(at).Reverse().TakeWhile(word => word == Arguments).Count() % 2 == 1;
-
-    private static void MakeWhole(string[] words, string startFolder)
+    /// <summary>For each word the option it is the value of, or null when it stands by itself. Read from the front,
+    /// as the engine reads them: an option takes the next word unless that is an option as well, and
+    /// <see cref="Arguments"/> takes it whatever it looks like.</summary>
+    private static string?[] TakenBy(string[] words)
     {
+        var takenBy = new string?[words.Length];
+        for (var i = 1; i < words.Length; i++)
+        {
+            var before = words[i - 1];
+            if (takenBy[i - 1] is null && OptionsWithValue.Contains(before) && (before == Arguments || !IsOption(words[i])))
+            {
+                takenBy[i] = before;
+            }
+        }
+
+        return takenBy;
+    }
+
+    /// <summary>Make the application's path whole - the first word that is neither an option nor taken by one,
+    /// wherever it stands - and the working folder's.</summary>
+    private static void MakeWhole(string[] words, string?[] takenBy, string startFolder)
+    {
+        var application = Enumerable.Range(0, words.Length).FirstOrDefault(i => !IsOption(words[i]) && takenBy[i] is null, -1);
         for (var i = 0; i < words.Length; i++)
         {
-            var names = i == 0 ? !words[0].StartsWith("--", StringComparison.Ordinal)
-                : words[i - 1] == "--cwd" && !IsValueOfArguments(words, i - 1);
-            if (names)
+            if (i == application || takenBy[i] == "--cwd")
             {
                 words[i] = Whole(words[i], startFolder);
             }

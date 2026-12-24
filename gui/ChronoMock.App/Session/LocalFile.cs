@@ -301,43 +301,62 @@ internal sealed class LocalFile
     /// instances writing at once: both open the same path and one fails, losing its change.
     /// </para>
     /// </summary>
-    internal static void Replace(string path, Action<string> writeScratch)
+    internal static void Replace(string path, Action<string> writeScratch) => Put(path, writeScratch, overwrite: true);
+
+    /// <summary>The same for a file that is not there yet. False when one is by now, which is then left as it
+    /// was: asking first whether it is there leaves a gap in which somebody else can write it.</summary>
+    internal static bool TryCreate(string path, Action<string> writeScratch) => Put(path, writeScratch, overwrite: false);
+
+    private static bool Put(string path, Action<string> writeScratch, bool overwrite)
     {
         var temp = $"{path}.{Environment.ProcessId}.{Interlocked.Increment(ref _tempCounter)}.tmp";
+        var isPut = false;
         try
         {
             writeScratch(temp);
-            MoveWithRetry(temp, path);
+            isPut = MoveWithRetry(temp, path, overwrite);
+            return isPut;
         }
-        catch
+        finally
         {
-            // A scratch file, never left behind on a failed write - and a delete that fails as well does not
-            // take the place of the failure being reported.
-            try
+            if (!isPut)
             {
-                File.Delete(temp);
+                Discard(temp);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // The scratch file stays, and the failure of the write is the one worth reporting.
-            }
-
-            throw;
         }
     }
 
-    /// <summary>Move the scratch file over the real one, retrying briefly while the destination is momentarily
+    /// <summary>A scratch file is never left behind by a write that did not happen - and a delete that fails as
+    /// well does not take the place of the failure being reported.</summary>
+    private static void Discard(string temp)
+    {
+        try
+        {
+            File.Delete(temp);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The scratch file stays, and what became of the write is the thing worth reporting.
+        }
+    }
+
+    /// <summary>Move the scratch file into place, retrying briefly while the destination is momentarily
     /// locked. A unique scratch name is not enough on its own: the replace itself contends, and Windows answers
     /// a simultaneous move onto the same destination with a sharing violation. A few short retries cover the
-    /// overlap - if it still will not go, the error is reported rather than swallowed.</summary>
-    private static void MoveWithRetry(string temp, string destination)
+    /// overlap - if it still will not go, the error is reported rather than swallowed. False when a file is
+    /// there and is not to be overwritten.</summary>
+    private static bool MoveWithRetry(string temp, string destination, bool overwrite)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                File.Move(temp, destination, overwrite: true);
-                return;
+                File.Move(temp, destination, overwrite);
+                return true;
+            }
+            catch (IOException) when (!overwrite && File.Exists(destination))
+            {
+                return false;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < Attempts)
             {

@@ -25,14 +25,18 @@ public sealed class ShortcutFileTests : IDisposable
 
     private static readonly ShortcutLook Look = new("Starts app.exe - \u017c\u00f3\u0142w \u65e5", @"C:\tools\app.exe", AsAdministrator: false);
 
-    /// <summary>Read by Windows Script Host, a reader that is not ours, so a writer that misplaced a field does not
-    /// agree with itself and pass.</summary>
+    /// <summary>
+    /// Read by Windows Script Host, a reader that is not ours, so a writer that misplaced a field does not
+    /// agree with itself and pass. In ASCII throughout: that reader takes the file's name through the code page
+    /// of the computer, and on an English one opens nothing by a Polish name (measured 2026-12-24, code page 1252).
+    /// </summary>
     [Fact]
     public void A_shortcut_is_written_as_windows_reads_it()
     {
         var target = new ShortcutTarget(Program(), WindowsCommandLine.Join(["--background", "run", @"C:\my tools\app.exe", "--at", "+30d"]), _folder);
-        var lnk = InFolder("App \u017c\u00f3\u0142w.lnk");
-        ShortcutFile.Save(lnk, target, Look);
+        var lnk = InFolder("App.lnk");
+        var look = Look with { Description = "Starts app.exe" };
+        ShortcutFile.Save(lnk, target, look);
 
         var (program, arguments, folder, description, icon) = WpfTestHost.Invoke(() =>
         {
@@ -45,9 +49,38 @@ public sealed class ShortcutFileTests : IDisposable
         });
 
         Assert.Equal(target.Program, program, ignoreCase: true);
-        Assert.Equal((target.Arguments, _folder, Look.Description), (arguments, folder, description));
-        Assert.Equal(Look.IconFile + ",0", icon, ignoreCase: true);
+        Assert.Equal((target.Arguments, _folder, look.Description), (arguments, folder, description));
+        Assert.Equal(look.IconFile + ",0", icon, ignoreCase: true);
         Assert.Equal([lnk, target.Program], Directory.GetFiles(_folder).Order(StringComparer.Ordinal)); // nothing left beside it
+    }
+
+    /// <summary>Letters no single code page holds together, in the name of the file and in every text in it. The
+    /// line Explorer shows is looked for in the bytes, since nothing of ours reads it.</summary>
+    [Fact]
+    public void A_shortcut_keeps_letters_of_every_alphabet()
+    {
+        var target = new ShortcutTarget(Program(), "run \u017c\u00f3\u0142w-\u65e5.exe", _folder);
+        var lnk = InFolder("App \u017c\u00f3\u0142w \u65e5.lnk");
+
+        ShortcutFile.Save(lnk, target, Look);
+
+        Assert.Equal(target, ShellShortcut.Read(lnk));
+        Assert.True(File.ReadAllBytes(lnk).AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes(Look.Description)) > 0);
+    }
+
+    /// <summary>A shortcut meant for a free place never takes one that has been filled meanwhile (rule 33).</summary>
+    [Fact]
+    public void A_new_shortcut_does_not_take_the_place_of_another()
+    {
+        var program = Program();
+        var lnk = InFolder("app.lnk");
+        Assert.True(ShortcutFile.TryCreate(lnk, new ShortcutTarget(program, "run first", _folder), Look));
+        var before = File.ReadAllBytes(lnk);
+
+        Assert.False(ShortcutFile.TryCreate(lnk, new ShortcutTarget(program, "run second", _folder), Look));
+
+        Assert.Equal(before, File.ReadAllBytes(lnk));
+        Assert.Equal(2, Directory.GetFiles(_folder).Length); // nothing left beside them
     }
 
     /// <summary>Bit 13 of LinkFlags, twenty bytes into the file ([MS-SHLLINK] 2.1.1).</summary>

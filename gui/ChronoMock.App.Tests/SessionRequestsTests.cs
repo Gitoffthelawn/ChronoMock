@@ -144,6 +144,7 @@ public sealed class SessionRequestsTests
         Assert.Equal("launch.not_offered", refusal?.Key);
         Assert.Equal(TranslationKeyConverter.Resolve("history.load_zone_and_mode_missing"), refusal!.Detail);
         Assert.Equal(@"C:\nowhere\app.exe", session.Setup.TargetPath);
+        Assert.False(session.Setup.HasTargetNote); // not that the whole form was filled in
     }
 
     [Theory]
@@ -158,6 +159,7 @@ public sealed class SessionRequestsTests
 
         Assert.Equal(elevated ? null : new Refusal("launch.needs_admin"), refusal);
         Assert.Equal(elevated, session.Setup.Current.ReachElevated);
+        Assert.Equal(elevated ? "setup.from_session_shortcut" : string.Empty, session.Setup.TargetNoteKey);
     }
 
     [Fact]

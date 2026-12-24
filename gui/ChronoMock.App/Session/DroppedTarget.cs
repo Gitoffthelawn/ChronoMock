@@ -45,10 +45,12 @@ internal static class DroppedTarget
 
     /// <summary>The heading over a refusal: "one at a time" for the count, the session's for a shortcut that holds
     /// one, the file's own heading for the rest.</summary>
-    internal static string TitleFor(string refusal)
-        => refusal == "target.one_at_a_time" ? "target.one_at_a_time_title"
-            : refusal.StartsWith("launch.", StringComparison.Ordinal) ? "launch.title"
-            : "target.drop_rejected_title";
+    internal static string TitleFor(string refusal) => refusal switch
+    {
+        "target.one_at_a_time" => "target.one_at_a_time_title",
+        _ when refusal.StartsWith("launch.", StringComparison.Ordinal) => "launch.title",
+        _ => "target.drop_rejected_title",
+    };
 
     /// <summary>
     /// The file the window was started with - <c>ChronoMock.exe &lt;file&gt;</c>, which is what "Open with" and

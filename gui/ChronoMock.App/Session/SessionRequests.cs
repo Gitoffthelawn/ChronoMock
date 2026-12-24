@@ -21,19 +21,30 @@ internal sealed record Refusal(string Key, string Detail = "")
 /// </summary>
 internal sealed class SessionRequests
 {
+    private const string Reading = "launch.reading";
+
     private readonly SetupViewModel _setup;
     private readonly Func<IRunPlanner> _planner;
+    private readonly Action _leaveResult;
     private readonly Func<string, string> _translate;
 
-    internal SessionRequests(SetupViewModel setup, Func<IRunPlanner> planner, Func<string, string>? translate = null)
+    /// <summary>How many requests the engine is being asked about.</summary>
+    private int _asked;
+
+    /// <param name="leaveResult">Leaves the result of a session that has ended, which stands over the form.</param>
+    internal SessionRequests(
+        SetupViewModel setup, Func<IRunPlanner> planner, Action leaveResult, Func<string, string>? translate = null)
     {
         _setup = setup;
         _planner = planner;
+        _leaveResult = leaveResult;
         _translate = translate ?? TranslationKeyConverter.Resolve;
     }
 
-    /// <summary>Fill the form from a request. Null when all of it is there and the session may start.</summary>
-    internal async Task<Refusal?> FillAsync(LaunchRequest request)
+    /// <summary>Fill the form from a request. Null when all of it is there and the session may start - or when
+    /// <paramref name="isWanted"/>, asked once the engine has answered, says that something newer has taken the
+    /// request's place.</summary>
+    internal async Task<Refusal?> FillAsync(LaunchRequest request, Func<bool>? isWanted = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Unknown is { } unknown)
@@ -41,15 +52,22 @@ internal sealed class SessionRequests
             return new Refusal("launch.not_taken", unknown);
         }
 
-        _setup.SayOfTarget("launch.reading");
-        RunPlan plan;
-        try
+        _setup.SayOfTarget(Reading);
+        var (plan, fault) = await AskAsync(request.Words).ConfigureAwait(true);
+        if (isWanted?.Invoke() == false)
         {
-            plan = await _planner().PlanAsync(request.Words).ConfigureAwait(true);
+            // What is under the target may be about the newer one by now.
+            if (_asked == 0 && _setup.TargetNoteKey == Reading)
+            {
+                _setup.ForgetTargetNote();
+            }
+
+            return null;
         }
-        catch (CalcException e)
+
+        if (plan is null)
         {
-            return Refuse("launch.refused", CalcErrorText.DescribeRefusedWords(e.Message, _translate));
+            return Refuse("launch.refused", fault);
         }
 
         if (NotForAWindow(plan) is { Length: > 0 } flags)
@@ -61,8 +79,28 @@ internal sealed class SessionRequests
         return _setup.IsIdle ? Take(plan, request.KeepScriptWindow) : Refuse("launch.session_running", string.Empty);
     }
 
+    /// <summary>What the engine makes of the words, or what it has against them.</summary>
+    private async Task<(RunPlan? Plan, string Fault)> AskAsync(IReadOnlyList<string> words)
+    {
+        _asked++;
+        try
+        {
+            return (await _planner().PlanAsync(words).ConfigureAwait(true), string.Empty);
+        }
+        catch (CalcException e)
+        {
+            return (null, CalcErrorText.DescribeRefusedWords(e.Message, _translate));
+        }
+        finally
+        {
+            _asked--;
+        }
+    }
+
     private Refusal? Take(RunPlan plan, bool keepScriptWindow)
     {
+        // Before the form is filled: leaving the result puts back the speed its session was started at.
+        _leaveResult();
         var mode = TimeInputs.Modes.FirstOrDefault(m => m.Rate == Rate(plan.Time));
         var note = _setup.Load(Record(plan, mode, keepScriptWindow));
         if (plan.Time.Moment is null)
@@ -70,13 +108,18 @@ internal sealed class SessionRequests
             _setup.Moment.SetNow(plan.Time.ZoneBiasMin); // the words name no date, so the session's is now
         }
 
-        _setup.SayOfTarget("setup.from_session_shortcut");
         if (note.Length > 0)
         {
-            return new Refusal("launch.not_offered", _translate(note)); // a zone or a speed the lists do not have
+            return Refuse("launch.not_offered", _translate(note)); // a zone or a speed the lists do not have
         }
 
-        return plan.Session.ElevatedEmbedded && !_setup.CanReachElevatedEmbedded ? new Refusal("launch.needs_admin") : null;
+        if (plan.Session.ElevatedEmbedded && !_setup.CanReachElevatedEmbedded)
+        {
+            return Refuse("launch.needs_admin", string.Empty);
+        }
+
+        _setup.SayOfTarget("setup.from_session_shortcut"); // that the whole form was filled, so only when it was
+        return null;
     }
 
     private Refusal Refuse(string key, string detail)

@@ -28,6 +28,26 @@ internal sealed class SessionResult
         ["runtime.go_wall_clock_unreachable", "coverage.session_clock_never_read"];
 
     /// <summary>
+    /// The warnings that explain how such an application runs under such a session: by its runtime, its web
+    /// engine, the speed or the zone, the same at every start, with no real date read and nothing left behind. A
+    /// window that waits in the background does not open for these (ADR-35). It opens for every other one,
+    /// also one added later that nobody thought of here.
+    /// </summary>
+    internal static readonly string[] WarningsThatOnlyExplain =
+    [
+        "chromium.contexts_pooled", "chromium.followed_browser", "chromium.launched_with_debug_port",
+        "clock.timegettime_scaled_audio_may_shift",
+        "embedded.debug_port_open", "embedded.policy_value_removed", "embedded.web_engine_reached",
+        "qpc.scaled_render_may_distort",
+        "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.powershell_start_sleep_real",
+        "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
+        "runtime.unity_delta_time_capped", "runtime.unity_frame_time_qpc",
+        "session.followed_family", "session.gecko_sandbox_off", "session.squirrel_starter_skipped",
+        "session.tz_variable_removed", "session.zone_unnamed",
+        "timer.multimedia_not_scaled", "wait.network_timeouts_scaled", "wait.object_waits_not_scaled",
+    ];
+
+    /// <summary>
     /// How an exit code is spelled - the application's own and the core's in the diagnostics. A crash ends a
     /// program with the status of the error that stopped it, which the wire carries as a negative number - an
     /// access violation reads -1073741819, which tells a tester nothing - so a negative code also gets the
@@ -201,6 +221,10 @@ internal sealed class SessionResult
                                 && StatusKind is not (SessionStatusKind.DidNotTakeEffect or SessionStatusKind.Error)
                                 && !IsCutShort
                                 && !EvidenceUndoingWarnings.Any();
+
+    /// <summary>Whether it raised a warning past <see cref="WarningsThatOnlyExplain"/>, or an error it went on
+    /// after.</summary>
+    internal bool HasSomethingToReport => Errors.Count > 0 || Warnings.Except(WarningsThatOnlyExplain).Any();
 
     /// <summary>The session's warnings that are in <see cref="WarningsThatUndoEvidence"/>, in the order the
     /// session raised them - one list behind both the copied banner and the caveats on the result card.</summary>

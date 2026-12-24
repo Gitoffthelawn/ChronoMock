@@ -19,6 +19,7 @@ public partial class ShortcutDialog
         // Asked when the window is shown, not when it is built: asking runs the engine, and a window built in a
         // test must start nothing.
         Loaded += (_, _) => _ = model.CheckAsync();
+        Closing += (_, e) => e.Cancel = !model.CanClose; // by the title bar as well, which has no button to dim
         Closed += (_, _) => model.Abandon();
     }
 
