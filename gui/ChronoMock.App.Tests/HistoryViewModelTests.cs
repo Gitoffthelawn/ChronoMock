@@ -39,6 +39,7 @@ public class HistoryViewModelTests
         vm.Setup.WorkingFolder = @"C:\previous";
         vm.Setup.ScaleDuration = false;
         vm.Setup.ScaleQpc = false;
+        vm.Setup.ScaleWaits = false;
         vm.Setup.ForceStart = false;
         vm.Setup.ReachEmbedded = true; // the default, so the record has to carry the opt-out back
         vm.Setup.KeepBackgroundTimers = false;
@@ -50,6 +51,7 @@ public class HistoryViewModelTests
             WorkingFolder = @"C:\apps\data",
             ScaleDuration = true,
             ScaleQpc = true,
+            ScaleWaits = true,
             Force = true,
             Embedded = false,
             KeepBackgroundTimers = true,
@@ -61,6 +63,7 @@ public class HistoryViewModelTests
         Assert.Equal(@"C:\apps\data", vm.Setup.WorkingFolder);
         Assert.True(vm.Setup.ScaleDuration);
         Assert.True(vm.Setup.ScaleQpc);
+        Assert.True(vm.Setup.ScaleWaits);
         Assert.True(vm.Setup.ForceStart);
         Assert.False(vm.Setup.ReachEmbedded);
         Assert.True(vm.Setup.KeepBackgroundTimers);

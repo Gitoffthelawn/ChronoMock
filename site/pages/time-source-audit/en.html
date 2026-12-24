@@ -123,7 +123,7 @@ Chrono Mock - session report
       <ul>
         <li><strong>Covered</strong> - hooked and substituted. The application asked, and got
           the session clock. The call count says how many times.</li>
-        <li><strong>Observed</strong> - hooked, counted, and deliberately left telling the truth. Object waits are here, because shortening a wait's timeout could fake a timeout on a real handle, and the multimedia timer, because scaling it would shift audio and MIDI timing - both watched when the session scales the duration axis. Network connections and one process-creation path are here in every session, because they are evidence, not clocks. The high-resolution counter is not in this bucket: it is left alone unless you ask for it with <code>--scale-qpc</code>, and then it is covered.</li>
+        <li><strong>Observed</strong> - hooked, counted, and deliberately left telling the truth. Object waits are here, because shortening a wait's timeout could fake a timeout on a real handle, and the multimedia timer, because scaling it would shift audio and MIDI timing - both watched when the session scales the duration axis. <code>--scale-waits</code> {{next_release}} shortens the waits as well, and then they are covered. Network connections and one process-creation path are here in every session, because they are evidence, not clocks. The high-resolution counter is not in this bucket: it is left alone unless you ask for it with <code>--scale-qpc</code>, and then it is covered.</li>
         <li><strong>Uncovered</strong> - a channel the application read that the substitution
           did not reach. This is what turns a verdict into <em>works partially</em>, and it
           is listed by name rather than summarised away.</li>

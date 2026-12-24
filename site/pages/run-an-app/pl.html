@@ -68,7 +68,15 @@
 <tr id="minutniki"><td><strong>Also speed up timers and countdowns inside the application</strong></td>
   <td>Minutniki, oczekiwania i odliczania też idą w tym tempie, a nie tylko data i godzina na
   zegarze: przypomnienie ustawione na godzinę przychodzi przy ×60 po minucie. To samo co
-  <a href="/pl/dokumentacja-cli/#run-scale-duration"><code>--scale-duration</code></a>.</td></tr>
+  <a href="/pl/dokumentacja-cli/#run-scale-duration"><code>--scale-duration</code></a>.
+  {{next_release}} Zaznaczone od początku.</td></tr>
+<tr id="limity-czasu"><td><strong>Also speed up waits with a time limit</strong></td>
+  <td>{{next_release}} Wiele minutników w aplikacjach napisanych w .NET, Pythonie i Javie to
+  czekania, które kończą się po ustalonym czasie. Idą one za tempem tylko z tą opcją. Minutniki w
+  Node.js i pozostałe w Pythonie i Javie potrzebują jeszcze <a href="#uplyw"><strong>Also speed up
+  timers that measure elapsed time</strong></a>. Cena: przy ×60 aplikacja, która daje serwerowi 30
+  sekund na odpowiedź, daje mu pół sekundy, więc może pokazać błąd, którego normalnie by nie było. To
+  samo co <a href="/pl/dokumentacja-cli/#run-scale-waits"><code>--scale-waits</code></a>.</td></tr>
 <tr id="uplyw"><td><strong>Also speed up timers that measure elapsed time</strong></td>
   <td>Zegary, którymi aplikacja mierzy, ile coś trwało, też idą w tym tempie. Gra na Unity
   przyspiesza tylko z tą opcją. Animacja i wideo w
@@ -185,6 +193,12 @@
   <li><strong>Jump</strong> przesuwa fałszywy zegar o godzinę albo dzień w każdą stronę, a
     <strong>Jump to</strong> na datę i godzinę czytane w strefie sesji. Czas, który aplikacja mierzy
     jako upływ, nigdy się nie cofa, także po skoku wstecz.</li>
+  <li>{{next_release}} Jedno i drugie dociera do działającej aplikacji. Jej minutniki i odliczania
+    przejmują nowe tempo tylko wtedy, gdy przed startem zaznaczysz
+    <a href="#minutniki"><strong>Also speed up timers and countdowns inside the
+    application</strong></a>. Gdy opcja nie była zaznaczona, mówi o tym zdanie pod tempem. Minutniki
+    oparte na czekaniach potrzebują jeszcze <a href="#limity-czasu"><strong>Also speed up waits with
+    a time limit</strong></a>.</li>
   <li>Obok <strong>Running</strong> stoi werdykt do tej chwili.</li>
   <li><strong>Stop session</strong> przywraca aplikacji prawdziwy zegar. Nie zamyka aplikacji, a
     wynik mówi, czy dalej działa.</li>

@@ -11,8 +11,9 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOU
 use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_SUSPENDED};
 
 use crate::block::{take_block, write_session, Reclaimed};
+use crate::change_events::ChangeEvents;
 use crate::clocks::{qpc_frequency, qpc_now};
-use crate::coverage::gather_coverage;
+use crate::coverage::{gather_coverage, Scaled};
 use crate::engine::EngineAsk;
 use crate::failure::PrepareError;
 use crate::frame_stats::frame_stats_site;
@@ -77,6 +78,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
 
         let (control, reclaimed) = take_block()?;
         let ctl = control.ctl();
+        let changes = ChangeEvents::make();
         let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine, frame_stats);
 
         // Launch SUSPENDED so the hook lands before the entry point (the target's own main thread still
@@ -147,9 +149,9 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
             sleep_bias0: started.sleep_bias,
             tz_bias,
             zone,
-            scale_duration: spec.scale_duration,
-            scale_qpc: spec.scale_qpc,
+            scaled: Scaled::by(spec),
             root_image,
+            changes,
             lock,
         });
         Ok(Prepared { coverage, session, vanished_lived_ms, reclaimed, start_job_note })
@@ -173,7 +175,7 @@ unsafe fn watch_guard_window(
     // The channels as they stand at the end of the window: one whose library the application loaded meanwhile
     // has been added since it was let go.
     let coverage = parent.map_or_else(Coverage::default, |cov| {
-        gather_coverage(cov, read_installed(cov), spec.scale_duration, spec.scale_qpc)
+        gather_coverage(cov, read_installed(cov), Scaled::by(spec))
     });
     if waited != WAIT_TIMEOUT {
         return (coverage, Some(released_at.elapsed().as_millis() as u64));

@@ -176,7 +176,7 @@ struct Plan<'a> {
 /// session's lines instead.
 fn plan_warnings(ra: &RunArgs, spec: &TimeSpec, program: &Path, starter_skipped: bool, chromium: bool) -> Vec<String> {
     let mut keys = detect_runtime_warnings(program, ra.scale_qpc);
-    keys.extend(crate::powershell::warning(program, spec.scale_duration).map(str::to_string));
+    keys.extend(crate::powershell::warning(program, spec.scale_duration, spec.scale_waits).map(str::to_string));
     if starter_skipped {
         keys.push(crate::squirrel::KEY_STARTER_SKIPPED.to_string());
     }
@@ -416,6 +416,9 @@ fn time_block(p: &Plan) -> String {
     if p.spec.scale_qpc {
         mode.push_str(", high-resolution counter scaled");
     }
+    if p.spec.scale_waits {
+        mode.push_str(", time limits of waits scaled");
+    }
     out.push_str(&line("mode", &mode));
     out
 }
@@ -620,6 +623,7 @@ struct TimeJson<'a> {
     multiplier: Option<i64>,
     scale_duration: bool,
     scale_qpc: bool,
+    scale_waits: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -723,6 +727,7 @@ fn render_json(p: &Plan) -> String {
             multiplier: p.spec.multiplier,
             scale_duration: p.spec.scale_duration,
             scale_qpc: p.spec.scale_qpc,
+            scale_waits: p.spec.scale_waits,
         },
         origin: origin_json(p.origin),
         session: SessionJson {

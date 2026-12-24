@@ -67,7 +67,7 @@ internal static class PhaseStates
     public static SessionViewModel SetupWithEveryOption()
     {
         var model = SetupStartup();
-        model.Setup.ScaleDuration = true;
+        model.Setup.ScaleWaits = true;
         model.Setup.ScaleQpc = true;
         model.Setup.ForceStart = true;
         model.Setup.GeckoSandboxOff = true;
@@ -161,9 +161,18 @@ internal static class PhaseStates
     public static SessionViewModel SetupConfigured()
     {
         var model = WithTarget(SetupStartup());
-        model.Setup.ScaleDuration = true;
+        model.Setup.ScaleWaits = true;
         model.Setup.ScaleQpc = true;
         model.Setup.ForceStart = true;
+        return model;
+    }
+
+    /// <summary>The timers left at their own pace, which the folded header says, and which greys out the time
+    /// limits that go with them.</summary>
+    public static SessionViewModel SetupWithoutTimers()
+    {
+        var model = WithTarget(SetupStartup());
+        model.Setup.ScaleDuration = false;
         return model;
     }
 

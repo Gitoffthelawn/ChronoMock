@@ -123,8 +123,8 @@ public sealed class SessionWordsTests
     private static SessionSetup Setup() => new(
         @"C:\tools\app.exe", "2038-01-19T03:14:07",
         TimeInputs.Zones.First(z => z.BiasMinutes == -120), TimeInputs.Modes.First(m => m.Mode == "flow"),
-        TargetArgs: "", WorkingFolder: "", ScaleDuration: false, ScaleQpc: false, KeepBackgroundTimers: false,
-        GeckoSandboxOff: false, Force: false, ReachEmbedded: true, ReachElevated: false,
+        TargetArgs: "", WorkingFolder: "", ScaleDuration: false, ScaleQpc: false, ScaleWaits: false,
+        KeepBackgroundTimers: false, GeckoSandboxOff: false, Force: false, ReachEmbedded: true, ReachElevated: false,
         Script: new ScriptStart(TargetSpec.PowerShellAuto, Allow: false, KeepWindow: false));
 
     /// <summary>The zone and the speed are always said: without them the engine takes the computer's zone and a
@@ -143,7 +143,7 @@ public sealed class SessionWordsTests
     private static SessionSetup Everything() => new(
         @"C:\tools\job.ps1", "2030-06-01T12:00:00",
         TimeInputs.Zones.First(z => z.BiasMinutes == 300), TimeInputs.Modes.First(m => m.Rate == 60),
-        TargetArgs: "--level \"3 and 4\"", WorkingFolder: @"C:\data", ScaleDuration: true, ScaleQpc: true,
+        TargetArgs: "--level \"3 and 4\"", WorkingFolder: @"C:\data", ScaleDuration: true, ScaleQpc: true, ScaleWaits: true,
         KeepBackgroundTimers: true, GeckoSandboxOff: true, Force: true, ReachEmbedded: false, ReachElevated: true,
         Script: new ScriptStart(TargetSpec.PowerShellSeven, Allow: true, KeepWindow: true));
 
@@ -152,7 +152,7 @@ public sealed class SessionWordsTests
         => Assert.Equal(
             [
                 @"C:\tools\job.ps1", "--at", "+1d", "--zone", "-05:00", "--mode", "x60", "--scale-duration", "--scale-qpc",
-                "--keep-background-timers", "--no-gecko-sandbox", "--force", "--no-embedded", "--elevated-embedded",
+                "--scale-waits", "--keep-background-timers", "--no-gecko-sandbox", "--force", "--no-embedded", "--elevated-embedded",
                 "--allow-script", "--powershell", "7", "--cwd", @"C:\data", "--args", "--level \"3 and 4\"",
             ],
             SessionWords.For(Everything(), StartMoment.FromNow("+1d")));
@@ -194,6 +194,7 @@ public sealed class SessionWordsTests
             TargetArgs = "one \"two words\" \"\" 100%",
             WorkingFolder = folder,
             ScaleDuration = true,
+            ScaleWaits = true,
             Force = true,
             Script = new ScriptStart(TargetSpec.PowerShellFive, Allow: true, KeepWindow: true),
         };
@@ -204,7 +205,8 @@ public sealed class SessionWordsTests
         Assert.Equal((setup.TargetPath, folder), (plan.Target.Path, plan.Target.Cwd));
         Assert.Equal(["one", "two words", "", "100%"], plan.Target.Args);
         Assert.Equal((setup.Moment, -120, "multiplier", 60L), (plan.Time.Moment, plan.Time.ZoneBiasMin, plan.Time.Mode, plan.Time.Multiplier));
-        Assert.Equal((true, false, true), (plan.Time.ScaleDuration, plan.Time.ScaleQpc, plan.Session.Force));
+        Assert.Equal(
+            (true, false, true, true), (plan.Time.ScaleDuration, plan.Time.ScaleQpc, plan.Time.ScaleWaits, plan.Session.Force));
         Assert.Equal(new PlannedScript(TargetSpec.PowerShellFive, AllowScript: true), plan.Target.Script);
     }
 

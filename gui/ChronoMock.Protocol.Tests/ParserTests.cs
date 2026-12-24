@@ -149,10 +149,11 @@ public class ParserTests
                 Mode = "multiplier",
                 Multiplier = 60,
                 ScaleQpc = true,
+                ScaleWaits = true,
             },
         };
 
-        Assert.Contains("\"scale_qpc\":true", start.ToNdjson(), StringComparison.Ordinal);
+        Assert.Contains("\"scale_qpc\":true,\"scale_waits\":true", start.ToNdjson(), StringComparison.Ordinal);
     }
 
     /// <summary>

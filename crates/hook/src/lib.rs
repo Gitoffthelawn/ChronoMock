@@ -25,20 +25,24 @@
 //! through untouched. `Sleep`, `SleepEx`, and the shared funnel `NtDelayExecution` are covered
 //! (ADR-7 class A) - a thread-local guard scales an internal cascade (Sleep or SleepEx bottoming
 //! out on NtDelayExecution) exactly once. The kernel32 object waits (`WaitForSingleObject(Ex)`,
-//! `WaitForMultipleObjects(Ex)`, `SignalObjectAndWait`, ADR-7 class B) are COUNTED but deliberately
-//! NOT scaled - shortening a wait on real I/O would fake a timeout, so they ride their own `observed`
-//! bucket with an audit warning, and a separate thread-local guard counts each app-level wait once.
+//! `WaitForMultipleObjects(Ex)`, `SignalObjectAndWait`, ADR-7 class B) are COUNTED and NOT scaled unless
+//! the session asks (`limit`, ADR-37) - shortening a wait on real I/O would fake a timeout, so they ride
+//! their own `observed` bucket with an audit warning, and a separate thread-local guard counts each
+//! app-level wait once. So are the waits on a completion port (`GetQueuedCompletionStatus(Ex)`).
 //! The user32 message waits (`MsgWaitForMultipleObjects(Ex)`) join them on the same guard when the
 //! target has user32 loaded (resolved lazily, honest partial if absent). The settable waitable timers
 //! (`SetWaitableTimer(Ex)`, ADR-7 class C) ARE scaled - a relative due-time and a periodic lPeriod
 //! divide by M, and an absolute due-time is converted to a scaled relative interval - on their own
-//! thread-local guard. `SetTimer` (user32, ADR-7 class C) scales its uElapse interval so WM_TIMER
-//! keeps step with the fake clock (no guard - it does not cascade onto another hooked export).
+//! thread-local guard. `SetTimer` and `SetCoalescableTimer` (user32, ADR-7 class C) scale their uElapse
+//! interval so WM_TIMER keeps step with the fake clock, on the same guard.
 //! `timeSetEvent` (winmm, ADR-7 class C) is OBSERVED, not scaled - counted with its own audit warning
 //! but left real, because scaling it would shift audio/MIDI timing (the winmm cost ADR-2 avoids). The
 //! thread-pool timers `SetThreadpoolTimer` / `SetThreadpoolTimerEx` (kernel32, ADR-7 class C) scale
-//! like `SetWaitableTimer` (FILETIME due + msPeriod + msWindowLength by M) - their detour is stateless,
-//! which keeps it correct under the thread pool's own worker threads and callback re-arms.
+//! like `SetWaitableTimer` (FILETIME due + msPeriod + msWindowLength by M).
+//!
+//! A jump or a change of speed reaches what was set before it (ADR-36): the timers are remembered as they
+//! are set (`table`) and set again by the watcher (`follow`), a long sleep is woken to work out how much of
+//! it is left (`sleep`), and the program's windows are told of a jump (`change`).
 //!
 //! ABSOLUTE, not delta: a detour computes the fake instant from the anchor and never
 //! calls another channel's original. So there is no cross-channel re-entrancy and no
@@ -60,6 +64,7 @@
 #![allow(non_snake_case)]
 
 mod block;
+mod change;
 mod children;
 mod clock;
 mod connections;
@@ -67,11 +72,15 @@ mod detour;
 mod duration;
 mod engine;
 mod flags;
+mod follow;
 mod install;
 mod late;
+mod limit;
 mod load;
 mod notify;
 mod originals;
+mod sleep;
+mod table;
 mod threads;
 mod timers;
 mod waits;

@@ -36,8 +36,17 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **The window takes scripts.** You can pick or drop a `.bat`, `.cmd` or `.ps1` file, or a shortcut to
   one. An option leaves the script's window open when the script ends, so you can read what it wrote.
 - **The report of a faster PowerShell session says that `Start-Sleep` keeps its real length.** PowerShell
-  waits for it in a way a session leaves alone. `[Threading.Thread]::Sleep` follows the session's speed.
-- **The Python and Node packages take the two options too**, as `powershell` and `allow_script`.
+  waits for it in a way a session leaves alone unless you ask for it with `--scale-waits`.
+  `[Threading.Thread]::Sleep` follows the session's speed.
+- **The timers of .NET, Python, Java and Node.js can follow the speed** with `--scale-waits`, or with
+  "Also speed up waits with a time limit" in the window. Many of them are waits for something with a time
+  limit, which a session used to leave at their real length: at x60 the clock of such an application ran
+  sixty times faster and its one-second timer still fired once a second. The option goes together with
+  `--scale-duration`. Node.js and some timers of Python and Java need `--scale-qpc` too. It is off by
+  default, because an application can then give up on a slow server or disk too early, and the report of
+  such a session says so (`wait.time_limits_scaled`).
+- **The Python and Node packages take the new options too**, as `powershell`, `allow_script` and
+  `scale_waits`.
 - **The report names a program that Windows started for the application** (`session.started_outside`). An
   application can have another program started through the desktop shell, as administrator, as a
   scheduled task or through WMI. Such a program runs on the real clock, where the session cannot follow
@@ -47,12 +56,29 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **The report says why a Unity game does not speed up** (`runtime.unity_frame_time_qpc`). Its gameplay
   follows the speed only with `--scale-qpc`, or with "Also speed up timers that measure elapsed time" in
   the window. Without that option a session used to say only that the engine has a limit of its own.
+- **The report says why the date in a Node.js or Deno program does not keep up**
+  (`runtime.javascript_date_qpc`). Such a program reads the system clock once a minute and counts the
+  time in between by itself. In a faster session its date moves at the normal pace and leaps ahead once
+  a minute, and a jump ahead can take up to a minute to reach it. With `--scale-qpc` the date follows
+  the speed.
+- **The window says when the timers of an application do not follow the speed.** Under the speed of a
+  running session stands a line about it when "Also speed up timers and countdowns inside the
+  application" was not ticked at the start.
+- **`SetCoalescableTimer` is on the session's clock**, like the other timers.
 - **The report says when a web page opened in a copy of the application that was already running**
   (`embedded.engine_already_running`), and when the web engine of an application left running may refuse
   a page to another program of that application (`embedded.engine_outlives_session`).
 
 ### Changed
 
+- **In the window, "Also speed up timers and countdowns inside the application" is ticked from the
+  start.** Without it only the date and the time followed the speed, and an application chosen to run at
+  x60 looked as if nothing had happened to it. Untick it to bring the old behaviour back. An application
+  that times its network requests by the time since Windows started can give up on a slow server
+  earlier at a high speed, and the report says so. On the command line `--scale-duration` is still
+  something you ask for.
+- **The report lists two more time channels**, `GetQueuedCompletionStatus` and
+  `GetQueuedCompletionStatusEx`, 49 in all. Python and Node.js wait in them.
 - **`chrono run --preset` goes together with `--mode` and `--scale-duration`.** The preset gives the date,
   and a speed on the command line is used instead of the preset's own. The two used to be refused
   together.
@@ -78,6 +104,22 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Fixed
 
+- **A change of speed reaches the timers of an application that is already running.** After a change from
+  x1 to x60 the clock in its window ran faster, and a one-second timer behind it still fired once a
+  second. After a return to x1 a timer set at x60 went on firing sixty times a second. With
+  `--scale-duration`, or its option in the window, timers and long sleeps are now set again for the time
+  they have left, at every change and in every program of the session. Waits for something other than
+  time keep their real length without `--scale-waits`, and so do the timers that Java, Python, Node.js
+  and modern .NET build on them.
+- **A jump reaches a timer set for a date and time.** A jump past that date fires it, and a jump back
+  holds it, as Windows does when the clock of the computer is changed. The windows of the application
+  hear that the time changed as well, so a clock or a calendar that waits for that message shows the new
+  date at once. The warning `timer.absolute_due_converted`, which said that such a timer stays where it
+  was, is gone. When the session cannot reach a running timer, the report has the new
+  `timer.left_behind`.
+- **An application left running after a session gets its timers back at their real length.** They used to
+  keep the shorter interval until the application set them again. Only a timer that the session cannot set
+  anew still does.
 - **A Unity game speeds up.** With every option on, a game that draws with Direct3D and waits for
   the display could stay at its own speed: the clocks of the game ran at x10 and the gameplay at x1.
   The engine works out the length of a frame from the moment the display showed it, and Windows went

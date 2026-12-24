@@ -119,7 +119,7 @@ Chrono Mock - session report
       <ul>
         <li><strong>Objęte</strong> - podpięte i podmienione. Aplikacja zapytała i dostała
           zegar sesji. Licznik mówi, ile razy.</li>
-        <li><strong>Obserwowane</strong> - przechwycone, policzone i celowo zostawione przy prawdzie. Są tu czekania na obiekty, bo skrócenie limitu czasu mogłoby udawać timeout na prawdziwym uchwycie, i timer multimedialny, bo jego skalowanie przesunęłoby dźwięk i MIDI - oba obserwowane, gdy sesja skaluje oś czasu trwania. Połączenia sieciowe i jedna ścieżka tworzenia procesów są tu w każdej sesji, bo to dowody, a nie zegary. Licznika wysokiej rozdzielczości w tej grupie nie ma: zostaje nietknięty, dopóki nie poprosisz o niego przez <code>--scale-qpc</code>, a wtedy jest objęty.</li>
+        <li><strong>Obserwowane</strong> - przechwycone, policzone i celowo zostawione przy prawdzie. Są tu czekania na obiekty, bo skrócenie limitu czasu mogłoby udawać timeout na prawdziwym uchwycie, i timer multimedialny, bo jego skalowanie przesunęłoby dźwięk i MIDI - oba obserwowane, gdy sesja skaluje oś czasu trwania. <code>--scale-waits</code> {{next_release}} skraca też czekania, a wtedy są objęte. Połączenia sieciowe i jedna ścieżka tworzenia procesów są tu w każdej sesji, bo to dowody, a nie zegary. Licznika wysokiej rozdzielczości w tej grupie nie ma: zostaje nietknięty, dopóki nie poprosisz o niego przez <code>--scale-qpc</code>, a wtedy jest objęty.</li>
         <li><strong>Nieobjęte</strong> - kanał, który aplikacja czytała, a podmiana do niego
           nie dotarła. To właśnie zamienia werdykt w <em>działa częściowo</em> i jest
           wypisywane z nazwy, a nie zwijane do podsumowania.</li>

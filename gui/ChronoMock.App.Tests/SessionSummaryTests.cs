@@ -417,6 +417,7 @@ public class SessionSummaryTests
         vm.Setup.WorkingFolder = @"C:\apps\data";
         vm.Setup.ScaleDuration = true;
         vm.Setup.ScaleQpc = true;
+        vm.Setup.ScaleWaits = true;
         vm.Setup.ForceStart = true;
         vm.Setup.ReachEmbedded = false;
         vm.Setup.KeepBackgroundTimers = true;
@@ -428,6 +429,7 @@ public class SessionSummaryTests
         Assert.Equal(@"C:\apps\data", record.WorkingFolder);
         Assert.True(record.ScaleDuration);
         Assert.True(record.ScaleQpc);
+        Assert.True(record.ScaleWaits);
         Assert.True(record.Force);
         Assert.False(record.Embedded);
         Assert.True(record.KeepBackgroundTimers);

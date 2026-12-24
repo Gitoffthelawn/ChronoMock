@@ -35,6 +35,9 @@ pub(crate) struct RunArgs {
     pub(super) scale_duration: bool,
     /// Also scale QueryPerformanceCounter (ADR-2 reversal, opt-in `--scale-qpc`).
     pub(super) scale_qpc: bool,
+    /// Also run the time limits of object waits at the session's speed (ADR-37, `--scale-waits`). Checked
+    /// against `--scale-duration` once a preset has had its say (`moment::resolve_time_spec`).
+    pub(super) scale_waits: bool,
     /// Run even when the opening verdict says the substitution did not take effect (`--force`).
     pub(super) force: bool,
     /// Reach the web pages inside the application through its embedded engine's debugging port
@@ -257,6 +260,7 @@ impl EngineFlags {
 #[derive(Debug, Default, Clone, Copy)]
 struct Switches {
     scale_qpc: bool,
+    scale_waits: bool,
     force: bool,
     dry_run: bool,
     json: bool,
@@ -271,6 +275,7 @@ impl Switches {
         let slot = match flag {
             // ADR-2 reversal, opt-in.
             "--scale-qpc" => &mut self.scale_qpc,
+            "--scale-waits" => &mut self.scale_waits,
             "--force" => &mut self.force,
             "--dry-run" => &mut self.dry_run,
             "--json" => &mut self.json,
@@ -501,6 +506,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
         multiplier: mode.and_then(|(_, multiplier)| multiplier),
         scale_duration,
         scale_qpc: switches.scale_qpc,
+        scale_waits: switches.scale_waits,
         force: switches.force,
         embedded: engine.embedded,
         elevated_embedded: engine.elevated_embedded,
@@ -584,11 +590,11 @@ mod tests {
     fn every_switch_sets_its_own_field_and_no_other() {
         let argv = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         let none = parse_run_args(&argv(&["t"])).unwrap();
-        assert!(!(none.scale_qpc || none.force || none.dry_run || none.json || none.report_args || none.commands));
-        let fields = |ra: &RunArgs| [ra.scale_qpc, ra.force, ra.dry_run, ra.json];
-        for (i, flag) in ["--scale-qpc", "--force", "--dry-run", "--json"].into_iter().enumerate() {
+        assert!(!(none.scale_qpc || none.scale_waits || none.force || none.dry_run || none.json || none.report_args || none.commands));
+        let fields = |ra: &RunArgs| [ra.scale_qpc, ra.scale_waits, ra.force, ra.dry_run, ra.json];
+        for (i, flag) in ["--scale-qpc", "--scale-waits", "--force", "--dry-run", "--json"].into_iter().enumerate() {
             let set = fields(&parse_run_args(&argv(&["t", flag])).unwrap());
-            let mut want = [false; 4];
+            let mut want = [false; 5];
             want[i] = true;
             assert_eq!(set, want, "{flag}");
         }
@@ -925,6 +931,7 @@ mod tests {
             let switches = prop::sample::select(vec![
                 "--scale-duration", "--no-embedded", "--elevated-embedded", "--keep-background-timers", "--scale-qpc",
                 "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands", "--allow-script",
+                "--scale-waits",
             ])
             .prop_map(|flag| Part { words: vec![flag.to_string()], sets: Some(Sets::Switch(flag)) });
             let unknown = prop::sample::select(vec!["--AT", "--at=2026-01-01T00:00:00", "--unknown", "--"])
@@ -1034,8 +1041,8 @@ mod tests {
             preset: Option<String>,
             params: Vec<(String, String)>,
             /// scale-duration, embedded, elevated, background timers, scale-qpc, force, dry run, json, report args,
-            /// gecko sandbox, commands, allow script.
-            switches: [bool; 12],
+            /// gecko sandbox, commands, allow script, scale-waits.
+            switches: [bool; 13],
             powershell: PowerShellChoice,
         }
 
@@ -1059,7 +1066,7 @@ mod tests {
                 params,
                 switches: [
                     ra.scale_duration, ra.embedded, ra.elevated_embedded, ra.keep_background_timers, ra.scale_qpc, ra.force,
-                    ra.dry_run, ra.json, ra.report_args, ra.gecko_sandbox, ra.commands, ra.allow_script,
+                    ra.dry_run, ra.json, ra.report_args, ra.gecko_sandbox, ra.commands, ra.allow_script, ra.scale_waits,
                 ],
                 powershell: ra.powershell,
             }
@@ -1072,7 +1079,7 @@ mod tests {
             let mut owed = Seen {
                 target: String::new(), args: Vec::new(), cwd: None, at: None, zone: None, mode: TimeModeKind::Flow, multiplier: None,
                 ticks: 0, timeout: None, set_after: None, jump_after: None, report: None, preset: None, params: Vec::new(),
-                switches: [false, true, false, false, false, false, false, false, false, true, false, false],
+                switches: [false, true, false, false, false, false, false, false, false, true, false, false, false],
                 powershell: PowerShellChoice::Auto,
             };
             let (mut targets, mut flags_once) = (0, Vec::new());
@@ -1108,7 +1115,7 @@ mod tests {
                     Sets::Switch(flag) => {
                         let at = ["--scale-duration", "--no-embedded", "--elevated-embedded", "--keep-background-timers",
                             "--scale-qpc", "--force", "--dry-run", "--json", "--report-args", "--no-gecko-sandbox", "--commands",
-                            "--allow-script"]
+                            "--allow-script", "--scale-waits"]
                             .iter()
                             .position(|f| *f == flag)?;
                         // A `--no-` switch turns off what is on by default.
@@ -1117,7 +1124,7 @@ mod tests {
                 }
             }
             owed.params.sort();
-            let [_, embedded, elevated, _, _, _, _, json, report_args, _, commands, allow_script] = owed.switches;
+            let [_, embedded, elevated, _, _, _, _, json, report_args, _, commands, allow_script, _] = owed.switches;
             let for_a_script = allow_script || owed.powershell != PowerShellChoice::Auto;
             let steered_twice = owed.ticks > 0 || owed.set_after.is_some() || owed.jump_after.is_some();
             let contradiction = (owed.preset.is_some() && owed.at.is_some())

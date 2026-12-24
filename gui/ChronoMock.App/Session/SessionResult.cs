@@ -39,12 +39,13 @@ internal sealed class SessionResult
         "clock.timegettime_scaled_audio_may_shift",
         "embedded.debug_port_open", "embedded.policy_value_removed", "embedded.web_engine_reached",
         "qpc.scaled_render_may_distort",
-        "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.powershell_start_sleep_real",
-        "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
+        "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.javascript_date_qpc",
+        "runtime.powershell_start_sleep_real", "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
         "runtime.unity_delta_time_capped", "runtime.unity_frame_time_qpc",
         "session.followed_family", "session.gecko_sandbox_off", "session.squirrel_starter_skipped",
         "session.tz_variable_removed", "session.zone_unnamed",
         "timer.multimedia_not_scaled", "wait.network_timeouts_scaled", "wait.object_waits_not_scaled",
+        "wait.time_limits_scaled",
     ];
 
     /// <summary>

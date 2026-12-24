@@ -16,7 +16,7 @@
      arrives in a chat preview. What has to survive that shrink is the headline, the two dates
      and the wordmark. The chips are texture at that size and are meant to be.
 
-     Every claim here is checkable: 44 is chrono_ctl::CHANNEL_COUNT, and a test in
+     Every claim here is checkable: the count is chrono_ctl::CHANNEL_COUNT, and a test in
      crates/site/tests/build.rs fails when the two differ, the calculator ships the
      us-banking, us-federal and pl calendars, "a day in a minute" is the x1440 multiplier, and
      "portable or installed" is the zips beside the .msi. The test reads this file, not the
@@ -78,7 +78,7 @@
     <text x="380" y="478">US + PL holidays</text>
 
     <rect x="80"  y="502" width="268" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="100" y="530">46 time channels audited</text>
+    <text x="100" y="530">49 time channels audited</text>
     <rect x="360" y="502" width="126" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
     <text x="380" y="530">GUI + CLI</text>
   </g>

@@ -161,6 +161,11 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
     };
 
     let Decided { at, mode, multiplier, scale_duration, session_bias, origin } = decided;
+    // Asked here and not with the other flags, because a preset can bring --scale-duration of its own.
+    if ra.scale_waits && !scale_duration {
+        diag!("chrono: --scale-waits needs --scale-duration (it keeps the time limits of waits on the clock that option speeds up)");
+        return Err(1);
+    }
     // The gate the core puts every start through (R4-S7), here as well, so a dry run refuses what the
     // run would refuse and a run refuses before it starts anything (R4-S12). Measured before this:
     // `--at 1500-01-01T00:00:00` was planned with exit 0 and refused by the core with exit 1, and a
@@ -182,6 +187,7 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
         multiplier,
         scale_duration,
         scale_qpc: ra.scale_qpc,
+        scale_waits: ra.scale_waits,
     };
     Ok(ResolvedTime { spec, origin })
 }
@@ -504,6 +510,7 @@ mod tests {
             "x60".into(),
             "--scale-duration".into(),
             "--scale-qpc".into(),
+            "--scale-waits".into(),
         ])
         .unwrap();
         let spec = resolve_time_spec(&ra, 0).unwrap().spec;
@@ -511,6 +518,7 @@ mod tests {
         assert_eq!(spec.multiplier, Some(60));
         assert!(spec.scale_duration);
         assert!(spec.scale_qpc);
+        assert!(spec.scale_waits);
 
         let plain = parse_run_args(&["app.exe".into(), "--at".into(), "2026-01-01T00:00:00".into()]).unwrap();
         let spec = resolve_time_spec(&plain, 0).unwrap().spec;
@@ -518,6 +526,19 @@ mod tests {
         assert_eq!(spec.multiplier, None);
         assert!(!spec.scale_duration);
         assert!(!spec.scale_qpc);
+        assert!(!spec.scale_waits);
+    }
+
+    /// The time limits of waits are kept on the clock `--scale-duration` speeds up, so `--scale-waits` alone
+    /// would do nothing. It is refused, here and by the core for a client that is not this one.
+    #[test]
+    fn scale_waits_goes_only_with_the_clock_it_is_kept_on() {
+        let at = ["app.exe", "--at", "2026-01-01T00:00:00", "--mode", "x60", "--scale-waits"];
+        assert_eq!(resolve_time_spec(&run_args(&at), 0).err(), Some(1));
+        let both = resolve_time_spec(&run_args(&[&at[..], &["--scale-duration"]].concat()), 0).unwrap().spec;
+        assert!(crate::start::build_spec(&both).is_ok_and(|spec| spec.scale_waits));
+        let alone = TimeSpec { scale_duration: false, ..both };
+        assert_eq!(crate::start::build_spec(&alone), Err((1, "time.scale_waits_alone")));
     }
 
     /// `--mode` beside a preset takes the place of everything the preset says about speed, and without it

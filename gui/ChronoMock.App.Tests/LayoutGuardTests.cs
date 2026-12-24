@@ -812,7 +812,10 @@ public class LayoutGuardTests
         yield return ("setup with a script", SetupView(PhaseStates.SetupWithScript(), "SpeedSection"));
         yield return ("setup with a bad date", SetupView(PhaseStates.SetupWithBadDate()));
         yield return ("setup configured", SetupView(PhaseStates.SetupConfigured()));
+        yield return ("setup without the timers", SetupView(PhaseStates.SetupWithoutTimers()));
+        yield return ("setup without the timers, open", SetupView(PhaseStates.SetupWithoutTimers(), "SpeedSection"));
         yield return ("session running", SessionView(SessionStates.Running()));
+        yield return ("session whose timers keep their pace", SessionView(SessionStates.RunningWithTimersAtTheirOwnPace()));
         yield return ("session with the audit open", SessionView(SessionStates.RunningWithCoverageWarnings(), "AuditSection"));
         yield return ("session with a failed command", SessionView(SessionStates.InFlightError()));
         yield return ("session ended", SessionView(SessionStates.Ended()));

@@ -53,6 +53,10 @@ public sealed record SessionRecord
     /// <summary>Whether QueryPerformanceCounter was scaled too (the scale-QPC opt-in, ADR-2 reversal).</summary>
     [JsonPropertyName("scale_qpc")] public bool ScaleQpc { get; init; }
 
+    /// <summary>Whether the time limits of object waits ran at the session's speed too (ADR-37). Absent from a
+    /// record written before the option, which reads as off.</summary>
+    [JsonPropertyName("scale_waits")] public bool ScaleWaits { get; init; }
+
     /// <summary>Whether the session was started with force - run on even when the opening verdict says the
     /// substitution did not take effect.</summary>
     [JsonPropertyName("force")] public bool Force { get; init; }

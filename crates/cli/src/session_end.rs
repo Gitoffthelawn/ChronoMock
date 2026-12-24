@@ -111,20 +111,20 @@ pub(crate) fn native_session_warnings(
     warnings
 }
 
-/// An absolute deadline was converted to a delay before the session jumped or changed speed (R5-D2, R5-D35).
-const KEY_ABSOLUTE_DUE: &str = "timer.absolute_due_converted";
+/// A timer was running when the session jumped or changed speed, and the hook could not set it again (ADR-36).
+const KEY_TIMER_LEFT_BEHIND: &str = "timer.left_behind";
 
 /// The warnings about what the session's own clock meant for the application, each said only when it
-/// happened: the machine slept while the session clock stood still (R5-P1, R5-D34), an absolute
-/// deadline converted on the speed of its moment was pending when the clock moved (R5-D2, R5-D35), and a
-/// jump took the clock to before the period of the key name the session zone borrowed (ADR-26).
-fn session_clock_warnings(host_slept_ms: i64, absolute_due_before_move: bool, jumped_before_zone_name: bool) -> Vec<String> {
+/// happened: the machine slept while the session clock stood still (R5-P1, R5-D34), a timer kept the speed
+/// it was set at when the clock moved (ADR-36), and a jump took the clock to before the period of the key
+/// name the session zone borrowed (ADR-26).
+fn session_clock_warnings(host_slept_ms: i64, timers_left_behind: u64, jumped_before_zone_name: bool) -> Vec<String> {
     let mut warnings = Vec::new();
     if host_slept_ms >= SLEPT_REPORTED_MS {
         warnings.push(KEY_HOST_SLEPT.to_string());
     }
-    if absolute_due_before_move {
-        warnings.push(KEY_ABSOLUTE_DUE.to_string());
+    if timers_left_behind > 0 {
+        warnings.push(KEY_TIMER_LEFT_BEHIND.to_string());
     }
     if jumped_before_zone_name {
         warnings.push(KEY_JUMP_BEFORE_ZONE_NAME.to_string());
@@ -217,7 +217,8 @@ struct EndFacts<'a> {
     duration_clamped: bool,
     substituted_reads: Option<u64>,
     host_slept_ms: i64,
-    absolute_due_before_move: bool,
+    /// Timers a jump or a change of speed did not reach, over the whole family and session.
+    timers_left_behind: u64,
     jumped_before_zone_name: bool,
     uncovered_children: &'a [UncoveredChild],
     uncovered_children_total: u32,
@@ -253,7 +254,7 @@ fn session_warnings(facts: EndFacts) -> Vec<String> {
         facts.duration_clamped,
         facts.substituted_reads,
     ));
-    warnings.extend(session_clock_warnings(facts.host_slept_ms, facts.absolute_due_before_move, facts.jumped_before_zone_name));
+    warnings.extend(session_clock_warnings(facts.host_slept_ms, facts.timers_left_behind, facts.jumped_before_zone_name));
     let mut children = uncovered_children_warnings(facts.uncovered_children, facts.uncovered_children_total);
     reconcile_engine_warnings(&mut children, every_renderer_reached(facts.uncovered_children, facts.engines));
     warnings.extend(children);
@@ -332,7 +333,6 @@ pub(crate) fn close_session(
         duplicated,
         unhooked_pids: _,
         slept_announced_ms,
-        absolute_due_before_move,
         window_seen: _,
         copies_outside,
         copy_search_failed,
@@ -429,6 +429,8 @@ pub(crate) fn close_session(
     let uncovered_processes = session.uncovered_process_count();
     let unwatchable_members = session.unwatchable_member_count();
     let jumped_before_zone_name = session.jumped_before_zone_name();
+    // Before the rate goes back to 1 below: a timer that cannot follow that is not the session's to report.
+    let timers_left_behind = session.timers_left_behind_total();
 
     let final_coverage = emit_final_coverage(&session, &pages, &page_rows);
     // Rate 1 before the core leaves, after everything `ended` reports has been read. Each process of
@@ -448,7 +450,7 @@ pub(crate) fn close_session(
         duration_clamped: duration_clamped || final_state.duration_at_range_end(),
         substituted_reads: substituted_reads(&final_coverage, &page_rows),
         host_slept_ms: final_state.host_slept_ms,
-        absolute_due_before_move,
+        timers_left_behind,
         jumped_before_zone_name,
         uncovered_children: &uncovered_children,
         uncovered_children_total,
@@ -588,17 +590,17 @@ pub(crate) fn every_renderer_reached(children: &[UncoveredChild], engines: &[Rea
 mod tests {
     use super::*;
 
-    /// R5-P1, R5-D35 and ADR-26: each warning only when it happened.
+    /// R5-P1, ADR-36 and ADR-26: each warning only when it happened.
     #[test]
     fn the_session_clock_warnings_say_only_what_happened() {
-        assert!(session_clock_warnings(0, false, false).is_empty());
-        assert!(session_clock_warnings(999, false, false).is_empty());
-        assert_eq!(session_clock_warnings(5_000, false, false), vec![KEY_HOST_SLEPT]);
-        assert_eq!(session_clock_warnings(0, true, false), vec![KEY_ABSOLUTE_DUE]);
-        assert_eq!(session_clock_warnings(0, false, true), vec![KEY_JUMP_BEFORE_ZONE_NAME]);
+        assert!(session_clock_warnings(0, 0, false).is_empty());
+        assert!(session_clock_warnings(999, 0, false).is_empty());
+        assert_eq!(session_clock_warnings(5_000, 0, false), vec![KEY_HOST_SLEPT]);
+        assert_eq!(session_clock_warnings(0, 1, false), vec![KEY_TIMER_LEFT_BEHIND]);
+        assert_eq!(session_clock_warnings(0, 0, true), vec![KEY_JUMP_BEFORE_ZONE_NAME]);
         assert_eq!(
-            session_clock_warnings(5_000, true, true),
-            vec![KEY_HOST_SLEPT, KEY_ABSOLUTE_DUE, KEY_JUMP_BEFORE_ZONE_NAME]
+            session_clock_warnings(5_000, 3, true),
+            vec![KEY_HOST_SLEPT, KEY_TIMER_LEFT_BEHIND, KEY_JUMP_BEFORE_ZONE_NAME]
         );
     }
 
@@ -838,7 +840,7 @@ mod tests {
             duration_clamped: false,
             substituted_reads: Some(1),
             host_slept_ms: 0,
-            absolute_due_before_move: false,
+            timers_left_behind: 0,
             jumped_before_zone_name: false,
             uncovered_children: &[],
             uncovered_children_total: 0,
@@ -869,7 +871,7 @@ mod tests {
             duration_clamped: true,
             substituted_reads: Some(0),
             host_slept_ms: 5_000,
-            absolute_due_before_move: true,
+            timers_left_behind: 2,
             jumped_before_zone_name: true,
             uncovered_children: &children,
             uncovered_children_total: 1,
@@ -890,7 +892,7 @@ mod tests {
             "time.fake_clock_clamped",
             "time.duration_axis_clamped",
             KEY_HOST_SLEPT,
-            KEY_ABSOLUTE_DUE,
+            KEY_TIMER_LEFT_BEHIND,
             KEY_JUMP_BEFORE_ZONE_NAME,
             "inheritance.children_uncovered",
             "page.said",

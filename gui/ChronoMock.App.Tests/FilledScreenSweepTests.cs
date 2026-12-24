@@ -283,7 +283,10 @@ public sealed class FilledScreenSweepTests
         yield return ("setup with a script", PhaseStates.SetupWithScript, "SpeedSection");
         yield return ("setup with a bad date", PhaseStates.SetupWithBadDate, null);
         yield return ("setup configured", PhaseStates.SetupConfigured, null);
+        yield return ("setup without the timers", PhaseStates.SetupWithoutTimers, null);
+        yield return ("setup without the timers, open", PhaseStates.SetupWithoutTimers, "SpeedSection");
         yield return ("session running", () => PhaseStates.WithTarget(SessionStates.Running()), null);
+        yield return ("session whose timers keep their pace", () => PhaseStates.WithTarget(SessionStates.RunningWithTimersAtTheirOwnPace()), null);
         yield return ("session with the audit open", () => PhaseStates.WithTarget(SessionStates.RunningWithCoverageWarnings()), "AuditSection");
         yield return ("session with a failed command", () => PhaseStates.WithTarget(SessionStates.InFlightError()), null);
         yield return ("session ended", () => PhaseStates.WithTarget(SessionStates.Ended()), null);

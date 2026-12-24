@@ -11,6 +11,12 @@ namespace ChronoMock.App;
 internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, StartCommand Start, bool IsCdp)
 {
     /// <summary>
+    /// Whether the speed of this session leaves the timers of the application alone. The timers of a page in a
+    /// Chromium application always follow it (ADR-9), the ones of any other program only when the option was on.
+    /// </summary>
+    public bool TimersKeepTheirPace => !IsCdp && !Start.Time.ScaleDuration;
+
+    /// <summary>
     /// Build the plan for a target and a time. Throws when a program's bitness cannot be read - a loud,
     /// honest error, never a guessed default. A script has none and is started by the core of the system's own
     /// bitness (<see cref="ScriptTarget.Machine"/>). The core validates the moment semantically (docs/08 section 5).

@@ -40,9 +40,6 @@ pub(crate) struct SessionLedger {
     pub(crate) unhooked_pids: HashSet<u32>,
     /// How much of the machine's sleep during the session the log has already been told about (R5-P1).
     pub(crate) slept_announced_ms: i64,
-    /// Whether an absolute deadline had been converted when the session jumped or changed speed (R5-D2,
-    /// R5-D35) - the one case in which such a deadline can fire at a moment the application did not mean.
-    pub(crate) absolute_due_before_move: bool,
     /// Whether a process of the family has shown a visible window (ADR-4, 2026-11-11). Looked for at every
     /// heartbeat until the first one, then no more: one is enough to say the tester had the application.
     pub(crate) window_seen: bool,
@@ -73,7 +70,6 @@ impl SessionLedger {
             duplicated: 0,
             unhooked_pids: HashSet::new(),
             slept_announced_ms: 0,
-            absolute_due_before_move: false,
             window_seen: false,
             copies_outside: Vec::new(),
             copy_search_failed: false,
@@ -145,11 +141,6 @@ impl SessionLedger {
             slept_ms: slept as u64,
             total_slept_ms: st.host_slept_ms as u64,
         })
-    }
-
-    /// The session jumped or changed speed, with `absolute_dues` deadlines converted in the family so far.
-    pub(crate) fn note_clock_moved(&mut self, absolute_dues: u64) {
-        self.absolute_due_before_move |= absolute_dues > 0;
     }
 
     /// Poll for children that joined and for children the hook could not follow into, and keep
@@ -263,19 +254,6 @@ mod tests {
         // The verdict carries the total from the same threshold, and nothing below it.
         assert_eq!(reported_sleep_ms(999), 0);
         assert_eq!(reported_sleep_ms(1_000), 1_000);
-    }
-
-    /// R5-D35. The ledger remembers whether a deadline had been converted when the clock moved: a move with
-    /// none converted yet says nothing, and a later move with none new does not take back an earlier one.
-    #[test]
-    fn a_converted_deadline_counts_only_when_the_clock_moved_after_it() {
-        let mut ledger = SessionLedger::new(Verdict::Works);
-        ledger.note_clock_moved(0);
-        assert!(!ledger.absolute_due_before_move, "a move with nothing converted yet");
-        ledger.note_clock_moved(3);
-        assert!(ledger.absolute_due_before_move);
-        ledger.note_clock_moved(0);
-        assert!(ledger.absolute_due_before_move, "a later move does not take it back");
     }
 
     /// A launcher that signs a child in and ends between two looks: running and alone at the first look,

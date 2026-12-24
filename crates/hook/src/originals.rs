@@ -32,9 +32,8 @@ pub(crate) type NtDelayFn = unsafe extern "system" fn(u8, *const i64) -> i32;
 // NtQuerySystemInformation(SystemInformationClass, SystemInformation, SystemInformationLength,
 // ReturnLength) -> NTSTATUS. A multiplexer - we only touch class SystemTimeOfDayInformation.
 pub(crate) type NtQsiFn = unsafe extern "system" fn(i32, *mut c_void, u32, *mut u32) -> i32;
-// WaitForSingleObject(HANDLE, DWORD dwMilliseconds) -> DWORD. Object wait (ADR-7 class B):
-// counted but never scaled, so the signature is only used to forward the call untouched. The
-// rest of the object-wait family (below) is the same story with different argument shapes.
+// WaitForSingleObject(HANDLE, DWORD dwMilliseconds) -> DWORD. Object wait (ADR-7 class B), the first of a
+// family with different argument shapes below.
 pub(crate) type WfsoFn = unsafe extern "system" fn(HANDLE, u32) -> u32;
 pub(crate) type WfsoexFn = unsafe extern "system" fn(HANDLE, u32, i32) -> u32;
 pub(crate) type WfmoFn = unsafe extern "system" fn(u32, *const HANDLE, i32, u32) -> u32;
@@ -42,7 +41,7 @@ pub(crate) type WfmoexFn = unsafe extern "system" fn(u32, *const HANDLE, i32, u3
 pub(crate) type SoawFn = unsafe extern "system" fn(HANDLE, HANDLE, u32, i32) -> u32;
 // MsgWaitForMultipleObjects(nCount, pHandles, fWaitAll, dwMilliseconds, dwWakeMask) -> DWORD.
 // MsgWaitForMultipleObjectsEx(nCount, pHandles, dwMilliseconds, dwWakeMask, dwFlags) -> DWORD - no
-// fWaitAll, args reordered (MS Learn, winuser.h). Both user32, counted but never scaled.
+// fWaitAll, args reordered (MS Learn, winuser.h). Both user32.
 pub(crate) type MwfmoFn = unsafe extern "system" fn(u32, *const HANDLE, i32, u32, u32) -> u32;
 pub(crate) type MwfmoexFn = unsafe extern "system" fn(u32, *const HANDLE, u32, u32, u32) -> u32;
 // The four waits that were neither scaled nor counted until 2026-09-08 - a target that blocks on any
@@ -58,6 +57,12 @@ pub(crate) type ScvsrwFn = unsafe extern "system" fn(*mut c_void, *mut c_void, u
 pub(crate) type ScvcsFn = unsafe extern "system" fn(*mut c_void, *mut c_void, u32) -> i32;
 pub(crate) type WoaFn = unsafe extern "system" fn(*const c_void, *const c_void, usize, u32) -> i32;
 pub(crate) type WsawfmeFn = unsafe extern "system" fn(u32, *const HANDLE, i32, u32, i32) -> u32;
+// The waits on a completion port (MS Learn, ioapiset.h). The key is pointer-wide, the overlapped pointer and
+// the entries are opaque here:
+//   GetQueuedCompletionStatus(HANDLE, LPDWORD, PULONG_PTR, LPOVERLAPPED*, DWORD dwMilliseconds) -> BOOL
+//   GetQueuedCompletionStatusEx(HANDLE, LPOVERLAPPED_ENTRY, ULONG, PULONG, DWORD dwMilliseconds, BOOL fAlertable) -> BOOL
+pub(crate) type GqcsFn = unsafe extern "system" fn(HANDLE, *mut u32, *mut usize, *mut *mut c_void, u32) -> i32;
+pub(crate) type GqcsexFn = unsafe extern "system" fn(HANDLE, *mut c_void, u32, *mut u32, u32, i32) -> i32;
 // SetWaitableTimer(hTimer, *lpDueTime, lPeriod, pfnCompletionRoutine, lpArg, fResume) -> BOOL. The
 // due time is a 100 ns LARGE_INTEGER (positive = absolute FILETIME instant, negative = relative) -
 // lPeriod is milliseconds (0 = one-shot). SetWaitableTimerEx drops fResume and adds a REASON_CONTEXT
@@ -167,6 +172,41 @@ pub(crate) type CpiwFn = unsafe extern "system" fn(
     *mut HANDLE,
 ) -> i32;
 
+/// `SetCoalescableTimer` (winuser.h): `SetTimer` with the tolerance after it.
+pub(crate) type SetCoalescableTimerFn = unsafe extern "system" fn(*mut c_void, usize, u32, *const c_void, u32) -> usize;
+/// `KillTimer` (winuser.h): the window, or null for a timer of the calling thread, and the timer's number.
+pub(crate) type KillTimerFn = unsafe extern "system" fn(*mut c_void, usize) -> i32;
+/// `IsWindow` (winuser.h). Called by the hook, never detoured.
+pub(crate) type IsWindowFn = unsafe extern "system" fn(*mut c_void) -> i32;
+/// `TpAllocTimer`, which `CreateThreadpoolTimer` and the timer queues make every timer with: where the timer
+/// goes, the callback, its context and the environment.
+pub(crate) type TpAllocTimerFn =
+    unsafe extern "system" fn(*mut *mut c_void, *const c_void, *const c_void, *const CallbackEnvironment) -> i32;
+/// `TpReleaseTimer`, which `CloseThreadpoolTimer` is under another name.
+pub(crate) type TpReleaseTimerFn = unsafe extern "system" fn(*mut c_void);
+/// `TpReleaseCleanupGroupMembers`, which `CloseThreadpoolCleanupGroupMembers` is under another name: the group,
+/// whether to cancel what is pending, and a context for the group's own callback.
+pub(crate) type TpReleaseGroupMembersFn = unsafe extern "system" fn(*mut c_void, i32, *mut c_void);
+
+/// The start of `TP_CALLBACK_ENVIRON` (winnt.h), the same in every version of it.
+#[repr(C)]
+pub(crate) struct CallbackEnvironment {
+    pub(crate) version: u32,
+    pub(crate) pool: *mut c_void,
+    pub(crate) cleanup_group: *mut c_void,
+}
+
+/// `NtQueryTimer`: the timer, the class of the question, the answer, its size and the size written. Called by
+/// the hook, never detoured.
+pub(crate) type NtQueryTimerFn = unsafe extern "system" fn(HANDLE, i32, *mut c_void, u32, *mut u32) -> i32;
+/// `NtWaitForMultipleObjects`: how many objects, the objects, whether for all of them or for any, whether the
+/// wait is alertable, and the time in the form `NtDelayExecution` takes it. Called by the hook, never detoured.
+pub(crate) type NtWaitAnyFn = unsafe extern "system" fn(u32, *const HANDLE, i32, u8, *const i64) -> i32;
+/// `NtCancelTimer`, which `CancelWaitableTimer` is: the timer, and where to say whether it stood signalled.
+pub(crate) type NtCancelTimerFn = unsafe extern "system" fn(HANDLE, *mut u8) -> i32;
+/// `RtlDllShutdownInProgress`. Called by the hook, never detoured.
+pub(crate) type ShutdownInProgressFn = unsafe extern "system" fn() -> u8;
+
 pub(crate) static O_GSTAFT: OnceLock<FtFn> = OnceLock::new();
 pub(crate) static O_GSTPAFT: OnceLock<FtFn> = OnceLock::new();
 pub(crate) static O_GST: OnceLock<StFn> = OnceLock::new();
@@ -208,6 +248,8 @@ pub(crate) static O_SCVSRW: OnceLock<ScvsrwFn> = OnceLock::new();
 pub(crate) static O_SCVCS: OnceLock<ScvcsFn> = OnceLock::new();
 pub(crate) static O_WOA: OnceLock<WoaFn> = OnceLock::new();
 pub(crate) static O_WSAWFME: OnceLock<WsawfmeFn> = OnceLock::new();
+pub(crate) static O_GQCS: OnceLock<GqcsFn> = OnceLock::new();
+pub(crate) static O_GQCSEX: OnceLock<GqcsexFn> = OnceLock::new();
 pub(crate) static O_SWT: OnceLock<SwtFn> = OnceLock::new();
 pub(crate) static O_SWTEX: OnceLock<SwtexFn> = OnceLock::new();
 pub(crate) static O_SETTIMER: OnceLock<SetTimerFn> = OnceLock::new();
@@ -215,6 +257,13 @@ pub(crate) static O_TIMESETEVENT: OnceLock<TimeSetEventFn> = OnceLock::new();
 pub(crate) static O_TIMEGETTIME: OnceLock<TimeGetTimeFn> = OnceLock::new();
 pub(crate) static O_TPTIMER: OnceLock<SetTpTimerFn> = OnceLock::new();
 pub(crate) static O_TPTIMEREX: OnceLock<SetTpTimerExFn> = OnceLock::new();
+pub(crate) static O_SETCTIMER: OnceLock<SetCoalescableTimerFn> = OnceLock::new();
+// No channels: the hook hears through these that a timer it remembers is no more (ADR-36).
+pub(crate) static O_KILLTIMER: OnceLock<KillTimerFn> = OnceLock::new();
+pub(crate) static O_NTCANCEL: OnceLock<NtCancelTimerFn> = OnceLock::new();
+pub(crate) static O_TPALLOC: OnceLock<TpAllocTimerFn> = OnceLock::new();
+pub(crate) static O_TPRELEASE: OnceLock<TpReleaseTimerFn> = OnceLock::new();
+pub(crate) static O_TPGROUP: OnceLock<TpReleaseGroupMembersFn> = OnceLock::new();
 pub(crate) static O_NTCUP: OnceLock<NtcupFn> = OnceLock::new();
 pub(crate) static O_NTDIOCF: OnceLock<NtDeviceIoControlFileFn> = OnceLock::new();
 

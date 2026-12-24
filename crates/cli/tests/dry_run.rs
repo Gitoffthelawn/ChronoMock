@@ -343,7 +343,7 @@ const RECORDED_PLANS: &str = "tests/data/run-plans.json";
 fn a_plan_gives_its_recorded_answer() {
     let app = [
         r"C:\nowhere\app.exe", "--at", "2038-01-19T03:14:07", "--zone", "+02:00", "--mode", "x60", "--scale-duration",
-        "--no-embedded", "--force", "--cwd", r"C:\nowhere\data", "--args", r#"--level "3 and 4""#,
+        "--scale-waits", "--no-embedded", "--force", "--cwd", r"C:\nowhere\data", "--args", r#"--level "3 and 4""#,
     ];
     let script = [
         r"C:\nowhere\script.ps1", "--at", "2030-06-01T12:00:00", "--zone", "-05:00", "--mode", "frozen", "--scale-qpc",

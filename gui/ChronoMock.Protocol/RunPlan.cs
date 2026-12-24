@@ -46,7 +46,8 @@ public sealed record PlannedTime(
     [property: JsonPropertyName("mode")] string Mode,
     [property: JsonPropertyName("multiplier")] long? Multiplier,
     [property: JsonPropertyName("scale_duration")] bool ScaleDuration,
-    [property: JsonPropertyName("scale_qpc")] bool ScaleQpc);
+    [property: JsonPropertyName("scale_qpc")] bool ScaleQpc,
+    [property: JsonPropertyName("scale_waits")] bool ScaleWaits);
 
 /// <summary>The options of the session. The first six are ones only the command line has.</summary>
 public sealed record PlannedSession(

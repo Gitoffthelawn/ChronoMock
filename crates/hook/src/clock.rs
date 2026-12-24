@@ -4,7 +4,8 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use chrono_ctl::{clock_fence, Ctl, read_anchor, read_anchor_with, read_scale_dur, sleep_bias};
+use chrono_ctl::armed::Clocks;
+use chrono_ctl::{clock_fence, Ctl, read_anchor, read_anchor_with, read_clocks_with, read_scale_dur, read_scale_waits, sleep_bias};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Performance::QueryPerformanceCounter;
@@ -14,6 +15,7 @@ use windows::core::s;
 
 use crate::block::{ctl_ptr, still_ours};
 use crate::flags::set_flag;
+use crate::limit::SCALE_WAITS;
 use crate::originals::{InterruptFn, O_QIT, O_QPC, O_QUIT, O_QUITP};
 use crate::watch::detached;
 
@@ -30,13 +32,15 @@ pub(crate) static SCALE_DUR: AtomicBool = AtomicBool::new(false);
 static SLEEP_BIAS_SEEN: AtomicI64 = AtomicI64::new(0);
 
 /// What `install` reads once, before any detour exists: whether the session scales durations, which the
-/// deadline detours ask on every call (R5-D2), and the precise clock the anchors stand on, resolved in
+/// deadline detours ask on every call (R5-D2), whether it scales the limits of object waits as well, which
+/// their detours ask, and the precise clock the anchors stand on, resolved in
 /// kernelbase while no detour can be in the way (R5-P2) - kernel32 does not export it.
 ///
 /// # Safety
 /// Called from `install` only, with `ctl` the session's mapped block.
 pub(crate) unsafe fn read_session_clocks(ctl: *const Ctl) { unsafe {
     SCALE_DUR.store(read_scale_dur(ctl), Ordering::Relaxed);
+    SCALE_WAITS.store(read_scale_waits(ctl), Ordering::Relaxed);
     if let Ok(kernelbase) = GetModuleHandleA(s!("kernelbase.dll"))
         && let Some(f) = GetProcAddress(kernelbase, s!("QueryUnbiasedInterruptTimePrecise"))
     {
@@ -193,6 +197,30 @@ fn fake_now_by(clock: fn() -> i64) -> Option<(i64, i64)> {
     // comment asking that the copies be kept in step - a guard in prose is not a guard (rule 12),
     // and a difference between them is the tool lying about its own clock.
     Some((chrono_ctl::fake_wall_at(a_fake, a_real, now, m), m.max(1)))
+}
+
+/// Every clock of the session with its rates, for setting a timer (`chrono_ctl::armed`), or `None` when the
+/// session is over and the arguments go to Windows as they came.
+pub(crate) fn session_clocks() -> Option<Clocks> {
+    if detached() { None } else { clocks_in_the_block() }
+}
+
+/// `session_clocks` whether the core still runs or not, for the watcher as it lets the program go. `None` when
+/// the block has another session's clock by now (R2-S6).
+///
+/// A length of time runs at the session's speed only under `--scale-duration` (`relative_rate`), and the
+/// session's own clock for it is then the real one.
+pub(crate) fn clocks_in_the_block() -> Option<Clocks> {
+    let p = ctl_ptr()? as *const Ctl;
+    // SAFETY: the block stays mapped for as long as the process lives.
+    let ((a_fake, a_real, m), lengths, real) = unsafe { read_clocks_with(p, real_quit) };
+    if !still_ours(p) {
+        return None;
+    }
+    let wall = chrono_ctl::fake_wall_at(a_fake, a_real, real, m);
+    let wall_m = m.max(1);
+    let session = if SCALE_DUR.load(Ordering::Relaxed) { lengths.quit_at(real, 0) } else { real };
+    Some(Clocks { real, session, wall, wall_m, length_m: relative_of(wall_m) })
 }
 
 /// The real `QueryPerformanceCounter`: through the trampoline when the counter is hooked, the export when

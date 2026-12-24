@@ -730,6 +730,7 @@ mod tests {
             multiplier,
             scale_duration: false,
             scale_qpc: false,
+            scale_waits: false,
         }
     }
 
@@ -785,6 +786,9 @@ mod tests {
         assert_eq!(refusal(spec(Some("30828-09-14T04:00:00"), Some(-120), TimeModeKind::Flow, None)), Some("moment.out_of_range"));
         assert_eq!(refusal(spec(Some("1600-12-31T20:00:00"), Some(300), TimeModeKind::Flow, None)), Some("moment.out_of_range"));
         assert_eq!(refusal(spec(Some("2030-06-15T12:00:00"), Some(899), TimeModeKind::Flow, None)), None);
+        // A pair of options no session takes is refused before anybody asks what the target is.
+        let waits = |scale_duration| TimeSpec { scale_waits: true, scale_duration, ..spec(None, Some(0), TimeModeKind::Flow, None) };
+        assert_eq!([refusal(waits(false)), refusal(waits(true))], [Some("time.scale_waits_alone"), None]);
     }
 
     fn jump_to(local: Option<&str>, bias: Option<i32>, delta: Option<&str>) -> MomentSpec {

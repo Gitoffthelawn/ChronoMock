@@ -103,6 +103,11 @@ public sealed record TimeSpec
     /// because scaling QPC also scales a target's QPC-timed rendering. Additive: an older core defaults it
     /// to false (QPC left real).</summary>
     [JsonPropertyName("scale_qpc")] public bool ScaleQpc { get; init; }
+
+    /// <summary>Also run the time limits of object waits at the session's speed (ADR-37, opt-in). Goes only
+    /// with ScaleDuration - the core refuses a start that asks for it alone. Additive: an older core ignores it.
+    /// </summary>
+    [JsonPropertyName("scale_waits")] public bool ScaleWaits { get; init; }
 }
 
 /// <summary>One clock reading: wall-clock text plus the session zone it is expressed in.</summary>

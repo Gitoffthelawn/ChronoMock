@@ -47,6 +47,7 @@ public sealed class SessionViewModel : ObservableObject
     // is projected here, the rest by Audit and Result, and SessionReport composes the reports from it.
     private readonly SessionResult _result = new();
     private string _multiplierText = string.Empty;
+    private bool _timersKeepTheirPace;
     private bool _idle = true;
     private readonly IDiagnosticsLog _diagnosticsLog;
     // How a session reaches its core: null is the core process every build ships (CoreClient), a test passes
@@ -206,6 +207,12 @@ public sealed class SessionViewModel : ObservableObject
 
     /// <summary>The current rate as data, e.g. "x60" - empty until the first heartbeat.</summary>
     public string MultiplierText { get => _multiplierText; private set => Set(ref _multiplierText, value); }
+
+    /// <summary>
+    /// The timers inside the application do not follow the speed of this session, which the session phase says
+    /// next to the buttons that change it: the option for it is chosen before the start.
+    /// </summary>
+    public bool TimersKeepTheirPace { get => _timersKeepTheirPace; internal set => Set(ref _timersKeepTheirPace, value); }
 
     /// <summary>Translation key for a per-command in-flight error (e.g. an invalid jump moment), empty when
     /// none. Unlike a fatal error it does NOT end the session - the core rejected one command and kept
@@ -695,6 +702,7 @@ public sealed class SessionViewModel : ObservableObject
             }
 
             Audit.IsCdp = plan.IsCdp;
+            TimersKeepTheirPace = plan.TimersKeepTheirPace;
             _result.CorePath = plan.CorePath;
 
             // The handshake and its two refusals (no ready, or a gate that says no) come back as ONE
@@ -898,6 +906,8 @@ public sealed class SessionViewModel : ObservableObject
         // has not reported yet has not measured anything. The tile drops the line instead.
         Fake.Elapsed = string.Empty;
         Real.Elapsed = string.Empty;
+        // Of the session before. One that is refused has no plan to set it from, and must not go on saying it.
+        TimersKeepTheirPace = false;
 
         Audit.Clear();
         Result.Clear();

@@ -135,6 +135,10 @@ public class StateSheetTests
 
             total += RenderSetup("setup-configured", PhaseStates.SetupConfigured()).Count;
 
+            // The one default whose absence the header names, and the option that greys out with it.
+            total += Shows(RenderSetup("setup-no-timers-folded", PhaseStates.SetupWithoutTimers()), "setup.chip_no_duration");
+            total += RenderSetup("setup-no-timers", PhaseStates.SetupWithoutTimers(), "SpeedSection").Count;
+
             // The form Set up again lands on, with the note about the one field it could not fill. The
             // note used to live on the result screen only, and Set up again now leaves that screen. The
             // note itself is held to account in LayoutGuardTests, which runs in the gate - this sheet only
@@ -175,6 +179,7 @@ public class StateSheetTests
             var total = 0;
 
             total += RenderSession("session-running", SessionStates.Running()).Count;
+            total += RenderSession("session-timers-note", SessionStates.RunningWithTimersAtTheirOwnPace()).Count;
             total += RenderSession(
                 "session-audit",
                 SessionStates.RunningWithCoverageWarnings(),
@@ -189,6 +194,10 @@ public class StateSheetTests
             total += RenderedFloor(
                 "session-floor",
                 new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.Running()) }).Count;
+            // The longest text this screen can hold under its buttons, at the same floor.
+            total += RenderedFloor(
+                "session-timers-note-floor",
+                new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.RunningWithTimersAtTheirOwnPace()) }).Count;
 
             return total;
         });

@@ -43,6 +43,7 @@
       "multiplier": 60,
       "scale_duration": true,
       "scale_qpc": false,
+      "scale_waits": true,
       "zone_bias_min": -120,
       "zone_from_flag": true
     },
@@ -95,6 +96,7 @@
       "multiplier": null,
       "scale_duration": false,
       "scale_qpc": true,
+      "scale_waits": false,
       "zone_bias_min": 300,
       "zone_from_flag": true
     },

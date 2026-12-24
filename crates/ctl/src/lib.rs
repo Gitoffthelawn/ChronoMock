@@ -39,6 +39,7 @@
 
 use std::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 
+pub mod armed;
 pub mod command_line;
 pub mod engine;
 pub mod frame_stats;
@@ -70,6 +71,29 @@ pub const CTL_LOCK_NAME: &str = concat!("Local", "\\", "ChronoCtl.lock");
 
 /// The lock name as NUL-terminated UTF-16.
 pub static CTL_LOCK_NAME_W: [u16; 21] = ascii_utf16_z(CTL_LOCK_NAME);
+
+/// The events that say the session changed speed or jumped, as NUL-terminated UTF-16 names (ADR-36).
+///
+/// Every process of the session waits on them, and Windows has no event that wakes every waiter and is
+/// ready again by itself. So there are a few, taken in turn: change number `n` is announced on event
+/// `n % CHANGE_EVENTS`, which stands set until the turn comes back to it. A process that has seen change `n`
+/// waits for the event of `n + 1`, so one that was busy when it was set finds it set later. A wake-up is
+/// missed only by a process that `CHANGE_EVENTS` changes pass between its look and its wait, which is why
+/// nobody waits on these events for ever: the hook looks at the count again after a while.
+pub static CHANGE_EVENT_NAMES_W: [[u16; 24]; CHANGE_EVENTS] = [
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change0")),
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change1")),
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change2")),
+    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change3")),
+];
+
+/// How many events announce a change in turn ([`CHANGE_EVENT_NAMES_W`]).
+pub const CHANGE_EVENTS: usize = 4;
+
+/// The event change number `change` is announced on.
+pub fn change_event(change: u32) -> usize {
+    change as usize % CHANGE_EVENTS
+}
 
 /// ASCII string to a NUL-terminated UTF-16 array, at compile time.
 ///
@@ -218,6 +242,12 @@ pub const CH_SETTIMER: u64 = 1 << 29;
 pub const CH_TIMESETEVENT: u64 = 1 << 30;
 /// Coverage bit: `SetThreadpoolTimer` is hooked (thread-pool timer, due-time + period scaled, ADR-7 class C).
 pub const CH_TPTIMER: u64 = 1 << 31;
+/// Coverage bit: `SetCoalescableTimer` is hooked (user32 interval, `SetTimer` with a tolerance beside it).
+pub const CH_SETCTIMER: u64 = 1 << 46;
+/// Coverage bit: `GetQueuedCompletionStatus` is hooked (a wait on a completion port, ADR-7 class B).
+pub const CH_GQCS: u64 = 1 << 47;
+/// Coverage bit: `GetQueuedCompletionStatusEx` is hooked (the same for many packets at once, ADR-7 class B).
+pub const CH_GQCSEX: u64 = 1 << 48;
 /// Coverage bit: `SetThreadpoolTimerEx` is hooked (thread-pool timer, due-time + period scaled, ADR-7 class C).
 pub const CH_TPTIMEREX: u64 = 1 << 32;
 /// Coverage bit: `NtCreateUserProcess` is hooked (direct process creation, observed not injected, ADR-3).
@@ -298,12 +328,16 @@ pub const IDX_QITP: usize = 42;
 pub const IDX_QUITP: usize = 43;
 pub const IDX_GTZIFY: usize = 44;
 pub const IDX_GFS: usize = 45;
+pub const IDX_SETCTIMER: usize = 46;
+pub const IDX_GQCS: usize = 47;
+pub const IDX_GQCSEX: usize = 48;
 
 /// Number of channels tracked (wall-clock, session zone, duration axis, object/message/condition/
 /// address/socket waits, settable timers, multimedia timer, thread-pool timers, direct process
 /// creation, network connect, the QPC axis, the winmm millisecond clock, the interrupt-time clocks,
-/// the zone of a given year, the frame time stamp).
-pub const CHANNEL_COUNT: usize = 46;
+/// the zone of a given year, the frame time stamp, the window timer with a tolerance, the waits on a
+/// completion port).
+pub const CHANNEL_COUNT: usize = 49;
 
 /// The channels that carry an ABSOLUTE deadline - the settable and thread-pool timers and
 /// `NtDelayExecution` - and so are installed in EVERY session, not only under `scale_duration` (R5-D2).
@@ -446,7 +480,7 @@ pub fn late_channels_wanted(scale_duration: bool, scale_qpc: bool) -> u64 {
 }
 
 /// What kind of time a channel carries. The duration axis and the object-wait observation
-/// are opt-in (scale_duration), so the mechanism only expects `Duration` and `WaitObserved`
+/// are opt-in (scale_duration), so the mechanism only expects `Duration` and `ObjectWait`
 /// channels when the session asked for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelCategory {
@@ -457,9 +491,9 @@ pub enum ChannelCategory {
     /// object waits. Shortening their timeout could fake a timeout on a real I/O / hardware /
     /// IPC handle, so the wait is left real, reported in its own `observed` bucket, and the
     /// audit warns. Not `Duration` (that gets scaled), not a gap (we do hook and count it).
-    WaitObserved,
+    ObjectWait,
     /// Hooked and counted, but deliberately never scaled (ADR-7 class C, observed): the multimedia
-    /// timer timeSetEvent (winmm). It shares the `observed` bucket with `WaitObserved`, but its own
+    /// timer timeSetEvent (winmm). It shares the `observed` bucket with `ObjectWait`, but its own
     /// warning key - scaling it would shift audio/MIDI timing, the winmm cost ADR-2 avoids (like
     /// timeGetTime), so it is left real. A separate category only so the audit can name the right
     /// reason (multimedia timer, not an object wait).
@@ -491,12 +525,13 @@ pub enum ChannelCategory {
 }
 
 impl ChannelCategory {
-    /// Hooked and counted but never modified: the `observed` bucket of the audit, apart from the
-    /// channels a session puts on its own clock. Exhaustive on purpose, so a new category has to say
-    /// which side it is on - the mechanism sorts the report by it and the website counts by it.
+    /// Hooked and counted but left real: the `observed` bucket of the audit, apart from the
+    /// channels a session puts on its own clock. An object wait is one unless the session asks for it
+    /// (`scale_waits`). Exhaustive on purpose, so a new category has to say which side it is on - the
+    /// mechanism sorts the report by it and the website counts by it.
     pub const fn observed(self) -> bool {
         match self {
-            Self::WaitObserved | Self::TimerObserved | Self::SpawnObserved | Self::SourceObserved => true,
+            Self::ObjectWait | Self::TimerObserved | Self::SpawnObserved | Self::SourceObserved => true,
             Self::Wall | Self::Zone | Self::Duration | Self::Qpc => false,
         }
     }
@@ -616,12 +651,15 @@ pub fn indirect_jump_slot(code: &[u8; 12], entry: usize, rip_relative: bool) -> 
 // UNHOOKABLE BY NATURE (chrono-mock.md 9.2 - the verifier warns, it does not hide):
 // direct KUSER_SHARED_DATA reads, direct syscalls, and out-of-process or network time.
 //
-// OBSERVED, counted and warned but deliberately NOT scaled (ADR-7 class B, option b): the object
-// waits WaitForSingleObject, WaitForSingleObjectEx, WaitForMultipleObjects(Ex), SignalObjectAndWait,
-// and the message waits MsgWaitForMultipleObjects(Ex) (user32, hooked only when the target has
-// user32 loaded). Shortening their timeout would fake a timeout on a real I/O / hardware / IPC
-// handle, so we leave the wait real, count it in its own `observed` bucket (never the verdict), and
-// the audit raises a warning. A thread-local guard counts each app-level wait once, attributed to
+// OBSERVED, counted and warned but NOT scaled unless the session asks (ADR-7 class B, option b): the
+// object waits WaitForSingleObject, WaitForSingleObjectEx, WaitForMultipleObjects(Ex),
+// SignalObjectAndWait, the message waits MsgWaitForMultipleObjects(Ex) (user32, hooked only when the
+// target has user32 loaded), and the waits on a completion port, GetQueuedCompletionStatus(Ex), where
+// Node.js and Python's asyncio sit between two timers. Shortening their timeout would fake a timeout on
+// a real I/O / hardware / IPC handle, so we leave the wait real, count it in its own `observed` bucket
+// (never the verdict), and the audit raises a warning. The timers of .NET, Python and Java are such a
+// wait too, which is why `scale_waits` puts them on the duration axis for a session that asks (ADR-37),
+// and the audit then warns of the timeouts instead. A thread-local guard counts each app-level wait once, attributed to
 // the export the app called, so an internal cascade (e.g. WaitForSingleObject -> ...Ex) is not
 // double-counted. This is the wait-axis analog of ADR-2's QPC exclusion, except we still hook it to
 // count and warn honestly. The multimedia timer timeSetEvent (winmm, ADR-7 class C) joins the same
@@ -701,13 +739,13 @@ pub const CHANNELS: [ChannelDef; CHANNEL_COUNT] = [
     ChannelDef { bit: CH_SLEEPEX, name: "SleepEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_NTDELAY, name: "NtDelayExecution", module: ChannelModule::Ntdll, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_NTQSI, name: "NtQuerySystemInformation", module: ChannelModule::Ntdll, category: ChannelCategory::Wall },
-    ChannelDef { bit: CH_WFSO, name: "WaitForSingleObject", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_WFSOEX, name: "WaitForSingleObjectEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_WFMO, name: "WaitForMultipleObjects", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_WFMOEX, name: "WaitForMultipleObjectsEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_SOAW, name: "SignalObjectAndWait", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_MWFMO, name: "MsgWaitForMultipleObjects", module: ChannelModule::User32, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_MWFMOEX, name: "MsgWaitForMultipleObjectsEx", module: ChannelModule::User32, category: ChannelCategory::WaitObserved },
+    ChannelDef { bit: CH_WFSO, name: "WaitForSingleObject", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_WFSOEX, name: "WaitForSingleObjectEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_WFMO, name: "WaitForMultipleObjects", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_WFMOEX, name: "WaitForMultipleObjectsEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_SOAW, name: "SignalObjectAndWait", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_MWFMO, name: "MsgWaitForMultipleObjects", module: ChannelModule::User32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_MWFMOEX, name: "MsgWaitForMultipleObjectsEx", module: ChannelModule::User32, category: ChannelCategory::ObjectWait },
     ChannelDef { bit: CH_SWT, name: "SetWaitableTimer", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_SWTEX, name: "SetWaitableTimerEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_SETTIMER, name: "SetTimer", module: ChannelModule::User32, category: ChannelCategory::Duration },
@@ -718,15 +756,18 @@ pub const CHANNELS: [ChannelDef; CHANNEL_COUNT] = [
     ChannelDef { bit: CH_CONNECT, name: "connect", module: ChannelModule::Ntdll, category: ChannelCategory::SourceObserved },
     ChannelDef { bit: CH_QPC, name: "QueryPerformanceCounter", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Qpc },
     ChannelDef { bit: CH_TIMEGETTIME, name: "timeGetTime", module: ChannelModule::Winmm, category: ChannelCategory::Duration },
-    ChannelDef { bit: CH_SCVSRW, name: "SleepConditionVariableSRW", module: ChannelModule::KernelBase, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_SCVCS, name: "SleepConditionVariableCS", module: ChannelModule::KernelBase, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_WOA, name: "WaitOnAddress", module: ChannelModule::KernelBase, category: ChannelCategory::WaitObserved },
-    ChannelDef { bit: CH_WSAWFME, name: "WSAWaitForMultipleEvents", module: ChannelModule::Ws2_32, category: ChannelCategory::WaitObserved },
+    ChannelDef { bit: CH_SCVSRW, name: "SleepConditionVariableSRW", module: ChannelModule::KernelBase, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_SCVCS, name: "SleepConditionVariableCS", module: ChannelModule::KernelBase, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_WOA, name: "WaitOnAddress", module: ChannelModule::KernelBase, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_WSAWFME, name: "WSAWaitForMultipleEvents", module: ChannelModule::Ws2_32, category: ChannelCategory::ObjectWait },
     ChannelDef { bit: CH_QIT, name: "QueryInterruptTime", module: ChannelModule::KernelBase, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_QITP, name: "QueryInterruptTimePrecise", module: ChannelModule::KernelBase, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_QUITP, name: "QueryUnbiasedInterruptTimePrecise", module: ChannelModule::KernelBase, category: ChannelCategory::Duration },
     ChannelDef { bit: CH_GTZIFY, name: "GetTimeZoneInformationForYear", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::Zone },
     ChannelDef { bit: CH_GFS, name: "IDXGISwapChain::GetFrameStatistics", module: ChannelModule::Dxgi, category: ChannelCategory::Qpc },
+    ChannelDef { bit: CH_SETCTIMER, name: "SetCoalescableTimer", module: ChannelModule::User32, category: ChannelCategory::Duration },
+    ChannelDef { bit: CH_GQCS, name: "GetQueuedCompletionStatus", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
+    ChannelDef { bit: CH_GQCSEX, name: "GetQueuedCompletionStatusEx", module: ChannelModule::KernelBaseBehindKernel32, category: ChannelCategory::ObjectWait },
 ];
 
 /// Marks the control block as one WE built. The section name is fixed and lives in a namespace any
@@ -806,7 +847,11 @@ pub const CTL_MAGIC: u64 = 0x4348_524F_4E4F_4354; // "CHRONOCT"
 ///
 /// 19: a channel for the frame time stamp, which widens every slot, and `Ctl` gained `frame_stats` after every
 /// other field (ADR-34, 2026-12-23).
-pub const CTL_LAYOUT_VERSION: u32 = 19;
+///
+/// 20: channels for `SetCoalescableTimer` and the two waits on a completion port, which widen every slot,
+/// `absolute_dues` in `Cov` became `timers_left_behind` in the same place (ADR-36), and `Ctl` gained
+/// `scale_waits` and `jumps` after every other field (ADR-37 and ADR-36, 2026-12-24).
+pub const CTL_LAYOUT_VERSION: u32 = 20;
 
 /// How many uncovered children one process's `Cov` can name. Past this the counter still grows, so
 /// the audit says "and N more" rather than losing the number. Sized for what a Chromium browser
@@ -920,6 +965,14 @@ pub struct Ctl {
     /// Where the frame time stamp of DXGI is read, for a session that scales the QPC axis (ADR-34). Stable
     /// per session: written once by the mechanism, read by the hook when the application loads `dxgi.dll`.
     pub frame_stats: frame_stats::FrameStatsSite,
+    /// 1 = also run the time limits of object waits on the duration axis (the scale_waits opt-in, ADR-37).
+    /// Only ever 1 beside `scale_dur`: a wait has to end when the clock the application reads says so. Stable
+    /// per session: written once by the mechanism, read once by the hook.
+    pub scale_waits: u32,
+    /// How many of the changes `seq` counts were a jump of the date (`write_anchor`), under the same seqlock
+    /// (`read_changes`). Only a jump is told to the windows of the application, and two changes a process
+    /// takes in at once do not show in the anchor which kind they were.
+    pub jumps: u32,
 }
 
 /// How many loads of the hook into children may be pending at once in one session. A load is pending
@@ -1051,14 +1104,12 @@ pub struct Cov {
     /// volatile RMW that can lose a bump and never invents one. Appended after every other field, so
     /// no offset inside a slot moves.
     pub timers_at_floor: u64,
-    /// Absolute deadlines this process set - a timer or a `NtDelayExecution` aimed at a wall-clock
-    /// instant - that the hook turned into a real delay (R5-D2). The conversion uses the speed of the
-    /// moment it is made, so a deadline still pending when the session jumps or changes speed fires where
-    /// the old clock would have reached it, while Windows moves its own absolute timers with the clock.
-    /// The core asks this count at every jump and speed change and warns when one came before it
-    /// (`timer.absolute_due_converted`). Counted like `timers_at_floor`, and appended after every other
-    /// field, so no offset inside a slot moves.
-    pub absolute_dues: u64,
+    /// Timers of this process that a jump or a change of speed did not reach (ADR-36). The hook sets the
+    /// application's timers again when the session's clock changes, and the ones it cannot - a kernel timer
+    /// with a completion routine, which belongs to the thread that set it, or one the hook had no room to
+    /// remember - go on at the speed, or towards the moment, they were set by. Only the watcher writes it,
+    /// once per change, so nothing is lost and the core can say it (`timer.left_behind`).
+    pub timers_left_behind: u64,
     /// Hooked waits, object waits and timers this process made on a thread without thread-local storage
     /// (2026-10-28): one Windows is ending, or one started without it. The hook keeps its cascade flags
     /// there, so on such a thread it cannot tell an application's call from a cascade and passes every
@@ -1107,7 +1158,7 @@ impl Cov {
         created: 0,
         failed_channels: 0,
         timers_at_floor: 0,
-        absolute_dues: 0,
+        timers_left_behind: 0,
         calls_without_storage: 0,
         exit_began_qpc: 0,
         zone_not_read_again: 0,
@@ -1169,6 +1220,8 @@ pub unsafe fn write_anchor(p: *mut Ctl, a_fake: i64, a_real: i64, multiplier: i6
     write_volatile(addr_of_mut!((*p).a_fake), a_fake);
     write_volatile(addr_of_mut!((*p).a_real), a_real);
     write_volatile(addr_of_mut!((*p).multiplier), multiplier);
+    let jumps = addr_of_mut!((*p).jumps);
+    write_volatile(jumps, read_volatile(jumps).wrapping_add(1));
     fence(Ordering::Release);
     write_volatile(sp, s.wrapping_add(1)); // even - write done
 }}
@@ -1476,6 +1529,36 @@ unsafe fn wall_fields(p: *const Ctl) -> (i64, i64, i64) { unsafe {
         read_volatile(addr_of!((*p).a_real)),
         read_volatile(addr_of!((*p).multiplier)),
     )
+}}
+
+/// How many times the session's clock has been written, which is the number of its last change: a jump or a
+/// change of speed (`rebase`, `write_anchor`), and the anchor the session starts from. One being written is
+/// not counted yet.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn change_count(p: *const Ctl) -> u32 { unsafe {
+    let seq = read_volatile(addr_of!((*p).seq));
+    fence(Ordering::Acquire);
+    seq >> 1
+}}
+
+/// The number of the session's last change (`change_count`), and how many of the changes up to it were a jump
+/// of the date, as of one instant.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_changes(p: *const Ctl) -> (u32, u32) { unsafe {
+    read_consistent(p, || (read_volatile(addr_of!((*p).seq)) >> 1, read_volatile(addr_of!((*p).jumps))))
+}}
+
+/// Every clock of the session at one instant: the wall anchor, the duration anchor and the real QUIT, read
+/// in one seqlock window (R4-S3, see `rebase`).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_clocks_with(p: *const Ctl, clock: impl Fn() -> i64) -> ((i64, i64, i64), DurAnchor, i64) { unsafe {
+    read_consistent(p, || (wall_fields(p), dur_fields(p), clock()))
 }}
 
 /// The duration anchor with its rate, as one snapshot: what the tick count, `timeGetTime` and QUIT are
@@ -1926,6 +2009,22 @@ pub unsafe fn write_scale_qpc(p: *mut Ctl, on: bool) { unsafe {
 /// `p` must point to a live, correctly aligned `Ctl`.
 pub unsafe fn read_scale_qpc(p: *const Ctl) -> bool { unsafe {
     read_volatile(addr_of!((*p).scale_qpc)) != 0
+}}
+
+/// Write the scale-waits flag (stable field, outside the seqlock, ADR-37). Mechanism side.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn write_scale_waits(p: *mut Ctl, on: bool) { unsafe {
+    write_volatile(addr_of_mut!((*p).scale_waits), on as u32);
+}}
+
+/// Read the scale-waits flag (hook side).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_scale_waits(p: *const Ctl) -> bool { unsafe {
+    read_volatile(addr_of!((*p).scale_waits)) != 0
 }}
 
 /// Write where the frame time stamp of DXGI is read (stable field, outside the seqlock, ADR-34). Mechanism side.
@@ -2561,22 +2660,23 @@ pub unsafe fn read_timers_at_floor(p: *const Cov) -> u64 { unsafe {
     read_volatile(addr_of!((*p).timers_at_floor))
 }}
 
-/// Count one absolute deadline turned into a real delay (hook side, this process's own `Cov`, R5-D2).
+/// Add `more` timers that kept the clock they were set by when the session changed speed or jumped (hook
+/// side, this process's own `Cov`, ADR-36).
 ///
 /// # Safety
 /// `p` must point to a live, correctly aligned `Cov`.
-pub unsafe fn bump_absolute_dues(p: *mut Cov) { unsafe {
-    let slot = addr_of_mut!((*p).absolute_dues);
+pub unsafe fn add_timers_left_behind(p: *mut Cov, more: u64) { unsafe {
+    let slot = addr_of_mut!((*p).timers_left_behind);
     let cur = read_volatile(slot);
-    write_volatile(slot, cur.wrapping_add(1));
+    write_volatile(slot, cur.wrapping_add(more));
 }}
 
-/// How many absolute deadlines this process had converted so far (mechanism side, per-process `Cov`).
+/// How many timers of this process were left behind by a change so far (mechanism side, per-process `Cov`).
 ///
 /// # Safety
 /// `p` must point to a live, correctly aligned `Cov`.
-pub unsafe fn read_absolute_dues(p: *const Cov) -> u64 { unsafe {
-    read_volatile(addr_of!((*p).absolute_dues))
+pub unsafe fn read_timers_left_behind(p: *const Cov) -> u64 { unsafe {
+    read_volatile(addr_of!((*p).timers_left_behind))
 }}
 
 /// Count one hooked call passed through on a thread without thread-local storage (hook side, this
@@ -2697,6 +2797,15 @@ pub fn wait_hit_floor(ms: u32, m: i64) -> bool {
         return false; // passed through by contract, not clamped
     }
     (ms as u64 / m.max(1) as u64) < MIN_SCALED_WAIT_MS as u64
+}
+
+/// The real milliseconds until the session's elapsed-time clock has moved on by `left` (100 ns) at the rate
+/// `m`, rounded up: a wait that long is not over while that clock says there is time left. Never `INFINITE`,
+/// so a wait with a limit keeps one.
+pub fn wait_left_ms(left: i64, m: i64) -> u32 {
+    const LONGEST_LIMIT_MS: u64 = 0xFFFF_FFFE;
+    let ticks_per_ms = 10_000 * m.max(1) as u64;
+    (left.max(0) as u64).div_ceil(ticks_per_ms).min(LONGEST_LIMIT_MS) as u32
 }
 
 /// The shortest real delay a scaled `NtDelayExecution` interval becomes, in 100 ns units - the same
@@ -2875,10 +2984,16 @@ mod tests {
     /// which no other test in this workspace would notice.
     #[test]
     fn the_utf16_object_names_match_the_strings_they_come_from() {
+        let change = |n: usize| format!("{CTL_SECTION_NAME}.change{n}");
+        let changes: Vec<String> = (0..CHANGE_EVENTS).map(change).collect();
+        let events = changes.iter().zip(&CHANGE_EVENT_NAMES_W).map(|(text, wide)| (text.as_str(), &wide[..]));
         for (text, wide) in [
             (CTL_SECTION_NAME, &CTL_SECTION_NAME_W[..]),
             (CTL_LOCK_NAME, &CTL_LOCK_NAME_W[..]),
-        ] {
+        ]
+        .into_iter()
+        .chain(events)
+        {
             let expected: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
             assert_eq!(wide, expected.as_slice(), "wide form of {text:?} drifted");
             assert_eq!(*wide.last().expect("non-empty"), 0, "not NUL-terminated");
@@ -2986,6 +3101,12 @@ mod tests {
             offset_of!(Ctl, pending_loads) + size_of::<[PendingLoad; PENDING_LOADS_MAX]>(),
             "padding the layout does not name sits between pending_loads and frame_stats"
         );
+        assert_eq!(
+            offset_of!(Ctl, scale_waits),
+            offset_of!(Ctl, frame_stats) + size_of::<frame_stats::FrameStatsSite>(),
+            "padding the layout does not name sits between frame_stats and scale_waits"
+        );
+        assert_eq!(offset_of!(Ctl, jumps), offset_of!(Ctl, scale_waits) + 4, "jumps moved away from scale_waits");
         assert_eq!(
             offset_of!(Ctl, covs),
             offset_of!(Ctl, pids) + size_of::<[u32; MAX_COV_PIDS]>(),
@@ -3151,6 +3272,25 @@ mod tests {
             // seq is even after a completed write
             assert_eq!(ctl.seq & 1, 0);
         }
+    }
+
+    /// Every write of the clock is a change, and only the one that moves the date by itself is a jump. A
+    /// change of speed and back again leaves the anchor as far from the old one as a jump would, so the two are
+    /// told apart by the count alone.
+    #[test]
+    fn only_a_jump_of_the_date_is_counted_as_one() {
+        let mut ctl = started(1, 0, 1_000, 1_000);
+        let p = &raw mut *ctl;
+        // SAFETY: a block of this test's own, for every use below.
+        let (start, none) = unsafe { read_changes(p) };
+        assert_eq!(none, 0, "the anchor a session starts from is no jump");
+        for (at, m) in [(2_000, 60), (3_000, 1), (4_000, 0)] {
+            unsafe { rebase(p, m, || at, || at) };
+        }
+        assert_eq!(unsafe { read_changes(p) }, (start + 3, 0), "a change of speed was counted as a jump");
+        unsafe { write_anchor(p, 77, 5_000, 0) };
+        assert_eq!(unsafe { read_changes(p) }, (start + 4, 1));
+        assert_eq!(unsafe { change_count(p) }, start + 4);
     }
 
     #[test]
@@ -3471,6 +3611,50 @@ mod tests {
             assert!(!read_scale_qpc(p));
             write_scale_qpc(p, true);
             assert!(read_scale_qpc(p));
+        }
+    }
+
+    #[test]
+    fn scale_waits_round_trips() {
+        let mut ctl = zeroed_ctl();
+        let p = &mut *ctl as *mut Ctl;
+        unsafe {
+            assert!(!read_scale_waits(p));
+            write_scale_waits(p, true);
+            assert!(read_scale_waits(p));
+            assert!(!read_scale_qpc(p) && !read_scale_dur(p), "one option wrote over another");
+        }
+    }
+
+    /// The real time a wait still has is rounded up, so the wait is not over while the session's clock says
+    /// there is time left, and a limit never turns into the wait without one.
+    #[test]
+    fn what_is_left_of_a_wait_is_rounded_up_and_stays_a_limit() {
+        const MS: i64 = 10_000;
+        for (left, m, real) in [
+            (60_000 * MS, 60, 1_000),
+            (60_000 * MS, 1, 60_000),
+            (60_000 * MS, 0, 60_000),
+            (60_001 * MS, 60, 1_001),
+            (1, 60, 1),
+            (0, 60, 0),
+            (-5 * MS, 60, 0),
+            (i64::from(u32::MAX - 1) * MS, 1, u32::MAX - 1),
+            (i64::MAX, 1, u32::MAX - 1),
+        ] {
+            assert_eq!(wait_left_ms(left, m), real, "{left} at x{m}");
+        }
+    }
+
+    proptest::proptest! {
+        /// At any speed a wait of the length `wait_left_ms` gives runs out no earlier than the session's clock
+        /// says, and less than a millisecond of real time later.
+        #[test]
+        fn a_wait_ends_when_the_sessions_clock_does(ms in 1u32..u32::MAX, m in 1i64..=100_000) {
+            let left = i64::from(ms) * 10_000;
+            let on_the_session = i64::from(wait_left_ms(left, m)) * 10_000 * m;
+            proptest::prop_assert!(on_the_session >= left);
+            proptest::prop_assert!(on_the_session - left < 10_000 * m);
         }
     }
 
@@ -3840,6 +4024,9 @@ mod tests {
             (IDX_QUITP, CH_QUITP),
             (IDX_GTZIFY, CH_GTZIFY),
             (IDX_GFS, CH_GFS),
+            (IDX_SETCTIMER, CH_SETCTIMER),
+            (IDX_GQCS, CH_GQCS),
+            (IDX_GQCSEX, CH_GQCSEX),
         ];
         assert_eq!(expected.len(), CHANNEL_COUNT, "every channel is listed here, so a new one cannot skip this check");
         assert_eq!(CHANNELS.len(), CHANNEL_COUNT);
@@ -3864,8 +4051,8 @@ mod tests {
     }
 
     /// R5-A11: a module has a DLL name to be looked up by exactly when it may be missing at `DllMain`, and
-    /// the late set read off the table is the seven channels written out here by hand - the message waits and
-    /// the window timer in user32, the multimedia timer and clock in winmm, the socket wait, and the frame
+    /// the late set read off the table is the eight channels written out here by hand - the message waits and
+    /// the two window timers in user32, the multimedia timer and clock in winmm, the socket wait, and the frame
     /// time stamp. A session looks for the last under `scale_qpc` alone, for the rest under `scale_duration`.
     #[test]
     fn the_late_channels_are_read_off_the_table_and_their_modules_have_a_name() {
@@ -3877,7 +4064,7 @@ mod tests {
                 assert_eq!(name.last(), Some(&0), "{module:?} is not NUL-terminated");
             }
         }
-        let duration = CH_MWFMO | CH_MWFMOEX | CH_SETTIMER | CH_TIMESETEVENT | CH_TIMEGETTIME | CH_WSAWFME;
+        let duration = CH_MWFMO | CH_MWFMOEX | CH_SETTIMER | CH_SETCTIMER | CH_TIMESETEVENT | CH_TIMEGETTIME | CH_WSAWFME;
         assert_eq!(LATE_CHANNELS, duration | CH_GFS);
         assert_eq!(late_channels_wanted(false, false), 0, "a session that scales neither axis looks for nothing");
         assert_eq!(late_channels_wanted(true, false), duration);

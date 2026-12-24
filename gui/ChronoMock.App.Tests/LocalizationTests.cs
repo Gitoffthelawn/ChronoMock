@@ -52,6 +52,7 @@ public class LocalizationTests
         // Coverage warning keys (CoverageEvent warning_keys).
         "source.network_at_start", "wait.object_waits_not_scaled", "wait.timeout_collapsed",
         "timer.interval_floored", "wait.network_timeouts_scaled", "wait.thread_without_storage",
+        "wait.time_limits_scaled",
         "timer.multimedia_not_scaled", "clock.timegettime_scaled_audio_may_shift",
         "coverage.channel_installed_late",
         "inheritance.ntcreateuserprocess_child_maybe_uncovered",
@@ -72,7 +73,7 @@ public class LocalizationTests
         "embedded.policy_value_stale", "embedded.policy_value_foreign", "embedded.policy_not_written",
         "embedded.policy_name_mismatch",
         "time.fake_clock_clamped", "time.duration_axis_clamped",
-        "time.host_slept", "timer.absolute_due_converted",
+        "time.host_slept", "timer.left_behind",
         // The application outlived the session and was let go (docs/01 section 8.4), and the session
         // outlived the program it launched and went on for what that program started (ADR-16).
         "session.left_running", "session.followed_family",
@@ -113,6 +114,8 @@ public class LocalizationTests
         "runtime.go_wall_clock_unreachable",
         "runtime.python_monotonic_qpc", "runtime.python_perfcounter_qpc",
         "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.unity_frame_time_qpc",
+        // The date itself, in a program on Node.js or Deno.
+        "runtime.javascript_date_qpc",
         // What Start-Sleep does in a faster session on a PowerShell script (ADR-32).
         "runtime.powershell_start_sleep_real",
         // QPC scaling render caution (A2), shown when --scale-qpc replaces the runtime.*_qpc warnings.
@@ -126,7 +129,7 @@ public class LocalizationTests
         // Vanish reasons (VanishedEvent reason_key, shown inside report.vanish_detail).
         "target.single_instance_suspected", "target.handed_off_uncovered", "target.crashed", "target.restarted_without_admin",
         // Start/fatal error keys, surfaced as the status headline (RELEASE-001).
-        "core.hook_dll_missing", "time.bad_mode", "time.bad_multiplier", "moment.invalid",
+        "core.hook_dll_missing", "time.bad_mode", "time.bad_multiplier", "time.scale_waits_alone", "moment.invalid",
         // The session gate (R4-S7, R4-S9): a moment the clock cannot hold, and a zone it cannot carry.
         "moment.out_of_range", "time.bad_zone",
         // In-flight jump rejections (Event::Error answering a jump command). Both were missing from

@@ -121,7 +121,7 @@ pub(crate) fn core_mode() -> i32 {
     let gecko = crate::gecko::warning(std::path::Path::new(&target.path), target.gecko_sandbox, crate::gecko::pages_unsandboxed_by_tester());
     let restarts_without_admin = crate::gecko::restarts_without_admin(std::path::Path::new(&target.path), &target.args, elevated);
     let admin = restarts_without_admin.then_some(crate::gecko::KEY_RESTARTS_WITHOUT_ADMIN);
-    let script = crate::powershell::warning(std::path::Path::new(&target.path), spec.scale_duration);
+    let script = crate::powershell::warning(std::path::Path::new(&target.path), spec.scale_duration, spec.scale_waits);
     runtime_warnings.extend(starter.into_iter().chain(gecko).chain(admin).chain(script).map(str::to_string));
     let env = target_environment(&launch, &target.path, spec.moment.tz_bias_min, target.gecko_sandbox, &mut runtime_warnings);
     let m_target = chrono_mech::Target {
@@ -287,9 +287,7 @@ pub(crate) fn run_session(
         match rx.recv_timeout(wait) {
             Ok(Command::End { .. }) => break,
             Ok(cmd) => {
-                if apply_command(&mut NativeClock { session: &mut session, bridge: &mut bridge }, cmd) {
-                    ledger.note_clock_moved(session.absolute_dues_total());
-                }
+                apply_command(&mut NativeClock { session: &mut session, bridge: &mut bridge }, cmd);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {} // the tick below handles it
             Err(mpsc::RecvTimeoutError::Disconnected) => break, // stdin closed
