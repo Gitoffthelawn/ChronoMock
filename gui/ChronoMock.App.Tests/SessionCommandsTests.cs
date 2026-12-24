@@ -247,28 +247,6 @@ public class SessionCommandsTests
 
     // --- window-dependent commands, through a fake shell (no window, no clipboard, no dialog) ---
 
-    private sealed class FakeShell : IShellInteraction
-    {
-        public string? Executable;
-        public string? Folder;
-        public bool ClipboardOk = true;
-        public bool ConfirmResult;
-        public string? Copied;
-        public bool WasAsked;
-        public string? Told;
-
-        public string? PickExecutable() => Executable;
-        public string? PickFolder(string? initialDirectory) => Folder;
-        public bool CopyToClipboard(string text) { Copied = text; return ClipboardOk; }
-        public bool Confirm(string headingKey, string messageKey, string affirmativeKey)
-        {
-            WasAsked = true;
-            return ConfirmResult;
-        }
-        public void Tell(string headingKey, string messageKey) => Told = messageKey;
-        public string Text(string key) => key;
-    }
-
     private static SessionViewModel WithShell(IShellInteraction shell, InMemorySessionHistoryStore? store = null)
     {
         var vm = new SessionViewModel(store ?? new InMemorySessionHistoryStore());

@@ -99,6 +99,22 @@ public partial class ComponentCatalogue : UserControl
     /// <summary>The amount input without a sign, as a scenario's duration parameter shows it.</summary>
     public AmountUnitSample SampleUnsignedAmount { get; } = new("30", "d");
 
+    /// <summary>A question with one answer chosen and one longer than any card is wide.</summary>
+    public IReadOnlyList<ShortcutDateChoice> SampleChoices { get; } = Choices();
+
+    /// <summary>The same question while it cannot be answered. Rows of its own, because a choice made in one list
+    /// is a choice of the object.</summary>
+    public IReadOnlyList<ShortcutDateChoice> SampleDisabledChoices { get; } = Choices();
+
+    private static IReadOnlyList<ShortcutDateChoice> Choices() =>
+    [
+        new(ShortcutDate.Fixed, "Always Tuesday, 19 January 2038, 03:14:07 (UTC+02:00)", "Every start begins with this date and time.") { IsChosen = true },
+        new(
+            ShortcutDate.Scenario,
+            "The scenario “A scenario somebody named after everything it is about, the application, the release and the ticket it came from”, worked out again at each start",
+            "A scenario that depends on today's date gives another date on another day, and this sentence is long enough to wrap as well, which is what it is here for."),
+    ];
+
     /// <summary>The recent-application rows: one there, its other build gone, and one with a long path.</summary>
     public IReadOnlyList<RecentTarget> SampleRecentTargets { get; } =
     [

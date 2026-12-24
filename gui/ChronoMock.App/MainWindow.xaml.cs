@@ -16,6 +16,7 @@ public partial class MainWindow : FluentWindow
     private readonly SessionViewModel _session;
     private readonly CalculatorViewModel _calculator;
     private readonly WindowSettings _settings;
+    private readonly WindowShellInteraction _shell;
 
     /// <summary>A window with every setting at its default and nowhere to keep another - the tests' own.</summary>
     public MainWindow() : this(WindowSettings.Unsaved())
@@ -40,7 +41,8 @@ public partial class MainWindow : FluentWindow
         // window to act against. This is the ONE place a UI type meets those commands: the view model never
         // holds it (GUI rules 15 and 16), and a command whose shell is not attached is a quiet no-op rather
         // than a crash, which is how a phase drawn for the state sheet stays harmless.
-        _session.Commands.AttachShell(new WindowShellInteraction(this));
+        _shell = new WindowShellInteraction(this);
+        _session.Commands.AttachShell(_shell);
 
         // Bridge: the calculator asks to send its result to substitution - this window fills the panel.
         _calculator.UseInSubstitutionRequested += OnUseInSubstitution;
@@ -207,6 +209,9 @@ public partial class MainWindow : FluentWindow
         await OfferAsync(DroppedExecutable(e), DroppedTarget.RefusalFor(DroppedTarget.FileCount(dropped)));
     }
 
+    /// <summary>Show the window for a session asked for on its command line, and start it (ADR-35).</summary>
+    internal void ShowAndRun(LaunchRequest request) => new RequestedRun(this, _session, _shell).Show(request);
+
     /// <summary>
     /// Offer the program or shortcut named on the window's command line once the window has been DRAWN, so a
     /// refusal stands on it: offered at Loaded, the refusal came up before the first frame and stood on the
@@ -253,12 +258,15 @@ public partial class MainWindow : FluentWindow
     /// </summary>
     private async Task OfferAsync(string? path, string noTarget)
     {
-        var refusal = path is not null
-            ? TargetIntake.RefusalKey(await _session.Commands.Targets.TakeAsync(path))
-            : noTarget;
-        if (refusal.Length > 0)
+        var refusal = noTarget.Length > 0 ? new Refusal(noTarget) : null;
+        if (path is not null)
         {
-            Views.MessageDialog.Tell(this, Text(DroppedTarget.TitleFor(refusal)), Text(refusal));
+            refusal = await _session.Commands.OfferAsync(path);
+        }
+
+        if (refusal is not null)
+        {
+            _shell.Tell(DroppedTarget.TitleFor(refusal.Key), refusal.Key, refusal.Detail);
         }
     }
 

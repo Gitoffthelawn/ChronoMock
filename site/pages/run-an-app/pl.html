@@ -139,6 +139,37 @@
   uruchamia.
 </p>
 
+<h2 id="skrot">Skrót, który otwiera aplikację w wybranej dacie</h2>
+<p>
+  {{next_release}} <strong>Create shortcut…</strong> obok <strong>Start</strong> robi z formularza
+  skrót Windows. Po dwukrotnym kliknięciu aplikacja uruchamia się w tej dacie, z tym samym tempem
+  i opcjami. Zrób osobny skrót dla każdej daty, do której wracasz, na przykład na ostatni dzień
+  kwartału, na sylwestra i na 29 lutego.
+</p>
+<ul>
+  <li><strong>Data</strong> może być zawsze ta sama albo liczona od chwili otwarcia skrótu: przy
+    + 30 dni skrót otwarty 1 maja uruchomi aplikację z datą 31 maja. Gdy w formularzu jest wybrany
+    <a href="#scenariusze">scenariusz</a>, skrót może też za każdym razem liczyć datę z niego od nowa.
+    Okno pokazuje datę, z którą aplikacja zaczęłaby, gdyby otworzyć skrót teraz.</li>
+  <li><strong>Keep the Chrono Mock window minimized</strong>: Chrono Mock zostaje na pasku zadań,
+    dopóki aplikacja działa, i zamyka się, gdy ona się zakończy. Jego okno otwiera się tylko wtedy,
+    gdy trzeba o czymś powiedzieć, na przykład że aplikacja czytała prawdziwy czas. Wyłącz tę opcję,
+    żeby za każdym razem widzieć sesję.</li>
+  <li><strong>Żeby zmienić skrót</strong>, upuść go na okno. Formularz wypełni się wszystkim, co
+    w nim jest, i nic się nie uruchomi. Potem utwórz skrót jeszcze raz pod tą samą nazwą.</li>
+</ul>
+<p>
+  Argumenty aplikacji są w skrócie zwykłym tekstem, więc nie udostępniaj skrótu, w którym jest hasło.
+  Skrót otwiera tę kopię Chrono Mock, którą go zrobiono, i przestaje działać, gdy się ją przeniesie
+  albo usunie.
+</p>
+<p>
+  To samo działa ze skryptu. Opcje są takie jak w
+  <a href="/pl/dokumentacja-cli/#run"><code>chrono run</code></a>, oprócz tych, które mają sens tylko
+  w terminalu, na przykład <code>--ticks</code> albo <code>--report</code>:
+</p>
+<pre><code>ChronoMock.exe --background run "C:\apps\test.exe" --at +30d --zone +02:00</code></pre>
+
 <h2 id="sesja">W trakcie sesji</h2>
 <figure class="shot filled">
   <img src="/assets/docs/session.png" width="1040" height="752" loading="lazy"

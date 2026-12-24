@@ -137,6 +137,37 @@
   <strong>Start</strong> starts it.
 </p>
 
+<h2 id="shortcut">A shortcut that opens the application on a date</h2>
+<p>
+  {{next_release}} <strong>Create shortcut…</strong>, beside <strong>Start</strong>, makes a Windows
+  shortcut out of the form. Double-click it and the application starts on that date, with the same
+  speed and options. Make one for each date you come back to, for example the last day of a quarter,
+  New Year's Eve and 29 February.
+</p>
+<ul>
+  <li><strong>The date</strong> can always be the same, or be counted from the moment you open the
+    shortcut: with + 30 days, a shortcut opened on 1 May starts the application on 31 May. With a
+    <a href="#scenarios">scenario</a> chosen in the form, the shortcut can also work it out anew each
+    time. The window shows the date the application would start at if you opened the shortcut now.</li>
+  <li><strong>Keep the Chrono Mock window minimized</strong>: Chrono Mock stays on the taskbar while
+    the application runs, and closes when it ends. Its window opens only if there is something you
+    should know, for example that the application read the real time. Turn this off to see the
+    session every time.</li>
+  <li><strong>To change a shortcut</strong>, drop it on the window. The form fills in with everything
+    the shortcut holds, and nothing starts. Then create the shortcut again under the same name.</li>
+</ul>
+<p>
+  The application's arguments are in the shortcut as plain text, so do not share one that holds a
+  password. A shortcut opens the copy of Chrono Mock it was made with, and stops working when that
+  copy is moved or deleted.
+</p>
+<p>
+  The same works from a script. The options are those of
+  <a href="/cli-reference/#run"><code>chrono run</code></a>, except the ones that only a terminal can
+  use, such as <code>--ticks</code> or <code>--report</code>:
+</p>
+<pre><code>ChronoMock.exe --background run "C:\apps\test.exe" --at +30d --zone +02:00</code></pre>
+
 <h2 id="session">During the session</h2>
 <figure class="shot filled">
   <img src="/assets/docs/session.png" width="1040" height="752" loading="lazy"

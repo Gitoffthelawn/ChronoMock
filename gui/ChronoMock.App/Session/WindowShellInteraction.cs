@@ -54,7 +54,10 @@ internal sealed class WindowShellInteraction : IShellInteraction
     public bool Confirm(string headingKey, string messageKey, string affirmativeKey)
         => MessageDialog.Ask(_window, Text(headingKey), Text(messageKey), Text(affirmativeKey));
 
-    public void Tell(string headingKey, string messageKey) => MessageDialog.Tell(_window, Text(headingKey), Text(messageKey));
+    public void Tell(string headingKey, string messageKey, string detail = "")
+        => MessageDialog.Tell(_window, Text(headingKey), new Refusal(messageKey, detail).Text(Text));
+
+    public void MakeShortcut(ShortcutViewModel model) => Views.ShortcutDialog.Show(_window, model);
 
     public string Text(string key) => Application.Current?.TryFindResource(key) as string ?? key;
 }

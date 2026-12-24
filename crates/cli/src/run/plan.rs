@@ -21,7 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono_proto::{TargetSpec, TimeModeKind, TimeSpec};
+use chrono_proto::{PowerShellChoice, TargetSpec, TimeModeKind, TimeSpec};
 
 use super::args::{target_spec_for, RunArgs};
 use super::core_choice::CoreChoice;
@@ -596,6 +596,11 @@ struct TargetJson<'a> {
 struct ScriptJson {
     /// `5` for Windows PowerShell 5.1, `7` for PowerShell 7.
     powershell: &'static str,
+    /// What `--powershell` asked for: `5`, `7`, or `auto` without it. Beside `powershell`, which is the one
+    /// that would run the script, so a reader can tell a choice from its outcome.
+    asked: PowerShellChoice,
+    /// Whether `--allow-script` was given. A setting, not an outcome: `refusal` says what comes of it.
+    allow_script: bool,
     /// Its program, or null when this computer has none.
     program: Option<String>,
     /// The error key a real run would answer with in place of starting the script, or null.
@@ -701,6 +706,8 @@ fn render_json(p: &Plan) -> String {
             cwd: p.ra.cwd.as_deref(),
             script: p.script.as_ref().map(|host| ScriptJson {
                 powershell: host.version(),
+                asked: p.ra.powershell,
+                allow_script: p.ra.allow_script,
                 program: host.program.as_deref().map(|program| program.display().to_string()),
                 refusal: p.refusal.as_ref().map(|refusal| refusal.key),
             }),
@@ -1104,6 +1111,12 @@ mod tests {
             let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
             assert_eq!((json["target"]["script"]["powershell"].as_str(), json["mechanism"].as_str()), (Some("5"), Some("native")));
             assert!(json["target"]["script"]["refusal"].is_null() && json["target_bitness"].is_null(), "{json}");
+            // What was asked, beside what comes of it: the window fills its form from these two.
+            assert_eq!((json["target"]["script"]["asked"].as_str(), json["target"]["script"]["allow_script"].as_bool()), (Some("auto"), Some(true)));
+        });
+        plan_for(&[&script, "--at", "2030-01-01T00:00:00", "--powershell", "5"], |plan| {
+            let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");
+            assert_eq!((json["target"]["script"]["asked"].as_str(), json["target"]["script"]["allow_script"].as_bool()), (Some("5"), Some(false)));
         });
         plan_for(&["app.exe", "--at", "2030-01-01T00:00:00"], |plan| {
             let json: serde_json::Value = serde_json::from_str(&render_json(plan)).expect("valid JSON");

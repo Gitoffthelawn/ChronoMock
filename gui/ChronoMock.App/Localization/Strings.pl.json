@@ -148,6 +148,7 @@
   "setup.label_args": "Argumenty",
   "setup.label_cwd": "Katalog roboczy",
   "setup.from_shortcut": "Wypełnione ze skrótu, razem z jego argumentami i katalogiem roboczym - oba są w sekcji Tempo i opcje.",
+  "setup.from_session_shortcut": "Cały formularz został wypełniony ze skrótu: aplikacja, data i godzina oraz wszystko w sekcji Tempo i opcje.",
 
   // 🔴 The three options, said in words rather than in ours. The shipped panel labels them "Scale
   // duration too", "Scale QPC too" and "Run even if it does not work" - the first two are our vocabulary
@@ -212,6 +213,16 @@
   "target.one_at_a_time": "Podano więcej niż jeden plik, a sesja uruchamia jedną aplikację. Wybierz jeden program, jeden skrypt albo jeden skrót.",
   "target.shortcut_rejected": "Ten skrót nie prowadzi do programu (.exe) ani do skryptu (.bat, .cmd, .ps1) - skrót utworzony przez instalator go nie podaje. Wybierz zamiast niego sam program.",
   "target.program_missing": "Tego programu tu nie ma - został przeniesiony albo usunięty, albo jego dysk jest niedostępny.",
+
+  // A session asked for by a shortcut made here, or by the window's own command line. Under each of these stands
+  // what the engine said, the options in question or the field to set.
+  "launch.title": "Nic nie zostało uruchomione",
+  "launch.reading": "Odczytywanie sesji…",
+  "launch.refused": "Skrót albo wiersz poleceń opisuje sesję, której nie da się uruchomić:",
+  "launch.not_taken": "Skrót albo wiersz poleceń używa opcji, których nie ma okno Chrono Mock. Usuń je albo uruchom to samo polecenie programem chrono.exe w terminalu. Te opcje to:",
+  "launch.session_running": "W tym oknie nadal trwa inna sesja. Poczekaj, aż się skończy, albo ją zatrzymaj i spróbuj ponownie.",
+  "launch.not_offered": "Formularz jest wypełniony, ale nie w całości, więc sesja się nie zaczęła.",
+  "launch.needs_admin": "Formularz jest wypełniony, ale sesja się nie zaczęła: „Dotrzyj do stron w aplikacji uruchomionej jako administrator” działa tylko wtedy, gdy Chrono Mock ma uprawnienia administratora. Otwórz Chrono Mock jako administrator i spróbuj ponownie albo naciśnij Start, żeby uruchomić sesję bez tej opcji.",
 
   // Arguments and working folder (chrono-mock 7.1 pt 1). Collapsed by default: most sessions need neither. The wire and the mechanism have carried both since the protocol was written; only the surfaces did not offer them.
   "launch.cwd_label": "Katalog roboczy:",
@@ -687,6 +698,47 @@
   "repository.button": "GitHub",
   "repository.name": "Chrono Mock na GitHubie",
   "repository.tip": "Otwiera github.com/donislawdev/ChronoMock w Twojej przeglądarce: kod źródłowy, wydania i zgłoszenia. Sam Chrono Mock nadal z niczym się nie łączy.",
+
+  // The window that makes a shortcut to a session. {0} is a date with its zone, a scenario's name, a file's path
+  // or Windows' own reason. In now_shifted {0} is the signed number and {1} the unit, which stands first because
+  // its form depends on the number.
+  "action.make_shortcut": "Utwórz skrót…",
+  "setup.tip_make_shortcut": "Tworzy skrót, który otwiera tę aplikację z tą datą, tempem i opcjami, więc nie trzeba ponownie wypełniać formularza. Wymaga aplikacji i poprawnej daty.",
+  "shortcut.title": "Utwórz skrót",
+  "shortcut.section_what": "Co uruchomi skrót",
+  "shortcut.what_note": "Strefa czasowa i wszystko z sekcji Tempo i opcje trafi do skrótu tak, jak jest teraz w formularzu. Żeby coś zmienić, zamknij to okno, popraw formularz i utwórz skrót jeszcze raz.",
+  "shortcut.arguments_note": "Argumenty aplikacji zostaną zapisane w skrócie zwykłym tekstem. Przeczyta je każdy, kto dostanie ten plik, więc nie udostępniaj go, jeśli jest w nich hasło albo klucz.",
+  "shortcut.admin_note": "Chrono Mock działa teraz jako administrator, więc skrót też będzie uruchamiany jako administrator, a Windows za każdym razem zapyta o zgodę.",
+  "shortcut.section_date": "Od jakiej daty i godziny zacznie",
+  "shortcut.date_fixed": "Zawsze {0}",
+  "shortcut.date_fixed_note": "Ta sama data i godzina, kiedykolwiek otworzysz skrót.",
+  "shortcut.date_scenario": "Scenariusz „{0}”, liczony przy każdym otwarciu skrótu",
+  "shortcut.date_scenario_note": "Jeśli scenariusz zależy od dzisiejszej daty, innego dnia wypadnie inna data.",
+  "shortcut.date_now": "Data liczona od chwili otwarcia skrótu",
+  "shortcut.date_now_note": "Przy + 30 dni skrót otwarty 1 maja uruchomi aplikację z datą 31 maja.",
+  "shortcut.label_begins": "Otwarty teraz, zacznie od",
+  "shortcut.checking": "Obliczanie daty…",
+  "shortcut.section_file": "Skrót",
+  "shortcut.label_name": "Nazwa",
+  "shortcut.label_folder": "Folder",
+  "shortcut.tip_folder": "Wskaż folder, w którym ma się znaleźć skrót.",
+  "shortcut.background": "Trzymaj okno Chrono Mock zminimalizowane",
+  "shortcut.background_note": "Chrono Mock zostaje na pasku zadań i sam się zamyka, gdy aplikacja się zakończy. Jego okno otworzy się tylko wtedy, gdy trzeba Ci o czymś powiedzieć, na przykład że aplikacja czytała prawdziwy czas.",
+  "shortcut.program_note": "Skrót otwiera tę kopię Chrono Mock: {0}. Przestanie działać, jeśli przeniesiesz albo usuniesz ten plik.",
+  "shortcut.create": "Utwórz skrót",
+  "shortcut.made": "Utworzono skrót: {0}",
+  "shortcut.not_made": "Skrót nie powstał. {0}",
+  "shortcut.name_missing": "Podaj nazwę skrótu.",
+  "shortcut.name_characters": "Nazwa nie może zawierać żadnego z tych znaków: \\ / : * ? \" < > |",
+  "shortcut.folder_needed": "Podaj pełną ścieżkę folderu albo wybierz go przyciskiem Przeglądaj.",
+  "shortcut.folder_missing": "Skrót nie powstał: tego folderu nie ma. Wybierz inny.",
+  "shortcut.path_long": "Folder i nazwa razem są za długie dla Windows. Skróć nazwę albo wybierz inny folder.",
+  "shortcut.arguments_long": "Skrót nie powstał: argumenty aplikacji są za długie, żeby zmieściły się w skrócie. Skróć je w sekcji Tempo i opcje.",
+  "shortcut.replace_title": "Zastąpić skrót?",
+  "shortcut.replace": "W tym folderze jest już skrót o tej nazwie. Nowy zajmie jego miejsce.",
+  "shortcut.replace_yes": "Zastąp",
+  "shortcut.description": "Uruchamia {0} z fałszywym zegarem: {1}",
+  "shortcut.now_shifted": "od teraz, {1} {0}",
 
   // The settings window. Every choice works the moment it is made, so each group says WHEN its effect shows:
   // the language at once, the zone and the calendar at the next opening, the history from the next session

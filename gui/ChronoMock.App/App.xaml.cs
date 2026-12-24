@@ -49,19 +49,27 @@ public partial class App : Application
             // The component catalogue, behind a switch nobody reaches by accident. It is how the parts
             // library is looked at in the real toolkit, at a real display scale, rather than trusted
             // from a render - and a catalogue that can only be produced by a test is one nobody opens.
-            if (e.Args.Contains(CatalogueSwitch, StringComparer.OrdinalIgnoreCase))
+            //
+            // Not when a session is asked for: the word may then be an argument of the application it starts.
+            var request = LaunchRequest.Parse(e.Args, Environment.CurrentDirectory);
+            if (request is null && e.Args.Contains(CatalogueSwitch, StringComparer.OrdinalIgnoreCase))
             {
                 ShowCatalogue();
                 return;
             }
 
             var window = new MainWindow(new WindowSettings(settings));
-
-            // A program the window was opened with - "Open with", or a file dropped on the program's icon -
-            // fills the target as a drop does, once the window is drawn. Nothing starts.
-            window.OfferOnFirstRender(e.Args);
-
-            window.Show();
+            if (request is not null)
+            {
+                window.ShowAndRun(request);
+            }
+            else
+            {
+                // A program the window was opened with - "Open with", or a file dropped on the program's icon -
+                // fills the target as a drop does, once the window is drawn. Nothing starts.
+                window.OfferOnFirstRender(e.Args);
+                window.Show();
+            }
 
             if (stringsProblem is not null)
             {

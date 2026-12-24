@@ -62,4 +62,10 @@ internal static class TargetArguments
 
         return result;
     }
+
+    /// <summary>The text <see cref="Split"/> reads these arguments from, for a field that shows them. An
+    /// argument made by that rule never holds a quote, and one that did would lose it here as it would there.
+    /// </summary>
+    public static string Join(IEnumerable<string> arguments)
+        => string.Join(' ', arguments.Select(a => a.Length == 0 || a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a));
 }

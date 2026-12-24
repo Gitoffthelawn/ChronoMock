@@ -113,7 +113,10 @@
 #
 # Measured 2026-12-23: `hook::install` is cut into named steps and is nowhere near the top. After the holder come
 # `describe::describe_warning` and `with_preset_flaw` at 139. The ceiling did not move.
-too-many-lines-threshold = 145
+#
+# Lowered 2026-12-23 (a session shortcut, ADR-35): `parse_run_args` lost the checks that moved to the moment and
+# stands at 136. The holders are `describe_warning` and `with_preset_flaw` at 139.
+too-many-lines-threshold = 139
 
 # A tie at 25: `run::driver_run` and `report::render_report`. This happens to be clippy's own
 # default, which is worth saying out loud rather than leaving to look like a copied number - it

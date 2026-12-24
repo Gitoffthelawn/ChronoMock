@@ -664,6 +664,7 @@
       <Grid Margin="{StaticResource StackGapSm}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Button Grid.Column="0" Style="{StaticResource PartPrimaryAction}"
@@ -672,7 +673,12 @@
                 ToolTipService.ShowOnDisabled="True"
                 Command="{Binding Commands.Start}"
                 HorizontalAlignment="Left" />
-        <TextBlock Grid.Column="1" x:Name="StartRefusal" Style="{StaticResource PartErrorNote}"
+        <Button Grid.Column="1" x:Name="MakeShortcutButton" Margin="{StaticResource SpaceXs}"
+                Content="{DynamicResource action.make_shortcut}"
+                ToolTip="{DynamicResource setup.tip_make_shortcut}"
+                ToolTipService.ShowOnDisabled="True"
+                Command="{Binding Commands.MakeShortcut}" />
+        <TextBlock Grid.Column="2" x:Name="StartRefusal" Style="{StaticResource PartErrorNote}"
                    Margin="{StaticResource FooterReasonGap}" VerticalAlignment="Center"
                    Text="{Binding Setup.StartRefusalKey, Converter={StaticResource KeyToText}}"
                    Visibility="{Binding Setup.HasStartRefusal, Converter={StaticResource BoolToVis}}" />

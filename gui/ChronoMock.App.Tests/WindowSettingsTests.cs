@@ -159,6 +159,32 @@ public class WindowSettingsTests
             => ((int)Math.Round(place.Left), (int)Math.Round(place.Top), (int)Math.Round(place.Width), (int)Math.Round(place.Height));
     }
 
+    /// <summary>A window closed from the taskbar opens the next time as it was before it was minimized. A session
+    /// shortcut closes one that way after every session (ADR-35).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_window_closed_while_it_is_minimized_remembers_how_it_was_open(bool maximized)
+    {
+        var store = new InMemorySettingsStore(new AppSettings { Window = At(20, 40, 1010, 600) with { Maximized = maximized } });
+        await WpfTestHost.RunAsync(async () =>
+        {
+            var window = new MainWindow(new WindowSettings(new SettingsKeeper(store)));
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.SetResult();
+            new WindowInteropHelper(window).EnsureHandle();
+            Assert.Equal(maximized ? WindowState.Maximized : WindowState.Normal, window.WindowState); // the premise
+            window.WindowState = WindowState.Minimized;
+            store.Change(settings => settings with { Window = null }); // so what is there after is what the close wrote
+
+            window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
+            return true;
+        });
+
+        Assert.Equal(maximized, store.Load().Settings.Window?.Maximized);
+    }
+
     [Fact]
     public void A_window_with_no_place_yet_opens_in_the_middle_at_its_own_size()
     {

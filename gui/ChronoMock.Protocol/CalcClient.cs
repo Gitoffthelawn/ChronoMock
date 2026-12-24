@@ -89,11 +89,16 @@ public sealed class CalcClient : ICalcEngine
     /// the engine's own sentence - or, for a launch that failed or a limit reached, a sentence in the engine's
     /// shape ending in a stable key (<c>calc.launch_failed</c>, <c>calc.timeout</c>), so the interface can
     /// translate it the way it translates the engine's refusals. This library knows nothing about languages
-    /// and must not - the key is the seam that keeps it that way (rule 15). Shared by the calculator and the
-    /// preset catalogue, which ask the same engine and fail the same ways.
+    /// and must not - the key is the seam that keeps it that way (rule 15). Shared by the calculator, the
+    /// catalogues and the plan of a session, which ask the same engine and fail the same ways.
     /// </summary>
+    /// <param name="alsoAnswers">An exit code besides 0 that comes with an answer on standard output.</param>
     internal static async Task<string> RunKeyedAsync(
-        string executable, IReadOnlyList<string> arguments, string? workingDirectory, CancellationToken ct)
+        string executable,
+        IReadOnlyList<string> arguments,
+        string? workingDirectory,
+        CancellationToken ct,
+        int alsoAnswers = 0)
     {
         EngineRun run;
         try
@@ -115,7 +120,7 @@ public sealed class CalcClient : ICalcEngine
                 $"calc did not finish within {CalcTimeout.TotalSeconds:0} s and {outcome} (calc.timeout)", -1);
         }
 
-        if (run.ExitCode != 0)
+        if (run.ExitCode != 0 && run.ExitCode != alsoAnswers)
         {
             var message = run.Stderr.Trim();
             throw new CalcException(

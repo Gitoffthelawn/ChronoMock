@@ -7,7 +7,7 @@
 
 use chronomock::calc::{Base, CivilDateTime, EvalContext, EvalError, MomentExpr, Step, Unit};
 use chrono_core::Moment;
-use chrono_proto::{MomentKind, MomentSpec, TimeSpec};
+use chrono_proto::{MomentKind, MomentSpec, TimeModeKind, TimeSpec};
 
 use super::args::RunArgs;
 use crate::calc::{calc_error_exit_code, describe_calc_error, resolve_now_civil};
@@ -15,7 +15,7 @@ use crate::cli::print_usage;
 use chronomock::grammar::parse_shift;
 use crate::output::{diag, Stream};
 use crate::preset::{load_for, load_market_calendar, read_target_creation_date, session_mode};
-use chronomock::preset::{parameter_provenance, PresetRefusal, Surface};
+use chronomock::preset::{parameter_provenance, PresetRefusal, PresetTimeMode, Surface};
 
 /// Where the session's moment and mode came from. The wire carries only the resolved absolute
 /// moment, which is right for the core and useless to a reader asking "why that date" - a preset
@@ -43,7 +43,7 @@ pub(super) struct ResolvedTime {
 /// where a mode and a moment quietly swap places.
 struct Decided {
     at: Option<String>,
-    mode: chrono_proto::TimeModeKind,
+    mode: TimeModeKind,
     multiplier: Option<i64>,
     scale_duration: bool,
     session_bias: Option<i32>,
@@ -102,11 +102,12 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
                 return Err(3);
             }
         };
+        let (mode, multiplier, scale_duration) = time_mode(ra, p.time_mode());
         Decided {
             at: Some(eval_preset_moment(p.id(), p.market(), &moment, now, now_bias)?),
-            mode: session_mode(p.time_mode()),
-            multiplier: p.time_mode().multiplier,
-            scale_duration: p.time_mode().scale_duration,
+            mode,
+            multiplier,
+            scale_duration,
             // The zone the moment was computed in travels with it: a preset moment paired with a bias of
             // 0 would land an offset away from the instant it names.
             session_bias: Some(now_bias),
@@ -183,6 +184,17 @@ pub(super) fn resolve_time_spec(ra: &RunArgs, now_bias: i32) -> Result<ResolvedT
         scale_qpc: ra.scale_qpc,
     };
     Ok(ResolvedTime { spec, origin })
+}
+
+/// The time mode of a session on a preset. `--mode` takes the place of the whole one the preset names, so a
+/// preset is a date that can be run at any speed, the way the window treats it. `--scale-duration` alone adds
+/// to the preset's own.
+fn time_mode(ra: &RunArgs, preset: &PresetTimeMode) -> (TimeModeKind, Option<i64>, bool) {
+    if ra.mode_given {
+        (ra.mode, ra.multiplier, ra.scale_duration)
+    } else {
+        (session_mode(preset), preset.multiplier, preset.scale_duration || ra.scale_duration)
+    }
 }
 
 /// A preset's moment against real "now" in the session zone, the way a relative `--at` is resolved,
@@ -506,6 +518,21 @@ mod tests {
         assert_eq!(spec.multiplier, None);
         assert!(!spec.scale_duration);
         assert!(!spec.scale_qpc);
+    }
+
+    /// `--mode` beside a preset takes the place of everything the preset says about speed, and without it
+    /// the preset's stands, with `--scale-duration` added.
+    #[test]
+    fn a_speed_beside_a_preset_is_the_one_that_was_asked_for() {
+        let slow = PresetTimeMode { multiplier: Some(10), scale_duration: true };
+        let plain = PresetTimeMode { multiplier: None, scale_duration: false };
+        let of = |flags: &[&str], preset: &PresetTimeMode| time_mode(&run_args(&[&["app.exe", "--preset", "p"], flags].concat()), preset);
+
+        assert_eq!(of(&[], &slow), (TimeModeKind::Multiplier, Some(10), true));
+        assert_eq!(of(&["--mode", "frozen"], &slow), (TimeModeKind::Frozen, None, false));
+        assert_eq!(of(&["--mode", "x60", "--scale-duration"], &plain), (TimeModeKind::Multiplier, Some(60), true));
+        assert_eq!(of(&["--mode", "flow"], &slow), (TimeModeKind::Flow, None, false), "the default, named, is a choice");
+        assert_eq!(of(&["--scale-duration"], &plain), (TimeModeKind::Flow, None, true));
     }
 
     /// A preset's zone step changes where a later step counts, not the instant that goes on the wire

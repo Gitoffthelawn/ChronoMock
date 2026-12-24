@@ -81,6 +81,12 @@ internal static class AppPaths
         () => IsPortable ? EnginePaths.Portable(AppContext.BaseDirectory) : EnginePaths.Repo(DevPaths.RepoRoot()),
         PresetsDir);
 
+    /// <summary>The engine asked what a command line would start (<c>chrono run --dry-run</c>): the same core,
+    /// run where <c>--preset</c> finds the scenarios this window lists.</summary>
+    public static RunPlanClient RunPlanner => new(
+        () => IsPortable ? EnginePaths.Portable(AppContext.BaseDirectory) : EnginePaths.Repo(DevPaths.RepoRoot()),
+        DataRoot);
+
     /// <summary>The calendar catalogue as the engine reads it (<c>chrono calendars</c>, R5-P12): the same core the
     /// calculator asks, pointed at the <c>calendars</c> folder beside <see cref="PresetsDir"/> - the one
     /// <c>calc --calendar</c> reads from in both layouts.</summary>

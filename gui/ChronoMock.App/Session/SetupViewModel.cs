@@ -597,6 +597,10 @@ public sealed class SetupViewModel : ObservableObject
         TargetNoteKey = "setup.from_shortcut";
     }
 
+    /// <summary>Say how the form is being filled, or was, under the target: a session read from a shortcut fills
+    /// all of it, the folded sections included.</summary>
+    internal void SayOfTarget(string noteKey) => TargetNoteKey = noteKey;
+
     /// <summary>Take a moment together with its zone (rule 2 - a moment never travels without one). A zone the
     /// closed catalogue does not offer leaves the current one standing.</summary>
     internal void TakeMoment(string momentLocal, int zoneBias)

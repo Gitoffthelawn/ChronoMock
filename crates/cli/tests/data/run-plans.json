@@ -1,0 +1,106 @@
+[
+  {
+    "core_bitness": "x64",
+    "mechanism": "native",
+    "origin": {
+      "at": "2038-01-19T03:14:07",
+      "kind": "at",
+      "parameters": [],
+      "preset": null
+    },
+    "schema": "chronomock.plan/1",
+    "session": {
+      "commands": false,
+      "elevated_embedded": false,
+      "elevated_embedded_value": null,
+      "embedded": false,
+      "force": true,
+      "gecko_sandbox": true,
+      "jump_after": null,
+      "keep_background_timers": false,
+      "report": null,
+      "set_after": null,
+      "ticks": 0,
+      "timeout_secs": null
+    },
+    "started": false,
+    "target": {
+      "args": [
+        "--level",
+        "3 and 4"
+      ],
+      "cwd": "C:\\nowhere\\data",
+      "path": "C:\\nowhere\\app.exe",
+      "program": null,
+      "resolved": null,
+      "script": null,
+      "state": "missing"
+    },
+    "target_bitness": null,
+    "time": {
+      "mode": "multiplier",
+      "moment": "2038-01-19T03:14:07",
+      "multiplier": 60,
+      "scale_duration": true,
+      "scale_qpc": false,
+      "zone_bias_min": -120,
+      "zone_from_flag": true
+    },
+    "warnings": []
+  },
+  {
+    "core_bitness": "x64",
+    "mechanism": "native",
+    "origin": {
+      "at": "2030-06-01T12:00:00",
+      "kind": "at",
+      "parameters": [],
+      "preset": null
+    },
+    "schema": "chronomock.plan/1",
+    "session": {
+      "commands": false,
+      "elevated_embedded": false,
+      "elevated_embedded_value": null,
+      "embedded": true,
+      "force": false,
+      "gecko_sandbox": false,
+      "jump_after": null,
+      "keep_background_timers": true,
+      "report": null,
+      "set_after": null,
+      "ticks": 3,
+      "timeout_secs": 90
+    },
+    "started": false,
+    "target": {
+      "args": [],
+      "cwd": null,
+      "path": "C:\\nowhere\\script.ps1",
+      "program": null,
+      "resolved": null,
+      "script": {
+        "allow_script": true,
+        "asked": "5",
+        "powershell": "5",
+        "program": "powershell.exe",
+        "refusal": "target.launch_failed"
+      },
+      "state": "missing"
+    },
+    "target_bitness": null,
+    "time": {
+      "mode": "frozen",
+      "moment": "2030-06-01T12:00:00",
+      "multiplier": null,
+      "scale_duration": false,
+      "scale_qpc": true,
+      "zone_bias_min": 300,
+      "zone_from_flag": true
+    },
+    "warnings": [
+      "qpc.scaled_render_may_distort",
+      "session.gecko_sandbox_off"
+    ]
+  }
+]

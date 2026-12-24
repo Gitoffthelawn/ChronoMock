@@ -14,6 +14,10 @@ internal sealed class WindowSettings
 {
     private readonly SettingsKeeper _keeper;
 
+    /// <summary>The state the window was last open in. A minimized window says nothing about it, and closing one
+    /// used to forget that it was maximized before.</summary>
+    private WindowState _openState;
+
     internal WindowSettings(SettingsKeeper keeper) => _keeper = keeper;
 
     /// <summary>Every setting at its default and nowhere to keep another - for a window built in a test.</summary>
@@ -28,6 +32,14 @@ internal sealed class WindowSettings
     internal void OpenWith(Window window, SessionViewModel session)
     {
         OpenWhereItWasClosed(window, _keeper.Current.Window);
+        _openState = window.WindowState;
+        window.StateChanged += (_, _) =>
+        {
+            if (window.WindowState != WindowState.Minimized)
+            {
+                _openState = window.WindowState;
+            }
+        };
         session.Setup.OpenInZone(_keeper.Current.StartZoneBiasMin);
         session.History.OffKey = _keeper.HistoryOffKey;
         _keeper.Changed += (_, _) => session.History.OffKey = _keeper.HistoryOffKey;
@@ -70,7 +82,7 @@ internal sealed class WindowSettings
                 Top = place.Top,
                 Width = place.Width,
                 Height = place.Height,
-                Maximized = window.WindowState == WindowState.Maximized,
+                Maximized = _openState == WindowState.Maximized,
             });
     }
 

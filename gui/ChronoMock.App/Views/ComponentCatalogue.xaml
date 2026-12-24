@@ -304,6 +304,20 @@
         </StackPanel>
       </Border>
 
+      <!-- ============ One of several ============ -->
+      <TextBlock Text="One of several" Style="{StaticResource PartHeading}" Margin="{StaticResource StackGapLg}" />
+
+      <Border Style="{StaticResource PartCard}" Margin="{StaticResource StackGapSm}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource PartCaption}"
+                     Text="One answer out of a few, each with what it means under it. The second answer is longer than the card and wraps, and the second question is the same one while it cannot be answered." />
+          <controls:TextNamedList Style="{StaticResource PartOneOf}" Header="Sample question"
+                                  ItemsSource="{Binding SampleChoices, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+          <controls:TextNamedList Style="{StaticResource PartOneOf}" Header="The same question, disabled" IsEnabled="False"
+                                  ItemsSource="{Binding SampleDisabledChoices, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+        </StackPanel>
+      </Border>
+
       <!-- ============ Drop-down ============ -->
       <TextBlock Text="Drop-down" Style="{StaticResource PartHeading}" Margin="{StaticResource StackGapLg}" />
 

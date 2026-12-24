@@ -33,20 +33,30 @@ internal sealed class TargetIntake
 {
     private readonly SetupViewModel _setup;
     private readonly Func<string, ShortcutTarget?> _readShortcut;
+    private readonly Action? _leaveResult;
 
     /// <summary>Counts offers, so only the newest one decides the target.</summary>
     private int _offers;
 
-    public TargetIntake(SetupViewModel setup)
+    /// <param name="setup">The form the target is filled in.</param>
+    /// <param name="leaveResult">Leaves the result of a session that has ended, which stands over the form.</param>
+    public TargetIntake(SetupViewModel setup, Action? leaveResult = null)
         : this(setup, ShellShortcut.Read)
-    {
-    }
+        => _leaveResult = leaveResult;
 
     /// <summary>For a test, which decides what a shortcut says without making one.</summary>
     internal TargetIntake(SetupViewModel setup, Func<string, ShortcutTarget?> readShortcut)
     {
         _setup = setup;
         _readShortcut = readShortcut;
+    }
+
+    /// <summary>Take a program a dialog has already found. It is an offer like any other: one made before it and
+    /// still being looked at no longer decides.</summary>
+    public void Take(string program)
+    {
+        _offers++;
+        _setup.SetTarget(program);
     }
 
     /// <summary>Whether a file is a shortcut, by its name alone - the drag asks on every mouse move.</summary>
@@ -60,12 +70,15 @@ internal sealed class TargetIntake
         _ => string.Empty,
     };
 
-    /// <summary>Offer a program or a shortcut as the target.</summary>
-    public Task<TargetTaken> TakeAsync(string path) => TakeAsync(Task.Run(() => Look(path)));
+    /// <summary>Offer a program or a shortcut as the target. A shortcut that starts a session with this program
+    /// is handed to <paramref name="takeSession"/>, which fills more than the target - with a question it asks
+    /// before it does: whether this is still the newest offer.</summary>
+    public Task<TargetTaken> TakeAsync(string path, Func<LaunchRequest, Func<bool>, Task>? takeSession = null)
+        => TakeAsync(Task.Run(() => Look(path)), takeSession);
 
     /// <summary>The same, with the look handed in - so a test decides the ORDER in which two looks return,
     /// which a real check on two local files cannot promise.</summary>
-    internal async Task<TargetTaken> TakeAsync(Task<Offer> look)
+    internal async Task<TargetTaken> TakeAsync(Task<Offer> look, Func<LaunchRequest, Func<bool>, Task>? takeSession = null)
     {
         var mine = ++_offers;
         var offer = await look.ConfigureAwait(true);
@@ -80,19 +93,29 @@ internal sealed class TargetIntake
         }
 
         // A session started while the look ran keeps the target it started with - the target is start-only.
-        if (_setup.IsIdle)
+        if (_setup.IsIdle && offer.Session is { } request && takeSession is not null)
         {
-            if (offer.Shortcut is { } link)
-            {
-                _setup.SetTargetFromShortcut(link.Program, link.Arguments, link.WorkingFolder);
-            }
-            else
-            {
-                _setup.SetTarget(offer.Program);
-            }
+            await takeSession(request, () => mine == _offers).ConfigureAwait(true);
+        }
+        else if (_setup.IsIdle)
+        {
+            Fill(offer);
         }
 
         return TargetTaken.Taken;
+    }
+
+    private void Fill(Offer offer)
+    {
+        _leaveResult?.Invoke();
+        if (offer.Shortcut is { } link)
+        {
+            _setup.SetTargetFromShortcut(link.Program, link.Arguments, link.WorkingFolder);
+        }
+        else
+        {
+            _setup.SetTarget(offer.Program);
+        }
     }
 
     /// <summary>What the file is: a program that is there, a shortcut to one, or a refusal.</summary>
@@ -108,12 +131,31 @@ internal sealed class TargetIntake
             return Offer.Refused(TargetTaken.NotAProgram);
         }
 
+        // Before asking whether the program is there: the session is read by this window, and the copy of
+        // Chrono Mock the shortcut was made with may be gone.
+        if (SessionIn(link) is { } session)
+        {
+            return Offer.OfShortcut(link) with { Session = session };
+        }
+
         return File.Exists(link.Program) ? Offer.OfShortcut(link) : Offer.Refused(TargetTaken.Missing);
     }
+
+    /// <summary>This program's file, by which a shortcut to it is known, whichever copy it starts.</summary>
+    private static readonly string OwnFile = typeof(TargetIntake).Assembly.GetName().Name + ".exe";
+
+    /// <summary>The session a shortcut starts with this program, or null for a shortcut to anything else.</summary>
+    private static LaunchRequest? SessionIn(ShortcutTarget link)
+        => string.Equals(Path.GetFileName(link.Program), OwnFile, StringComparison.OrdinalIgnoreCase)
+            ? LaunchRequest.Parse(WindowsCommandLine.Split(link.Arguments), link.WorkingFolder)
+            : null;
 
     /// <summary>The answer to one look.</summary>
     internal sealed record Offer(TargetTaken Answer, string Program, ShortcutTarget? Shortcut)
     {
+        /// <summary>The session a shortcut of this program's own starts.</summary>
+        public LaunchRequest? Session { get; init; }
+
         public static Offer OfProgram(string program) => new(TargetTaken.Taken, program, null);
 
         public static Offer OfShortcut(ShortcutTarget link) => new(TargetTaken.Taken, link.Program, link);
