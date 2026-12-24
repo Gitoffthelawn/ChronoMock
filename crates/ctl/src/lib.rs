@@ -77,9 +77,9 @@ pub static CTL_LOCK_NAME_W: [u16; 21] = ascii_utf16_z(CTL_LOCK_NAME);
 /// Every process of the session waits on them, and Windows has no event that wakes every waiter and is
 /// ready again by itself. So there are a few, taken in turn: change number `n` is announced on event
 /// `n % CHANGE_EVENTS`, which stands set until the turn comes back to it. A process that has seen change `n`
-/// waits for the event of `n + 1`, so one that was busy when it was set finds it set later. A change is
-/// missed only by a process that `CHANGE_EVENTS` of them pass between its look and its wait, and then only
-/// until the next one.
+/// waits for the event of `n + 1`, so one that was busy when it was set finds it set later. A wake-up is
+/// missed only by a process that `CHANGE_EVENTS` changes pass between its look and its wait, which is why
+/// nobody waits on these events for ever: the hook looks at the count again after a while.
 pub static CHANGE_EVENT_NAMES_W: [[u16; 24]; CHANGE_EVENTS] = [
     ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change0")),
     ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change1")),
@@ -850,7 +850,7 @@ pub const CTL_MAGIC: u64 = 0x4348_524F_4E4F_4354; // "CHRONOCT"
 ///
 /// 20: channels for `SetCoalescableTimer` and the two waits on a completion port, which widen every slot,
 /// `absolute_dues` in `Cov` became `timers_left_behind` in the same place (ADR-36), and `Ctl` gained
-/// `scale_waits` after every other field (ADR-37, 2026-12-24).
+/// `scale_waits` and `jumps` after every other field (ADR-37 and ADR-36, 2026-12-24).
 pub const CTL_LAYOUT_VERSION: u32 = 20;
 
 /// How many uncovered children one process's `Cov` can name. Past this the counter still grows, so
@@ -969,6 +969,10 @@ pub struct Ctl {
     /// Only ever 1 beside `scale_dur`: a wait has to end when the clock the application reads says so. Stable
     /// per session: written once by the mechanism, read once by the hook.
     pub scale_waits: u32,
+    /// How many of the changes `seq` counts were a jump of the date (`write_anchor`), under the same seqlock
+    /// (`read_changes`). Only a jump is told to the windows of the application, and two changes a process
+    /// takes in at once do not show in the anchor which kind they were.
+    pub jumps: u32,
 }
 
 /// How many loads of the hook into children may be pending at once in one session. A load is pending
@@ -1216,6 +1220,8 @@ pub unsafe fn write_anchor(p: *mut Ctl, a_fake: i64, a_real: i64, multiplier: i6
     write_volatile(addr_of_mut!((*p).a_fake), a_fake);
     write_volatile(addr_of_mut!((*p).a_real), a_real);
     write_volatile(addr_of_mut!((*p).multiplier), multiplier);
+    let jumps = addr_of_mut!((*p).jumps);
+    write_volatile(jumps, read_volatile(jumps).wrapping_add(1));
     fence(Ordering::Release);
     write_volatile(sp, s.wrapping_add(1)); // even - write done
 }}
@@ -1535,6 +1541,15 @@ pub unsafe fn change_count(p: *const Ctl) -> u32 { unsafe {
     let seq = read_volatile(addr_of!((*p).seq));
     fence(Ordering::Acquire);
     seq >> 1
+}}
+
+/// The number of the session's last change (`change_count`), and how many of the changes up to it were a jump
+/// of the date, as of one instant.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`.
+pub unsafe fn read_changes(p: *const Ctl) -> (u32, u32) { unsafe {
+    read_consistent(p, || (read_volatile(addr_of!((*p).seq)) >> 1, read_volatile(addr_of!((*p).jumps))))
 }}
 
 /// Every clock of the session at one instant: the wall anchor, the duration anchor and the real QUIT, read
@@ -3091,6 +3106,7 @@ mod tests {
             offset_of!(Ctl, frame_stats) + size_of::<frame_stats::FrameStatsSite>(),
             "padding the layout does not name sits between frame_stats and scale_waits"
         );
+        assert_eq!(offset_of!(Ctl, jumps), offset_of!(Ctl, scale_waits) + 4, "jumps moved away from scale_waits");
         assert_eq!(
             offset_of!(Ctl, covs),
             offset_of!(Ctl, pids) + size_of::<[u32; MAX_COV_PIDS]>(),
@@ -3256,6 +3272,25 @@ mod tests {
             // seq is even after a completed write
             assert_eq!(ctl.seq & 1, 0);
         }
+    }
+
+    /// Every write of the clock is a change, and only the one that moves the date by itself is a jump. A
+    /// change of speed and back again leaves the anchor as far from the old one as a jump would, so the two are
+    /// told apart by the count alone.
+    #[test]
+    fn only_a_jump_of_the_date_is_counted_as_one() {
+        let mut ctl = started(1, 0, 1_000, 1_000);
+        let p = &raw mut *ctl;
+        // SAFETY: a block of this test's own, for every use below.
+        let (start, none) = unsafe { read_changes(p) };
+        assert_eq!(none, 0, "the anchor a session starts from is no jump");
+        for (at, m) in [(2_000, 60), (3_000, 1), (4_000, 0)] {
+            unsafe { rebase(p, m, || at, || at) };
+        }
+        assert_eq!(unsafe { read_changes(p) }, (start + 3, 0), "a change of speed was counted as a jump");
+        unsafe { write_anchor(p, 77, 5_000, 0) };
+        assert_eq!(unsafe { read_changes(p) }, (start + 4, 1));
+        assert_eq!(unsafe { change_count(p) }, start + 4);
     }
 
     #[test]

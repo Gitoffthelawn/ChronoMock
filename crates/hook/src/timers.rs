@@ -37,12 +37,12 @@ use crate::block::{bump, live_cov};
 use crate::clock::{ft_to_i64, i64_to_ft, session_clocks};
 use crate::flags::{enter_detour, FlagRestore};
 use crate::follow::{
-    close_group, forget, pool_timer, pool_timer_created, Remember, scaled_tolerance, set_and_remember, waitable_timer,
+    call_and_remember, close_group, forget, pool_timer, pool_timer_created, Remember, scaled_tolerance, waitable_timer,
     window_timer,
 };
 use crate::originals::{
-    CallbackEnvironment, O_KILLTIMER, O_SETCTIMER, O_SETTIMER, O_SWT, O_SWTEX, O_TIMESETEVENT, O_TPALLOC, O_TPGROUP,
-    O_TPRELEASE, O_TPTIMER, O_TPTIMEREX, STATUS_UNSUCCESSFUL,
+    CallbackEnvironment, O_KILLTIMER, O_NTCANCEL, O_SETCTIMER, O_SETTIMER, O_SWT, O_SWTEX, O_TIMESETEVENT, O_TPALLOC,
+    O_TPGROUP, O_TPRELEASE, O_TPTIMER, O_TPTIMEREX, STATUS_UNSUCCESSFUL,
 };
 use crate::table::{How, Key};
 
@@ -103,7 +103,7 @@ unsafe fn set_kernel_timer(timer: HANDLE, due: *const i64, period: i32, how: How
     if due.is_null() {
         return set(due, period);
     }
-    set_and_remember(Key::Waitable { handle: timer.0 as usize }, || {
+    call_and_remember(Key::Waitable { handle: timer.0 as usize }, || {
         let Some(now) = session_clocks() else {
             return (set(due, period), Remember::Nothing);
         };
@@ -192,10 +192,10 @@ fn set_window_timer(
         let answer = set_on(&now);
         // SAFETY: reads this thread's own number.
         let key = Key::Thread { thread: unsafe { GetCurrentThreadId() }, id: answer };
-        return set_and_remember(key, || (answer, remember(key, answer, &now)));
+        return call_and_remember(key, || (answer, remember(key, answer, &now)));
     }
     let key = Key::Window { window: hwnd as usize, id };
-    set_and_remember(key, || {
+    call_and_remember(key, || {
         let Some(now) = session_clocks() else { return (set(elapse, given), Remember::Nothing) };
         let answer = set_on(&now);
         (answer, remember(key, answer, &now))
@@ -242,16 +242,32 @@ pub(crate) unsafe extern "system" fn h_setctimer(
 }}
 
 // KillTimer (user32), no channel: the application lets a window timer go, so the hook must not set it again.
+// Also when Windows answers that there was none.
 pub(crate) unsafe extern "system" fn h_killtimer(hwnd: *mut c_void, id: usize) -> i32 { unsafe {
-    forget(if hwnd.is_null() {
+    let o = match O_KILLTIMER.get() {
+        Some(o) => o,
+        None => return 0,
+    };
+    let key = if hwnd.is_null() {
         Key::Thread { thread: GetCurrentThreadId(), id }
     } else {
         Key::Window { window: hwnd as usize, id }
-    });
-    match O_KILLTIMER.get() {
-        Some(o) => o(hwnd, id),
-        None => 0,
-    }
+    };
+    call_and_remember(key, || (o(hwnd, id), Remember::Nothing))
+}}
+
+// NtCancelTimer (ntdll), no channel: the same for a kernel timer. `CancelWaitableTimer` is this call. The hook
+// also asks a timer whether it runs before it sets it again, but one cancelled between that question and the set
+// would run once more, if the two did not wait for each other here.
+pub(crate) unsafe extern "system" fn h_ntcancel(timer: HANDLE, was_signalled: *mut u8) -> i32 { unsafe {
+    let o = match O_NTCANCEL.get() {
+        Some(o) => o,
+        None => return STATUS_UNSUCCESSFUL,
+    };
+    call_and_remember(Key::Waitable { handle: timer.0 as usize }, || {
+        let status = o(timer, was_signalled);
+        (status, if status < 0 { Remember::AsItWas } else { Remember::Nothing })
+    })
 }}
 
 // timeSetEvent (winmm, ADR-7 class C, OBSERVED): count the multimedia timer but never scale its
@@ -294,7 +310,7 @@ unsafe fn set_tp_timer<R>(
     window: u32,
     set: impl Fn(*const FILETIME, u32, u32) -> R,
 ) -> R { unsafe {
-    set_and_remember(Key::Pool { timer: timer as usize }, || {
+    call_and_remember(Key::Pool { timer: timer as usize }, || {
         let clocks = if pft.is_null() { None } else { session_clocks() };
         let Some(now) = clocks else {
             return (set(pft, period, window), Remember::Nothing);

@@ -2360,8 +2360,8 @@
       },
       {
         "file": "crates/hook/src/watch.rs",
-        "from": "        if over_at_first_look(HANDLE(core as *mut c_void)) {\n",
-        "to": "        if false && over_at_first_look(HANDLE(core as *mut c_void)) {\n"
+        "from": "        if over_at_first_look(core) {\n",
+        "to": "        if false && over_at_first_look(core) {\n"
       }
     ],
     "runner": "rust",
@@ -5806,8 +5806,8 @@
     "edits": [
       {
         "file": "crates/cli/src/events.rs",
-        "from": "        TimeModeKind::Unknown => Err(\"time.bad_mode\"),",
-        "to": "        TimeModeKind::Unknown => Ok(TimeMode::Flow),"
+        "from": "        TimeModeKind::Unknown => return Err(\"time.bad_mode\"),",
+        "to": "        TimeModeKind::Unknown => TimeMode::Flow,"
       }
     ],
     "runner": "rust",

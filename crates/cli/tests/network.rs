@@ -29,7 +29,7 @@
 //! * **It reads source, not binaries.** A dependency that links WinHTTP would not appear here, and
 //!   two other things answer that rather than this scan. The dependency register below holds
 //!   because the tree is 51 packages of serde, toml, tracing, minhook and `windows`, with the
-//!   `windows` features enumerated one by one in the root manifest. The second layer is
+//!   `windows` features enumerated one by one in the manifests. The second layer is
 //!   `gui/ChronoMock.Protocol.Tests/BinaryImportsTests.cs`, which reads the import table of the
 //!   built binaries - the list of DLLs the loader resolves before a binary runs, written by the
 //!   linker from what the code actually calls - and pins every module each of the six links, with
@@ -719,44 +719,82 @@ fn no_dependency_is_a_network_client() {
 // N4. The windows crate enables no networking feature
 // ---------------------------------------------------------------------------------------------
 
-/// The windows-crate features under the network prefix that ARE allowed, each with its reason.
-/// `GetExtendedTcpTable` lists the sockets this machine's processes hold, with the owning pid -
+/// The windows-crate features under the network prefix that ARE allowed: where each is enabled, its name and its
+/// reason. `GetExtendedTcpTable` lists the sockets this machine's processes hold, with the owning pid -
 /// the mechanism reads it to find the DevTools port an embedded web engine opened inside the
 /// session's own process family. It reads a table and opens nothing: the connection to that port
 /// is made by the registered socket code in `cdp/`, after the same loopback-and-port check every
 /// other endpoint passes.
-const ALLOWED_NETWORK_FEATURES: &[(&str, &str)] = &[(
-    "Win32_NetworkManagement_IpHelper",
-    "the local TCP table with owning pids, read to find an embedded engine's debug port",
-)];
+const ALLOWED_NETWORK_FEATURES: &[(&str, &str, &str)] = &[
+    (
+        "Cargo.toml/workspace/dependencies/windows/features",
+        "Win32_NetworkManagement_IpHelper",
+        "the local TCP table with owning pids, read to find an embedded engine's debug port",
+    ),
+    (
+        "crates/cli/Cargo.toml/dev-dependencies/windows/features",
+        "Win32_Networking_WinSock",
+        "the wait on socket events, which `tests/time_limits.rs` calls inside a session - for the tests alone, so no \
+         program anybody is given is built with it",
+    ),
+];
 
+/// Every networking feature of the windows crate that is named anywhere under `value`, with the path to it. Any
+/// text of the manifest and not only a dependency's own list, because a `[features]` section turns one on as well,
+/// as `windows/Win32_...`.
+///
+/// The prefix covers both `Win32_Networking` (sockets, WinSock) and `Win32_NetworkManagement` (the IP helper API
+/// among others). A feature that reads a kernel table is not a feature that opens a connection, and the register
+/// says so rather than leaving the prefix check to guess.
+fn networking_features(at: &str, value: &toml::Value, found: &mut BTreeSet<(String, String)>) {
+    match value {
+        toml::Value::String(text) => {
+            let feature = text.rsplit('/').next().unwrap_or(text);
+            if ["Win32_Network", "Win32_Web"].iter().any(|prefix| feature.starts_with(prefix)) {
+                found.insert((at.to_string(), feature.to_string()));
+            }
+        }
+        toml::Value::Array(items) => items.iter().for_each(|item| networking_features(at, item, found)),
+        toml::Value::Table(table) => {
+            table.iter().for_each(|(key, inner)| networking_features(&format!("{at}/{key}"), inner, found));
+        }
+        _ => {}
+    }
+}
+
+/// The features are enumerated one by one in the manifests, which is what makes this cheap: reaching WinHTTP
+/// through the windows crate needs a new line there, in the root or in any one crate, and this is what refuses it.
 #[test]
 fn the_windows_crate_enables_no_networking_feature() {
-    let manifest =
-        std::fs::read_to_string(repo_root().join("Cargo.toml")).expect("root manifest is read");
+    let parsed = |text: &str| toml::Value::Table(toml::from_str(text).expect("a manifest is TOML"));
+    let mut manifests = files_under(&repo_root().join("crates"), &["toml"]);
+    manifests.retain(|path| path.file_name().is_some_and(|name| name == "Cargo.toml"));
+    manifests.push(repo_root().join("Cargo.toml"));
+    assert!(manifests.len() >= 8, "the scan found only {} manifests", manifests.len());
 
-    // The features are enumerated one by one in the root manifest, which is what makes this
-    // cheap: reaching WinHTTP through the windows crate needs a new line there, and this is the
-    // line that refuses it. The prefix covers both `Win32_Networking` (sockets, WinSock) and
-    // `Win32_NetworkManagement` (the IP helper API among others), and the one feature permitted
-    // under it is named below with its reason - a feature that reads a kernel table is not a
-    // feature that opens a connection, and the register says so rather than leaving the prefix
-    // check to guess.
-    let offenders: Vec<&str> = manifest
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.starts_with("\"Win32_Network") || l.starts_with("\"Win32_Web"))
-        .filter(|l| !ALLOWED_NETWORK_FEATURES.iter().any(|(feature, _)| l.starts_with(&format!("\"{feature}\""))))
-        .collect();
+    let mut found = BTreeSet::new();
+    for path in &manifests {
+        let text = std::fs::read_to_string(path).expect("a manifest is read");
+        networking_features(&rel(path), &parsed(&text), &mut found);
+    }
+    let allowed: BTreeSet<(String, String)> =
+        ALLOWED_NETWORK_FEATURES.iter().map(|(at, feature, _)| (at.to_string(), feature.to_string())).collect();
+    assert_eq!(
+        found, allowed,
+        "on the left the networking features of the windows crate that are enabled, on the right the ones the \
+         register allows - enabling one is a decision, and an entry nothing needs any more goes"
+    );
 
-    assert!(
-        manifest.contains("Win32_System_Time"),
-        "the manifest scan did not find the feature list it is supposed to be reading"
+    // The places one could come in by, a crate's own list being the one this used to miss.
+    let everywhere = parsed(
+        "[dependencies]\nwindows = { version = \"1\", features = [\"Win32_Networking_WinHttp\", \"Win32_System_IO\"] }\n\
+         [target.'cfg(windows)'.dependencies.windows]\nfeatures = [\"Win32_Web_InternetExplorer\"]\n\
+         [features]\nextra = [\"windows/Win32_Networking_WinInet\"]\n",
     );
-    assert!(
-        offenders.is_empty(),
-        "a networking feature of the windows crate was enabled: {offenders:?}"
-    );
+    let mut caught = BTreeSet::new();
+    networking_features("canary", &everywhere, &mut caught);
+    let caught: Vec<&str> = caught.iter().map(|(_, feature)| feature.as_str()).collect();
+    assert_eq!(caught, ["Win32_Networking_WinHttp", "Win32_Networking_WinInet", "Win32_Web_InternetExplorer"]);
 }
 
 // ---------------------------------------------------------------------------------------------

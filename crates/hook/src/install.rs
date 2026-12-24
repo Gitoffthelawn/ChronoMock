@@ -48,7 +48,7 @@ use crate::load::process_created;
 use crate::notify::refresh_c_runtime_zones;
 use crate::originals::{
     O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GQCS, O_GQCSEX, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
-    O_GTZIFY, O_KILLTIMER, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT,
+    O_GTZIFY, O_KILLTIMER, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCANCEL, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT,
     O_QITP, O_QPC, O_QUIT, O_QUITP, O_SCVCS, O_SCVSRW, O_SETCTIMER, O_SETTIMER, O_SLEEP, O_SLEEPEX, O_SOAW, O_STSL,
     O_STSLEX, O_SWT, O_SWTEX, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB, O_TIMEGETTIME, O_TIMESETEVENT, O_TLTST,
     O_TLTSTEX, O_TPALLOC, O_TPGROUP, O_TPRELEASE, O_TPTIMER, O_TPTIMEREX, O_WFMO, O_WFMOEX, O_WFSO, O_WFSOEX, O_WOA,
@@ -56,8 +56,8 @@ use crate::originals::{
 };
 use crate::sleep::find_wait;
 use crate::timers::{
-    h_killtimer, h_set_tp_timer, h_set_tp_timer_ex, h_setctimer, h_settimer, h_swt, h_swtex, h_timesetevent, h_tp_alloc,
-    h_tp_group, h_tp_release,
+    h_killtimer, h_ntcancel, h_set_tp_timer, h_set_tp_timer_ex, h_setctimer, h_settimer, h_swt, h_swtex, h_timesetevent,
+    h_tp_alloc, h_tp_group, h_tp_release,
 };
 use crate::waits::{
     h_gqcs, h_gqcsex, h_mwfmo, h_mwfmoex, h_ntdelay, h_scvcs, h_scvsrw, h_sleep, h_sleepex, h_soaw, h_wfmo, h_wfmoex, h_wfso,
@@ -314,7 +314,11 @@ unsafe fn make_deadline_hooks(pending: &mut u64, k32: HMODULE, ntdll: HMODULE) {
     make_hook(pending, k32, ntdll, IDX_SWTEX, h_swtex as *const () as *mut c_void, &O_SWTEX);
     make_hook(pending, k32, ntdll, IDX_TPTIMER, h_set_tp_timer as *const () as *mut c_void, &O_TPTIMER);
     make_hook(pending, k32, ntdll, IDX_TPTIMEREX, h_set_tp_timer_ex as *const () as *mut c_void, &O_TPTIMEREX);
-    // The life of a thread-pool timer, which one has to be sure of to set it again (ADR-36).
+    // The end of a kernel timer and the life of a thread-pool timer, which one has to be sure of to set it
+    // again (ADR-36).
+    if let Some(cancel) = GetProcAddress(ntdll, s!("NtCancelTimer")) {
+        make_plumbing_hook("NtCancelTimer", cancel as *const () as *mut c_void, h_ntcancel as *const () as *mut c_void, &O_NTCANCEL);
+    }
     if let Some(alloc) = GetProcAddress(ntdll, s!("TpAllocTimer")) {
         make_plumbing_hook("TpAllocTimer", alloc as *const () as *mut c_void, h_tp_alloc as *const () as *mut c_void, &O_TPALLOC);
     }

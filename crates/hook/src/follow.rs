@@ -61,7 +61,7 @@ const MS: i64 = 10_000;
 /// change the speed under it, and programs set them by the thousand.
 const WORTH_FOLLOWING: i64 = 100 * MS;
 
-/// What the table is to hold about a timer once the application has set it.
+/// What the table is to hold about a timer once the application has set it or put it out.
 pub(crate) enum Remember {
     /// The call failed, so the timer is what it was.
     AsItWas,
@@ -107,12 +107,13 @@ pub(crate) fn kills_are_seen() {
     KILLS_SEEN.store(true, Ordering::Release);
 }
 
-/// Set a timer through `set`, which reads the session's clock, makes the application's call and says what to
-/// remember. The table is held around it, so the watcher comes either before the clock is read, or after the
-/// timer is remembered.
-pub(crate) fn set_and_remember<R>(key: Key, set: impl FnOnce() -> (R, Remember)) -> R {
+/// Set a timer or put it out through `call`, which reads the session's clock, makes the application's call and
+/// says what to remember. The table is held around it, so the watcher comes either before the clock is read, or
+/// after the timer is remembered. And what two threads of the application do to one timer is remembered in the
+/// order they did it.
+pub(crate) fn call_and_remember<R>(key: Key, call: impl FnOnce() -> (R, Remember)) -> R {
     let mut held = TIMERS.hold(key);
-    let (answer, remember) = set();
+    let (answer, remember) = call();
     let followed = match (remember, &mut held) {
         (Remember::AsItWas, _) | (Remember::Nothing, None) => true,
         (Remember::Nothing, Some(held)) => {
@@ -171,8 +172,9 @@ fn not_set(held: &mut Held, key: Key) {
     }
 }
 
-/// The application is about to let the timer of `key` go: from here on it is not set again. Waits for the
-/// watcher when it is setting that very timer, so the call that follows this one is the last word.
+/// The application is about to close the thread-pool timer of `key`: from here on it is not set again. Waits for
+/// the watcher when it is setting that very timer, whose memory goes away with the call that follows this one.
+/// Nobody else may be setting it, because the pool allows no use of a timer that is being closed.
 pub(crate) fn forget(key: Key) {
     if TIMERS.nothing_near(key) {
         return;
@@ -285,7 +287,7 @@ pub(crate) fn set_again(clock: impl Fn() -> Option<Clocks>) {
         for mut held in TIMERS.each() {
             // Read for each shard, so a timer set while the ones before it were looked at is not taken for old.
             let Some(now) = clock() else { break };
-            held.go_through(|entry| {
+            held.set_each(|entry| {
                 let after = again(entry, &Look { now, last: false, strict_handles });
                 behind += u64::from(after == After::Behind);
                 stays(entry, after)
@@ -324,7 +326,7 @@ pub(crate) fn let_timers_go(clock: impl Fn() -> Option<Clocks>) {
     let strict_handles = strict_handles();
     for mut held in TIMERS.each() {
         let now = clock();
-        held.go_through(|entry| {
+        held.set_each(|entry| {
             if let Some(now) = now {
                 let _ = again(entry, &Look { now, last: true, strict_handles });
             }
@@ -473,7 +475,7 @@ pub(crate) fn settle_windows(clock: impl Fn() -> Option<Clocks>) -> Option<i64> 
     let mut next: Option<i64> = None;
     for mut held in TIMERS.each() {
         let now = clock()?;
-        held.go_through(|entry| {
+        held.set_each(|entry| {
             let (Key::Window { window, id }, How::Window { procedure, tolerance, settle_at }) = (entry.key, entry.how) else {
                 return true;
             };
@@ -550,9 +552,9 @@ fn timer_state(timer: HANDLE) -> Timer {
     }
 }
 
-/// A kernel timer is asked first whether it still runs: the application can cancel it, close it, or let
-/// another process set it, without the hook hearing of it. One with a completion routine is left as it is,
-/// because the routine runs on the thread that set the timer, and that thread would now be the watcher.
+/// A kernel timer is asked first whether it still runs: the application can close it, cancel it through another
+/// handle, or let another process set it, without the hook hearing of it. One with a completion routine is left
+/// as it is, because the routine runs on the thread that set the timer, and that would now be the watcher.
 fn waitable_again(entry: &mut Entry, armed: Armed, timer: HANDLE, look: &Look) -> After {
     let now = &look.now;
     let (mut left, mut moved) = match armed.plan(now) {
@@ -658,8 +660,10 @@ fn become_a_window_thread() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::timers::{h_tp_alloc, h_tp_group, h_tp_release};
+    use crate::originals::O_NTCANCEL;
+    use crate::timers::{h_ntcancel, h_tp_alloc, h_tp_group, h_tp_release};
     use windows::core::{w, PCSTR};
+    use windows::Win32::Foundation::{DUPLICATE_HANDLE_OPTIONS, DuplicateHandle};
     use windows::Win32::System::Threading::{
         CancelWaitableTimer, CreateEventW, CreateThreadpoolCleanupGroup, CreateWaitableTimerW, TP_CALLBACK_ENVIRON_V3,
         TP_CALLBACK_PRIORITY_NORMAL, WaitForSingleObject,
@@ -670,6 +674,8 @@ mod tests {
 
     const SECOND: i64 = 1_000 * MS;
     const PLAIN: How = How::Waitable { routine: false, resume: false, tolerable: 0 };
+    /// The right to ask a timer how it stands, and nothing else (winnt.h).
+    const TIMER_QUERY_STATE: u32 = 1;
 
     /// Give every slot this file calls through the function of Windows it stands for.
     fn real_functions() {
@@ -687,6 +693,7 @@ mod tests {
         fill(&O_SWTEX, kernel32, s!("SetWaitableTimerEx"));
         fill(&O_SETTIMER, user32, s!("SetTimer"));
         fill(&O_SETCTIMER, user32, s!("SetCoalescableTimer"));
+        fill(&O_NTCANCEL, ntdll, s!("NtCancelTimer"));
         fill(&crate::originals::O_TPALLOC, ntdll, s!("TpAllocTimer"));
         fill(&O_TPRELEASE, ntdll, s!("TpReleaseTimer"));
         fill(&O_TPGROUP, ntdll, s!("TpReleaseCleanupGroupMembers"));
@@ -738,8 +745,9 @@ mod tests {
         assert_eq!(fired, [true, true], "it fires once more a second later, and not after a minute");
     }
 
-    /// Nothing tells the hook that a timer was cancelled, or that its handle is of something else by now. Setting
-    /// such a timer again would wake a program that has given it up, so Windows is asked first.
+    /// Nothing tells the hook that a timer was cancelled through another handle, or that its own handle is of
+    /// something else by now. Setting such a timer again would wake a program that has given it up, so Windows is
+    /// asked first.
     #[test]
     fn a_kernel_timer_the_application_gave_up_is_not_set_again() {
         let (timer, mut entry) = kernel_timer(-60 * SECOND, 60, 0, PLAIN);
@@ -752,6 +760,27 @@ mod tests {
         let event = unsafe { CreateEventW(None, true, false, None) }.expect("an event");
         entry.key = Key::Waitable { handle: event.0 as usize };
         assert_eq!(again(&mut entry, &look(at(real_quit(), 60))), After::Gone, "an event was taken for the timer");
+    }
+
+    /// A cancelled timer is forgotten, and one whose cancelling failed goes on running, so it is still followed.
+    #[test]
+    fn a_kernel_timer_is_forgotten_when_it_is_cancelled() {
+        let (timer, entry) = kernel_timer(-60 * SECOND, 60, 0, PLAIN);
+        // SAFETY: a second handle to the timer of this test, with the right to ask it and no other.
+        let asked_only = unsafe {
+            let (mut handle, me) = (HANDLE::default(), GetCurrentProcess());
+            DuplicateHandle(me, timer, me, &raw mut handle, TIMER_QUERY_STATE, false, DUPLICATE_HANDLE_OPTIONS(0)).expect("duplicated");
+            handle
+        };
+        for (handle, stays) in [(timer, false), (asked_only, true)] {
+            let key = Key::Waitable { handle: handle.0 as usize };
+            assert!(TIMERS.hold(key).expect("free").put(Entry { key, ..entry }, real_quit()));
+            // SAFETY: cancels the timer of this test.
+            let status = unsafe { h_ntcancel(handle, std::ptr::null_mut()) };
+            assert_eq!((status < 0, TIMERS.hold(key).expect("free").get(key).is_some()), (stays, stays), "{status:#x}");
+            TIMERS.hold(key).expect("free").take(key);
+        }
+        assert_eq!(left_of(timer), None, "it still runs");
     }
 
     /// A completion routine runs on the thread that set the timer, and a process that ends on a bad handle must
@@ -866,11 +895,12 @@ mod tests {
         real_functions();
         let known = |timer: *mut c_void| TIMERS.hold(Key::Pool { timer: timer as usize }).expect("free").get(Key::Pool { timer: timer as usize }).is_some();
         let make = |environment: *const c_void| {
-            let mut timer = std::ptr::null_mut();
-            // SAFETY: a callback that does nothing, and an environment that is null or lives through the call.
-            let status = unsafe { h_tp_alloc(&raw mut timer, nothing as *const c_void, std::ptr::null(), environment.cast()) };
+            let mut timer = 0usize;
+            // SAFETY: room for a pointer, a callback that does nothing, and an environment that is null or lives
+            // through the call.
+            let status = unsafe { h_tp_alloc((&raw mut timer).cast(), nothing as *const c_void, std::ptr::null(), environment.cast()) };
             assert_eq!(status, 0);
-            timer
+            timer as *mut c_void
         };
         let alone = make(std::ptr::null());
         // SAFETY: a cleanup group of this test.

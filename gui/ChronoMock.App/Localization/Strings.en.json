@@ -83,7 +83,7 @@
   "session.section_audit": "What the application read",
   // Under the speed buttons, in a session started without the option it names. Says what the reader sees, why,
   // and what to do, because the option itself is out of reach until the session ends.
-  "session.timers_note": "The speed does not reach timers and countdowns inside the application in this session. They run at their normal pace, because “Also speed up timers and countdowns inside the application” was not ticked at the start. To change that, stop the session and tick it under Speed and options.",
+  "session.timers_note": "“Also speed up timers and countdowns inside the application” was not ticked at the start, so the timers and countdowns it covers run at their normal pace in this session. To change that, stop the session and tick it under Speed and options.",
   "session.label_jump": "Jump",
   "session.jump_note": "The duration clock never goes backwards, even on a backward jump.",
   "session.label_jump_to": "Jump to",
@@ -107,7 +107,7 @@
   "session.chip_unobserved": "could not be watched:",
   "session.chip_warnings": "warnings:",
   "setup.already_running": "A session is already running.",
-  "setup.chip_no_duration": "timers at normal pace",
+  "setup.chip_no_duration": "timer speed-up off",
   "setup.chip_waits": "time limits shortened",
   "setup.chip_qpc": "QPC scaled",
   "setup.chip_force": "forced start",
@@ -546,7 +546,7 @@
   "time.fake_clock_clamped": "The fake clock reached the last date this build can represent (year 30828) and stood there for the rest of the session. Later readings are not the dates the chosen speed would have produced.",
   "time.duration_axis_clamped": "The monotonic counters (tick count, interrupt time, and QPC when scaled) reached the end of their range and stood there, so elapsed time inside the application stopped advancing even though the session went on. A lower speed or a shorter session avoids it.",
   // The session does not stop the application, so it says which way each clock went once it lets go: "back to real time" alone reads as "the counters went back too", which is what letting go used to do.
-  "session.left_running": "The application was still running when the session ended. It is back on the real date and time now, and its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back. Timers it set while they were sped up have their real length again, except the few that only the application itself can change. Restart it for a clean run on the real clock.",
+  "session.left_running": "The application was still running when the session ended. It is back on the real date and time now, and its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back. Timers it set while they were sped up have their real length again. Any that could not be set anew stay shortened until the application sets them again. Restart it for a clean run on the real clock.",
   // A launcher, a restart after an update, a script that runs "start app.exe": the program the tester chose ends on purpose and the session goes on for what it started (ADR-16). Says why the session outlived it, and the one way that can surprise.
   "session.followed_family": "The program you started closed while programs it had started were still running on the fake clock, so the session went on for them instead of ending with it. A program that keeps running after the application closes keeps the session open too - stop the session when you are done.",
   "session.started_outside": "During the session Windows started a program that belongs to this application - through the desktop shell, as administrator, as a scheduled task or through Windows Management Instrumentation (WMI). The session could not follow it, so it ran on the real clock. To test that program, start it with Chrono Mock directly.",

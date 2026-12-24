@@ -81,6 +81,22 @@ const SPINS: u32 = 64;
 const YIELDS: u32 = 64;
 const PAUSES: u32 = 1_000;
 
+/// Stand by for turn number `turn` of a wait. False when there is nobody left to wait for, because the process
+/// is ending and its other threads are gone.
+fn wait_a_turn(turn: u32) -> bool {
+    if turn < SPINS {
+        std::hint::spin_loop();
+    } else if turn < SPINS + YIELDS {
+        // SAFETY: gives up the rest of this thread's turn, and takes no argument.
+        let _ = unsafe { SwitchToThread() };
+    } else if process_is_ending() {
+        return false;
+    } else {
+        pause(1);
+    }
+    true
+}
+
 struct Shard {
     held: AtomicBool,
     /// Which slots hold an entry, one bit each.
@@ -104,15 +120,23 @@ pub(crate) struct Table {
     /// From then on nothing is remembered and nothing is set again, because an entry could be of a timer the
     /// application has let go of since.
     given_up: AtomicBool,
+    /// The watcher is setting a timer at this moment. The lock of its shard keeps the application from letting
+    /// that timer go, but only a table that is not given up has locks anybody waits for (`until_none_is_set`).
+    setting: AtomicBool,
 }
 
 impl Table {
     pub(crate) const fn new() -> Table {
-        Table { shards: [const { Shard::empty() }; SHARDS], given_up: AtomicBool::new(false) }
+        Table {
+            shards: [const { Shard::empty() }; SHARDS],
+            given_up: AtomicBool::new(false),
+            setting: AtomicBool::new(false),
+        }
     }
 
     /// The shard of `key`, held until the answer drops. `None` once the table is given up, and in a process
-    /// that is ending, whose other threads are gone with whatever they held.
+    /// that is ending, whose other threads are gone with whatever they held. Either way the watcher is not
+    /// setting a timer any more, so the caller may let one go.
     pub(crate) fn hold(&self, key: Key) -> Option<Held<'_>> {
         self.lock(&self.shards[shard_of(key)])
     }
@@ -132,31 +156,39 @@ impl Table {
         self.shards.iter().all(|shard| shard.live.load(Ordering::Acquire) == 0)
     }
 
+    /// In one order with `setting` for every thread (`SeqCst`): whoever reads that the table is given up either
+    /// finds the watcher setting a timer, or can be sure that it will not set one.
     pub(crate) fn given_up(&self) -> bool {
-        self.given_up.load(Ordering::Acquire)
+        self.given_up.load(Ordering::SeqCst)
     }
 
     fn lock<'t>(&'t self, shard: &'t Shard) -> Option<Held<'t>> {
         for turn in 0..SPINS + YIELDS + PAUSES {
             if self.given_up() {
+                self.until_none_is_set();
                 return None;
             }
             if shard.held.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_ok() {
-                return Some(Held { shard });
+                return Some(Held { shard, table: self });
             }
-            if turn < SPINS {
-                std::hint::spin_loop();
-            } else if turn < SPINS + YIELDS {
-                // SAFETY: gives up the rest of this thread's turn, and takes no argument.
-                let _ = unsafe { SwitchToThread() };
-            } else if process_is_ending() {
+            if !wait_a_turn(turn) {
                 return None;
-            } else {
-                pause(1);
             }
         }
-        self.given_up.store(true, Ordering::Release);
+        self.given_up.store(true, Ordering::SeqCst);
+        self.until_none_is_set();
         None
+    }
+
+    /// Wait for the watcher to be through with the timer it is setting. It sets no other one, because the table
+    /// is given up. One that does not come back was ended in the middle of it, and nobody waits for it twice.
+    fn until_none_is_set(&self) {
+        for turn in 0..SPINS + YIELDS + PAUSES {
+            if !self.setting.load(Ordering::SeqCst) || !wait_a_turn(turn) {
+                return;
+            }
+        }
+        self.setting.store(false, Ordering::SeqCst);
     }
 }
 
@@ -175,6 +207,7 @@ fn shard_of(key: Key) -> usize {
 /// One shard, held.
 pub(crate) struct Held<'t> {
     shard: &'t Shard,
+    table: &'t Table,
 }
 
 impl Drop for Held<'_> {
@@ -241,12 +274,26 @@ impl Held<'_> {
             }
         }
     }
+
+    /// `go_through` for the watcher, which sets the timers it comes to. None any more once the table is given up:
+    /// from then on the application lets its timers go without waiting for a lock.
+    pub(crate) fn set_each(&mut self, mut set: impl FnMut(&mut Entry) -> bool) {
+        let table = self.table;
+        self.go_through(|entry| {
+            table.setting.store(true, Ordering::SeqCst);
+            let stays = table.given_up() || set(entry);
+            table.setting.store(false, Ordering::SeqCst);
+            stays
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono_ctl::armed::Clocks;
+    use std::sync::mpsc::channel;
+    use std::time::{Duration, Instant};
 
     const SECOND: i64 = 10_000_000;
 
@@ -351,6 +398,49 @@ mod tests {
         assert!(table.given_up());
         assert!(table.hold(Key::Waitable { handle: 0x48 }).is_none(), "nothing is remembered from here on");
         assert_eq!(table.each().count(), 0);
+    }
+
+    /// The application frees a timer once the table lets it go on. So a table that is given up at the moment the
+    /// watcher is setting a timer lets nobody go on before that is done, and has the watcher set no other one.
+    #[test]
+    fn a_table_given_up_waits_for_the_timer_being_set() {
+        let table = table();
+        let keys = keys_of_one_shard(2, |timer| Key::Pool { timer });
+        for &key in &keys {
+            assert!(table.hold(key).expect("free").put(entry(key, 1, 1_000), 0));
+        }
+        let (table, times_set) = (&table, &AtomicU32::new(0));
+        std::thread::scope(|scope| {
+            let (inside, is_inside) = channel();
+            scope.spawn(move || {
+                table.hold(keys[0]).expect("free").set_each(|_| {
+                    inside.send(()).expect("the test waits for it");
+                    std::thread::sleep(Duration::from_millis(100));
+                    times_set.fetch_add(1, Ordering::SeqCst);
+                    true
+                });
+            });
+            is_inside.recv().expect("the watcher sets the first timer");
+            table.given_up.store(true, Ordering::SeqCst);
+            assert!(table.hold(Key::Pool { timer: 0x5150 }).is_none());
+            assert_eq!(times_set.load(Ordering::SeqCst), 1, "let go on in the middle of the first timer");
+        });
+        assert_eq!(times_set.load(Ordering::SeqCst), 1, "the second timer was set by a table that is given up");
+    }
+
+    /// A watcher that was ended in the middle of a timer holds the application up once, and not at every timer.
+    #[test]
+    fn a_watcher_that_does_not_come_back_is_waited_for_once() {
+        let table = table();
+        table.given_up.store(true, Ordering::SeqCst);
+        table.setting.store(true, Ordering::SeqCst);
+        let waited = || {
+            let started = Instant::now();
+            assert!(table.hold(Key::Waitable { handle: 0x44 }).is_none());
+            started.elapsed()
+        };
+        let (first, second) = (waited(), waited());
+        assert!(first > Duration::from_millis(500) && second < first / 10, "{first:?} and then {second:?}");
     }
 
     /// Many threads on few keys: each timer has one entry at most, and the locks lose nothing.

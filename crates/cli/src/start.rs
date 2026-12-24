@@ -241,10 +241,6 @@ pub(crate) fn startable(target: &TargetSpec) -> Result<(), (i32, &'static str)> 
 
 pub(crate) fn build_spec(time: &TimeSpec) -> Result<SessionSpec, (i32, &'static str)> {
     let mode = start_time_mode(time).map_err(|key| (1, key))?;
-    // Its limits are kept on the clock the other option speeds up. Alone it would do nothing, and say nothing.
-    if time.scale_waits && !time.scale_duration {
-        return Err((1, "time.scale_waits_alone"));
-    }
     let moment = Moment {
         local: time.moment.local.clone().unwrap_or_default(),
         tz_bias_min: time.moment.tz_bias_min,

@@ -48,16 +48,17 @@ pub(crate) fn moment_error_key(e: &SessionMomentError) -> &'static str {
     }
 }
 
-/// The time mode a `start` asks for, checked the same way for BOTH mechanisms (R4-S9).
+/// The time mode a `start` asks for, checked the same way for BOTH mechanisms (R4-S9), and refused together with
+/// an option that would do nothing.
 ///
 /// The Chromium session used to read `mode` on its own and never went through this check: a mistyped
 /// mode ran as flow, a negative multiplier as x1, one above the limit was taken as it came, and
 /// `{mode: multiplier, multiplier: 0}` accelerated at x1 where the native session froze. Zero is the
 /// wire spelling of freeze in both now, as it is for `set_multiplier`.
 pub(crate) fn start_time_mode(time: &TimeSpec) -> Result<TimeMode, &'static str> {
-    match time.mode {
-        TimeModeKind::Flow => Ok(TimeMode::Flow),
-        TimeModeKind::Frozen => Ok(TimeMode::Frozen),
+    let mode = match time.mode {
+        TimeModeKind::Flow => TimeMode::Flow,
+        TimeModeKind::Frozen => TimeMode::Frozen,
         TimeModeKind::Multiplier => {
             // The core reads NDJSON from whatever client is on the other end, so it validates for
             // itself rather than trusting the friendly CLI to have done it. It did not, and the two
@@ -65,14 +66,19 @@ pub(crate) fn start_time_mode(time: &TimeSpec) -> Result<TimeMode, &'static str>
             // negative rate ran the target's clock CONTINUOUSLY BACKWARD and an enormous one walked
             // it out of the representable range - both reported as `works` (R2-K2, R2-K3).
             let m = time.multiplier.unwrap_or(1);
-            if chrono_core::multiplier_in_range(m) {
-                Ok(TimeMode::Multiplier(m))
-            } else {
-                Err("time.bad_multiplier")
+            if !chrono_core::multiplier_in_range(m) {
+                return Err("time.bad_multiplier");
             }
+            TimeMode::Multiplier(m)
         }
-        TimeModeKind::Unknown => Err("time.bad_mode"),
+        TimeModeKind::Unknown => return Err("time.bad_mode"),
+    };
+    // The limits of waits are kept on the clock the other option speeds up. Alone it would do nothing, and say
+    // nothing.
+    if time.scale_waits && !time.scale_duration {
+        return Err("time.scale_waits_alone");
     }
+    Ok(mode)
 }
 
 /// Emit one event line and flush immediately - a piped stdout is block-buffered,

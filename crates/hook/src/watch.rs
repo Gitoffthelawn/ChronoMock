@@ -22,7 +22,7 @@ use windows::Win32::System::Threading::{
 use crate::log;
 use crate::block::{CORE_PID, ctl_ptr, DETACHED, still_ours};
 use crate::change::Changes;
-use crate::clock::{clocks_in_the_block, real_quit, session_clocks};
+use crate::clock::{real_quit, session_clocks};
 use crate::duration::release_duration_axes;
 use crate::follow::{let_timers_go, settle_windows};
 use crate::late::{late_pending, late_scan};
@@ -32,6 +32,11 @@ use crate::waits::{pause, wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEO
 
 /// A SYNCHRONIZE handle to the core process, which the watcher waits on.
 static CORE_HANDLE: OnceLock<usize> = OnceLock::new();
+
+/// The core process, to be waited on: signalled for good once it is gone. `None` when it could not be opened.
+pub(crate) fn core_handle() -> Option<HANDLE> {
+    CORE_HANDLE.get().map(|&core| HANDLE(core as *mut c_void))
+}
 
 static WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
 /// The program's main thread, opened in `install` to be waited on and asked how it ended. The watcher takes
@@ -95,14 +100,14 @@ fn late_poll_interval(tries: u32) -> u32 {
 /// core died" and "time to look again". A second thread in the target would buy nothing and cost a
 /// stack.
 ///
-/// The loop degenerates to the original INFINITE block as soon as `late_scan` reports nothing left to
-/// settle, which for a target whose modules were all present at `DllMain` is the FIRST look - so that
-/// case pays no timed wait at all. A target that never loads one of them keeps looking for the whole
-/// session, backing off to one look a second (`late_poll_interval`).
+/// The loop settles into one long wait as soon as `late_scan` reports nothing left to settle, which for a
+/// target whose modules were all present at `DllMain` is the FIRST look. A target that never loads one of
+/// them keeps looking for the whole session, backing off to one look a second (`late_poll_interval`).
 ///
 /// The same wait hears that the session jumped or changed speed, and this thread then sets the application's
-/// running timers again (`Changes::take_in`, ADR-36). A window timer half-way through its period takes two
-/// steps, so for a moment after a change the wait is a timed one as well (`settle_windows`).
+/// running timers again (`Changes::take_in`, ADR-36). It looks for a change by itself every ten seconds as
+/// well, because a wake-up can be missed (`LOOK_ANYWAY_MS`). A window timer half-way through its period takes
+/// two steps, so for a moment after a change the wait is a shorter one (`settle_windows`).
 ///
 /// The same wait takes in the program: its main thread, and once that has ended, its other threads one after
 /// another (`Program`). The watcher is a thread of the program's process, and Windows ends a process when its last
@@ -113,9 +118,8 @@ fn late_poll_interval(tries: u32) -> u32 {
 unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     let main_thread = MAIN_THREAD.get().map(|&m| HANDLE(m as *mut c_void));
     let mut program = Program { threads: Threads::new(main_thread), ended: None };
-    if let Some(&h) = CORE_HANDLE.get() {
-        let handle = HANDLE(h as *mut c_void);
-        let mut changes = Changes::since_joining();
+    let mut changes = Changes::since_joining();
+    if let Some(handle) = core_handle() {
         let mut tries: u32 = 0;
         let mut said = false;
         loop {
@@ -126,7 +130,7 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
             late_scan();
             changes.take_in();
             let polling = (late_pending() || program.asking()).then(|| late_poll_interval(tries));
-            let interval = shortest([polling, changes.poll_ms(), settle_windows(session_clocks).map(whole_ms)]);
+            let interval = shortest(changes.poll_ms(), [polling, settle_windows(session_clocks).map(whole_ms)]);
             tries = tries.saturating_add(1);
             let thread = program.threads.first();
             let mut result = wait_for_news(handle, thread, &mut changes, interval);
@@ -159,7 +163,7 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
         }
     }
     // What the session's clocks said last, which the timers still running are to be set by.
-    let last = clocks_in_the_block();
+    let last = changes.last_clocks();
     release_duration_axes();
     DETACHED.store(true, Ordering::SeqCst);
     let_timers_go(|| last.map(|last| last.let_go(real_quit())));
@@ -198,9 +202,9 @@ unsafe fn wait_for_news(core: HANDLE, thread: Option<HANDLE>, changes: &mut Chan
     result
 }}
 
-/// The shortest of the waits asked for, or an endless one when none is.
-fn shortest(waits: [Option<u32>; 3]) -> u32 {
-    waits.into_iter().flatten().min().unwrap_or(INFINITE)
+/// The shortest of the waits asked for, and no longer than `longest`.
+fn shortest(longest: u32, waits: [Option<u32>; 2]) -> u32 {
+    waits.into_iter().flatten().fold(longest, u32::min)
 }
 
 /// A real time (100 ns) in whole milliseconds, rounded up so the wait is not over before it.
@@ -344,12 +348,12 @@ fn ensure_watcher() {
 #[cold]
 #[inline(never)]
 fn start_watcher() {
-    if let Some(&core) = CORE_HANDLE.get()
+    if let Some(core) = core_handle()
         && WATCHER_STARTED
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     {
-        if over_at_first_look(HANDLE(core as *mut c_void)) {
+        if over_at_first_look(core) {
             // What the watcher would do the moment it woke, done before this call returns, because the
             // caller reads `DETACHED` next. No thread: there is no core left to wait on, and a session
             // that is over installs nothing more (`watcher_proc`).

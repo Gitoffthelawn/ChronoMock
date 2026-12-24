@@ -125,7 +125,8 @@ mod tests {
         // A tick of the clock the limit is kept on is up to 16 ms, and the wait may start just before one.
         assert!(start.elapsed() >= Duration::from_millis(580), "ran out after {:?}", start.elapsed());
         assert!(parts.len() >= 3, "one wait hears of no change: {parts:?}");
-        assert!(parts.iter().all(|&ms| (1..=PART_MS).contains(&ms)), "{parts:?}");
+        // The last look may find the time over already, and then it is one that does not wait.
+        assert!(parts.iter().all(|&ms| ms <= PART_MS), "{parts:?}");
 
         let (ended, parts) = parts_of(Limit::Session(60_000), Some(2));
         assert_eq!((ended, parts), (0, vec![PART_MS, PART_MS]), "signalled in its second part");

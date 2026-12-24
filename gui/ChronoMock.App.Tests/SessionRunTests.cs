@@ -99,6 +99,8 @@ public class SessionRunTests
         await vm.StartAsync().WaitAsync(Limit, TestContext.Current.CancellationToken);
 
         Assert.Equal(keepTheirPace, vm.TimersKeepTheirPace);
+        vm.BeginNewSession();
+        Assert.False(vm.TimersKeepTheirPace, "the next session is not told what was true of this one");
         var time = new TimeSpec { Mode = "flow", Moment = new MomentSpec { Kind = "relative", Delta = "+1d" }, ScaleDuration = scaleDuration };
         var chromium = SessionPlan.Build(Target, time) with { IsCdp = true };
         Assert.False(chromium.TimersKeepTheirPace);

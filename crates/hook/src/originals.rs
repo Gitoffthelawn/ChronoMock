@@ -199,9 +199,11 @@ pub(crate) struct CallbackEnvironment {
 /// `NtQueryTimer`: the timer, the class of the question, the answer, its size and the size written. Called by
 /// the hook, never detoured.
 pub(crate) type NtQueryTimerFn = unsafe extern "system" fn(HANDLE, i32, *mut c_void, u32, *mut u32) -> i32;
-/// `NtWaitForSingleObject`: the object, whether the wait is alertable, and the time in the form
-/// `NtDelayExecution` takes it. Called by the hook, never detoured.
-pub(crate) type NtWaitFn = unsafe extern "system" fn(HANDLE, u8, *const i64) -> i32;
+/// `NtWaitForMultipleObjects`: how many objects, the objects, whether for all of them or for any, whether the
+/// wait is alertable, and the time in the form `NtDelayExecution` takes it. Called by the hook, never detoured.
+pub(crate) type NtWaitAnyFn = unsafe extern "system" fn(u32, *const HANDLE, i32, u8, *const i64) -> i32;
+/// `NtCancelTimer`, which `CancelWaitableTimer` is: the timer, and where to say whether it stood signalled.
+pub(crate) type NtCancelTimerFn = unsafe extern "system" fn(HANDLE, *mut u8) -> i32;
 /// `RtlDllShutdownInProgress`. Called by the hook, never detoured.
 pub(crate) type ShutdownInProgressFn = unsafe extern "system" fn() -> u8;
 
@@ -258,6 +260,7 @@ pub(crate) static O_TPTIMEREX: OnceLock<SetTpTimerExFn> = OnceLock::new();
 pub(crate) static O_SETCTIMER: OnceLock<SetCoalescableTimerFn> = OnceLock::new();
 // No channels: the hook hears through these that a timer it remembers is no more (ADR-36).
 pub(crate) static O_KILLTIMER: OnceLock<KillTimerFn> = OnceLock::new();
+pub(crate) static O_NTCANCEL: OnceLock<NtCancelTimerFn> = OnceLock::new();
 pub(crate) static O_TPALLOC: OnceLock<TpAllocTimerFn> = OnceLock::new();
 pub(crate) static O_TPRELEASE: OnceLock<TpReleaseTimerFn> = OnceLock::new();
 pub(crate) static O_TPGROUP: OnceLock<TpReleaseGroupMembersFn> = OnceLock::new();

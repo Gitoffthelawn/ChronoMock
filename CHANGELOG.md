@@ -118,7 +118,8 @@ Notable changes to Chrono Mock, newest first. The format follows
   was, is gone. When the session cannot reach a running timer, the report has the new
   `timer.left_behind`.
 - **An application left running after a session gets its timers back at their real length.** They used to
-  keep the shorter interval until the application set them again.
+  keep the shorter interval until the application set them again. Only a timer that the session cannot set
+  anew still does.
 - **A Unity game speeds up.** With every option on, a game that draws with Direct3D and waits for
   the display could stay at its own speed: the clocks of the game ran at x10 and the gameplay at x1.
   The engine works out the length of a frame from the moment the display showed it, and Windows went

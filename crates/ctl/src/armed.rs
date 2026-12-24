@@ -22,6 +22,17 @@ pub struct Clocks {
 }
 
 impl Clocks {
+    /// These clocks at the real instant `real_now`, for as long as nothing has changed them since.
+    pub fn run_on(self, real_now: i64) -> Clocks {
+        let since = real_now.saturating_sub(self.real).max(0);
+        Clocks {
+            real: self.real.max(real_now),
+            session: self.session.saturating_add(since.saturating_mul(self.length_m)),
+            wall: self.wall.saturating_add(since.saturating_mul(self.wall_m)),
+            ..self
+        }
+    }
+
     /// These clocks at the real instant `real_now`, for a program its session let go when they were read:
     /// everything runs at real speed from there on. A timer for a date keeps the time that was left to it on
     /// the session's clock.
@@ -212,6 +223,19 @@ mod tests {
         assert_eq!(fast.plan(&after), Plan::Keep);
     }
 
+    /// An hour set at x60 whose session is gone ten seconds later has fifty minutes left, and nothing but the
+    /// clocks of the last look is needed to say so: by then the block can be another session's.
+    #[test]
+    fn what_is_left_when_the_session_is_gone_is_left_in_real_time() {
+        let set_at = at(0, 60);
+        let gone = set_at.real + 10 * SECOND;
+        assert_eq!(set_at.run_on(gone), at(10, 60));
+        let hour = Armed::new(-3_600 * SECOND, 0, &set_at);
+        let (left, _) = moved(hour.plan(&set_at.run_on(gone).let_go(gone)));
+        assert_eq!(left, 3_000 * SECOND);
+        assert_eq!(hour.left(gone), 50 * SECOND, "the time it was to take at x60, which is not what is left of an hour");
+    }
+
     /// A timer that fires once and has fired is over, however late anyone looks.
     #[test]
     fn a_timer_that_fired_once_is_over() {
@@ -267,7 +291,7 @@ mod tests {
                 prop_assert!(armed.left(real) >= 0);
                 let later = now.let_go(real);
                 prop_assert_eq!((later.real, later.wall_m, later.length_m), (now.real.max(real), 1, 1));
-                let _ = Armed::new(real, period_ms, &later).plan(&now);
+                let _ = Armed::new(real, period_ms, &later).plan(&now.run_on(real));
             }
 
             /// Whatever the application asked for and whatever the session does, a plan never waits a negative

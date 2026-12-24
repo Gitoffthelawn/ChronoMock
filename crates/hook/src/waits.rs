@@ -12,7 +12,7 @@ use chrono_ctl::{
 };
 use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HANDLE, WAIT_FAILED};
 use windows::Win32::System::Threading::{
-    GetCurrentThread, WaitForMultipleObjects, WaitForSingleObject, WaitForSingleObjectEx,
+    GetCurrentThread, INFINITE, WaitForMultipleObjects, WaitForSingleObject, WaitForSingleObjectEx,
 };
 
 use crate::block::{bump, live_cov};
@@ -102,6 +102,23 @@ pub(crate) fn pause(ms: u32) {
 
 thread_local! {
     pub(crate) static SCALING_WAIT: Cell<bool> = const { Cell::new(false) };
+    /// What the `Sleep` this thread is in was asked for, in the form `NtDelayExecution` takes it (`asking`).
+    static ASKED: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Make the call of a `Sleep` or `SleepEx` for `ms` that the application itself has made, with what it asked for
+/// put down for the `NtDelayExecution` the call ends in. That one is given the time already divided. Multiplying
+/// it back by the speed of a moment later is not the same: with a change to x600 in between, a sleep of a minute
+/// came out as ten hours.
+///
+/// Put back afterwards, because an alertable sleep can run code of the application that sleeps as well.
+fn asking<R>(ms: u32, sleep: impl FnOnce() -> R) -> R {
+    // The endless sleep is the longest delay there is, which `sleep_until` leaves alone.
+    let due = if ms == INFINITE { i64::MIN } else { -i64::from(ms) * 10_000 };
+    let outer = ASKED.replace(due);
+    let slept = sleep();
+    ASKED.set(outer);
+    slept
 }
 
 /// Record that one wait could not be divided by the full multiplier, so the audit can say so.
@@ -163,7 +180,8 @@ pub(crate) unsafe extern "system" fn h_sleep(ms: u32) { unsafe {
         None => return,
     };
     match try_enter_wait(IDX_SLEEP) {
-        Some((m, _guard)) => o(scaled_wait_ms(ms, m)),
+        // On this branch the thread has the storage `asking` needs: without it there is no guard.
+        Some((m, _guard)) => asking(ms, || o(scaled_wait_ms(ms, m))),
         None => o(ms),
     }
 }}
@@ -174,7 +192,7 @@ pub(crate) unsafe extern "system" fn h_sleepex(ms: u32, alertable: i32) -> u32 {
         None => return 0,
     };
     match try_enter_wait(IDX_SLEEPEX) {
-        Some((m, _guard)) => o(scaled_wait_ms(ms, m), alertable),
+        Some((m, _guard)) => asking(ms, || o(scaled_wait_ms(ms, m), alertable)),
         None => o(ms, alertable),
     }
 }}
@@ -209,7 +227,7 @@ pub(crate) unsafe extern "system" fn h_ntdelay(alertable: u8, interval: *const i
         }
         // Down from a `Sleep`, which has divided it already. On a thread without thread-local storage it is the
         // application's own delay, which goes on as it came.
-        None if thread_has_tls() => (asked.saturating_mul(relative_rate()), asked),
+        None if thread_has_tls() => (ASKED.get(), asked),
         None => return kernel_wait(interval),
     };
     match sleep_until(due, delay, alertable) {

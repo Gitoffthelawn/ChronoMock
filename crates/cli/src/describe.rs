@@ -233,10 +233,10 @@ fn describe_session_warning(key: &str) -> &'static str {
         // The session does not stop the application (docs/01 section 8.4), so the tester is left with
         // one that changed clocks under their hands. Says which way each clock went, because "back to
         // real time" alone reads as "the counters went back too" - and it was exactly that, a 316 s
-        // step back at x60, that letting go used to do. A timer that only its own thread can set is the
-        // exception, and it is named: the release sets the others for their real length (ADR-36).
+        // step back at x60, that letting go used to do. The release sets the timers for their real length, and
+        // the ones it cannot set are the exception that is named (ADR-36).
         "session.left_running" => {
-            "the application was still running when the session ended, so it is back on the real date and time now - its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back, and timers it set while they were sped up have their real length again, except the few that only the application itself can change - a restart gives it a clean run on the real clock"
+            "the application was still running when the session ended, so it is back on the real date and time now - its tick counts and elapsed-time counters carry on at normal speed from where the session left them instead of jumping back, and timers it set while they were sped up have their real length again, except any that could not be set anew, which stay shortened until the application sets them again - a restart gives it a clean run on the real clock"
         }
         // Measured 2026-12-23: a console opened through the desktop shell ran on the real date and the
         // report said nothing about it (`chrono_mech::OutsideStarts`).

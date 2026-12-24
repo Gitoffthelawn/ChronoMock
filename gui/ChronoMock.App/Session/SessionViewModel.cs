@@ -906,6 +906,8 @@ public sealed class SessionViewModel : ObservableObject
         // has not reported yet has not measured anything. The tile drops the line instead.
         Fake.Elapsed = string.Empty;
         Real.Elapsed = string.Empty;
+        // Of the session before. One that is refused has no plan to set it from, and must not go on saying it.
+        TimersKeepTheirPace = false;
 
         Audit.Clear();
         Result.Clear();

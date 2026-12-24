@@ -24,7 +24,7 @@ use reference_clock::real_ms;
 use scratch::scratch;
 
 use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT};
-use windows::Win32::Networking::WinSock::{WSA_WAIT_TIMEOUT, WSAWaitForMultipleEvents};
+use windows::Win32::Networking::WinSock::{WSA_WAIT_TIMEOUT, WSADATA, WSAStartup, WSAWaitForMultipleEvents};
 use windows::Win32::System::IO::{
     CreateIoCompletionPort, GetQueuedCompletionStatus, GetQueuedCompletionStatusEx, OVERLAPPED, OVERLAPPED_ENTRY,
     PostQueuedCompletionStatus,
@@ -126,6 +126,9 @@ fn went(at: usize, ran_out: bool) {
 
 /// Every wait this file is about, each on a thread of its own.
 fn wait_in_every_way() {
+    // The wait on socket events belongs to Winsock, which has to be started before it is called.
+    // SAFETY: a value of this call's own, and the start is never undone, as nothing here ends before the process.
+    assert_eq!(unsafe { WSAStartup(0x0202, &mut WSADATA::default()) }, 0);
     for (at, (_, wait)) in NEVER_SIGNALLED.into_iter().enumerate() {
         std::thread::spawn(move || went(at, wait(event())));
     }
