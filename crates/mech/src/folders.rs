@@ -28,6 +28,11 @@ const SHARED: [GUID; 11] = [
     FOLDERID_UserProgramFiles,
 ];
 
+/// The places inside the Windows folder where programs of others lie: what a service or an installer
+/// unpacks, and the profiles of the accounts that services run as.
+const OF_OTHERS_IN_WINDOWS: [&str; 5] =
+    ["Temp", "SystemTemp", "ServiceProfiles", r"System32\config\systemprofile", r"SysWOW64\config\systemprofile"];
+
 /// The system folder of this process's bitness: Windows gives a 32-bit process its own one under the
 /// same name.
 pub(crate) fn system_folder() -> Result<String, String> {
@@ -47,6 +52,11 @@ pub(crate) fn windows_folder() -> Option<PathBuf> {
     Path::new(&system_folder().ok()?).parent().map(Path::to_path_buf)
 }
 
+/// The places inside `windows`, the Windows folder, whose programs are not part of Windows.
+pub(crate) fn of_others_in(windows: &Path) -> impl Iterator<Item = PathBuf> {
+    OF_OTHERS_IN_WINDOWS.iter().map(move |place| windows.join(place))
+}
+
 /// The user's documents folder, wherever it has been moved to.
 pub(crate) fn documents_folder() -> Option<PathBuf> {
     known_folder(&FOLDERID_Documents)
@@ -59,7 +69,9 @@ pub(crate) fn is_shared(folder: &Path) -> bool {
     let same = |other: &Path| std::fs::canonicalize(other).is_ok_and(|other| other == folder);
     // Set for a 32-bit process on a 64-bit Windows, whose own Program Files is the 32-bit one.
     let program_files_64 = std::env::var_os("ProgramW6432").map(PathBuf::from);
-    SHARED.iter().filter_map(known_folder).chain(program_files_64).chain([std::env::temp_dir()]).any(|other| same(&other))
+    let in_windows = windows_folder().into_iter().flat_map(|windows| of_others_in(&windows).collect::<Vec<_>>());
+    let named = SHARED.iter().filter_map(known_folder).chain(program_files_64).chain([std::env::temp_dir()]);
+    named.chain(in_windows).any(|other| same(&other))
 }
 
 fn known_folder(id: &GUID) -> Option<PathBuf> {
@@ -82,7 +94,9 @@ mod tests {
         assert!(is_shared(&profile));
         assert!(is_shared(&profile.join(".")), "written another way");
         assert!(is_shared(&std::env::temp_dir()));
-        assert!(!is_shared(&windows_folder().expect("Windows names its folder")), "answered for on its own");
+        let windows = windows_folder().expect("Windows names its folder");
+        assert!(!is_shared(&windows), "answered for on its own");
+        assert!(is_shared(&windows.join("Temp")), "the temporary folder of the services, whatever this user's is");
         let own = std::env::temp_dir().join(format!("chrono-folders-{}", std::process::id()));
         std::fs::create_dir_all(&own).expect("a folder of the test's own");
         let shared = is_shared(&own);
