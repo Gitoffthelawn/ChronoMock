@@ -216,6 +216,20 @@ fn outline(section: &str, page_of: &BTreeMap<String, String>) -> (usize, usize, 
     )
 }
 
+/// The items of a list, each as its markup.
+fn items(section: &str) -> Vec<&str> {
+    section.split("<li>").skip(1).map(|item| item.split("</li>").next().unwrap_or(item)).collect()
+}
+
+/// The numbers a reader sees in a piece of a page. What stands inside a tag is left out.
+fn numbers(html: &str) -> Vec<usize> {
+    html.split('<')
+        .map(|piece| piece.split_once('>').map_or(piece, |(_, text)| text))
+        .flat_map(|text| text.split(|c: char| !c.is_ascii_digit()))
+        .filter_map(|digits| digits.parse().ok())
+        .collect()
+}
+
 #[test]
 fn the_home_page_lists_the_same_features_in_every_language() {
     // The list is the page an assistant or a search engine reads to say what the program does. An item
@@ -247,19 +261,27 @@ fn the_home_page_lists_the_same_features_in_every_language() {
     }
     countries.remove("EU");
 
+    // The items stand in the same order everywhere, so the English words say which of them holds a number.
+    let item_about =
+        |words: &str| items(&english).iter().position(|i| i.contains(words)).unwrap_or_else(|| panic!("no item about {words}"));
+    let counted = [(item_about("countries"), countries.len()), (item_about("time channels"), chrono_ctl::CHANNEL_COUNT)];
+
     for lang in &cfg.languages {
         let section = list(lang);
         assert_eq!(outline(&section, &page_of), expected, "{lang} against en");
-        for number in [countries.len(), chrono_ctl::CHANNEL_COUNT] {
-            assert!(section.contains(&number.to_string()), "{lang} does not state {number}");
+        for (item, count) in counted {
+            let text = items(&section)[item];
+            assert_eq!(numbers(text), [count], "{lang} counts something else in: {text}");
         }
     }
 
-    // The canary: a list one item short, and one that leads to another page, are both told apart.
+    // The canary: a list one item short, one that leads to another page, and a count that only has the right
+    // digits in it are all told apart.
     let short = english.replacen("<li>", "", 1);
     assert_ne!(outline(&short, &page_of), expected);
     let astray = english.replacen(r#"href="/speed-up-time/""#, r#"href="/faq/""#, 1);
     assert_ne!(outline(&astray, &page_of), expected);
+    assert_eq!(numbers(r#"<a href="/21/">Calendars</a> of 2021 countries"#), [2021]);
 }
 
 #[test]
@@ -306,13 +328,13 @@ fn the_link_preview_picture_states_the_channel_count_the_program_implements() {
 /// The drawn part of an icon file: everything from the group that places it to that group's end.
 fn icon_drawing(svg: &str) -> Vec<&str> {
     let start = svg.find("<g transform=\"translate(128 128)").expect("the group that places the icon");
-    let mut depth = 0;
+    let (mut opened, mut closed) = (0, 0);
     let mut lines = Vec::new();
     for line in svg[start..].lines().map(str::trim) {
         lines.push(line);
-        depth += line.matches("<g ").count();
-        depth -= line.matches("</g>").count();
-        if depth == 0 {
+        opened += line.matches("<g ").count() + line.matches("<g>").count();
+        closed += line.matches("</g>").count();
+        if closed >= opened {
             return lines;
         }
     }
@@ -336,9 +358,12 @@ fn the_link_preview_picture_carries_the_icon_the_program_has() {
         "site/assets/social-preview.svg shows another icon than assets/chrono-bean.svg - copy the group over, \
          rebuild the PNG with the magick line at its top, and upload it in the repository settings"
     );
-    // A drawing that differs by one line is told apart.
-    let older = picture.replacen("<circle", "<ellipse", 1);
-    assert_ne!(drawing, icon_drawing(&older));
+    // The canary: a picture whose copy lacks one line of the drawing is told apart, and a group inside the
+    // drawing or a line that closes two of them does not end it early or late.
+    let dial = drawing.iter().find(|line| line.starts_with("<circle")).expect("the dial of the clock");
+    assert_ne!(drawing, icon_drawing(&picture.replacen(dial, "", 1)));
+    let nested = "<g>\n<g transform=\"translate(128 128)\">\n<g>\n<path/>\n</g>\n<path/>\n</g></g>\n<path/>";
+    assert_eq!(icon_drawing(nested).len(), 6);
 }
 
 #[test]

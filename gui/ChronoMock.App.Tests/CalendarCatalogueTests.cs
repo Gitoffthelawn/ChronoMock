@@ -79,10 +79,10 @@ public class CalendarCatalogueTests
             {"schema":"chronomock.calendars/1","calendars":[{"id":"pl","country":"PL","valid_from":2002,"law_as_of":"2026-12-24","fresh_until":"2027-12-24","name":null}],"refused":[]}
             """;
         Assert.Equal("pl", Assert.Single(CalendarCatalogueClient.Parse(Whole).Calendars).Id);
-        Assert.Contains(part, Whole, StringComparison.Ordinal);
+        var faulty = Whole.Replace(part, instead, StringComparison.Ordinal);
+        Assert.NotEqual(Whole, faulty);
 
-        var e = Assert.Throws<CalcException>(
-            () => CalendarCatalogueClient.Parse(Whole.Replace(part, instead, StringComparison.Ordinal)));
+        var e = Assert.Throws<CalcException>(() => CalendarCatalogueClient.Parse(faulty));
 
         Assert.Contains("incomplete", e.Message, StringComparison.Ordinal);
         Assert.Contains(said, e.Message, StringComparison.Ordinal);
