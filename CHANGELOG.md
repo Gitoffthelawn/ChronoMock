@@ -116,7 +116,6 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **Your own WebView2 arguments stay in force during a session**, set in the registry or in an
   environment variable. The session used to replace those from the registry, and said so with
   `embedded.registry_arguments_hidden`, a warning that is gone now.
-
 - **A program of the other bitness can be refused a web page during a session.** A session cannot follow a
   32-bit program that a 64-bit application starts, or the other way round. When both show WebView2 pages
   from one data folder, WebView2 can refuse the page to that program while the application has a page of

@@ -43,11 +43,10 @@ it exists.
 - **Jump while it runs** - forward, back, or straight to a date you type. That covers the jump back a
   laptop makes when it sets its clock from a time server.
 - **Give it a time zone of its own** - the zone of the system stays as it is.
-- **Tell you whether it worked** - [a verdict](#how-do-you-know-it-worked---the-time-source-audit) says
-  whether the application really uses your date, with the ways of reading time that were covered and the
-  ones that were not.
+- **Tell you whether it worked** - a verdict says whether the application really uses your date, with the
+  ways of reading time that were covered and the ones that were not.
 - **Work with most Windows applications** - 32-bit and 64-bit, native ones and those on .NET, Java,
-  Python, Node.js or Unity. The [support matrix](#support-matrix) says what is covered in each.
+  Python, Node.js or Unity. A table further down says what is covered in each.
 - **Reach Electron and Chromium applications** - and the web pages that an ordinary application shows
   through WebView2 or Qt WebEngine.
 - **Follow what the application starts** - installers and launchers included. The session lasts until the
@@ -55,12 +54,12 @@ it exists.
 - **Run scripts** - `.bat`, `.cmd` and PowerShell, with every program they start.
 - **Save a date as a shortcut** - a Windows shortcut that opens an application on the date you chose, or
   on a date counted from the day you open it.
-- **Calculate test dates** - [a date calculator made for QA](#built-in-date-calculator): month and
-  quarter ends, business days and the public holidays of 21 countries, in every format at once.
+- **Calculate test dates** - a date calculator made for QA: month and quarter ends, business days and the
+  public holidays of 21 countries, in every format at once.
 - **Read a date that could mean two days** - paste `04/08/2008` from a log and see both readings, instead
   of one that was guessed.
 - **Fit into tests and CI** - a command line with exit codes, JSON output and a time limit for a run, and
-  [packages for Python, Node.js and Rust](#in-your-own-tests-python-node-and-rust).
+  packages for Python, Node.js and Rust.
 - **Show the plan first** - `--dry-run` says what date the application would see and how it would be
   started, and starts nothing.
 - **Write a report for a bug** - `--report` puts the settings, the verdict and everything behind it into
@@ -70,8 +69,6 @@ it exists.
 - **Run from a folder or be installed** - a zip that needs no installer and no administrator rights, or a
   signed installer for the whole computer.
 - **Work offline, for free** - no account, no telemetry, open source under GPL-3.0.
-
-The [documentation](https://chronomock.donislawdev.com/docs/) goes through all of it step by step.
 
 ![Chrono Mock running another Windows application at a fake date. The left window is Chrono Mock: the application's clock reads 19 January 2038 and climbs at sixty times real speed while the real clock beside it moves a few seconds. The right window is the application under test, whose own session record shows it started on 19 January 2038 and has been running for minutes while barely half a minute has passed in the room.](site/assets/chrono-in-action.gif)
 
