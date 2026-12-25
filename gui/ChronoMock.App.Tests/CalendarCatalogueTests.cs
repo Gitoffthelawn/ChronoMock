@@ -57,14 +57,35 @@ public class CalendarCatalogueTests
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": null, "refused": [] }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [], "refused": null }""")]
     [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ null ], "refused": [] }""")]
-    [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ { "id": null, "country": "PL", "name": null } ], "refused": [] }""")]
-    [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ { "id": "", "country": "PL", "name": null } ], "refused": [] }""")]
-    [InlineData("""{ "schema": "chronomock.calendars/1", "calendars": [ { "id": "pl", "name": null } ], "refused": [] }""")]
     public void An_incomplete_answer_is_refused_as_unreadable(string json)
     {
         var e = Assert.Throws<CalcException>(() => CalendarCatalogueClient.Parse(json));
 
         Assert.Contains("incomplete", e.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>One fault in an entry that is whole otherwise, so the refusal is about that fault and not
+    /// about another part missing beside it.</summary>
+    [Theory]
+    [InlineData("\"id\":\"pl\",", "\"id\":null,", "id")]
+    [InlineData("\"id\":\"pl\",", "\"id\":\"\",", "a calendar has no id")]
+    [InlineData("\"country\":\"PL\",", "", "'country'")]
+    [InlineData("\"valid_from\":2002,", "", "'valid_from'")]
+    [InlineData("\"law_as_of\":\"2026-12-24\",", "", "'law_as_of'")]
+    [InlineData("\"fresh_until\":\"2027-12-24\",", "", "'fresh_until'")]
+    public void An_entry_with_one_part_missing_is_refused_by_that_part(string part, string instead, string said)
+    {
+        const string Whole = """
+            {"schema":"chronomock.calendars/1","calendars":[{"id":"pl","country":"PL","valid_from":2002,"law_as_of":"2026-12-24","fresh_until":"2027-12-24","name":null}],"refused":[]}
+            """;
+        Assert.Equal("pl", Assert.Single(CalendarCatalogueClient.Parse(Whole).Calendars).Id);
+        Assert.Contains(part, Whole, StringComparison.Ordinal);
+
+        var e = Assert.Throws<CalcException>(
+            () => CalendarCatalogueClient.Parse(Whole.Replace(part, instead, StringComparison.Ordinal)));
+
+        Assert.Contains("incomplete", e.Message, StringComparison.Ordinal);
+        Assert.Contains(said, e.Message, StringComparison.Ordinal);
     }
 
     /// <summary>R5-D66: a calendar is labelled by the name its file gives it in the window's language, by the
@@ -216,6 +237,42 @@ public class CalendarCatalogueTests
 
         Assert.Contains("us-banking", before, StringComparison.Ordinal);
         Assert.Contains(name, after, StringComparison.Ordinal);
+    }
+
+    /// <summary>A window left open past the last fresh day of the calendar chosen in it warns the next day,
+    /// when the calculator is shown again and before the next count - the choice itself does not move.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_window_open_past_midnight_warns_when_the_check_becomes_a_year_old(bool shownAgain)
+    {
+        var seen = await WpfTestHost.RunAsync(async () =>
+        {
+            var clock = new ManualClock(new DateTimeOffset(2027, 12, 24, 23, 59, 0, TimeSpan.Zero));
+            var source = new FakeCalendarSource(With(Listed("de", new CalendarName("Germany", "Deutschland"))));
+            var vm = new CalculatorViewModel(
+                new FakeCalcEngine(CalculatorSheetEngine.Answer), presets: null, new CalendarChoices(source, "de", clock));
+            await vm.EnsureComputedAsync();
+            var before = vm.SelectedCalendar.About!.HasWarning;
+            var list = vm.Calendars;
+            await vm.EnsureComputedAsync();
+            var sameDay = ReferenceEquals(list, vm.Calendars);
+
+            clock.Now = clock.Now.AddMinutes(1);
+            if (shownAgain)
+            {
+                await vm.EnsureComputedAsync();
+            }
+            else
+            {
+                vm.AddStep();
+                await CalculatorAnswerTests.Until(() => !ReferenceEquals(list, vm.Calendars), "the list of the new day");
+            }
+
+            return (before, sameDay, vm.SelectedCalendar.Id, vm.SelectedCalendar.About!.HasWarning, Listed: vm.Calendars.Contains(vm.SelectedCalendar));
+        });
+
+        Assert.Equal((false, true, "de", true, true), seen);
     }
 
     private static T InLanguage<T>(string language, Func<T> read) => WpfTestHost.Invoke(() =>

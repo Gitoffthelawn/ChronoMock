@@ -214,14 +214,14 @@
 
           <TextBlock Style="{StaticResource PartCaption}" Margin="{StaticResource StackGapLg}"
                      Text="Under a calendar picker: the years the calendar covers and the day it was last checked against the law, with a caution once that is over a year ago, and the calendar's own note when it has one. A list with no calendar chosen shows nothing at all." />
-          <ItemsControl Focusable="False" ItemsSource="{Binding SampleCalendars, RelativeSource={RelativeSource AncestorType=UserControl}}">
-            <ItemsControl.ItemTemplate>
+          <controls:TextNamedItems ItemsSource="{Binding SampleCalendars, RelativeSource={RelativeSource AncestorType=UserControl}}">
+            <controls:TextNamedItems.ItemTemplate>
               <DataTemplate>
                 <ContentPresenter Style="{StaticResource CalendarAboutBlock}" Content="{Binding}" MaxWidth="{StaticResource SettingsFieldWidth}"
                                   HorizontalAlignment="Left" Margin="{StaticResource StackGapSm}" />
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+            </controls:TextNamedItems.ItemTemplate>
+          </controls:TextNamedItems>
 
           <TextBlock Style="{StaticResource PartCaption}" Margin="{StaticResource StackGapLg}"
                      Text="With a hint. It sits on the exact x the caret will, it never takes the mouse, and it goes when there is text - not when the field is focused. A search box somebody has clicked into and is still thinking about is precisely when the hint is worth reading." />

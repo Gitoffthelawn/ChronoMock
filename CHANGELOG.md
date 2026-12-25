@@ -93,7 +93,8 @@ Notable changes to Chrono Mock, newest first. The format follows
   checked. Its JSON has them as `valid_from`, `law_as_of` and `fresh_until`, with the calendar's `note` and
   its Polish name.
 - **In the Rust crate, `HolidayRule` and `RuleError` have new kinds and can get more**, so a `match` on
-  them needs a `_` arm. `CalendarEntryJson` and `NameJson` have new fields.
+  them needs a `_` arm. `CalendarEntryJson` and `NameJson` have new fields. `CalendarTitle` is gone: no
+  function gave or took one.
 - **In the window, "Also speed up timers and countdowns inside the application" is ticked from the
   start.** Without it only the date and the time followed the speed, and an application chosen to run at
   x60 looked as if nothing had happened to it. Untick it to bring the old behaviour back. An application

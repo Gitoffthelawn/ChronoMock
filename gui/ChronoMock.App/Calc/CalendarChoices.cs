@@ -20,6 +20,7 @@ public sealed class CalendarChoices : ObservableObject
     private readonly CancellationTokenSource _life = new();
     private IReadOnlyList<CalendarOption> _options = [CalendarOption.None];
     private IReadOnlyList<CatalogueCalendar> _listed = [];
+    private DateOnly _offeredOn;
     private string _error = string.Empty;
     private string _engineMessage = string.Empty;
 
@@ -96,9 +97,22 @@ public sealed class CalendarChoices : ObservableObject
     // By the name on screen and not by the id, which nobody sees here: a reader looks for "Niemcy" under N.
     private void Offer()
     {
-        var today = DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
+        _offeredOn = Today();
         var byName = StringComparer.Create(LocalizationService.CurrentFormatCulture, ignoreCase: true);
-        Options = [CalendarOption.None, .. _listed.Select(c => CalendarOption.From(c, today)).OrderBy(c => c.LabelKey, byName)];
+        Options = [CalendarOption.None, .. _listed.Select(c => CalendarOption.From(c, _offeredOn)).OrderBy(c => c.LabelKey, byName)];
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
+
+    /// <summary>The list again when the day has changed since it was offered: a window left open past
+    /// midnight would otherwise count in a calendar whose check has just become a year old, and say so only
+    /// after the next start.</summary>
+    internal void FollowTheDay()
+    {
+        if (_listed.Count > 0 && Today() != _offeredOn)
+        {
+            Offer();
+        }
     }
 
     /// <summary>The list again in the window's language, and why it could not be read when it was not.</summary>

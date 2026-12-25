@@ -753,9 +753,13 @@ mod tests {
         }
         let read = calendar_from_text(&cal(r#""every_years":6,"valid_from":2024,"not_in_years":[2036,2030]"#)).expect("reads");
         assert_eq!((read.holidays[0].every_years, read.holidays[0].not_in_years.as_slice()), (Some(6), &[2030, 2036][..]));
-        // A first year no walk reaches back to is counted from without overflowing.
+        // The first possible year is even, and the turns counted from it stay the even years.
         let far = calendar_from_text(&cal(&format!(r#""every_years":2,"valid_from":{}"#, i64::MIN))).expect("reads");
-        assert!(crate::calendar::holiday_on(&crate::calc::CivilDateTime { year: 2026, month: 7, day: 1, hour: 0, minute: 0, second: 0 }, &far).is_none());
+        let kept = |year: i64| {
+            let first_of_july = crate::calc::CivilDateTime { year, month: 7, day: 1, hour: 0, minute: 0, second: 0 };
+            crate::calendar::holiday_on(&first_of_july, &far).is_some()
+        };
+        assert_eq!([2025, 2026, 2027, 2028].map(kept), [false, true, false, true]);
     }
 
     /// R4-N38, the owner's decision R4-D11: a field this reader does not know is refused, at every

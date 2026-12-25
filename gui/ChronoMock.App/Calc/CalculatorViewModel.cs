@@ -643,6 +643,7 @@ public sealed class CalculatorViewModel : ObservableObject
     {
         if (_computedOnce)
         {
+            _calendarChoices.FollowTheDay();
             AskAgainIfTheClockMoved();
             return Task.CompletedTask;
         }
@@ -1066,6 +1067,7 @@ public sealed class CalculatorViewModel : ObservableObject
         // inside the run, so a throw there is answered like any other failure.
         async token =>
         {
+            _calendarChoices.FollowTheDay();
             if (IsSpecificBase && !Base.IsValid)
             {
                 return ClearResult;

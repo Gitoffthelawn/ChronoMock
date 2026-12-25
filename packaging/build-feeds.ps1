@@ -457,7 +457,8 @@ try {
         'DevTools protocol instead, with nothing injected.'
     $moment = 'as if it were another moment in time - a date in the past or the future, another time zone, a ' +
         'clock that stands still or runs faster - without touching the system clock'
-    $dates = 'month and quarter ends, business days, the public holidays of 21 countries'
+    # No number of countries: this renders any published release, and each holds its own calendars.
+    $dates = 'month and quarter ends, business days and public holidays'
     $tags = @('qa', 'testing', 'time', 'date', 'clock', 'time-zone', 'mock', 'calendar', 'holidays', 'test-dates')
     $x86Note = 'It runs a 32-bit application from the 32-bit copy in the x86 folder beside it by itself.'
 

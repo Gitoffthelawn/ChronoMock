@@ -1,9 +1,9 @@
 //! The texts that say which countries the calendars cover, held to the calendars themselves.
 //!
 //! The list stands in the README and in the page of each package, and the number also in the crate's
-//! description, in what WinGet and Chocolatey say about the program and in the picture shown beside a link to
-//! the project, all written by hand. A calendar added without them is a calendar nobody learns of, and one
-//! taken away would leave a promise the program does not keep.
+//! description and in the picture shown beside a link to the project, all written by hand. A calendar added
+//! without them is a calendar nobody learns of, and one taken away would leave a promise the program does
+//! not keep.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -47,7 +47,7 @@ fn every_list_of_countries_names_the_ones_the_calendars_cover() {
         let left = missing(&read(file), &places, countries.len());
         assert!(left.is_empty(), "{file} does not name {left:?}");
     }
-    for file in ["CONTRIBUTING.md", "crates/dates/Cargo.toml", "packaging/build-feeds.ps1", "site/assets/social-preview.svg"] {
+    for file in ["CONTRIBUTING.md", "crates/dates/Cargo.toml", "site/assets/social-preview.svg"] {
         assert!(missing(&read(file), &BTreeSet::new(), countries.len()).is_empty(), "{file}: not {} countries", countries.len());
     }
 }

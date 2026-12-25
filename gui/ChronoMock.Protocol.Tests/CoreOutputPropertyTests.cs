@@ -214,7 +214,7 @@ public class CoreOutputPropertyTests
 
     /// <summary>One entry of each kind the engine's answers hold, in the form it writes them.</summary>
     private const string Calendars = """
-        {"schema":"chronomock.calendars/1","dir":"calendars","calendars":[{"file":"pl.json","id":"pl","country":"PL","name":{"en":"Poland","local":"Polska"}}],"refused":[{"file":"zq.json","reason":"not JSON"}]}
+        {"schema":"chronomock.calendars/1","dir":"calendars","calendars":[{"file":"pl.json","id":"pl","country":"PL","name":{"en":"Poland","local":"Polska","pl":"Polska"},"note":{"en":"Note","pl":"Uwaga"},"valid_from":2002,"law_as_of":"2026-12-24","fresh_until":"2027-12-24"}],"refused":[{"file":"zq.json","reason":"not JSON"}]}
         """;
 
     private const string Presets = """

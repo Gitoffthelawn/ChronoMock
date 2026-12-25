@@ -3,8 +3,9 @@
 
 //! Business-day and holiday calendar engine - pure, data-driven (docs/02, docs/04 section 5).
 //!
-//! The rules ([`HolidayRule`]) and the weekend-observance modifier ([`Observed`]) drive the
-//! computation - the code never hard-codes a country's holidays. Calendar DATA lives in
+//! The rules ([`HolidayRule`](crate::calendar::HolidayRule)) and the weekend-observance modifier
+//! ([`Observed`](crate::calendar::Observed)) drive the computation - the code never hard-codes a
+//! country's holidays. Calendar DATA lives in
 //! `catalogue/calendars/*.json` (loaded by the consumer, which owns the I/O and serde) - this module is
 //! the pure engine over already-parsed rules, unit-testable without files. A rule type exists here
 //! because a shipped calendar needs it: a law that could not be written down would otherwise be left
@@ -475,9 +476,10 @@ fn in_force(h: &Holiday, year: i64) -> bool {
     h.valid_from.is_none_or(|f| year >= f)
         && h.valid_to.is_none_or(|t| year <= t)
         // The loader asks for a first year beside `every_years`, so the turns are always counted from one.
-        // Checked, because a file may name any year there and the first possible one is out of reach.
+        // Counted wider than a year is kept, because a file may name any year there and the difference
+        // from the first possible one does not fit.
         && h.every_years.is_none_or(|n| {
-            year.checked_sub(h.valid_from.unwrap_or(0)).is_some_and(|since| since % i64::from(n.max(1)) == 0)
+            (i128::from(year) - i128::from(h.valid_from.unwrap_or(0))) % i128::from(n.max(1)) == 0
         })
         // Sorted by the loader, because a file may list many and every year of a walk asks.
         && h.not_in_years.binary_search(&year).is_err()
@@ -729,13 +731,18 @@ fn year_band_days() -> std::ops::RangeInclusive<i64> {
 /// next one. A package older than a year warns exactly where a new holiday could be missing.
 pub const LAW_AS_OF_FRESH_DAYS: i64 = 365;
 
-/// The last day a holiday list checked on `law` counts as freshly checked. The one place the period is
-/// counted from the check: a result's mark ([`outdated`]) and the date a list of calendars gives for each
-/// ([`crate::calendar_catalogue`]) both come from here, so a surface only has to compare it with today. It
-/// stays in the years a date is written with four digits, which the list promises.
+/// The last day a holiday list checked on `law` counts as freshly checked, as a day count. The one place
+/// the period is counted from the check: a result's mark ([`outdated`]) and the date a list of calendars
+/// gives for each ([`fresh_until`]) both come from here.
+fn last_fresh_day(law: &CivilDateTime) -> i64 {
+    days(law.year, law.month, law.day) + LAW_AS_OF_FRESH_DAYS
+}
+
+/// [`last_fresh_day`] as the date a list of calendars gives ([`crate::calendar_catalogue`]), so a surface
+/// only has to compare it with today. It stays in the years a date is written with four digits, which the
+/// list promises, and nothing is judged by a date cut short like that.
 pub(crate) fn fresh_until(law: &CivilDateTime) -> CivilDateTime {
-    let last = (days(law.year, law.month, law.day) + LAW_AS_OF_FRESH_DAYS).min(days(9999, 12, 31));
-    let (year, month, day) = crate::civil_from_days(last);
+    let (year, month, day) = crate::civil_from_days(last_fresh_day(law).min(days(9999, 12, 31)));
     CivilDateTime { year, month: month as u32, day: day as u32, hour: 0, minute: 0, second: 0 }
 }
 
@@ -751,9 +758,8 @@ pub fn outdated(cal: &Calendar, today: &CivilDateTime, judged: &CivilDateTime) -
     let Some(law) = cal.law_as_of else {
         return false;
     };
-    let fresh = fresh_until(&law);
     days(judged.year, judged.month, judged.day) > days(law.year, law.month, law.day)
-        && days(today.year, today.month, today.day) > days(fresh.year, fresh.month, fresh.day)
+        && days(today.year, today.month, today.day) > last_fresh_day(&law)
 }
 
 /// `start` advanced by `n` business days (negative = backward), keeping the time of day. The start
@@ -934,6 +940,11 @@ mod tests {
         let judged = dt(2030, 1, 2);
         assert!(!outdated(&cal, &dt(2028, 2, 29), &judged));
         assert!(outdated(&cal, &dt(2028, 3, 1), &judged));
+        // The date shown stops at the last one of four digits, and the year of a check does not.
+        cal.law_as_of = Some(dt(9999, 12, 31));
+        assert!(!outdated(&cal, &dt(10000, 1, 1), &dt(10000, 1, 2)));
+        assert!(!outdated(&cal, &dt(10000, 12, 30), &dt(10000, 12, 31)));
+        assert!(outdated(&cal, &dt(10000, 12, 31), &dt(10001, 1, 2)));
     }
 
     /// A minimal US-shaped calendar for engine tests (the real data lives in catalogue/calendars/*.json).

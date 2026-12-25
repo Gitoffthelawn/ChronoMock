@@ -902,7 +902,7 @@
   // Under the calendar picker, about the calendar chosen. {0} is its first year, {1} the day its holidays
   // were last checked against the law, as 2026-12-24. The second sentence joins it a year after that day.
   "calc.cal.checked": "Covers dates from {0}. Last checked against the law on {1}.",
-  "calc.cal.outdated": "That was more than a year ago, so later changes to holidays may be missing. A newer version of Chrono Mock may have a newer calendar.",
+  "calc.cal.outdated": "This calendar was checked more than a year ago, so later changes to holidays may be missing. A newer version of Chrono Mock may have a newer calendar.",
 
   // The engine writes its refusals for the command line, so its own sentence here names a flag
   // ("pass --calendar") that this screen cannot pass. Said instead as the control that fixes it, and

@@ -232,7 +232,7 @@ public class CalculatorDebounceTests
             Interlocked.Increment(ref launches.Value);
             return Path.Combine(Path.GetTempPath(), "chrono-does-not-exist-here.exe");
         });
-        return (new CalculatorViewModel(client, presets), launches);
+        return (new CalculatorViewModel(client, presets, TestCatalogues.OfferedCalendars()), launches);
     }
 
     /// <summary>
