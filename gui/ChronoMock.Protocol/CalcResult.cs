@@ -76,7 +76,10 @@ public sealed record CalcMetadata(
     [property: JsonPropertyName("calendar_valid_from")] long? CalendarValidFrom = null,
     /// <summary>The day that calendar's holidays were checked against the law, <c>YYYY-MM-DD</c>, null
     /// without one - what the <c>calendar_outdated</c> mark is measured from (R4/20).</summary>
-    [property: JsonPropertyName("calendar_law_as_of")] string? CalendarLawAsOf = null);
+    [property: JsonPropertyName("calendar_law_as_of")] string? CalendarLawAsOf = null,
+    /// <summary>The names of <see cref="Holiday"/> in every language the calendar file has it in, null when
+    /// the day is no holiday.</summary>
+    [property: JsonPropertyName("holiday_names")] CalendarName? HolidayNames = null);
 
 /// <summary>The preset's authored framing when the moment came from one (docs/04 4.2).</summary>
 public sealed record CalcPreset(

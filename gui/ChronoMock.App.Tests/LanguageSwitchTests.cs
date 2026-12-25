@@ -82,18 +82,26 @@ public class LanguageSwitchTests
     {
         var left = WpfTestHost.InvokeSettled(() =>
         {
-            var switched = Said(() => (FrameworkElement)Settings().Content, _ => { });
-            var opened = InLanguage(Other, () => TextsThenClosed(Laid((FrameworkElement)Settings().Content)));
+            var switched = Said(() => (FrameworkElement)Settings(null).Content, Choose);
+            var opened = InLanguage(Other, () => TextsThenClosed(Laid((FrameworkElement)Settings(Other).Content)));
             return Differences("settings", switched, opened);
         });
 
         Assert.True(left.Count == 0, string.Join("\n", left));
 
-        // A calendar that is not shipped and one that is, a zone and a language: a row of every list.
-        static SettingsDialog Settings()
+        // Picked from the window's own list, because what it keeps as text it says again on that road.
+        static void Choose(FrameworkElement content)
         {
-            var keeper = new SettingsKeeper(new InMemorySettingsStore(new AppSettings { StartZoneBiasMin = -120, StartCalendar = "pl" }));
-            return new SettingsDialog(new SettingsViewModel(keeper, new CalendarChoices(null, "pl"), _ => null));
+            var model = (SettingsViewModel)content.DataContext;
+            model.SelectedLanguage = model.Languages.Single(l => l.Tag == Other);
+        }
+
+        // A calendar, a zone and a language: a row of every list.
+        static SettingsDialog Settings(string? language)
+        {
+            var keeper = new SettingsKeeper(new InMemorySettingsStore(
+                new AppSettings { Language = language, StartZoneBiasMin = -120, StartCalendar = "pl" }));
+            return new SettingsDialog(new SettingsViewModel(keeper, TestCatalogues.OfferedCalendars("pl"), _ => null));
         }
     }
 
@@ -277,7 +285,9 @@ public class LanguageSwitchTests
     private static async Task<CalculatorViewModel> Calculator(string? preset)
     {
         var model = new CalculatorViewModel(
-            new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+            new FakeCalcEngine(CalculatorSheetEngine.Answer),
+            TestCatalogues.Library(TestCatalogues.Shipped()),
+            TestCatalogues.OfferedCalendars());
         await model.EnsureComputedAsync();
         if (preset is not null)
         {
@@ -330,8 +340,12 @@ public class LanguageSwitchTests
         return texts;
     }
 
+    /// <summary>Laid out the way a window on screen is: what a row says once another took its place is read
+    /// when the queue gets to it, and laid out after that.</summary>
     private static FrameworkElement Laid(FrameworkElement view)
     {
+        LayoutProbe.Settle(view);
+        OffScreenWindow.Settle();
         LayoutProbe.Settle(view);
         return view;
     }

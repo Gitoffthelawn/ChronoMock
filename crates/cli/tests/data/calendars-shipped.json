@@ -3,13 +3,389 @@
   "dir": "../dates/catalogue/calendars",
   "calendars": [
     {
+      "file": "at.json",
+      "id": "at",
+      "country": "AT",
+      "name": {
+        "en": "Austria",
+        "local": "Österreich",
+        "pl": "Austria"
+      },
+      "note": {
+        "en": "Not included: 24 and 31 December, and the days of patron saints of single provinces.",
+        "pl": "Nie ma tu 24 i 31 grudnia ani dni patronów poszczególnych krajów związkowych."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "be.json",
+      "id": "be",
+      "country": "BE",
+      "name": {
+        "en": "Belgium",
+        "local": "België / Belgique",
+        "pl": "Belgia"
+      },
+      "note": {
+        "en": "When a holiday falls on a Saturday or Sunday, each employer picks another day off in its place. That day is not included.",
+        "pl": "Gdy święto wypada w sobotę albo niedzielę, pracodawca sam wybiera w zamian inny dzień wolny. Tego dnia tu nie ma."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "br.json",
+      "id": "br",
+      "country": "BR",
+      "name": {
+        "en": "Brazil - nationwide holidays",
+        "local": "Brasil - feriados nacionais",
+        "pl": "Brazylia - święta ogólnokrajowe"
+      },
+      "note": {
+        "en": "Not included: holidays of states and cities, and optional days off such as Carnival and Corpus Christi.",
+        "pl": "Nie ma tu świąt stanowych i miejskich ani nieobowiązkowych dni wolnych, takich jak karnawał i Boże Ciało."
+      },
+      "valid_from": 2003,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "ca.json",
+      "id": "ca",
+      "country": "CA",
+      "name": {
+        "en": "Canada - federal holidays",
+        "local": "Canada - federal holidays / jours fériés fédéraux",
+        "pl": "Kanada - święta federalne"
+      },
+      "note": {
+        "en": "Holidays of provinces are not included. When a holiday falls on a weekend, the next working day is off, as in the payment systems.",
+        "pl": "Nie ma tu świąt poszczególnych prowincji. Gdy święto wypada w weekend, wolny jest następny dzień roboczy, tak jak w systemach płatności."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "cz.json",
+      "id": "cz",
+      "country": "CZ",
+      "name": {
+        "en": "Czechia",
+        "local": "Česko",
+        "pl": "Czechy"
+      },
+      "note": null,
+      "valid_from": 2001,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "de.json",
+      "id": "de",
+      "country": "DE",
+      "name": {
+        "en": "Germany - nationwide holidays",
+        "local": "Deutschland - bundesweite Feiertage",
+        "pl": "Niemcy - święta ogólnokrajowe"
+      },
+      "note": {
+        "en": "Only the holidays kept in every state. Those of single states, such as Epiphany or Corpus Christi, are not included.",
+        "pl": "Tylko święta wolne w całym kraju. Nie ma tu świąt pojedynczych landów, na przykład Trzech Króli ani Bożego Ciała."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "dk.json",
+      "id": "dk",
+      "country": "DK",
+      "name": {
+        "en": "Denmark",
+        "local": "Danmark",
+        "pl": "Dania"
+      },
+      "note": {
+        "en": "Not included: 1 May, 5 June and 24 December. They are not public holidays by law, though many workplaces close.",
+        "pl": "Nie ma tu 1 maja, 5 czerwca ani 24 grudnia. Według prawa nie są to święta, choć wiele firm wtedy nie pracuje."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "es.json",
+      "id": "es",
+      "country": "ES",
+      "name": {
+        "en": "Spain - nationwide holidays",
+        "local": "España - fiestas nacionales",
+        "pl": "Hiszpania - święta ogólnokrajowe"
+      },
+      "note": {
+        "en": "Holidays of regions and towns are not included. When a holiday falls on a Sunday, many regions take the Monday off instead. That Monday is not included either.",
+        "pl": "Nie ma tu świąt regionalnych ani miejskich. Gdy święto wypada w niedzielę, wiele regionów ma wolny poniedziałek. Tego poniedziałku też tu nie ma."
+      },
+      "valid_from": 2008,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "eu-target.json",
+      "id": "eu-target",
+      "country": "EU",
+      "name": {
+        "en": "Euro area - TARGET closing days",
+        "local": "Euro area - TARGET closing days",
+        "pl": "Strefa euro - dni bez rozliczeń TARGET"
+      },
+      "note": {
+        "en": "The days on which payments in euro between banks are not settled. Each country has its own public holidays besides.",
+        "pl": "Dni, w których banki nie rozliczają między sobą płatności w euro. Każdy kraj ma oprócz nich własne święta."
+      },
+      "valid_from": 2002,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "fi.json",
+      "id": "fi",
+      "country": "FI",
+      "name": {
+        "en": "Finland",
+        "local": "Suomi",
+        "pl": "Finlandia"
+      },
+      "note": {
+        "en": "Not included: Midsummer Eve and Christmas Eve. They are not public holidays by law, though most workplaces close.",
+        "pl": "Nie ma tu Wigilii Bożego Narodzenia ani wigilii przesilenia letniego. Według prawa nie są to święta, choć większość firm wtedy nie pracuje."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "fr.json",
+      "id": "fr",
+      "country": "FR",
+      "name": {
+        "en": "France - nationwide holidays",
+        "local": "France - jours fériés nationaux",
+        "pl": "Francja - święta ogólnokrajowe"
+      },
+      "note": {
+        "en": "Holidays kept only in Alsace and Moselle or in the overseas departments are not included. Whit Monday is a holiday, though some employers use it as a day of unpaid work.",
+        "pl": "Nie ma tu świąt, które obowiązują tylko w Alzacji i Mozeli albo w departamentach zamorskich. Poniedziałek Zielonych Świątek jest świętem, choć w części firm pracuje się wtedy bez dodatkowej zapłaty (dzień solidarności)."
+      },
+      "valid_from": 2009,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "gb-england-wales.json",
+      "id": "gb-england-wales",
+      "country": "GB",
+      "name": {
+        "en": "United Kingdom - England and Wales",
+        "local": "United Kingdom - England and Wales",
+        "pl": "Wielka Brytania - Anglia i Walia"
+      },
+      "note": {
+        "en": "Bank holidays. One that falls on a weekend is taken on the next working day.",
+        "pl": "Święta bankowe (bank holidays). Gdy święto wypada w weekend, wolny jest następny dzień roboczy."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "gb-northern-ireland.json",
+      "id": "gb-northern-ireland",
+      "country": "GB",
+      "name": {
+        "en": "United Kingdom - Northern Ireland",
+        "local": "United Kingdom - Northern Ireland",
+        "pl": "Wielka Brytania - Irlandia Północna"
+      },
+      "note": {
+        "en": "Bank holidays. One that falls on a weekend is taken on the next working day.",
+        "pl": "Święta bankowe (bank holidays). Gdy święto wypada w weekend, wolny jest następny dzień roboczy."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "gb-scotland.json",
+      "id": "gb-scotland",
+      "country": "GB",
+      "name": {
+        "en": "United Kingdom - Scotland",
+        "local": "United Kingdom - Scotland",
+        "pl": "Wielka Brytania - Szkocja"
+      },
+      "note": {
+        "en": "Bank holidays. One that falls on a weekend is taken on the next working day. Holidays of towns and of single employers, common in Scotland, are not included.",
+        "pl": "Święta bankowe (bank holidays). Gdy święto wypada w weekend, wolny jest następny dzień roboczy. Nie ma tu świąt miejskich ani wolnych dni poszczególnych firm, częstych w Szkocji."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "ie.json",
+      "id": "ie",
+      "country": "IE",
+      "name": {
+        "en": "Ireland",
+        "local": "Ireland",
+        "pl": "Irlandia"
+      },
+      "note": {
+        "en": "Good Friday is not a public holiday. For a holiday that falls on a weekend the employer gives another day off or extra pay. That day is not included.",
+        "pl": "Wielki Piątek nie jest świętem. Za święto w weekend pracodawca daje inny dzień wolny albo dopłatę. Tego dnia tu nie ma."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "it.json",
+      "id": "it",
+      "country": "IT",
+      "name": {
+        "en": "Italy - nationwide holidays",
+        "local": "Italia - festività nazionali",
+        "pl": "Włochy - święta ogólnokrajowe"
+      },
+      "note": {
+        "en": "Not included: the day of the patron saint of each town, and holidays of single provinces.",
+        "pl": "Nie ma tu dni patronów poszczególnych miast ani świąt pojedynczych prowincji."
+      },
+      "valid_from": 2001,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "mx.json",
+      "id": "mx",
+      "country": "MX",
+      "name": {
+        "en": "Mexico",
+        "local": "México",
+        "pl": "Meksyk"
+      },
+      "note": {
+        "en": "Election days are not included, though the law makes them days off. Saturday counts as a day off here, as in most offices.",
+        "pl": "Nie ma tu dni wyborów, choć według prawa też są wolne. Sobota jest tu dniem wolnym, tak jak w większości biur."
+      },
+      "valid_from": 2007,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "nl.json",
+      "id": "nl",
+      "country": "NL",
+      "name": {
+        "en": "Netherlands",
+        "local": "Nederland",
+        "pl": "Holandia (Niderlandy)"
+      },
+      "note": {
+        "en": "Whether a holiday is a day off depends on the employer, 5 May above all. Good Friday is not included: the law counts it only for deadlines.",
+        "pl": "O tym, czy święto jest wolne od pracy, decyduje pracodawca, zwłaszcza 5 maja. Nie ma tu Wielkiego Piątku: ustawa uznaje go tylko przy liczeniu terminów."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "no.json",
+      "id": "no",
+      "country": "NO",
+      "name": {
+        "en": "Norway",
+        "local": "Norge",
+        "pl": "Norwegia"
+      },
+      "note": {
+        "en": "Not included: 24 and 31 December. They are not public holidays by law, though many workplaces close early or all day.",
+        "pl": "Nie ma tu 24 ani 31 grudnia. Według prawa nie są to święta, choć wiele firm kończy wtedy pracę wcześniej albo nie pracuje wcale."
+      },
+      "valid_from": 2000,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
       "file": "pl.json",
       "id": "pl",
       "country": "PL",
       "name": {
         "en": "Poland",
-        "local": "Polska"
-      }
+        "local": "Polska",
+        "pl": "Polska"
+      },
+      "note": null,
+      "valid_from": 2002,
+      "law_as_of": "2026-10-28",
+      "fresh_until": "2027-10-28"
+    },
+    {
+      "file": "pt.json",
+      "id": "pt",
+      "country": "PT",
+      "name": {
+        "en": "Portugal - nationwide holidays",
+        "local": "Portugal - feriados nacionais",
+        "pl": "Portugalia - święta ogólnokrajowe"
+      },
+      "note": {
+        "en": "Not included: Carnival Tuesday, which each employer decides on, and holidays of single towns and of the islands.",
+        "pl": "Nie ma tu ostatniego wtorku karnawału, o którym decyduje pracodawca, ani świąt poszczególnych miast i wysp."
+      },
+      "valid_from": 2010,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "se.json",
+      "id": "se",
+      "country": "SE",
+      "name": {
+        "en": "Sweden",
+        "local": "Sverige",
+        "pl": "Szwecja"
+      },
+      "note": {
+        "en": "Not included: Midsummer Eve, Christmas Eve and New Year's Eve. They are not public holidays by law, though most workplaces close.",
+        "pl": "Nie ma tu Wigilii Bożego Narodzenia, wigilii przesilenia letniego ani sylwestra. Według prawa nie są to święta, choć większość firm wtedy nie pracuje."
+      },
+      "valid_from": 2005,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
+    },
+    {
+      "file": "sk.json",
+      "id": "sk",
+      "country": "SK",
+      "name": {
+        "en": "Slovakia",
+        "local": "Slovensko",
+        "pl": "Słowacja"
+      },
+      "note": {
+        "en": "Some holidays became working days by law and are left out for those years: 1 September from 2024, 17 November from 2025, and 8 May and 15 September in 2026.",
+        "pl": "Część świąt stała się z mocy prawa dniami roboczymi, więc w tych latach ich tu nie ma: 1 września od 2024, 17 listopada od 2025 oraz 8 maja i 15 września w 2026."
+      },
+      "valid_from": 2001,
+      "law_as_of": "2026-12-24",
+      "fresh_until": "2027-12-24"
     },
     {
       "file": "us-banking.json",
@@ -17,8 +393,13 @@
       "country": "US",
       "name": {
         "en": "United States - banking (Federal Reserve)",
-        "local": "United States - banking (Federal Reserve)"
-      }
+        "local": "United States - banking (Federal Reserve)",
+        "pl": "USA - święta bankowe (Rezerwa Federalna)"
+      },
+      "note": null,
+      "valid_from": 2008,
+      "law_as_of": "2026-10-28",
+      "fresh_until": "2027-10-28"
     },
     {
       "file": "us-federal.json",
@@ -26,8 +407,13 @@
       "country": "US",
       "name": {
         "en": "United States - federal",
-        "local": "United States - federal"
-      }
+        "local": "United States - federal",
+        "pl": "USA - święta federalne"
+      },
+      "note": null,
+      "valid_from": 1960,
+      "law_as_of": "2026-10-28",
+      "fresh_until": "2027-10-28"
     }
   ],
   "refused": []

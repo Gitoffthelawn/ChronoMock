@@ -5,7 +5,14 @@
 <h1>Holiday calendars</h1>
 <p class="sub">
   Which days are working days, for counting business days and for the weekend and holiday marks
-  on a result. {{calendar_count}} calendars come with the program.
+  on a result. {{calendar_count}} calendars come with the program, most of them for one country
+  each. The table leads to the holidays of each one.
+</p>
+{{calendar_table}}
+<p>
+  They hold the holidays kept in the whole country. Holidays of single states, provinces, regions or
+  towns are not in them, and where that matters the calendar says so. The table is of the newest
+  version: <code>chrono calendars</code> shows the calendars of the copy you have.
 </p>
 
 <h2 id="what-a-calendar-does">What a calendar does</h2>
@@ -47,8 +54,9 @@ Chrono Mock - date calculator
   <li><strong>Before its first year</strong> a business-day step is refused with a message, and a
     date there is shown as not judged rather than as a working day.</li>
   <li><strong>After the day it was checked</strong> the calendar goes on with the law of that day.
-    Once that day is more than a year ago, a result after it is marked as possibly out of date,
-    because a holiday may have been added since.</li>
+    Once that day is more than a year ago, <code>chrono calendars</code> and the window say so before
+    you count anything, and a result after it is marked as possibly out of date, because a holiday
+    may have been added since. A newer version of Chrono Mock may have a newer calendar.</li>
 </ul>
 
 <h2 id="weekend">A holiday on a weekend</h2>
@@ -91,8 +99,11 @@ Chrono Mock - date calculator
 <tr><td><code>id</code></td><td>The name to type, the same as the file name.</td></tr>
 <tr><td><code>country</code>, <code>subregion</code></td><td>The country in two letters, such as
   <code>PL</code>, and <code>null</code>.</td></tr>
-<tr><td><code>name</code></td><td><code>en</code>, and <code>local</code> in the place's own
-  language.</td></tr>
+<tr><td><code>name</code></td><td><code>en</code>, <code>local</code> in the place's own language,
+  and <code>pl</code> for the window in Polish. <code>pl</code> may be left out, and the English
+  name is shown then.</td></tr>
+<tr><td><code>note</code></td><td>What to know before counting in it, such as days off it does not
+  hold, in <code>en</code> and <code>pl</code>. May be left out.</td></tr>
 <tr><td><code>weekend</code></td><td>The days off every week, such as
   <code>["saturday", "sunday"]</code>.</td></tr>
 <tr><td><code>observed</code></td><td>Which day is off for a holiday on a weekend:
@@ -107,7 +118,10 @@ Chrono Mock - date calculator
   come from.</td></tr>
 <tr><td><code>holidays</code></td><td>Each with an <code>id</code>, a <code>name</code>, the
   <code>rule</code> for its date, the years <code>valid_from</code> and <code>valid_to</code>
-  (<code>null</code> for no limit) and its own <code>source</code>.</td></tr>
+  (<code>null</code> for no limit) and its own <code>source</code>. Two more keys may be left out:
+  <code>every_years</code> for one that comes round every so many years from its
+  <code>valid_from</code>, such as <code>6</code>, and <code>not_in_years</code> for years it was not
+  kept in, such as <code>[2020]</code>.</td></tr>
 </tbody>
 </table></div>
 <p>
@@ -121,6 +135,11 @@ Chrono Mock - date calculator
 <tbody>
 <tr><td><code class="long">{ "type": "fixed", "month": 11, "day": 11 }</code></td><td>The same
   date every year: 11 November.</td></tr>
+<tr><td><code class="long">{ "type": "fixed", "month": 4, "day": 27, "move_if": { "sunday": -1 } }</code></td><td>27
+  April, and the day before when it falls on a Sunday. <code>move_if</code> holds the days to move by
+  for each weekday that moves the date, from <code>-6</code> to <code>6</code>.</td></tr>
+<tr><td><code class="long">{ "type": "weekday_on_or_after", "month": 6, "day": 20, "weekday": "saturday" }</code></td><td>The
+  first Saturday from 20 June on, 20 June included.</td></tr>
 <tr><td><code class="long">{ "type": "nth_weekday", "month": 1, "weekday": "monday", "order": 3 }</code></td><td>The
   third Monday of January. <code>order</code> is 1 to 5, or <code>-1</code> for the last one of
   the month.</td></tr>

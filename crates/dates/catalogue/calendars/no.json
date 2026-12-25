@@ -1,0 +1,119 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "no",
+  "country": "NO",
+  "subregion": null,
+  "name": {
+    "en": "Norway",
+    "local": "Norge",
+    "pl": "Norwegia"
+  },
+  "note": {
+    "en": "Not included: 24 and 31 December. They are not public holidays by law, though many workplaces close early or all day.",
+    "pl": "Nie ma tu 24 ani 31 grudnia. Według prawa nie są to święta, choć wiele firm kończy wtedy pracę wcześniej albo nie pracuje wcale."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "Act of 24 February 1995 No. 12 on public holidays, § 2, and Act of 26 April 1947 No. 1 on 1 and 17 May, § 1. Saturday and Sunday are the weekend, the usual working week there. Not in it: 24 and 31 December and the Saturday before Easter, which are not public holidays by law",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Første nyttårsdag", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "maundy_thursday",
+      "name": { "en": "Maundy Thursday", "local": "Skjærtorsdag", "pl": "Wielki Czwartek" },
+      "rule": { "type": "easter_offset", "offset": -3 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Langfredag", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "easter_sunday",
+      "name": { "en": "Easter Sunday", "local": "Første påskedag", "pl": "Niedziela Wielkanocna" },
+      "rule": { "type": "easter_offset", "offset": 0 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Andre påskedag", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Første mai", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 26 April 1947 No. 1 on 1 and 17 May, § 1"
+    },
+    {
+      "id": "norwegian_constitution_day",
+      "name": { "en": "Norwegian Constitution Day", "local": "Syttende mai", "pl": "Dzień Konstytucji Norwegii" },
+      "rule": { "type": "fixed", "month": 5, "day": 17 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 26 April 1947 No. 1 on 1 and 17 May, § 1"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Kristi himmelfartsdag", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "pentecost_whit_sunday",
+      "name": { "en": "Pentecost (Whit Sunday)", "local": "Første pinsedag", "pl": "Zielone Świątki" },
+      "rule": { "type": "easter_offset", "offset": 49 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "whit_monday",
+      "name": { "en": "Whit Monday", "local": "Andre pinsedag", "pl": "Poniedziałek Zielonych Świątek" },
+      "rule": { "type": "easter_offset", "offset": 50 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Første juledag", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "Andre juledag", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act of 24 February 1995 No. 12 on public holidays, § 2"
+    }
+  ]
+}

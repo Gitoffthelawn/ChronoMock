@@ -31,6 +31,7 @@
       "weekend": "Weekend",
       "on_weekend": "A holiday on a weekend",
       "sources": "Sources:",
+      "calendar": "Calendar",
       "holiday": "Holiday",
       "date": "Date",
       "every_year": "every year",
@@ -38,7 +39,11 @@
       "until": "until {year}",
       "only": "only in {year}",
       "between": "{from} to {to}",
+      "every_so_often": "every {n} years from {from}",
+      "every_so_often_between": "every {n} years from {from} to {to}",
+      "except": "{kept} except {years}",
       "and": "and",
+      "or": "or",
       "months": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
       "weekdays": {
         "monday": { "name": "Monday", "form": "any" },
@@ -53,6 +58,11 @@
         "any": { "1": "first", "2": "second", "3": "third", "4": "fourth", "5": "fifth", "-1": "last" }
       },
       "fixed": "{day} {month}",
+      "moved_when": ", or {moved} when it falls on a {days}",
+      "moved_unless": "{date} when it falls on a {days}, otherwise the {first} {weekday} after it",
+      "days_before": { "one": "the day before", "other": "{n} days before" },
+      "days_after": { "one": "the day after", "other": "{n} days after" },
+      "weekday_from": "{first} {weekday} on or after {day} {month}",
       "nth_weekday": "{nth} {weekday} of {month}",
       "easter": "Easter Sunday",
       "after_easter": { "one": "the day after Easter Sunday", "other": "{n} days after Easter Sunday" },
@@ -62,7 +72,7 @@
         "none": "Stays on that day, and no other day is marked off in its place.",
         "sat_to_fri_sun_to_mon": "On a Saturday the Friday before is off, on a Sunday the Monday after.",
         "sun_to_mon": "On a Sunday the Monday after is off. On a Saturday it stays on that day.",
-        "weekend_to_mon": "On a Saturday or a Sunday the Monday after is off."
+        "weekend_to_mon": "On a Saturday or a Sunday the next working day is off in its place."
       }
     },
 
@@ -95,6 +105,7 @@
       "weekend": "Weekend",
       "on_weekend": "Święto w weekend",
       "sources": "Źródła (po angielsku):",
+      "calendar": "Kalendarz",
       "holiday": "Święto",
       "date": "Data",
       "every_year": "co roku",
@@ -102,7 +113,11 @@
       "until": "do {year}",
       "only": "tylko w {year}",
       "between": "od {from} do {to}",
+      "every_so_often": "co {n} lat od {from}",
+      "every_so_often_between": "co {n} lat od {from} do {to}",
+      "except": "{kept} oprócz {years}",
       "and": "i",
+      "or": "albo",
       "months": ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"],
       "weekdays": {
         "monday": { "name": "poniedziałek", "form": "m" },
@@ -118,6 +133,11 @@
         "f": { "1": "pierwsza", "2": "druga", "3": "trzecia", "4": "czwarta", "5": "piąta", "-1": "ostatnia" }
       },
       "fixed": "{day} {month}",
+      "moved_when": ", a gdy to {days}, {moved}",
+      "moved_unless": "{date}, gdy to {days}, a inaczej {first} {weekday} po tym dniu",
+      "days_before": { "one": "dzień wcześniej", "other": "{n} dni wcześniej" },
+      "days_after": { "one": "dzień później", "other": "{n} dni później" },
+      "weekday_from": "{first} {weekday} od {day} {month}",
       "nth_weekday": "{nth} {weekday} {month}",
       "easter": "Wielkanoc",
       "after_easter": { "one": "dzień po Wielkanocy", "other": "{n} dni po Wielkanocy" },
@@ -127,7 +147,7 @@
         "none": "Zostaje w swoim dniu, a kalendarz nie oznacza w zamian innego dnia wolnego.",
         "sat_to_fri_sun_to_mon": "W sobotę wolny jest piątek przed nim, w niedzielę poniedziałek po nim.",
         "sun_to_mon": "W niedzielę wolny jest poniedziałek po nim. W sobotę zostaje w swoim dniu.",
-        "weekend_to_mon": "W sobotę albo w niedzielę wolny jest poniedziałek po nim."
+        "weekend_to_mon": "W sobotę albo w niedzielę wolny jest w zamian najbliższy dzień roboczy."
       }
     }
   }

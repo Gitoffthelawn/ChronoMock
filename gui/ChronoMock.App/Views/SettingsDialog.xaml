@@ -89,10 +89,12 @@
                 <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource settings.label_calendar}" />
               </HeaderedContentControl.Header>
               <ComboBox x:Name="StartCalendarBox" Style="{StaticResource LabelKeyCombo}"
-                        ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar}"
+                        ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar, Converter={StaticResource KeepSelection}}"
                         AutomationProperties.Name="{DynamicResource settings.label_calendar}"
                         Width="{StaticResource SettingsFieldWidth}" />
             </HeaderedContentControl>
+            <ContentPresenter x:Name="StartCalendarAbout" Style="{StaticResource CalendarAboutBlock}"
+                              Content="{Binding SelectedCalendar.About}" />
             <TextBlock x:Name="StartCalendarProblem" Style="{StaticResource PartErrorNote}"
                        Margin="{StaticResource StackGapSm}"
                        Text="{Binding CalendarProblem}"

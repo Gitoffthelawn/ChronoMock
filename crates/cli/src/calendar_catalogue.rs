@@ -8,7 +8,8 @@
 
 use std::path::Path;
 
-use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, RefusedJson};
+use chronomock::calc_document::date_text;
+use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, CalendarEntryJson, RefusedJson};
 
 use crate::calendar::{catalogue_files, file_name, find_catalogue_dir, parse_catalogue_args, read_catalogue_file};
 use crate::output::{diag, out, outln};
@@ -76,13 +77,24 @@ pub(crate) fn calendars_run(args: &[String]) -> i32 {
             }
         }
     } else {
-        out!("{}", render_calendar_catalogue(&catalogue));
+        // Today in this computer's own zone, the day its user would name.
+        let today = match crate::calc::resolve_now_civil(Some(crate::zone::session_zone_default(None))) {
+            Ok(now) => date_text(&now),
+            Err(e) => {
+                diag!("chrono calendars: {e}");
+                return 1;
+            }
+        };
+        out!("{}", render_calendar_catalogue(&catalogue, &today));
     }
     0
 }
 
-/// The catalogue for a person: one line per calendar, then every file left out with its reason.
-fn render_calendar_catalogue(catalogue: &CalendarCatalogueJson) -> String {
+/// The catalogue for a person: one line per calendar with the years it answers for and the day it was last
+/// checked, what each leaves out, then every file left out with its reason. `today` is `YYYY-MM-DD`, held
+/// against the last day each check counts as fresh - the warning stands above the list, because somebody
+/// who gets the program years later reads that first and not the dates one by one.
+fn render_calendar_catalogue(catalogue: &CalendarCatalogueJson, today: &str) -> String {
     let mut out = String::from("Chrono Mock - calendar catalogue\n");
     out.push_str(&format!("  folder:    {}\n", catalogue.dir.as_deref().unwrap_or(BUILT_IN)));
     out.push_str(&format!(
@@ -90,18 +102,52 @@ fn render_calendar_catalogue(catalogue: &CalendarCatalogueJson) -> String {
         catalogue.calendars.len(),
         catalogue.refused.len()
     ));
-    let id_width = catalogue.calendars.iter().map(|c| c.id.len()).max().unwrap_or(0);
     if !catalogue.calendars.is_empty() {
-        out.push('\n');
-    }
-    for c in &catalogue.calendars {
-        let name = c.name.as_ref().map(|n| n.en.as_str()).unwrap_or_default();
-        out.push_str(&format!("  {:<id_width$}  {:<3}  {name}\n", c.id, c.country));
+        out.push_str(&outdated_text(&catalogue.calendars, today));
+        out.push_str(&calendars_table(&catalogue.calendars));
     }
     if !catalogue.refused.is_empty() {
         out.push_str("\n  left out - `--calendar` refuses these too:\n");
         for r in &catalogue.refused {
             out.push_str(&format!("    {}  {}\n", r.file, r.reason));
+        }
+    }
+    out
+}
+
+/// Which calendars were checked against the law too long ago, or nothing when none was. Both dates are
+/// `YYYY-MM-DD` with a four-digit year, so text order is the order of the days.
+fn outdated_text(calendars: &[CalendarEntryJson], today: &str) -> String {
+    let old: Vec<&str> = calendars.iter().filter(|c| c.fresh_until.as_str() < today).map(|c| c.id.as_str()).collect();
+    let which = match old.len() {
+        0 => return String::new(),
+        n if n == calendars.len() => "every calendar here".to_string(),
+        _ => old.join(", "),
+    };
+    format!(
+        "\n  Checked against the law more than a year ago: {which}.\n  \
+         A holiday made or moved since then may be missing. A newer version of Chrono Mock may have newer calendars.\n"
+    )
+}
+
+/// The calendars as a table with its columns explained, then what each one leaves out.
+fn calendars_table(calendars: &[CalendarEntryJson]) -> String {
+    let id_width = calendars.iter().map(|c| c.id.len()).max().unwrap_or(0);
+    let mut out = format!("\n  {:<id_width$}  country  from  checked     name\n", "id");
+    for c in calendars {
+        let name = c.name.as_ref().map(|n| n.en.as_str()).unwrap_or_default();
+        let line = format!("  {:<id_width$}  {:<7}  {:<4}  {}  {name}", c.id, c.country, c.valid_from, c.law_as_of);
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    out.push_str("\n  from     the first year the calendar answers for\n");
+    out.push_str("  checked  the day its holidays were last checked against the law\n");
+
+    let notes: Vec<_> = calendars.iter().filter_map(|c| c.note.as_ref().map(|note| (&c.id, &note.en))).collect();
+    if !notes.is_empty() {
+        out.push_str("\n  what to know before counting in them:\n");
+        for (id, note) in notes {
+            out.push_str(&format!("    {id}: {note}\n"));
         }
     }
     out
@@ -166,7 +212,8 @@ mod tests {
     fn a_calendar_is_listed_exactly_when_calendar_takes_it() {
         let pl = std::fs::read_to_string(shipped_calendars().join("pl.json")).unwrap();
         let other_id = pl.replacen("\"id\": \"pl\"", "\"id\": \"de\"", 1);
-        let no_name = pl.replacen("\"name\": {\n    \"en\": \"Poland\",\n    \"local\": \"Polska\"\n  },\n", "", 1);
+        let no_name =
+            pl.replacen("\"name\": {\n    \"en\": \"Poland\",\n    \"local\": \"Polska\",\n    \"pl\": \"Polska\"\n  },\n", "", 1);
         assert_ne!(no_name, pl, "the fixture lost its name block");
         let dir = folder_with(&[
             ("broken.json", "{ not json"),
@@ -194,7 +241,7 @@ mod tests {
         let pl_entry = &catalogue.calendars[1];
         assert_eq!(pl_entry.country, "PL");
         let name = pl_entry.name.as_ref().expect("pl has its name");
-        assert_eq!((name.en.as_str(), name.local.as_str()), ("Poland", "Polska"));
+        assert_eq!((name.en.as_str(), name.local.as_str(), name.pl.as_deref()), ("Poland", "Polska", Some("Polska")));
         assert!(catalogue.calendars[0].name.is_none(), "a file without a name is listed without one");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -210,12 +257,37 @@ mod tests {
     fn the_text_names_the_folder_counts_and_every_file_left_out() {
         let dir = folder_with(&[("broken.json", "{ not json")]);
         let catalogue = read_calendar_catalogue(&dir).unwrap();
-        let text = render_calendar_catalogue(&catalogue);
+        let text = render_calendar_catalogue(&catalogue, "2026-12-24");
         assert!(text.contains("calendars: 1 listed, 1 left out"), "{text}");
-        assert!(text.contains("pl  PL   Poland"), "{text}");
+        let pl = &catalogue.calendars[0];
+        assert!(text.contains(&format!("  pl  PL       {}  {}  Poland\n", pl.valid_from, pl.law_as_of)), "{text}");
         assert!(text.contains("left out - `--calendar` refuses these too:"), "{text}");
         assert!(text.contains("broken.json"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The list warns before anything is counted: on the last day a check is fresh nothing is said, on the
+    /// next one the calendar is named, and when all of them are old one sentence says so.
+    #[test]
+    fn the_text_says_which_calendars_were_checked_too_long_ago() {
+        let read = |id: &str| {
+            let text = std::fs::read_to_string(shipped_calendars().join(format!("{id}.json"))).unwrap();
+            calendar_entry(format!("{id}.json"), id, || Ok(text)).expect("a shipped calendar is listed")
+        };
+        let dated = |id: &str, fresh_until: &str| CalendarEntryJson { fresh_until: fresh_until.to_string(), ..read(id) };
+        let catalogue = |entries| CalendarCatalogueJson::new("calendars".to_string(), entries, Vec::new());
+        let two = catalogue(vec![dated("de", "2027-12-24"), dated("pl", "2027-10-28")]);
+
+        let fresh = render_calendar_catalogue(&two, "2027-10-28");
+        assert!(!fresh.contains("more than a year ago"), "{fresh}");
+        let one_old = render_calendar_catalogue(&two, "2027-10-29");
+        assert!(one_old.contains("Checked against the law more than a year ago: pl.\n"), "{one_old}");
+        let all_old = render_calendar_catalogue(&two, "2030-01-01");
+        assert!(all_old.contains("more than a year ago: every calendar here.\n"), "{all_old}");
+
+        // What a calendar leaves out stands under its own id, and one with no note has no line there.
+        assert!(fresh.contains("    de: Only the holidays kept in every state."), "{fresh}");
+        assert!(!fresh.contains("    pl: "), "{fresh}");
     }
 
     #[test]

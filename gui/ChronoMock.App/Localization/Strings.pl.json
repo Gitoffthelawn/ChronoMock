@@ -818,9 +818,9 @@
   // NOT "what this date tests". A preset says what its date tests in its own words, right above this
   // block, and this block says what the arithmetic LANDED ON, which is often incidental to it.
   "calc.what_tests": "Na co ta data trafia",
-  "calc.sig_calendar": "Markery weekendu i świąt pochodzą z kalendarza {0}.",
-  "calc.sig_calendar_before": "Kalendarz {0} zaczyna się w roku {1} i nie ocenia wcześniejszych dat.",
-  "calc.sig_calendar_outdated": "Markery weekendu i świąt pochodzą z kalendarza {0} według stanu prawnego na {1}, czyli sprzed ponad roku.",
+  "calc.sig_calendar": "Markery weekendu i świąt pochodzą z kalendarza „{0}”.",
+  "calc.sig_calendar_before": "Kalendarz „{0}” zaczyna się w roku {1} i nie ocenia wcześniejszych dat.",
+  "calc.sig_calendar_outdated": "Markery weekendu i świąt pochodzą z kalendarza „{0}” według stanu prawnego na {1}, czyli sprzed ponad roku.",
   "calc.all_formats": "Wszystkie formaty - kopiuj jednym klikiem",
   "calc.copy": "Kopiuj",
   "calc.copy_named": "Kopiuj {0}",
@@ -857,10 +857,11 @@
   "calc.unit.years": "lata",
   "calc.unit.business_days": "dni robocze",
   "calc.cal.none": "(brak)",
-  "calc.cal.us_banking": "USA bankowy",
-  "calc.cal.us_federal": "USA federalny",
-  "calc.cal.pl": "Polska",
   "calc.cal.unreadable": "Nie udało się odczytać kalendarzy: {0}",
+  // Under the calendar picker, about the calendar chosen. {0} is its first year, {1} the day its holidays
+  // were last checked against the law, as 2026-12-24. The second sentence joins it a year after that day.
+  "calc.cal.checked": "Obejmuje daty od {0} roku. Zgodność z prawem ostatnio sprawdzono {1}.",
+  "calc.cal.outdated": "To było ponad rok temu, więc późniejszych zmian w świętach może tu nie być. Nowsza wersja Chrono Mock może mieć nowszy kalendarz.",
 
   // The engine writes its refusals for the command line, so its own sentence here names a flag
   // ("pass --calendar") that this screen cannot pass. Said instead as the control that fixes it, and

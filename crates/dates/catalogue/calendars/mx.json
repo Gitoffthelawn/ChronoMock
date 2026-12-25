@@ -1,0 +1,97 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "mx",
+  "country": "MX",
+  "subregion": null,
+  "name": {
+    "en": "Mexico",
+    "local": "México",
+    "pl": "Meksyk"
+  },
+  "note": {
+    "en": "Election days are not included, though the law makes them days off. Saturday counts as a day off here, as in most offices.",
+    "pl": "Nie ma tu dni wyborów, choć według prawa też są wolne. Sobota jest tu dniem wolnym, tak jak w większości biur."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2007,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2007, the first full year of the decree of 17 January 2006, which moved three holidays to Mondays. The days of compulsory rest of the Federal Labour Law (Ley Federal del Trabajo), art. 74. Saturday and Sunday are the weekend, as in most offices, though the law asks for one day of rest in seven (art. 69). Not in it: election days, which art. 74 leaves to the election laws, and bank holidays named by the banking commission",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Año Nuevo", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    },
+    {
+      "id": "mexican_constitution_day",
+      "name": { "en": "Mexican Constitution Day", "local": "Día de la Constitución", "pl": "Dzień Konstytucji Meksyku" },
+      "rule": { "type": "nth_weekday", "month": 2, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    },
+    {
+      "id": "benito_juarez_birthday",
+      "name": { "en": "Benito Juárez's Birthday", "local": "Natalicio de Benito Juárez", "pl": "Rocznica urodzin Benita Juáreza" },
+      "rule": { "type": "nth_weekday", "month": 3, "weekday": "monday", "order": 3 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Día del Trabajo", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    },
+    {
+      "id": "independence_day",
+      "name": { "en": "Independence Day", "local": "Día de la Independencia", "pl": "Dzień Niepodległości" },
+      "rule": { "type": "fixed", "month": 9, "day": 16 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    },
+    {
+      "id": "presidential_inauguration",
+      "name": { "en": "Presidential inauguration", "local": "Transmisión del Poder Ejecutivo Federal", "pl": "Objęcie urzędu przez prezydenta" },
+      "rule": { "type": "fixed", "month": 10, "day": 1 },
+      "valid_from": 2024,
+      "valid_to": null,
+      "every_years": 6,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74, as amended by the decree published on 30 September 2024: 1 October every six years, when a president takes office"
+    },
+    {
+      "id": "revolution_day",
+      "name": { "en": "Revolution Day", "local": "Día de la Revolución", "pl": "Rocznica Rewolucji Meksykańskiej" },
+      "rule": { "type": "nth_weekday", "month": 11, "weekday": "monday", "order": 3 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    },
+    {
+      "id": "presidential_inauguration_before_2024",
+      "name": { "en": "Presidential inauguration", "local": "Transmisión del Poder Ejecutivo Federal", "pl": "Objęcie urzędu przez prezydenta" },
+      "rule": { "type": "fixed", "month": 12, "day": 1 },
+      "valid_from": 2012,
+      "valid_to": 2018,
+      "every_years": 6,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74, as it read before the decree published on 30 September 2024: 1 December every six years"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Navidad", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Federal Labour Law (Ley Federal del Trabajo), art. 74"
+    }
+  ]
+}

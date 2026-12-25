@@ -51,7 +51,12 @@ public class SettingsWindowTests
 
     private static SettingsViewModel Model(
         SettingsKeeper keeper, ICalendarSource? calendars = null, Func<string?, string?>? speak = null)
-        => new(keeper, new CalendarChoices(calendars, keeper.Current.StartCalendar), speak ?? (_ => null));
+        => new(
+            keeper,
+            calendars is null
+                ? TestCatalogues.OfferedCalendars(keeper.Current.StartCalendar)
+                : new CalendarChoices(calendars, keeper.Current.StartCalendar),
+            speak ?? (_ => null));
 
     /// <summary>Run a flow the way the window does, and wait until what it chose is written.</summary>
     private static Task<T> OnWindowAsync<T>(Func<Task<T>> flow) => WpfTestHost.RunAsync(flow);
@@ -388,7 +393,14 @@ public class SettingsWindowTests
                 foreach (var culture in LocalizationService.AvailableCultures())
                 {
                     LocalizationService.Apply(Application.Current, culture);
-                    var dialog = new SettingsDialog(Model(Holding(new AppSettings { StartCalendar = "a-calendar-id-of-24-char" })));
+                    // A file of the user's own that names itself nothing is listed under its id.
+                    var shipped = TestCatalogues.ShippedCalendars();
+                    var unnamed = shipped.Calendars[0] with { Id = "a-calendar-id-of-24-char", Name = null };
+                    var model = Model(
+                        Holding(AppSettings.Default),
+                        new FakeCalendarSource(shipped with { Calendars = [.. shipped.Calendars, unnamed] }));
+                    Assert.True(model.LoadCalendarsAsync().IsCompletedSuccessfully);
+                    var dialog = new SettingsDialog(model);
                     var root = (FrameworkElement)dialog.Content;
                     LayoutProbe.Settle(root, Width, NaturalHeight(dialog));
                     foreach (var list in OffScreenWindow.All<ComboBox>(root).ToList())
@@ -411,7 +423,7 @@ public class SettingsWindowTests
             return (found, measured);
         });
 
-        Assert.True(choices >= 24, $"only {choices} choices were laid out"); // 3 languages, 8 zones, 2 calendars, twice
+        Assert.True(choices >= 70, $"only {choices} choices were laid out"); // 3 languages, 8 zones, 27 calendars, twice
         Assert.True(complaints.Count == 0, string.Join("\n", complaints));
     }
 

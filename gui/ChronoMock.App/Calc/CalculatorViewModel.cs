@@ -179,8 +179,7 @@ public sealed class CalculatorViewModel : ObservableObject
     public IReadOnlyList<NearestTargetOption> NearestTargets { get; }
 
     /// <summary>The calendars a business-day step can count in: no calendar, then the engine's list
-    /// (<c>chrono calendars</c>, R5-P12) - the shipped ones until it has answered, and with no engine to ask.
-    /// </summary>
+    /// (<c>chrono calendars</c>, R5-P12).</summary>
     public IReadOnlyList<CalendarOption> Calendars => _calendarChoices.Options;
 
     /// <summary>Why the list of calendars could not be read, in the interface language, under the calendar
@@ -310,12 +309,15 @@ public sealed class CalculatorViewModel : ObservableObject
     /// Today/Now need no text. Editing it recomputes and drops any active preset framing (via Changed).</summary>
     public ChronoMock.App.MomentField Base { get; } = new();
 
+    /// <summary>The calendar chosen. The picker loses its selection when the list behind it is replaced - the
+    /// engine answered, or the window's language changed - which says nothing about the choice, so an empty
+    /// selection is not one.</summary>
     public CalendarOption SelectedCalendar
     {
         get => _calendar;
         set
         {
-            if (Set(ref _calendar, value))
+            if (value is not null && Set(ref _calendar, value))
             {
                 TriggerRecompute();
             }
@@ -655,8 +657,9 @@ public sealed class CalculatorViewModel : ObservableObject
         return RecomputeAsync();
     }
 
-    // The engine's list replaced the one the picker showed: the calendar picked so far stays picked when it is
-    // listed, and gives way to "no calendar" when it is not.
+    // Another list replaced the one the picker showed: the calendar picked so far stays picked when it is
+    // listed, and gives way to "no calendar" when it is not. An answer that came first names its calendar by
+    // the id, so it is put on screen again now that the name is known.
     private void OnCalendarChoicesChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(CalendarChoices.Error))
@@ -681,6 +684,10 @@ public sealed class CalculatorViewModel : ObservableObject
         if (moved)
         {
             TriggerRecompute();
+        }
+        else
+        {
+            _showAgain?.Invoke();
         }
     }
 
@@ -1197,7 +1204,7 @@ public sealed class CalculatorViewModel : ObservableObject
             return;
         }
 
-        Show(ResultProjection.From(moment, Calendars, Tr), mask);
+        Show(ResultProjection.From(moment, Calendars, Tr, LocalizationService.CurrentCulture), mask);
     }
 
     /// <summary>Put a result column on screen - a computed moment's, or the empty one. One method for both,

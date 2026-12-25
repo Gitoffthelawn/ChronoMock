@@ -1,0 +1,127 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "fi",
+  "country": "FI",
+  "subregion": null,
+  "name": {
+    "en": "Finland",
+    "local": "Suomi",
+    "pl": "Finlandia"
+  },
+  "note": {
+    "en": "Not included: Midsummer Eve and Christmas Eve. They are not public holidays by law, though most workplaces close.",
+    "pl": "Nie ma tu Wigilii Bożego Narodzenia ani wigilii przesilenia letniego. Według prawa nie są to święta, choć większość firm wtedy nie pracuje."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The church holidays of the Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993, 1 May and Independence Day. Saturday and Sunday are the weekend, the usual working week there. Not in it: Midsummer Eve, Christmas Eve and New Year's Eve, which are not public holidays by law",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Uudenvuodenpäivä", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "epiphany",
+      "name": { "en": "Epiphany", "local": "Loppiainen", "pl": "Święto Trzech Króli" },
+      "rule": { "type": "fixed", "month": 1, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Pitkäperjantai", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "easter_sunday",
+      "name": { "en": "Easter Sunday", "local": "Pääsiäispäivä", "pl": "Niedziela Wielkanocna" },
+      "rule": { "type": "easter_offset", "offset": 0 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Toinen pääsiäispäivä", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Vapunpäivä", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act 272/1944 on 1 May as a day off for workers, and the list of public holidays in Finland of the European e-Justice Portal"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Helatorstai", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "pentecost_whit_sunday",
+      "name": { "en": "Pentecost (Whit Sunday)", "local": "Helluntai", "pl": "Zielone Świątki" },
+      "rule": { "type": "easter_offset", "offset": 49 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "midsummer_day",
+      "name": { "en": "Midsummer Day", "local": "Juhannuspäivä", "pl": "Święto Przesilenia Letniego" },
+      "rule": { "type": "weekday_on_or_after", "month": 6, "day": 20, "weekday": "saturday" },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993, on the Saturday after 19 June (Church Order 657/2023, and before it the Church Act 1054/1993)"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Pyhäinpäivä", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "weekday_on_or_after", "month": 10, "day": 31, "weekday": "saturday" },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993, on the Saturday after 30 October (Church Order 657/2023, and before it the Church Act 1054/1993)"
+    },
+    {
+      "id": "independence_day",
+      "name": { "en": "Independence Day", "local": "Itsenäisyyspäivä", "pl": "Dzień Niepodległości" },
+      "rule": { "type": "fixed", "month": 12, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act 388/1937 on keeping Independence Day as a public holiday"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Joulupäivä", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "Toinen joulupäivä", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Church Act 652/2023, ch. 1 § 6, and before 1 July 2023 the Church Act 1054/1993"
+    }
+  ]
+}

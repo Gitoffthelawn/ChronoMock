@@ -15,6 +15,7 @@ use serde::Serialize;
 
 use crate::calc::{CivilDateTime, DateAnalysis, DateReading, EvalOutcome, Significance};
 use crate::calendar::Calendar;
+use crate::calendar_catalogue::NameJson;
 
 /// The machine shape of the calculator's answer - additive fields only, like every other `chronomock.*/1`.
 pub const CALC_SCHEMA: &str = "chronomock.calc/1";
@@ -95,6 +96,9 @@ struct MetadataJson {
     /// The holiday's English name, or null (no calendar, a date it does not cover, or not a holiday -
     /// business_day disambiguates).
     holiday: Option<String>,
+    /// The same holiday's names in every language its calendar gives - English, the country's own, and
+    /// Polish - or null where `holiday` is. Additive.
+    holiday_names: Option<NameJson>,
     /// The calendar id that decided the two fields above, or null when none was supplied. Added because
     /// they are a JUDGEMENT rather than a fact: a Sunday is not a business day under the calendars we
     /// ship and is one under a calendar whose weekend is Friday and Saturday. The text output has always
@@ -167,13 +171,9 @@ fn metadata_json(civil: &CivilDateTime, now: &CivilDateTime, calendar: Option<&C
     let m = crate::calc::metadata(civil, now);
     // A calendar says nothing about a date before its first year - not "a business day", not "no
     // holiday" - where its rules were not the ones in force (R4-S20).
-    let (business_day, holiday) = match calendar.filter(|cal| cal.judges_year(civil.year)) {
-        Some(cal) => (
-            Some(crate::calendar::is_business_day(civil, cal)),
-            crate::calendar::holiday_on(civil, cal).map(|h| h.name_en.clone()),
-        ),
-        None => (None, None),
-    };
+    let judging = calendar.filter(|cal| cal.judges_year(civil.year));
+    let business_day = judging.map(|cal| crate::calendar::is_business_day(civil, cal));
+    let holiday = judging.and_then(|cal| crate::calendar::holiday_on(civil, cal));
     MetadataJson {
         weekday: m.weekday,
         iso_week_year: m.iso_week_year,
@@ -184,7 +184,8 @@ fn metadata_json(civil: &CivilDateTime, now: &CivilDateTime, calendar: Option<&C
         is_leap_year: m.is_leap_year,
         days_from_today: m.days_from_today,
         business_day,
-        holiday,
+        holiday: holiday.map(|h| h.name_en.clone()),
+        holiday_names: holiday.map(|h| NameJson { en: h.name_en.clone(), local: h.name_local.clone(), pl: h.name_pl.clone() }),
         calendar: calendar.map(|cal| cal.id.clone()),
         calendar_valid_from: calendar.and_then(|cal| cal.valid_from),
         calendar_law_as_of: calendar.and_then(|cal| cal.law_as_of).map(|law| date_text(&law)),
@@ -342,9 +343,12 @@ mod tests {
                 id: "independence_day".into(),
                 name_en: "Independence Day".into(),
                 name_local: "Independence Day".into(),
+                name_pl: None,
                 rule: HolidayRule::Fixed { month: 7, day: 4 },
                 valid_from: None,
                 valid_to: None,
+                every_years: None,
+                not_in_years: Vec::new(),
                 source: "test".into(),
             }],
         }

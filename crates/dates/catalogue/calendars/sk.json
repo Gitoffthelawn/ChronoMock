@@ -1,0 +1,153 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "sk",
+  "country": "SK",
+  "subregion": null,
+  "name": {
+    "en": "Slovakia",
+    "local": "Slovensko",
+    "pl": "Słowacja"
+  },
+  "note": {
+    "en": "Some holidays became working days by law and are left out for those years: 1 September from 2024, 17 November from 2025, and 8 May and 15 September in 2026.",
+    "pl": "Część świąt stała się z mocy prawa dniami roboczymi, więc w tych latach ich tu nie ma: 1 września od 2024, 17 listopada od 2025 oraz 8 maja i 15 września w 2026."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2001,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2001, the first full year with 17 November as a state holiday. Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, state holidays (§ 1) and other days of rest (§ 2), with the amendments named at each day. Saturday and Sunday are the weekend, the usual working week there. Not in it: 28 October, a state holiday that is a working day",
+  "holidays": [
+    {
+      "id": "day_of_the_establishment_of_the_slovak_republic",
+      "name": { "en": "Day of the Establishment of the Slovak Republic", "local": "Deň vzniku Slovenskej republiky", "pl": "Dzień powstania Republiki Słowackiej" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 1"
+    },
+    {
+      "id": "epiphany",
+      "name": { "en": "Epiphany", "local": "Zjavenie Pána (Traja králi)", "pl": "Święto Trzech Króli" },
+      "rule": { "type": "fixed", "month": 1, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Veľký piatok", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Veľkonočný pondelok", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Sviatok práce", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "day_of_victory_over_fascism",
+      "name": { "en": "Day of Victory over Fascism", "local": "Deň víťazstva nad fašizmom", "pl": "Dzień Zwycięstwa nad Faszyzmem" },
+      "rule": { "type": "fixed", "month": 5, "day": 8 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2026],
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2. A working day in 2026 by § 4b"
+    },
+    {
+      "id": "saints_cyril_and_methodius_day",
+      "name": { "en": "Saints Cyril and Methodius Day", "local": "Sviatok svätého Cyrila a svätého Metoda", "pl": "Dzień Świętych Cyryla i Metodego" },
+      "rule": { "type": "fixed", "month": 7, "day": 5 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 1"
+    },
+    {
+      "id": "slovak_national_uprising",
+      "name": { "en": "Anniversary of the Slovak National Uprising", "local": "Výročie Slovenského národného povstania", "pl": "Rocznica Słowackiego Powstania Narodowego" },
+      "rule": { "type": "fixed", "month": 8, "day": 29 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 1"
+    },
+    {
+      "id": "slovak_constitution_day",
+      "name": { "en": "Constitution Day of the Slovak Republic", "local": "Deň Ústavy Slovenskej republiky", "pl": "Dzień Konstytucji Republiki Słowackiej" },
+      "rule": { "type": "fixed", "month": 9, "day": 1 },
+      "valid_from": null,
+      "valid_to": 2023,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 1. A working day from 2024 by Act No. 530/2023"
+    },
+    {
+      "id": "our_lady_of_sorrows",
+      "name": { "en": "Our Lady of Sorrows", "local": "Sedembolestná Panna Mária", "pl": "Święto Matki Boskiej Bolesnej" },
+      "rule": { "type": "fixed", "month": 9, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2026],
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2. A working day in 2026 by § 4b"
+    },
+    {
+      "id": "declaration_centenary_2018",
+      "name": { "en": "Centenary of the Declaration of the Slovak Nation", "local": "Výročie Deklarácie slovenského národa", "pl": "Setna rocznica Deklaracji Narodu Słowackiego" },
+      "rule": { "type": "fixed", "month": 10, "day": 30 },
+      "valid_from": 2018,
+      "valid_to": 2018,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, as amended for 2018 by Act No. 281/2018"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Sviatok všetkých svätých", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "fixed", "month": 11, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "struggle_for_freedom_and_democracy_day",
+      "name": { "en": "Struggle for Freedom and Democracy Day", "local": "Deň boja za slobodu a demokraciu", "pl": "Dzień Walki o Wolność i Demokrację" },
+      "rule": { "type": "fixed", "month": 11, "day": 17 },
+      "valid_from": null,
+      "valid_to": 2024,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 1. A working day from 2025 by Act No. 261/2025"
+    },
+    {
+      "id": "christmas_eve",
+      "name": { "en": "Christmas Eve", "local": "Štedrý deň", "pl": "Wigilia Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 24 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Prvý sviatok vianočný", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "Druhý sviatok vianočný", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act No. 241/1993 Coll. on state holidays, days of rest and memorial days, § 2"
+    }
+  ]
+}

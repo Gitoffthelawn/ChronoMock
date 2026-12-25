@@ -1,0 +1,185 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "gb-northern-ireland",
+  "country": "GB",
+  "subregion": null,
+  "name": {
+    "en": "United Kingdom - Northern Ireland",
+    "local": "United Kingdom - Northern Ireland",
+    "pl": "Wielka Brytania - Irlandia Północna"
+  },
+  "note": {
+    "en": "Bank holidays. One that falls on a weekend is taken on the next working day.",
+    "pl": "Święta bankowe (bank holidays). Gdy święto wypada w weekend, wolny jest następny dzień roboczy."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "weekend_to_mon",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The bank holidays of Northern Ireland: Banking and Financial Dealings Act 1971, Sch. 1, para. 3, and royal proclamations under s. 1 of the same Act, checked with the list on gov.uk for 2021 to 2029. A bank holiday on a Saturday or Sunday is taken on the next working day. Saturday and Sunday are the weekend, the usual working week there.",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "New Year's Day", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 3, and in England, Wales and Northern Ireland by yearly proclamation"
+    },
+    {
+      "id": "st_patricks_day",
+      "name": { "en": "St Patrick's Day", "local": "St Patrick's Day", "pl": "Dzień Świętego Patryka" },
+      "rule": { "type": "fixed", "month": 3, "day": 17 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 3"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Good Friday", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "A common law holiday in England, Wales and Northern Ireland, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Easter Monday", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 3"
+    },
+    {
+      "id": "early_may_bank_holiday",
+      "name": { "en": "Early May bank holiday", "local": "Early May bank holiday", "pl": "Majowe święto bankowe" },
+      "rule": { "type": "nth_weekday", "month": 5, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2020],
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, every year"
+    },
+    {
+      "id": "early_may_bank_holiday_2020",
+      "name": { "en": "Early May bank holiday", "local": "Early May bank holiday (VE day)", "pl": "Majowe święto bankowe" },
+      "rule": { "type": "fixed", "month": 5, "day": 8 },
+      "valid_from": 2020,
+      "valid_to": 2020,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved in 2020 to 8 May, 75 years after the end of the war in Europe"
+    },
+    {
+      "id": "spring_bank_holiday",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "nth_weekday", "month": 5, "weekday": "monday", "order": -1 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2002, 2012, 2022],
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 3"
+    },
+    {
+      "id": "spring_bank_holiday_2002",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 4 },
+      "valid_from": 2002,
+      "valid_to": 2002,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved for this year, next to the Golden Jubilee"
+    },
+    {
+      "id": "golden_jubilee_bank_holiday",
+      "name": { "en": "Golden Jubilee bank holiday", "local": "Golden Jubilee bank holiday", "pl": "Złoty jubileusz królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 6, "day": 3 },
+      "valid_from": 2002,
+      "valid_to": 2002,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, for 50 years of the reign of Elizabeth II"
+    },
+    {
+      "id": "royal_wedding_bank_holiday",
+      "name": { "en": "Royal wedding bank holiday", "local": "Royal wedding bank holiday", "pl": "Ślub księcia Williama i Catherine Middleton" },
+      "rule": { "type": "fixed", "month": 4, "day": 29 },
+      "valid_from": 2011,
+      "valid_to": 2011,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, for the wedding of Prince William and Catherine Middleton"
+    },
+    {
+      "id": "spring_bank_holiday_2012",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 4 },
+      "valid_from": 2012,
+      "valid_to": 2012,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved for this year, next to the Diamond Jubilee"
+    },
+    {
+      "id": "diamond_jubilee_bank_holiday",
+      "name": { "en": "Diamond Jubilee bank holiday", "local": "Diamond Jubilee bank holiday", "pl": "Diamentowy jubileusz królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 6, "day": 5 },
+      "valid_from": 2012,
+      "valid_to": 2012,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, for 60 years of the reign of Elizabeth II"
+    },
+    {
+      "id": "spring_bank_holiday_2022",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 2 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved for this year, next to the Platinum Jubilee, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "platinum_jubilee_bank_holiday",
+      "name": { "en": "Platinum Jubilee bank holiday", "local": "Platinum Jubilee bank holiday", "pl": "Platynowy jubileusz królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 6, "day": 3 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "state_funeral_of_queen_elizabeth_ii",
+      "name": { "en": "State Funeral of Queen Elizabeth II", "local": "Bank Holiday for the State Funeral of Queen Elizabeth II", "pl": "Pogrzeb królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 9, "day": 19 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "coronation_of_king_charles_iii",
+      "name": { "en": "Coronation of King Charles III", "local": "Bank holiday for the coronation of King Charles III", "pl": "Koronacja króla Karola III" },
+      "rule": { "type": "fixed", "month": 5, "day": 8 },
+      "valid_from": 2023,
+      "valid_to": 2023,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "battle_of_the_boyne",
+      "name": { "en": "Battle of the Boyne (Orangemen's Day)", "local": "Battle of the Boyne (Orangemen's Day)", "pl": "Rocznica bitwy nad rzeką Boyne" },
+      "rule": { "type": "fixed", "month": 7, "day": 12 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Proclaimed every year by the Secretary of State for Northern Ireland, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "summer_bank_holiday",
+      "name": { "en": "Summer bank holiday", "local": "Summer bank holiday", "pl": "Letnie święto bankowe" },
+      "rule": { "type": "nth_weekday", "month": 8, "weekday": "monday", "order": -1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 3"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Christmas Day", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "A common law holiday in England, Wales and Northern Ireland, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "boxing_day",
+      "name": { "en": "Boxing Day", "local": "Boxing Day", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 3"
+    }
+  ]
+}

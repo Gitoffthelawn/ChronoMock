@@ -1,0 +1,185 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "gb-scotland",
+  "country": "GB",
+  "subregion": null,
+  "name": {
+    "en": "United Kingdom - Scotland",
+    "local": "United Kingdom - Scotland",
+    "pl": "Wielka Brytania - Szkocja"
+  },
+  "note": {
+    "en": "Bank holidays. One that falls on a weekend is taken on the next working day. Holidays of towns and of single employers, common in Scotland, are not included.",
+    "pl": "Święta bankowe (bank holidays). Gdy święto wypada w weekend, wolny jest następny dzień roboczy. Nie ma tu świąt miejskich ani wolnych dni poszczególnych firm, częstych w Szkocji."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "weekend_to_mon",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The bank holidays of Scotland: Banking and Financial Dealings Act 1971, Sch. 1, para. 2, and royal proclamations under s. 1 of the same Act, checked with the list on gov.uk for 2021 to 2029. A bank holiday on a Saturday or Sunday is taken on the next working day. Saturday and Sunday are the weekend, the usual working week there. Not in it: local holidays, which towns and employers in Scotland keep besides or instead",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "New Year's Day", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 2"
+    },
+    {
+      "id": "2nd_january",
+      "name": { "en": "2nd January", "local": "2nd January", "pl": "2 stycznia" },
+      "rule": { "type": "fixed", "month": 1, "day": 2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 2"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Good Friday", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 2"
+    },
+    {
+      "id": "early_may_bank_holiday",
+      "name": { "en": "Early May bank holiday", "local": "Early May bank holiday", "pl": "Majowe święto bankowe" },
+      "rule": { "type": "nth_weekday", "month": 5, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2020],
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 2"
+    },
+    {
+      "id": "early_may_bank_holiday_2020",
+      "name": { "en": "Early May bank holiday", "local": "Early May bank holiday (VE day)", "pl": "Majowe święto bankowe" },
+      "rule": { "type": "fixed", "month": 5, "day": 8 },
+      "valid_from": 2020,
+      "valid_to": 2020,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved in 2020 to 8 May, 75 years after the end of the war in Europe"
+    },
+    {
+      "id": "spring_bank_holiday",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "nth_weekday", "month": 5, "weekday": "monday", "order": -1 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2002, 2012, 2022],
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, every year"
+    },
+    {
+      "id": "spring_bank_holiday_2002",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 4 },
+      "valid_from": 2002,
+      "valid_to": 2002,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved for this year, next to the Golden Jubilee"
+    },
+    {
+      "id": "golden_jubilee_bank_holiday",
+      "name": { "en": "Golden Jubilee bank holiday", "local": "Golden Jubilee bank holiday", "pl": "Złoty jubileusz królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 6, "day": 3 },
+      "valid_from": 2002,
+      "valid_to": 2002,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, for 50 years of the reign of Elizabeth II"
+    },
+    {
+      "id": "royal_wedding_bank_holiday",
+      "name": { "en": "Royal wedding bank holiday", "local": "Royal wedding bank holiday", "pl": "Ślub księcia Williama i Catherine Middleton" },
+      "rule": { "type": "fixed", "month": 4, "day": 29 },
+      "valid_from": 2011,
+      "valid_to": 2011,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, for the wedding of Prince William and Catherine Middleton"
+    },
+    {
+      "id": "spring_bank_holiday_2012",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 4 },
+      "valid_from": 2012,
+      "valid_to": 2012,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved for this year, next to the Diamond Jubilee"
+    },
+    {
+      "id": "diamond_jubilee_bank_holiday",
+      "name": { "en": "Diamond Jubilee bank holiday", "local": "Diamond Jubilee bank holiday", "pl": "Diamentowy jubileusz królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 6, "day": 5 },
+      "valid_from": 2012,
+      "valid_to": 2012,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, for 60 years of the reign of Elizabeth II"
+    },
+    {
+      "id": "spring_bank_holiday_2022",
+      "name": { "en": "Spring bank holiday", "local": "Spring bank holiday", "pl": "Wiosenne święto bankowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 2 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1: moved for this year, next to the Platinum Jubilee, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "platinum_jubilee_bank_holiday",
+      "name": { "en": "Platinum Jubilee bank holiday", "local": "Platinum Jubilee bank holiday", "pl": "Platynowy jubileusz królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 6, "day": 3 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "state_funeral_of_queen_elizabeth_ii",
+      "name": { "en": "State Funeral of Queen Elizabeth II", "local": "Bank Holiday for the State Funeral of Queen Elizabeth II", "pl": "Pogrzeb królowej Elżbiety II" },
+      "rule": { "type": "fixed", "month": 9, "day": 19 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "coronation_of_king_charles_iii",
+      "name": { "en": "Coronation of King Charles III", "local": "Bank holiday for the coronation of King Charles III", "pl": "Koronacja króla Karola III" },
+      "rule": { "type": "fixed", "month": 5, "day": 8 },
+      "valid_from": 2023,
+      "valid_to": 2023,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "world_cup_bank_holiday",
+      "name": { "en": "World Cup bank holiday", "local": "World Cup bank holiday", "pl": "Dzień wolny z okazji mistrzostw świata" },
+      "rule": { "type": "fixed", "month": 6, "day": 15 },
+      "valid_from": 2026,
+      "valid_to": 2026,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, listed among the bank holidays on gov.uk"
+    },
+    {
+      "id": "summer_bank_holiday",
+      "name": { "en": "Summer bank holiday", "local": "Summer bank holiday", "pl": "Letnie święto bankowe" },
+      "rule": { "type": "nth_weekday", "month": 8, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 2"
+    },
+    {
+      "id": "st_andrews_day",
+      "name": { "en": "St Andrew's Day", "local": "St Andrew's Day", "pl": "Dzień Świętego Andrzeja" },
+      "rule": { "type": "fixed", "month": 11, "day": 30 },
+      "valid_from": 2007,
+      "valid_to": null,
+      "source": "St Andrew's Day Bank Holiday (Scotland) Act 2007, first kept in 2007"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Christmas Day", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Banking and Financial Dealings Act 1971, Sch. 1, para. 2"
+    },
+    {
+      "id": "boxing_day",
+      "name": { "en": "Boxing Day", "local": "Boxing Day", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "By royal proclamation under the Banking and Financial Dealings Act 1971, s. 1, every year"
+    }
+  ]
+}

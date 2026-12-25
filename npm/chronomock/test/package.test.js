@@ -124,7 +124,7 @@ test('every closed set the types name holds exactly the values the library write
     ['NearestCode', written('grammar.rs', /NearestTarget::\w+ => "([\w-]+)"/g), 3],
     ['ErrorKey', fs.readdirSync(path.join(repo, 'crates/dates/src')).filter((f) => f.endsWith('.rs'))
       .flatMap((f) => written(f, /"((?:calc|request)\.[a-z_]+)"/g)).filter((k, i, all) => all.indexOf(k) === i).sort(), 22],
-    ['CalendarId', ask().calendars().calendars.map((c) => c.id).sort(), 3],
+    ['CalendarId', ask().calendars().calendars.map((c) => c.id).sort(), 25],
   ];
   for (const [name, values, floor] of sets) {
     assert.ok(values.length >= floor, `${name}: only ${values.length} values were read from the library - fix the pattern`);

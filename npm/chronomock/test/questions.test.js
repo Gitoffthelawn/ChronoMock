@@ -4,11 +4,13 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 
 const { ChronomockError } = require('../lib/error.js');
 const { zoneAt } = require('../lib/questions.js');
-const { NOW, ask, raw } = require('./helpers.js');
+const { NOW, ask, raw, repo } = require('./helpers.js');
 
 const { calc, analyze, presets, calendars } = ask();
 
@@ -40,7 +42,10 @@ test('the catalogues are the built-in ones, and a preset from them computes', ()
   const calendarList = calendars();
   assert.equal(calendarList.dir, null);
   assert.deepEqual(calendarList.refused, []);
-  assert.deepEqual(calendarList.calendars.map((c) => c.id), ['pl', 'us-banking', 'us-federal']);
+  const files = fs.readdirSync(path.join(repo, 'crates/dates/catalogue/calendars')).sort();
+  assert.ok(files.length >= 25, `only ${files.length} calendar files were found`);
+  assert.deepEqual(calendarList.calendars.map((c) => c.file).sort(), files);
+  assert.ok(calendarList.calendars.every((c) => /^\d{4}-\d\d-\d\d$/.test(c.law_as_of) && c.fresh_until > c.law_as_of));
 
   const presetList = presets();
   assert.equal(presetList.schema, 'chronomock.presets/1');

@@ -232,18 +232,15 @@ assert.deepEqual(moment.clamped_steps, [
 
 <h2 id="business-days">Business days and holidays</h2>
 <p>
-  Three calendars are built in. Each one knows its weekend, its public holidays and the day a holiday
-  is moved to when it falls on a weekend. The <a href="/docs/holiday-calendars/">holiday
-  calendars</a> page lists every holiday and its source.
+  {{calendar_count}} calendars are built in. Each one knows its weekend, its nationwide holidays and the
+  day a holiday is moved to when it falls on a weekend. The name to type is the value of
+  <code>calendar</code>, and each link leads to every holiday of that calendar and its source.
 </p>
-<div class="wrap"><table>
-<thead><tr><th><code>calendar</code></th><th>What</th><th>A holiday on a weekend</th><th>From</th></tr></thead>
-<tbody>
-<tr><td><code>pl</code></td><td>Public holidays in Poland</td><td>Stays where it is</td><td>2002</td></tr>
-<tr><td><code>us-federal</code></td><td>US federal holidays</td><td>Saturday to the Friday before, Sunday to the Monday after</td><td>1960</td></tr>
-<tr><td><code>us-banking</code></td><td>The Federal Reserve's holidays</td><td>Sunday to the Monday after, Saturday not moved</td><td>2008</td></tr>
-</tbody>
-</table></div>
+{{calendar_table}}
+<p>
+  <code>calendars()</code> gives the same list, with the day each calendar was last checked against the
+  law in <code>law_as_of</code> and the last day that check counts as fresh in <code>fresh_until</code>.
+</p>
 <ul>
   <li><strong>A business-day shift does not count the day it starts on.</strong> Friday and one
     business day is the next Monday.</li>
@@ -687,7 +684,7 @@ assert.equal(onTheDay, <span class="v">'2026-12-01T00:00:00'</span>);</pre>
 <tr><td><code>moment.zone_bias_min</code></td><td>The result's zone in minutes to add to get UTC: <code>+01:00</code> is <code>-60</code></td></tr>
 <tr><td><code>moment.base</code>, <code>moment.steps</code></td><td>The base, and the moment after each step</td></tr>
 <tr><td><code>moment.formats</code></td><td><code>iso_date</code>, <code>iso_datetime</code>, <code>us</code>, <code>pl</code>, <code>epoch_seconds</code>, <code>epoch_millis</code>, <code>filetime</code> and <code>rfc1123</code></td></tr>
-<tr><td><code>moment.metadata</code></td><td><code>weekday</code>, ISO and US week, <code>day_of_year</code>, <code>quarter</code>, <code>is_leap_year</code>, <code>days_from_today</code>, and with a calendar <code>business_day</code> and <code>holiday</code></td></tr>
+<tr><td><code>moment.metadata</code></td><td><code>weekday</code>, ISO and US week, <code>day_of_year</code>, <code>quarter</code>, <code>is_leap_year</code>, <code>days_from_today</code>, and with a calendar <code>business_day</code>, <code>holiday</code> (its English name) and <code>holiday_names</code> (in English, in the country's language and in Polish)</td></tr>
 <tr><td><code>moment.significance</code></td><td>The landmarks the result hits, like <code>end_of_month</code>, <code>leap_day</code> or <code>public_holiday</code></td></tr>
 <tr><td><code>moment.custom_format</code></td><td>The result in the mask of <code>format</code></td></tr>
 <tr><td><code>moment.clamped_steps</code></td><td>Steps whose day was moved to the end of a shorter month</td></tr>
@@ -733,7 +730,7 @@ assert err.key == <span class="v">"calc.needs_calendar"</span>
 assert err.message == <span class="v">'step 1 needs a calendar - name one in "calendar"'</span>
 
 assert refusal(base="2026-02-30T00:00:00").key == <span class="v">"calc.bad_argument"</span>
-assert refusal(calendar="de").key == <span class="v">"calc.calendar_not_found"</span></pre>
+assert refusal(calendar="atlantis").key == <span class="v">"calc.calendar_not_found"</span></pre>
 <pre class="term" data-example="node">const request = {
   ...PRESENT,
   base: '2026-12-23T00:00:00',
@@ -764,7 +761,7 @@ assert_eq!(refusal["key"], <span class="v">"calc.needs_calendar"</span>);</pre>
 <tr><td><code>calc.bad_argument</code></td><td>A value cannot be read: 30 February, a date without its time, a shift without a sign, an unknown unit, a zone past 14:59 either side of UTC</td></tr>
 <tr><td><code>calc.bad_set_time</code></td><td>A <code>set_time</code> past <code>23:59:59</code></td></tr>
 <tr><td><code>calc.needs_calendar</code></td><td>A business-day step needs a <code>calendar</code></td></tr>
-<tr><td><code>calc.calendar_not_found</code></td><td>Use <code>pl</code>, <code>us-federal</code> or <code>us-banking</code></td></tr>
+<tr><td><code>calc.calendar_not_found</code></td><td>Use a <a href="#business-days">calendar that is built in</a></td></tr>
 <tr><td><code>calc.before_calendar</code></td><td>A business day before the calendar's first year</td></tr>
 <tr><td><code>calc.analyze_unrecognized</code></td><td>The date reads no way the library knows</td></tr>
 <tr><td><code>calc.preset_not_found</code>, <code>calc.preset_parameter</code>, <code>calc.preset_not_for_calculator</code></td><td>The preset's id, the value of one of its parameters, or a preset for sessions only</td></tr>

@@ -22,7 +22,9 @@ namespace ChronoMock.App.Tests;
 public class SignificanceCalendarTests
 {
     private static CalculatorViewModel NewViewModel()
-        => new(new CalcClient(() => Path.Combine(Path.GetTempPath(), "chrono-does-not-exist-here.exe")));
+        => new(
+            new CalcClient(() => Path.Combine(Path.GetTempPath(), "chrono-does-not-exist-here.exe")),
+            calendars: TestCatalogues.OfferedCalendars());
 
     /// <summary>The note the result column would show for <paramref name="calendarId"/>, named through this
     /// window's own calendar list.</summary>

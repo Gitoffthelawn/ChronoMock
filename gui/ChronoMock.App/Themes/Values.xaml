@@ -372,8 +372,8 @@
 
   <!-- The settings window holds a form, so it is wider than About by what a label column takes. Its lists
        are all one width whatever they hold: three lists of three widths under each other read as three
-       different kinds of thing. Wide enough for the longest zone in
-       every language, which SettingsWindowTests lays out one by one. -->
+       different kinds of thing. Wide enough for the longest zone and
+       the longest calendar in every language, which SettingsWindowTests lays out one by one. -->
   <sys:Double x:Key="SettingsWidth">600</sys:Double>
   <sys:Double x:Key="SettingsFieldWidth">320</sys:Double>
 

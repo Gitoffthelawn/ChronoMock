@@ -19,7 +19,12 @@
 
 use serde::Deserialize;
 
-use crate::calendar::{check_day, check_easter_offset, check_month, check_order, RuleError, EASTER_OFFSET_RANGE};
+use crate::calc_document::date_text;
+use crate::calendar_catalogue::{NameJson, NoteJson};
+use crate::calendar::{
+    check_day, check_easter_offset, check_month, check_moves, check_order, check_weekday_from, RuleError,
+    EASTER_OFFSET_RANGE, LONGEST_MOVE,
+};
 use crate::catalogue_file::{
     check_declared_id, from_object, json_refusal, refuse_hidden_characters, refuse_oversized_text, CatalogueError,
     CatalogueErrorKind,
@@ -48,13 +53,16 @@ pub(crate) struct CalendarDto {
     _schema: String,
     // Contract fields this reader has no use for (docs/04 section 5), named so that refusing unknown
     // fields does not refuse the shipped calendars: `stability` marks the format as not yet frozen,
-    // `subregion` waits for states and regions, and `name` is the calendar's own title.
+    // `subregion` waits for states and regions, and `name` and `note` are the calendar's title and what
+    // a person has to know about it, read by [`TitleDto`] for the list of calendars.
     #[serde(default, rename = "stability")]
     _stability: Option<String>,
     #[serde(default, rename = "subregion")]
     _subregion: Option<String>,
     #[serde(default, rename = "name")]
     _name: Option<NameDto>,
+    #[serde(default, rename = "note")]
+    _note: Option<NoteDto>,
     id: String,
     country: String,
     weekend: Vec<String>,
@@ -85,14 +93,60 @@ pub(crate) struct HolidayDto {
     valid_from: Option<i64>,
     #[serde(default)]
     valid_to: Option<i64>,
+    #[serde(default)]
+    every_years: Option<u32>,
+    #[serde(default)]
+    not_in_years: Option<Vec<i64>>,
     source: String,
 }
 
+// The languages of a name are the languages of the program, each a field of its own, so a slip in one
+// (`ply`) is an unknown field like any other rather than a language nobody speaks.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, expecting = "a name - an object with en and local")]
+#[serde(deny_unknown_fields, expecting = "a name - an object with en and local, and pl for the name in Polish")]
 pub(crate) struct NameDto {
     en: String,
     local: String,
+    #[serde(default)]
+    pl: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, expecting = "a note - an object with en, and pl for the note in Polish")]
+pub(crate) struct NoteDto {
+    en: String,
+    #[serde(default)]
+    pl: Option<String>,
+}
+
+/// The days a fixed date moves by, one optional number for each weekday it can fall on.
+#[derive(Deserialize)]
+#[serde(
+    deny_unknown_fields,
+    expecting = "the moves of a date - an object with a number of days for a weekday, like \"sunday\": -1"
+)]
+pub(crate) struct MovesDto {
+    #[serde(default)]
+    sunday: i32,
+    #[serde(default)]
+    monday: i32,
+    #[serde(default)]
+    tuesday: i32,
+    #[serde(default)]
+    wednesday: i32,
+    #[serde(default)]
+    thursday: i32,
+    #[serde(default)]
+    friday: i32,
+    #[serde(default)]
+    saturday: i32,
+}
+
+impl MovesDto {
+    /// By weekday, 0 = Sunday .. 6 = Saturday, the way the engine counts them.
+    fn by_weekday(&self) -> [i32; 7] {
+        [self.sunday, self.monday, self.tuesday, self.wednesday, self.thursday, self.friday, self.saturday]
+    }
 }
 
 // `deny_unknown_fields` on an internally tagged enum was measured with this build's serde before it
@@ -103,11 +157,17 @@ pub(crate) struct NameDto {
     tag = "type",
     rename_all = "snake_case",
     deny_unknown_fields,
-    expecting = "a rule - an object with type (fixed, nth_weekday or easter_offset) and its fields"
+    expecting = "a rule - an object with type (fixed, nth_weekday, weekday_on_or_after or easter_offset) and its fields"
 )]
 pub(crate) enum RuleDto {
-    Fixed { month: u32, day: u32 },
+    Fixed {
+        month: u32,
+        day: u32,
+        #[serde(default)]
+        move_if: Option<MovesDto>,
+    },
     NthWeekday { month: u32, weekday: String, order: i32 },
+    WeekdayOnOrAfter { month: u32, day: u32, weekday: String },
     EasterOffset { offset: i32 },
 }
 
@@ -144,7 +204,12 @@ pub(crate) fn observed_from(s: &str) -> Result<crate::calendar::Observed, String
 pub(crate) fn rule_from(id: &str, dto: RuleDto) -> Result<crate::calendar::HolidayRule, String> {
     use crate::calendar::HolidayRule;
     Ok(match dto {
-        RuleDto::Fixed { month, day } => {
+        RuleDto::Fixed { month, day, move_if: Some(moves) } => {
+            let moves = moves.by_weekday();
+            check_moves(month, day, &moves).map_err(|e| rule_refusal(id, e))?;
+            HolidayRule::FixedMoved { month, day, moves }
+        }
+        RuleDto::Fixed { month, day, move_if: None } => {
             // The month's longest length in ANY year, not a flat 1..=31. Two different things look
             // alike here and only one of them is legal. February 29 is a rule a calendar may
             // legitimately name - the engine answers "not this year" in a common year (R2-N7) - so
@@ -167,6 +232,11 @@ pub(crate) fn rule_from(id: &str, dto: RuleDto) -> Result<crate::calendar::Holid
             // left the author to find which one.
             let weekday = weekday_index(&weekday).map_err(|e| format!("holiday '{id}': {e}"))?;
             HolidayRule::NthWeekday { month, weekday, order }
+        }
+        RuleDto::WeekdayOnOrAfter { month, day, weekday } => {
+            let weekday = weekday_index(&weekday).map_err(|e| format!("holiday '{id}': {e}"))?;
+            check_weekday_from(month, day, weekday).map_err(|e| rule_refusal(id, e))?;
+            HolidayRule::WeekdayOnOrAfter { month, day, weekday }
         }
         RuleDto::EasterOffset { offset } => {
             // Kept inside the year of its own Easter (R4-N39, the owner's decision R4-D12). Easter
@@ -199,22 +269,55 @@ fn rule_refusal(id: &str, e: RuleError) -> String {
             EASTER_OFFSET_RANGE.start(),
             EASTER_OFFSET_RANGE.end()
         ),
+        RuleError::Move(by) => format!(
+            "holiday '{id}': a move of {by} days in 'move_if' is out of range (-{LONGEST_MOVE}..={LONGEST_MOVE}, less than a week)"
+        ),
+        RuleError::NoMove => format!("holiday '{id}': 'move_if' moves the day by 0 whatever the weekday - leave it out"),
+        RuleError::LeavesYear { month, day } => {
+            format!("holiday '{id}': from month {month}, day {day}, the rule can give a day of another year")
+        }
     }
 }
 
-/// What a person knows a calendar by, and counting has no use for: the country it is for and its own
-/// name, in English and in the country's language. The calendar catalogue lists it (`chrono calendars`,
-/// R5-D50). A file may leave the name out (docs/04 section 5), and a surface then shows the id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CalendarTitle {
-    /// The country the calendar is for, as its two-letter code, like `PL`.
-    pub country: String,
-    /// The calendar's own name as (English, the country's language), or `None` when the file
-    /// gives none.
-    pub name: Option<(String, String)>,
+/// How often a holiday comes round and the years it was left out of, each a thing the engine then only has
+/// to look up. Every refusal here is a slip that would drop or keep a holiday without a word.
+fn years_from(h: &HolidayDto, first_year: i64) -> Result<(Option<u32>, Vec<i64>), String> {
+    if let Some(n) = h.every_years {
+        if n < 2 {
+            return Err(format!("holiday '{}': every_years is {n} - leave it out for a holiday kept every year", h.id));
+        }
+        if h.valid_from.is_none() {
+            return Err(format!("holiday '{}': every_years needs valid_from, the year it is counted from", h.id));
+        }
+    }
+    let mut left_out = h.not_in_years.clone().unwrap_or_default();
+    left_out.sort_unstable();
+    if let Some(twice) = left_out.windows(2).find(|pair| pair[0] == pair[1]) {
+        return Err(format!("holiday '{}': not_in_years names {} twice", h.id, twice[0]));
+    }
+    // A year the holiday is not kept in anyway is a year typed wrong, and the one meant would still count.
+    let from = h.valid_from.unwrap_or(first_year).max(first_year);
+    let outside = |year: &&i64| **year < from || h.valid_to.is_some_and(|to| **year > to);
+    if let Some(year) = left_out.iter().find(outside) {
+        return Err(format!("holiday '{}': not_in_years names {year}, a year it is not kept in", h.id));
+    }
+    Ok((h.every_years, left_out))
 }
 
-// The title, read from a text the strict reader has already accepted, so this one names its two fields
+/// What a person knows a calendar by and has to know before picking it, and counting has no use for. The
+/// calendar catalogue lists it (`chrono calendars`, R5-D50). A file may leave the name and the note out
+/// (docs/04 section 5), and a surface then shows the id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CalendarTitle {
+    pub(crate) country: String,
+    pub(crate) name: Option<NameJson>,
+    pub(crate) note: Option<NoteJson>,
+    pub(crate) valid_from: i64,
+    pub(crate) law_as_of: String,
+    pub(crate) fresh_until: String,
+}
+
+// The title, read from a text the strict reader has already accepted, so this one names its own fields
 // and nothing else - every other word of the file has been judged by `CalendarDto`.
 #[derive(Deserialize)]
 #[serde(expecting = "a calendar - an object with schema, id, country, weekend, observed, valid_from, law_as_of, source and holidays")]
@@ -222,14 +325,26 @@ struct TitleDto {
     country: String,
     #[serde(default)]
     name: Option<NameDto>,
+    #[serde(default)]
+    note: Option<NoteDto>,
+    valid_from: i64,
+    law_as_of: String,
 }
 
 /// The title of a calendar, from the text of a file [`calendar_from_text`] has accepted. The strict reader
-/// judges the file and this reads its two title fields, so a caller that checks the file first gives a
+/// judges the file and this reads its title fields, so a caller that checks the file first gives a
 /// calendar a title exactly when it can be counted in.
 pub(crate) fn calendar_title(text: &str) -> Result<CalendarTitle, CatalogueError> {
     let title: TitleDto = from_object(text).map_err(json_fault)?;
-    Ok(CalendarTitle { country: title.country, name: title.name.map(|name| (name.en, name.local)) })
+    let law = law_as_of_from(&title.law_as_of).map_err(|e| CatalogueError::new(CatalogueErrorKind::Invalid, e))?;
+    Ok(CalendarTitle {
+        country: title.country,
+        name: title.name.map(|name| NameJson { en: name.en, local: name.local, pl: name.pl }),
+        note: title.note.map(|note| NoteJson { en: note.en, pl: note.pl }),
+        valid_from: title.valid_from,
+        fresh_until: date_text(&crate::calendar::fresh_until(&law)),
+        law_as_of: title.law_as_of,
+    })
 }
 
 /// Read and check a calendar file from its text, found by the id `id` - the one way a calendar file is
@@ -363,14 +478,18 @@ fn calendar_from_dto(dto: CalendarDto) -> Result<crate::calendar::Calendar, Stri
                 }
 
             seen_ids.insert(h.id.clone());
+            let (every_years, not_in_years) = years_from(&h, dto.valid_from)?;
             let rule = rule_from(&h.id, h.rule)?;
             Ok(crate::calendar::Holiday {
                 id: h.id,
                 name_en: h.name.en,
                 name_local: h.name.local,
+                name_pl: h.name.pl,
                 rule,
                 valid_from: h.valid_from,
                 valid_to: h.valid_to,
+                every_years,
+                not_in_years,
                 source: h.source,
             })
         })
@@ -575,6 +694,13 @@ mod tests {
             // R4-N39: one day past either end already leaves the year of its Easter in some year.
             (r#"{"type":"easter_offset","offset":-81}"#, "-81"),
             (r#"{"type":"easter_offset","offset":251}"#, "251"),
+            (r#"{"type":"fixed","month":4,"day":27,"move_if":{"sunday":7}}"#, "a move of 7 days"),
+            (r#"{"type":"fixed","month":4,"day":27,"move_if":{}}"#, "moves the day by 0 whatever the weekday"),
+            (r#"{"type":"fixed","month":12,"day":31,"move_if":{"sunday":1}}"#, "month 12, day 31, the rule can give a day of another year"),
+            (r#"{"type":"fixed","month":4,"day":31,"move_if":{"sunday":-1}}"#, "day 31"),
+            (r#"{"type":"weekday_on_or_after","month":12,"day":26,"weekday":"monday"}"#, "month 12, day 26, the rule can give"),
+            (r#"{"type":"weekday_on_or_after","month":6,"day":31,"weekday":"monday"}"#, "day 31"),
+            (r#"{"type":"weekday_on_or_after","month":6,"day":20,"weekday":"Midsummer"}"#, "unknown weekday 'midsummer'"),
         ] {
             let err = calendar_from_text(&cal(rule)).expect_err("out of range must be refused").to_string();
             assert!(err.contains("bad"), "the message must name the holiday: {err}");
@@ -593,9 +719,43 @@ mod tests {
             r#"{"type":"easter_offset","offset":60}"#,
             r#"{"type":"easter_offset","offset":-80}"#,
             r#"{"type":"easter_offset","offset":250}"#,
+            r#"{"type":"fixed","month":4,"day":27,"move_if":{"sunday":-1}}"#,
+            r#"{"type":"fixed","month":1,"day":1,"move_if":{"sunday":1,"saturday":6}}"#,
+            r#"{"type":"weekday_on_or_after","month":12,"day":25,"weekday":"Monday"}"#,
         ] {
             calendar_from_text(&cal(rule)).unwrap_or_else(|e| panic!("{rule} should parse: {e}"));
         }
+    }
+
+    /// How often a holiday comes round and the years it was left out of: each slip that would keep or drop
+    /// it without a word is refused by its name, and what is right arrives in the engine as written, the
+    /// years in order.
+    #[test]
+    fn the_years_of_a_holiday_are_checked_against_each_other() {
+        let cal = |years: &str| {
+            format!(
+                r#"{{"schema":"chronomock.calendar/1","id":"x","country":"XX","weekend":["saturday","sunday"],
+                "observed":"none","valid_from":2000,"law_as_of":"2026-01-01","source":"t","holidays":[{{"id":"h","name":{{"en":"H","local":"H"}},
+                "rule":{{"type":"fixed","month":7,"day":1}},"source":"t",{years}}}]}}"#
+            )
+        };
+        for (years, said) in [
+            (r#""every_years":6"#, "every_years needs valid_from"),
+            (r#""every_years":1,"valid_from":2024"#, "every_years is 1 - leave it out"),
+            (r#""every_years":0,"valid_from":2024"#, "every_years is 0 - leave it out"),
+            (r#""not_in_years":[2002,2012,2002]"#, "not_in_years names 2002 twice"),
+            (r#""not_in_years":[1999]"#, "not_in_years names 1999, a year it is not kept in"),
+            (r#""not_in_years":[2009],"valid_from":2010"#, "names 2009, a year it is not kept in"),
+            (r#""not_in_years":[2021],"valid_to":2020"#, "names 2021, a year it is not kept in"),
+        ] {
+            let err = calendar_from_text(&cal(years)).expect_err(years).to_string();
+            assert!(err.contains("holiday 'h'") && err.contains(said), "{years}: {err}");
+        }
+        let read = calendar_from_text(&cal(r#""every_years":6,"valid_from":2024,"not_in_years":[2036,2030]"#)).expect("reads");
+        assert_eq!((read.holidays[0].every_years, read.holidays[0].not_in_years.as_slice()), (Some(6), &[2030, 2036][..]));
+        // A first year no walk reaches back to is counted from without overflowing.
+        let far = calendar_from_text(&cal(&format!(r#""every_years":2,"valid_from":{}"#, i64::MIN))).expect("reads");
+        assert!(crate::calendar::holiday_on(&crate::calc::CivilDateTime { year: 2026, month: 7, day: 1, hour: 0, minute: 0, second: 0 }, &far).is_none());
     }
 
     /// R4-N38, the owner's decision R4-D11: a field this reader does not know is refused, at every
@@ -613,8 +773,10 @@ mod tests {
         for (text, field) in [
             (cal(r#","obsreved":"none""#, "", "", ""), "obsreved"),
             (cal("", r#","valid_form":2030"#, "", ""), "valid_form"),
-            (cal("", "", r#","pl":"H""#, ""), "pl"),
+            (cal("", "", r#","ply":"H""#, ""), "ply"),
             (cal("", "", "", r#","dya":2"#), "dya"),
+            (cal("", "", "", r#","move_if":{"sonntag":1}"#), "sonntag"),
+            (cal(r#","note":{"en":"N","local":"N"}"#, "", "", ""), "local"),
         ] {
             let err = calendar_from_text(&text).expect_err("an unknown field is refused").to_string();
             assert!(err.contains("unknown field"), "the message says what is wrong: {err}");
@@ -625,7 +787,12 @@ mod tests {
         assert!(calendar_from_text(&titled).expect_err("a typo in the title").to_string().contains("`loacl`"));
 
         // The contract's own fields are not unknown, even though this reader does not use them.
-        let contract = cal(r#","stability":"unstable","subregion":null,"name":{"en":"X","local":"X"}"#, "", "", "");
+        let contract = cal(
+            r#","stability":"unstable","subregion":null,"name":{"en":"X","local":"X","pl":"X"},"note":{"en":"N","pl":"N"}"#,
+            r#","every_years":2,"valid_from":2000,"not_in_years":[]"#,
+            r#","pl":"H""#,
+            r#","move_if":{"sunday":1}"#,
+        );
         calendar_from_text(&contract).expect("the contract's fields load");
         calendar_from_text(&cal("", "", "", "")).expect("and a file without them loads as before");
     }
@@ -658,6 +825,11 @@ mod tests {
             // for one it does not know.
             ("a rule type as a number", with(&|c| c["holidays"][0]["rule"]["type"] = 5.into())),
             ("a rule type it does not know", with(&|c| c["holidays"][0]["rule"]["type"] = "fxed".into())),
+            ("moves as a number", with(&|c| c["holidays"][0]["rule"]["move_if"] = 1.into())),
+            ("a move as text", with(&|c| c["holidays"][0]["rule"]["move_if"] = serde_json::json!({ "sunday": "-1" }))),
+            ("a left-out year on its own", with(&|c| c["holidays"][0]["not_in_years"] = 2026.into())),
+            ("a turn below zero", with(&|c| c["holidays"][0]["every_years"] = (-6).into())),
+            ("a note as plain text", with(&|c| c["note"] = "Nationwide only".into())),
         ];
         for (what, text) in &cases {
             let refusal = calendar_from_text(text).expect_err(what).to_string();
@@ -673,14 +845,21 @@ mod tests {
         };
         assert_eq!(
             after_place(&cases[7].1),
-            r#"invalid type: string "fixed", expected a rule - an object with type (fixed, nth_weekday or easter_offset) and its fields"#
+            r#"invalid type: string "fixed", expected a rule - an object with type (fixed, nth_weekday, weekday_on_or_after or easter_offset) and its fields"#
         );
-        assert_eq!(after_place(&cases[3].1), r#"invalid type: string "Poland", expected a name - an object with en and local"#);
+        assert_eq!(
+            after_place(&cases[3].1),
+            r#"invalid type: string "Poland", expected a name - an object with en and local, and pl for the name in Polish"#
+        );
         assert_eq!(after_place(&cases[8].1), r#"invalid type: string "1", expected a whole number, zero or more"#);
         assert_eq!(after_place(&cases[9].1), after_place(&cases[0].1), "a list of calendars is a list, not a calendar");
         assert!(after_place(&cases[0].1).starts_with("invalid type: list, expected a calendar - "), "{}", after_place(&cases[0].1));
         assert_eq!(after_place(&cases[10].1), "invalid type: integer `5`, expected a name, written as text");
-        assert_eq!(after_place(&cases[11].1), "unknown name `fxed`, expected one of `fixed`, `nth_weekday`, `easter_offset`");
+        assert_eq!(after_place(&cases[11].1), "unknown name `fxed`, expected one of `fixed`, `nth_weekday`, `weekday_on_or_after`, `easter_offset`");
+        assert_eq!(
+            after_place(&cases[12].1),
+            r#"invalid type: integer `1`, expected the moves of a date - an object with a number of days for a weekday, like "sunday": -1"#
+        );
     }
 
     /// A file written to a later schema is refused as that, not over its first new field. Read
@@ -777,61 +956,46 @@ mod tests {
     fn us_calendars_follow_the_uniform_monday_holiday_act() {
         use crate::calc::CivilDateTime;
         use crate::calendar::holiday_on;
-        let d = |y: i64, m: u32, day: u32| CivilDateTime {
-            year: y,
-            month: m,
-            day,
-            hour: 0,
-            minute: 0,
-            second: 0,
-        };
-
         let fed = calendar_from_text(&read_data("calendars/us-federal.json")).expect("us-federal parses");
         let bank = calendar_from_text(&read_data("calendars/us-banking.json")).expect("us-banking parses");
         assert!(fed.judges_year(1960) && !fed.judges_year(1959), "us-federal answers from 1960");
         assert!(bank.judges_year(2008) && !bank.judges_year(2007), "us-banking answers from 2008");
 
-        {
-            let (which, cal) = ("us-federal", &fed);
-            let id_on = |date: CivilDateTime| {
-                holiday_on(&date, cal).map(|h| h.id.clone()).unwrap_or_default()
-            };
-
+        for (year, month, day, id) in [
             // Washington's Birthday: 22 February through 1970, the third Monday from 1971. In 1971
             // the 22nd was itself a Monday, which is why it is asserted - a rule that had merely
             // slipped a week would still pass on the 15th alone.
-            assert_eq!(id_on(d(1970, 2, 22)), "washingtons_birthday_pre_1971", "{which}");
-            assert_eq!(id_on(d(1970, 2, 16)), "", "{which}");
-            assert_eq!(id_on(d(1971, 2, 15)), "washingtons_birthday", "{which}");
-            assert_eq!(id_on(d(1971, 2, 22)), "", "{which}");
-
+            (1970, 2, 22, Some("washingtons_birthday_pre_1971")),
+            (1970, 2, 16, None),
+            (1971, 2, 15, Some("washingtons_birthday")),
+            (1971, 2, 22, None),
             // Memorial Day: 30 May through 1970, the last Monday from 1971.
-            assert_eq!(id_on(d(1970, 5, 30)), "memorial_day_pre_1971", "{which}");
-            assert_eq!(id_on(d(1971, 5, 31)), "memorial_day", "{which}");
-
+            (1970, 5, 30, Some("memorial_day_pre_1971")),
+            (1971, 5, 31, Some("memorial_day")),
             // Columbus Day did not exist as a federal holiday before the Act created it.
-            assert_eq!(id_on(d(1970, 10, 12)), "", "{which}");
-            assert_eq!(id_on(d(1971, 10, 11)), "columbus_day", "{which}");
-
+            (1970, 10, 12, None),
+            (1971, 10, 11, Some("columbus_day")),
             // Veterans Day has three periods, and the middle one is the whole reason this test is
             // worth writing: for seven years 11 November was an ordinary working day.
-            assert_eq!(id_on(d(1965, 11, 11)), "veterans_day_pre_1971", "{which}");
-            assert_eq!(id_on(d(1975, 11, 11)), "", "{which}");
-            assert_eq!(id_on(d(1975, 10, 27)), "veterans_day_october_monday", "{which}");
-            assert_eq!(id_on(d(1978, 11, 11)), "veterans_day", "{which}");
-            assert_eq!(id_on(d(2026, 11, 11)), "veterans_day", "{which}");
-
-            // Both of its boundaries, on the exact years. The assertions above sit years away from
-            // the switch, so a window off by one would pass every one of them - and this holiday has
-            // TWO switches, which is twice the chance of that. 1970 is the last November before the
-            // Act and 1971 the first October Monday under it, then 1977 is the last October Monday
-            // and 1978 the return to 11 November.
-            assert_eq!(id_on(d(1970, 11, 11)), "veterans_day_pre_1971", "{which}");
-            assert_eq!(id_on(d(1971, 11, 11)), "", "{which}");
-            assert_eq!(id_on(d(1971, 10, 25)), "veterans_day_october_monday", "{which}");
-            assert_eq!(id_on(d(1977, 10, 24)), "veterans_day_october_monday", "{which}");
-            assert_eq!(id_on(d(1977, 11, 11)), "", "{which}");
-            assert_eq!(id_on(d(1978, 10, 23)), "", "{which}");
+            (1965, 11, 11, Some("veterans_day_pre_1971")),
+            (1975, 11, 11, None),
+            (1975, 10, 27, Some("veterans_day_october_monday")),
+            (1978, 11, 11, Some("veterans_day")),
+            (2026, 11, 11, Some("veterans_day")),
+            // Both of its boundaries, on the exact years. The days above sit years away from the
+            // switch, so a window off by one would pass every one of them - and this holiday has TWO
+            // switches, which is twice the chance of that. 1970 is the last November before the Act
+            // and 1971 the first October Monday under it, then 1977 is the last October Monday and
+            // 1978 the return to 11 November.
+            (1970, 11, 11, Some("veterans_day_pre_1971")),
+            (1971, 11, 11, None),
+            (1971, 10, 25, Some("veterans_day_october_monday")),
+            (1977, 10, 24, Some("veterans_day_october_monday")),
+            (1977, 11, 11, None),
+            (1978, 10, 23, None),
+        ] {
+            let date = CivilDateTime { year, month, day, hour: 0, minute: 0, second: 0 };
+            assert_eq!(holiday_on(&date, &fed).map(|h| h.id.as_str()), id, "us-federal on {year}-{month:02}-{day:02}");
         }
     }
 
@@ -993,7 +1157,9 @@ mod tests {
         #[derive(Debug, Clone)]
         enum DrawnRule {
             Fixed(u32, u32),
+            Moved { month: u32, day: u32, moves: [i32; 7] },
             Nth { month: u32, weekday: u32, case: u8, order: i32 },
+            From { month: u32, day: u32, weekday: u32, case: u8 },
             Easter(i32),
         }
 
@@ -1002,6 +1168,11 @@ mod tests {
             rule: DrawnRule,
             from: Option<i64>,
             to: Option<i64>,
+            /// Every how many years, drawn only with a first year to count from.
+            every: Option<u32>,
+            /// Years left out, inside the holiday's own range, in the order they are written.
+            left_out: Vec<i64>,
+            polish: bool,
         }
 
         /// A calendar as its author writes it, every field within what the schema allows.
@@ -1034,6 +1205,7 @@ mod tests {
                 });
                 if self.titled {
                     calendar["name"] = serde_json::json!({ "en": "Drawn", "local": "Drawn" });
+                    calendar["note"] = serde_json::json!({ "en": "Drawn at random." });
                     calendar["stability"] = "unstable".into();
                     calendar["subregion"] = serde_json::Value::Null;
                 }
@@ -1051,13 +1223,22 @@ mod tests {
                     id: format!("h{i}"),
                     name_en: format!("Holiday {i}"),
                     name_local: format!("{}wi{}to {i}", char::from_u32(0x015A).expect("a letter"), char::from_u32(0x0119).expect("a letter")),
+                    name_pl: h.polish.then(|| format!("Dzie {i}")),
                     rule: match h.rule {
                         DrawnRule::Fixed(month, day) => HolidayRule::Fixed { month, day },
+                        DrawnRule::Moved { month, day, moves } => HolidayRule::FixedMoved { month, day, moves },
                         DrawnRule::Nth { month, weekday, order, .. } => HolidayRule::NthWeekday { month, weekday, order },
+                        DrawnRule::From { month, day, weekday, .. } => HolidayRule::WeekdayOnOrAfter { month, day, weekday },
                         DrawnRule::Easter(offset) => HolidayRule::EasterOffset { offset },
                     },
                     valid_from: h.from,
                     valid_to: h.to,
+                    every_years: h.every,
+                    not_in_years: {
+                        let mut years = h.left_out.clone();
+                        years.sort_unstable();
+                        years
+                    },
                     source: format!("source {i}"),
                 });
                 Calendar {
@@ -1075,6 +1256,19 @@ mod tests {
         fn rule_json(rule: &DrawnRule) -> serde_json::Value {
             match *rule {
                 DrawnRule::Fixed(month, day) => serde_json::json!({ "type": "fixed", "month": month, "day": day }),
+                DrawnRule::Moved { month, day, moves } => {
+                    // A weekday that does not move is left out, as an author would leave it.
+                    let moves: serde_json::Map<String, serde_json::Value> = WEEKDAYS
+                        .iter()
+                        .zip(moves)
+                        .filter(|(_, by)| *by != 0)
+                        .map(|(name, by)| (name.to_string(), by.into()))
+                        .collect();
+                    serde_json::json!({ "type": "fixed", "month": month, "day": day, "move_if": moves })
+                }
+                DrawnRule::From { month, day, weekday, case } => {
+                    serde_json::json!({ "type": "weekday_on_or_after", "month": month, "day": day, "weekday": written(weekday, case) })
+                }
                 DrawnRule::Nth { month, weekday, case, order } => {
                     serde_json::json!({ "type": "nth_weekday", "month": month, "weekday": written(weekday, case), "order": order })
                 }
@@ -1095,6 +1289,15 @@ mod tests {
             if let Some(to) = holiday.to {
                 json["valid_to"] = to.into();
             }
+            if let Some(every) = holiday.every {
+                json["every_years"] = every.into();
+            }
+            if !holiday.left_out.is_empty() {
+                json["not_in_years"] = holiday.left_out.clone().into();
+            }
+            if holiday.polish {
+                json["name"]["pl"] = format!("Dzie {i}").into();
+            }
             json
         }
 
@@ -1106,17 +1309,33 @@ mod tests {
             let nth = (1u32..=12, 0u32..7, any::<u8>(), prop_oneof![Just(-1i32), 1i32..=5])
                 .prop_map(|(month, weekday, case, order)| DrawnRule::Nth { month, weekday, case, order });
             let easter = prop_oneof![Just(-80i32), Just(250), -80i32..=250].prop_map(DrawnRule::Easter);
-            prop_oneof![fixed, nth, easter]
+            // Days a week from either end of the year, so no move and no weekday leaves it.
+            let moved = (1u32..=12, 7u32..=25, prop::array::uniform7(-6i32..=6))
+                .prop_filter("a move", |(_, _, moves)| moves.iter().any(|by| *by != 0))
+                .prop_map(|(month, day, moves)| DrawnRule::Moved { month, day, moves });
+            let from = (1u32..=12, 1u32..=25, 0u32..7, any::<u8>())
+                .prop_map(|(month, day, weekday, case)| DrawnRule::From { month, day, weekday, case });
+            prop_oneof![fixed, moved, nth, from, easter]
         }
 
         /// A holiday whose years fit the calendar's: a window that does not end before `first`, the
         /// calendar's first year, and does not end before it begins.
         fn drawn_holiday(first: i64) -> impl Strategy<Value = DrawnHoliday> {
-            (drawn_rule(), prop::option::of(first - 40..=first + 40)).prop_flat_map(move |(rule, from)| {
-                let lower = from.unwrap_or(first).max(first);
-                prop::option::of(prop_oneof![Just(lower), lower..=lower + 40])
-                    .prop_map(move |to| DrawnHoliday { rule: rule.clone(), from, to })
-            })
+            (drawn_rule(), prop::option::of(first - 40..=first + 40), any::<bool>(), 2u32..=9).prop_flat_map(
+                move |(rule, from, polish, turns)| {
+                    let lower = from.unwrap_or(first).max(first);
+                    let to = prop::option::of(prop_oneof![Just(lower), lower..=lower + 40]);
+                    let left_out = prop::collection::hash_set(0i64..=40, 0..=3);
+                    (to, left_out).prop_map(move |(to, left_out)| DrawnHoliday {
+                        rule: rule.clone(),
+                        from,
+                        to,
+                        every: from.filter(|_| turns % 2 == 0).map(|_| turns),
+                        left_out: left_out.into_iter().map(|y| lower + y).filter(|y| to.is_none_or(|to| *y <= to)).collect(),
+                        polish,
+                    })
+                },
+            )
         }
 
         fn drawn_calendar() -> impl Strategy<Value = DrawnCalendar> {
@@ -1161,6 +1380,14 @@ mod tests {
             Day { month: u32, zero: bool },
             Order(i32),
             Easter(i32),
+            /// A move of a week or more, one that leaves the year, and a weekday looked for past it.
+            Move(i32),
+            MoveOutOfYear,
+            FromTooLate(u32),
+            /// How often without a year to count from, and a left-out year typed twice or outside.
+            EveryWithoutFrom,
+            LeftOutTwice,
+            LeftOutOutside,
             SameId,
             Inverted,
             EndsEarly,
@@ -1183,6 +1410,12 @@ mod tests {
                 (1u32..=12, any::<bool>()).prop_map(|(month, zero)| Flaw::Day { month, zero }),
                 prop::sample::select(vec![0i32, 6, -2, i32::MIN, i32::MAX]).prop_map(Flaw::Order),
                 prop::sample::select(vec![-81i32, 251, i32::MIN, i32::MAX]).prop_map(Flaw::Easter),
+                prop::sample::select(vec![-7i32, 7, i32::MIN, i32::MAX]).prop_map(Flaw::Move),
+                Just(Flaw::MoveOutOfYear),
+                (26u32..=31).prop_map(Flaw::FromTooLate),
+                Just(Flaw::EveryWithoutFrom),
+                Just(Flaw::LeftOutTwice),
+                Just(Flaw::LeftOutOutside),
                 Just(Flaw::SameId),
                 Just(Flaw::Inverted),
                 Just(Flaw::EndsEarly),
@@ -1196,13 +1429,20 @@ mod tests {
             ]
         }
 
+        /// A holiday kept in every year, so a flaw in its years is the only thing said about them.
+        fn bare_years(holiday: &mut serde_json::Value) {
+            for field in ["valid_from", "valid_to", "every_years", "not_in_years"] {
+                holiday[field] = serde_json::Value::Null;
+            }
+        }
+
         /// `calendar` with `flaw` and nothing else wrong, and what the refusal has to say. A holiday-level
         /// flaw lands on the first holiday, which is added when the calendar has none.
         fn with_flaw(calendar: &DrawnCalendar, flaw: &Flaw) -> (serde_json::Value, String) {
             let mut json = calendar.json();
             let holidays = json["holidays"].as_array_mut().expect("a list");
             while holidays.len() < 2 {
-                let extra = DrawnHoliday { rule: DrawnRule::Fixed(1, 1), from: None, to: None };
+                let extra = DrawnHoliday { rule: DrawnRule::Fixed(1, 1), from: None, to: None, every: None, left_out: Vec::new(), polish: false };
                 holidays.push(holiday_json(holidays.len(), &extra));
             }
             let first = calendar.valid_from;
@@ -1242,25 +1482,51 @@ mod tests {
                     json["holidays"][0]["rule"] = serde_json::json!({ "type": "easter_offset", "offset": offset });
                     format!("holiday 'h0': easter offset {offset} out of range")
                 }
+                Flaw::Move(by) => {
+                    json["holidays"][0]["rule"] = serde_json::json!({ "type": "fixed", "month": 4, "day": 27, "move_if": { "sunday": by } });
+                    format!("holiday 'h0': a move of {by} days in 'move_if' is out of range")
+                }
+                Flaw::MoveOutOfYear => {
+                    json["holidays"][0]["rule"] = serde_json::json!({ "type": "fixed", "month": 1, "day": 1, "move_if": { "sunday": -1 } });
+                    "holiday 'h0': from month 1, day 1, the rule can give a day of another year".to_string()
+                }
+                Flaw::FromTooLate(day) => {
+                    json["holidays"][0]["rule"] = serde_json::json!({ "type": "weekday_on_or_after", "month": 12, "day": day, "weekday": "monday" });
+                    format!("holiday 'h0': from month 12, day {day}, the rule can give a day of another year")
+                }
+                Flaw::EveryWithoutFrom => {
+                    bare_years(&mut json["holidays"][0]);
+                    json["holidays"][0]["every_years"] = 6.into();
+                    "holiday 'h0': every_years needs valid_from".to_string()
+                }
+                Flaw::LeftOutTwice => {
+                    bare_years(&mut json["holidays"][0]);
+                    json["holidays"][0]["not_in_years"] = vec![first, first + 1, first].into();
+                    format!("holiday 'h0': not_in_years names {first} twice")
+                }
+                Flaw::LeftOutOutside => {
+                    bare_years(&mut json["holidays"][0]);
+                    json["holidays"][0]["not_in_years"] = vec![first, first - 1].into();
+                    format!("holiday 'h0': not_in_years names {}, a year it is not kept in", first - 1)
+                }
                 Flaw::SameId => {
                     json["holidays"][1]["id"] = "h0".into();
                     "duplicate holiday id 'h0'".to_string()
                 }
                 Flaw::Inverted => {
+                    bare_years(&mut json["holidays"][0]);
                     json["holidays"][0]["valid_from"] = (first + 1).into();
                     json["holidays"][0]["valid_to"] = first.into();
                     format!("holiday 'h0': valid_from {} is after valid_to {first}", first + 1)
                 }
                 Flaw::EndsEarly => {
+                    bare_years(&mut json["holidays"][0]);
                     json["holidays"][0]["valid_from"] = serde_json::Value::Null;
                     json["holidays"][0]["valid_to"] = (first - 1).into();
                     format!("holiday 'h0': valid_to {} is before the calendar's valid_from {first}", first - 1)
                 }
                 Flaw::FirstYear(year) => {
-                    for holiday in json["holidays"].as_array_mut().expect("a list") {
-                        holiday["valid_from"] = serde_json::Value::Null;
-                        holiday["valid_to"] = serde_json::Value::Null;
-                    }
+                    json["holidays"].as_array_mut().expect("a list").iter_mut().for_each(bare_years);
                     let year = if year == i64::MAX { calendar.law.0 + 1 } else { year };
                     json["valid_from"] = year.into();
                     format!("calendar 'valid_from' is {year}, outside")

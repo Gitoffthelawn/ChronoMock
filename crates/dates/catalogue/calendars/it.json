@@ -1,0 +1,127 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "it",
+  "country": "IT",
+  "subregion": null,
+  "name": {
+    "en": "Italy - nationwide holidays",
+    "local": "Italia - festività nazionali",
+    "pl": "Włochy - święta ogólnokrajowe"
+  },
+  "note": {
+    "en": "Not included: the day of the patron saint of each town, and holidays of single provinces.",
+    "pl": "Nie ma tu dni patronów poszczególnych miast ani świąt pojedynczych prowincji."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2001,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2001, the first full year with 2 June as a holiday again. Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025, with Law 54 of 5 March 1977, which took several days out of the list. Saturday and Sunday are the weekend, the usual working week there. Not in it: the day of the patron saint of each town, and holidays of single provinces",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Capodanno", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "epiphany",
+      "name": { "en": "Epiphany", "local": "Epifania", "pl": "Święto Trzech Króli" },
+      "rule": { "type": "fixed", "month": 1, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Presidential Decree 792 of 28 December 1985"
+    },
+    {
+      "id": "unification_anniversary_2011",
+      "name": { "en": "150th Anniversary of the Unification of Italy", "local": "150º anniversario dell'Unità d'Italia", "pl": "150. rocznica zjednoczenia Włoch" },
+      "rule": { "type": "fixed", "month": 3, "day": 17 },
+      "valid_from": 2011,
+      "valid_to": 2011,
+      "source": "Decree-Law 5 of 22 February 2011, for 2011 only"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Lunedì dell'Angelo", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "liberation_day",
+      "name": { "en": "Liberation Day", "local": "Anniversario della Liberazione", "pl": "Dzień Wyzwolenia" },
+      "rule": { "type": "fixed", "month": 4, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Festa del Lavoro", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "republic_day",
+      "name": { "en": "Republic Day", "local": "Festa della Repubblica", "pl": "Święto Republiki" },
+      "rule": { "type": "fixed", "month": 6, "day": 2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 336 of 20 November 2000"
+    },
+    {
+      "id": "assumption_of_mary",
+      "name": { "en": "Assumption of Mary", "local": "Assunzione di Maria Vergine", "pl": "Wniebowzięcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 8, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "saint_francis_of_assisi",
+      "name": { "en": "Saint Francis of Assisi", "local": "San Francesco d'Assisi", "pl": "Święto Świętego Franciszka z Asyżu" },
+      "rule": { "type": "fixed", "month": 10, "day": 4 },
+      "valid_from": 2026,
+      "valid_to": null,
+      "source": "Law 151 of 8 October 2025, from 2026"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Ognissanti", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "fixed", "month": 11, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "immaculate_conception",
+      "name": { "en": "Immaculate Conception", "local": "Immacolata Concezione", "pl": "Niepokalane Poczęcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 12, "day": 8 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Natale", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    },
+    {
+      "id": "st_stephens_day",
+      "name": { "en": "St Stephen's Day", "local": "Santo Stefano", "pl": "Dzień Świętego Szczepana" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 260 of 27 May 1949, art. 2, as it reads after Law 151 of 8 October 2025"
+    }
+  ]
+}

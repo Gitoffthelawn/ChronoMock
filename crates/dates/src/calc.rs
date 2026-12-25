@@ -2910,9 +2910,12 @@ mod tests {
             id: id.into(),
             name_en: id.into(),
             name_local: id.into(),
+            name_pl: None,
             rule: HolidayRule::Fixed { month, day },
             valid_from: None,
             valid_to: None,
+            every_years: None,
+            not_in_years: Vec::new(),
             source: "test".into(),
         };
         Calendar {

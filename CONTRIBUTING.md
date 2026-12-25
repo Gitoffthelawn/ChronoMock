@@ -17,10 +17,11 @@ vary by state, or how UK bank holidays work is knowledge scattered across the
 world and unobtainable by one author. It is also required to test "next business
 day" logic, which sits inside every financial and logistics system.
 
-The United States and Poland ship as reference implementations, chosen because
-between them they exercise every rule type. Adding a country is **a data file with
-sources cited, and no code changes**. If your country needs a code change, that is
-a bug in the data model and worth an issue on its own.
+The calendars that ship cover 21 countries, and only the holidays kept in the whole
+of each one. Missing are other countries, and the holidays of single states,
+provinces and regions. Adding one is **a data file with sources cited, and no code
+changes**. If your country needs a code change, that is a bug in the data model and
+worth an issue on its own.
 
 ### What a calendar file looks like
 
@@ -38,7 +39,7 @@ program and the library packages ship the same files.
   "id": "pl",
   "country": "PL",
   "subregion": null,
-  "name": { "en": "Poland", "local": "Polska" },
+  "name": { "en": "Poland", "local": "Polska", "pl": "Polska" },
   "weekend": ["saturday", "sunday"],
   "observed": "none",
   "valid_from": 2002,
@@ -47,7 +48,7 @@ program and the library packages ship the same files.
   "holidays": [
     {
       "id": "new_years_day",
-      "name": { "en": "New Year's Day", "local": "Nowy Rok" },
+      "name": { "en": "New Year's Day", "local": "Nowy Rok", "pl": "Nowy Rok" },
       "rule": { "type": "fixed", "month": 1, "day": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -73,15 +74,32 @@ Three fields say which years the calendar answers for, and all three are require
 
 A holiday whose `valid_to` falls before the calendar's `valid_from` is refused: it could never apply.
 
-Three rule types cover everything shipped so far:
+A name is given in English (`en`), in the country's own language, the way its law writes it (`local`),
+and in Polish (`pl`), the second language of the program's window. If you do not know Polish, leave `pl`
+out: one test stays red on your pull request, and the Polish names are added before it is merged.
+
+Four rule types cover everything shipped so far:
 
 | Type | Shape | Example |
 |---|---|---|
 | `fixed` | `month`, `day` | New Year's Day |
+| `fixed` with `move_if` | the days the date moves by, for each weekday that moves it, from `-6` to `6` | King's Day in the Netherlands, kept on the Saturday when 27 April is a Sunday: `"move_if": { "sunday": -1 }` |
 | `nth_weekday` | `month`, `weekday`, `order` - `order` is `-1` for the last one in the month | Memorial Day, the last Monday in May |
+| `weekday_on_or_after` | `month`, `day`, `weekday` - the first such weekday from that date on | Midsummer Day in Sweden, the Saturday from 20 June on |
 | `easter_offset` | `offset` in days from Easter Sunday, from `-80` to `250` - the range that keeps the holiday in its Easter's year | Easter Monday is `1` |
 
-The file has exactly the fields shown above. A field the reader does not know is refused rather than
+Two more fields say in which years a holiday is kept:
+
+- **`every_years`** - a holiday that comes round every so many years, counted from its `valid_from`. The
+  day the federal government of Mexico takes office is one, every sixth year.
+- **`not_in_years`** - years it was left out of, such as `[2026]` for a holiday one act made a working day
+  once.
+
+A calendar can also have a **`note`**, `{ "en": "...", "pl": "..." }`: one or two sentences on what a
+person has to know before counting in it, above all the days off it does not hold. The program shows it
+beside the calendar, so write it for somebody who has never seen the file.
+
+The file has exactly the fields shown here. A field the reader does not know is refused rather than
 skipped, at every level, so a misspelt `valid_form` stops the file instead of quietly making a
 holiday count in every year.
 
@@ -108,6 +126,14 @@ rule with the same year in both, like Poland's 12 November 2018.
 - **Bank holidays and public holidays are often different lists.** The two United
   States files exist for exactly that reason. If your country has both, two files
   is the right answer.
+- **The name says what the calendar covers.** `Germany - nationwide holidays` holds
+  no holiday of a single state, and nobody should have to find that out from a wrong
+  result. A calendar of one state or region is a file of its own.
+- **It is held to a list somebody else published.** Add at least one year to
+  [`official-holidays.json`](crates/dates/tests/data/official-holidays.json): the days
+  off as a government, a central bank or an official journal announced them, copied
+  rather than worked out from your rules, with the source. A calendar without such a
+  list fails the tests.
 - Run `cargo test --workspace` before opening the pull request. Every file in
   `crates/dates/catalogue/calendars/` is parsed and validated by the suite, so a malformed file fails
   there rather than in somebody's test run.

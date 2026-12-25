@@ -1,0 +1,103 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "es",
+  "country": "ES",
+  "subregion": null,
+  "name": {
+    "en": "Spain - nationwide holidays",
+    "local": "España - fiestas nacionales",
+    "pl": "Hiszpania - święta ogólnokrajowe"
+  },
+  "note": {
+    "en": "Holidays of regions and towns are not included. When a holiday falls on a Sunday, many regions take the Monday off instead. That Monday is not included either.",
+    "pl": "Nie ma tu świąt regionalnych ani miejskich. Gdy święto wypada w niedzielę, wiele regionów ma wolny poniedziałek. Tego poniedziałku też tu nie ma."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2008,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2008, the first year checked for every region. Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989: the national holidays a region cannot replace, and 6 January, which it can and none has (yearly lists in the Official State Gazette, for 2026 BOE-A-2025-21667, for 2027 BOE-A-2026-21254). Saturday and Sunday are the weekend, the usual working week there. Not in it: Maundy Thursday, 19 March and 25 July, which only some regions keep, the holidays of regions and towns, and the Monday after a holiday that falls on a Sunday, which each region may use for a holiday of its own",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Año Nuevo", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "epiphany",
+      "name": { "en": "Epiphany", "local": "Epifanía del Señor", "pl": "Święto Trzech Króli" },
+      "rule": { "type": "fixed", "month": 1, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989, among the holidays a region may replace, which none has done"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Viernes Santo", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Fiesta del Trabajo", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "assumption_of_mary",
+      "name": { "en": "Assumption of Mary", "local": "Asunción de la Virgen", "pl": "Wniebowzięcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 8, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "national_day_of_spain",
+      "name": { "en": "National Day of Spain", "local": "Fiesta Nacional de España", "pl": "Święto Narodowe Hiszpanii" },
+      "rule": { "type": "fixed", "month": 10, "day": 12 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Todos los Santos", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "fixed", "month": 11, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "spanish_constitution_day",
+      "name": { "en": "Spanish Constitution Day", "local": "Día de la Constitución Española", "pl": "Dzień Konstytucji Hiszpanii" },
+      "rule": { "type": "fixed", "month": 12, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "immaculate_conception",
+      "name": { "en": "Immaculate Conception", "local": "Inmaculada Concepción", "pl": "Niepokalane Poczęcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 12, "day": 8 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Natividad del Señor", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree 2001/1983, art. 45, as amended by Royal Decree 1346/1989"
+    }
+  ]
+}

@@ -336,10 +336,12 @@ speaks in QA terms rather than arithmetic:
   test expects
 - **Reverse direction** - paste a date from a log and get *"3 days before quarter end"*, *"Saturday,
   not a business day"*. When the format is ambiguous, both readings are shown rather than one guessed
-- **Business days and holidays** - United States and Poland at launch, including the US rule where a
-  holiday landing on a Saturday is observed on the preceding Friday. Each calendar answers only for
-  the years its sources cover (Poland from 2002, US federal from 1960, US banking from 2008) and
-  says when it was last checked against the law
+- **Business days and holidays** - calendars of 21 countries: Austria, Belgium, Brazil, Canada, Czechia,
+  Denmark, Finland, France, Germany, Ireland, Italy, Mexico, the Netherlands, Norway, Poland, Portugal,
+  Slovakia, Spain, Sweden, the United Kingdom and the United States, plus the closing days of the euro
+  area payment system (TARGET). They hold nationwide holidays, written from each country's own law, with
+  the days they move to when they fall on a weekend. Every calendar shows when it was last checked
+  against the law, and warns you before you count anything once that is more than a year ago
 
 Any calculated date goes straight into a time-shift session with one click.
 
@@ -660,16 +662,16 @@ UK bank holidays work is knowledge scattered across the world and unobtainable b
 also required to test "next business day" logic, which sits inside every financial and logistics
 system.
 
-The United States and Poland ship as reference implementations, chosen because between them they
-exercise every rule type: fixed dates, nth-weekday-of-month, dates calculated from Easter, and weekend
-observation rules. Adding a country is a data file with sources cited - no code changes. If code
-changes turn out to be needed, that is a bug in the data model.
+The calendars that ship cover 21 countries, and only the holidays kept in the whole of each one. Missing
+are other countries, and the holidays of single states, provinces and regions. Adding a calendar is a
+data file with sources cited - no code changes. If code changes turn out to be needed, that is a bug in
+the data model.
 
 Interface translations are welcome on the same terms. A complete translation is one file, and the
 window's settings list it by themselves.
 
-**[CONTRIBUTING.md](CONTRIBUTING.md)** has the file format, the three rule types and what makes a
-calendar acceptable. Behaviour here follows the [Code of Conduct](CODE_OF_CONDUCT.md), and security
+**[CONTRIBUTING.md](CONTRIBUTING.md)** has the file format, the rule types and what makes a calendar
+acceptable. Behaviour here follows the [Code of Conduct](CODE_OF_CONDUCT.md), and security
 problems go through [SECURITY.md](SECURITY.md) rather than the issue tracker.
 
 ---

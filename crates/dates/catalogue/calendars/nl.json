@@ -1,0 +1,95 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "nl",
+  "country": "NL",
+  "subregion": null,
+  "name": {
+    "en": "Netherlands",
+    "local": "Nederland",
+    "pl": "Holandia (Niderlandy)"
+  },
+  "note": {
+    "en": "Whether a holiday is a day off depends on the employer, 5 May above all. Good Friday is not included: the law counts it only for deadlines.",
+    "pl": "O tym, czy święto jest wolne od pracy, decyduje pracodawca, zwłaszcza 5 maja. Nie ma tu Wielkiego Piątku: ustawa uznaje go tylko przy liczeniu terminów."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The generally recognised holidays of the General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1). No law gives workers these days off, collective agreements do (rijksoverheid.nl). Saturday and Sunday are the weekend, the usual working week there. Not in it: Good Friday, which art. 3(2) only puts on a par with them for time limits",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Nieuwjaarsdag", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Tweede paasdag", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    },
+    {
+      "id": "kings_day",
+      "name": { "en": "King's Day", "local": "Koningsdag", "pl": "Dzień Króla" },
+      "rule": { "type": "fixed", "month": 4, "day": 27, "move_if": { "sunday": -1 } },
+      "valid_from": 2014,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1): the day the birthday of the King is celebrated, 27 April, and 26 April when the 27th is a Sunday"
+    },
+    {
+      "id": "queens_day",
+      "name": { "en": "Queen's Day", "local": "Koninginnedag", "pl": "Dzień Królowej" },
+      "rule": { "type": "fixed", "month": 4, "day": 30, "move_if": { "sunday": -1 } },
+      "valid_from": null,
+      "valid_to": 2013,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1): the day the birthday of the Queen was celebrated until 2013, 30 April, and 29 April when the 30th was a Sunday"
+    },
+    {
+      "id": "liberation_day",
+      "name": { "en": "Liberation Day", "local": "Bevrijdingsdag", "pl": "Dzień Wyzwolenia" },
+      "rule": { "type": "fixed", "month": 5, "day": 5 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Hemelvaartsdag", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    },
+    {
+      "id": "whit_monday",
+      "name": { "en": "Whit Monday", "local": "Tweede pinksterdag", "pl": "Poniedziałek Zielonych Świątek" },
+      "rule": { "type": "easter_offset", "offset": 50 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Eerste kerstdag", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "Tweede kerstdag", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "General Extension of Time Limits Act (Algemene termijnenwet), art. 3(1)"
+    }
+  ]
+}

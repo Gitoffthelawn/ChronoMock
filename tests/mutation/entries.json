@@ -1628,7 +1628,7 @@
     "edits": [
       {
         "file": "crates/dates/src/calendar.rs",
-        "from": "    days(judged.year, judged.month, judged.day) > law_day\n",
+        "from": "    days(judged.year, judged.month, judged.day) > days(law.year, law.month, law.day)\n",
         "to": "    true\n"
       }
     ],
@@ -1742,8 +1742,8 @@
     "edits": [
       {
         "file": "crates/dates/src/calc_document.rs",
-        "from": "    let (business_day, holiday) = match calendar.filter(|cal| cal.judges_year(civil.year)) {",
-        "to": "    let (business_day, holiday) = match calendar {"
+        "from": "    let judging = calendar.filter(|cal| cal.judges_year(civil.year));",
+        "to": "    let judging = calendar;"
       }
     ],
     "runner": "rust",

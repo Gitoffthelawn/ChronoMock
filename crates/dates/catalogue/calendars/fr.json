@@ -1,0 +1,111 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "fr",
+  "country": "FR",
+  "subregion": null,
+  "name": {
+    "en": "France - nationwide holidays",
+    "local": "France - jours fériés nationaux",
+    "pl": "Francja - święta ogólnokrajowe"
+  },
+  "note": {
+    "en": "Holidays kept only in Alsace and Moselle or in the overseas departments are not included. Whit Monday is a holiday, though some employers use it as a day of unpaid work.",
+    "pl": "Nie ma tu świąt, które obowiązują tylko w Alzacji i Mozeli albo w departamentach zamorskich. Poniedziałek Zielonych Świątek jest świętem, choć w części firm pracuje się wtedy bez dodatkowej zapłaty (dzień solidarności)."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2009,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2009, the first full year of the Labour Code in force from 1 May 2008. Labour Code (Code du travail), art. L. 3133-1, lists the eleven public holidays. Saturday and Sunday are the weekend, the usual working week there. Not in it: Good Friday and 26 December in Alsace and Moselle, and the days of the abolition of slavery in the overseas departments",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Jour de l'An", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Lundi de Pâques", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Fête du Travail", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "victory_day",
+      "name": { "en": "Victory Day", "local": "Victoire 1945", "pl": "Dzień Zwycięstwa" },
+      "rule": { "type": "fixed", "month": 5, "day": 8 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Ascension", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "whit_monday",
+      "name": { "en": "Whit Monday", "local": "Lundi de Pentecôte", "pl": "Poniedziałek Zielonych Świątek" },
+      "rule": { "type": "easter_offset", "offset": 50 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "french_national_day",
+      "name": { "en": "French National Day", "local": "Fête nationale", "pl": "Święto Narodowe Francji" },
+      "rule": { "type": "fixed", "month": 7, "day": 14 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "assumption_of_mary",
+      "name": { "en": "Assumption of Mary", "local": "Assomption", "pl": "Wniebowzięcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 8, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Toussaint", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "fixed", "month": 11, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "armistice_day",
+      "name": { "en": "Armistice Day", "local": "Armistice 1918", "pl": "Rocznica zawieszenia broni w 1918 roku" },
+      "rule": { "type": "fixed", "month": 11, "day": 11 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Noël", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Code du travail), art. L. 3133-1"
+    }
+  ]
+}

@@ -281,7 +281,7 @@ public sealed class FocusKeeperTests
         => WpfTestHost.RunAsync(async () =>
         {
             var vm = new CalculatorViewModel(
-                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
             await vm.EnsureComputedAsync();
             vm.SelectedBase = vm.BaseKinds.Single(b => b.Kind == BaseKind.Specific);
             for (var i = 0; i < steps; i++)

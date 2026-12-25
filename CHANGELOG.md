@@ -8,6 +8,22 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Added
 
+- **Holiday calendars of 19 more countries**: Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland,
+  France, Germany, Ireland, Italy, Mexico, the Netherlands, Norway, Portugal, Slovakia, Spain, Sweden and
+  the United Kingdom (England and Wales, Scotland, Northern Ireland). There is also a calendar of the days
+  on which payments in euro are not settled between banks (TARGET). They hold only the holidays kept in
+  the whole country. Where states or regions have holidays of their own, the calendar says that those are
+  not in it.
+- **Every calendar shows when it was last checked against the law.** You see it under the calendar you
+  pick, in `chrono calendars`, and in the packages for Python, Node.js and Rust. A year after that day it
+  becomes a warning, shown before you count anything. A calendar also says what it leaves out, such as
+  days off that depend on the employer.
+- **A holiday has its name in Polish too.** The window in Polish uses it, and the JSON of `chrono calc`
+  has every name of the day in `holiday_names`: English, the country's own language, and Polish.
+- **A calendar file can describe more kinds of holiday**: a date that moves when it falls on a given
+  weekday (`move_if`), the first given weekday from a date on (`weekday_on_or_after`), a holiday every few
+  years (`every_years`), and years it was left out of (`not_in_years`). It can also carry a `note` with
+  what to know before counting in it. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 - **The window has settings, opened from its title bar.** They hold the language of the window, the time
   zone and the holiday calendar it opens with, and whether finished sessions are saved to the history.
   A choice works at once, without a Save button, and one button brings the defaults back. With the
@@ -71,6 +87,13 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Changed
 
+- **The list of calendars in the window is in alphabetical order**, with the names in the language of the
+  window. Start typing a country to jump to it.
+- **`chrono calendars` lists more about each calendar**: the first year it covers and the day it was last
+  checked. Its JSON has them as `valid_from`, `law_as_of` and `fresh_until`, with the calendar's `note` and
+  its Polish name.
+- **In the Rust crate, `HolidayRule` and `RuleError` have new kinds and can get more**, so a `match` on
+  them needs a `_` arm. `CalendarEntryJson` and `NameJson` have new fields.
 - **In the window, "Also speed up timers and countdowns inside the application" is ticked from the
   start.** Without it only the date and the time followed the speed, and an application chosen to run at
   x60 looked as if nothing had happened to it. Untick it to bring the old behaviour back. An application

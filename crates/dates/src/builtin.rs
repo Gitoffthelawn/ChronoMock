@@ -22,7 +22,29 @@ use crate::preset_catalogue::{preset_entry, CatalogueJson, PRESETS_SCHEMA};
 
 /// The built-in calendars, as `(file name, text)`, in the order of their names.
 const CALENDARS: &[(&str, &str)] = &[
+    ("at.json", include_str!("../catalogue/calendars/at.json")),
+    ("be.json", include_str!("../catalogue/calendars/be.json")),
+    ("br.json", include_str!("../catalogue/calendars/br.json")),
+    ("ca.json", include_str!("../catalogue/calendars/ca.json")),
+    ("cz.json", include_str!("../catalogue/calendars/cz.json")),
+    ("de.json", include_str!("../catalogue/calendars/de.json")),
+    ("dk.json", include_str!("../catalogue/calendars/dk.json")),
+    ("es.json", include_str!("../catalogue/calendars/es.json")),
+    ("eu-target.json", include_str!("../catalogue/calendars/eu-target.json")),
+    ("fi.json", include_str!("../catalogue/calendars/fi.json")),
+    ("fr.json", include_str!("../catalogue/calendars/fr.json")),
+    ("gb-england-wales.json", include_str!("../catalogue/calendars/gb-england-wales.json")),
+    ("gb-northern-ireland.json", include_str!("../catalogue/calendars/gb-northern-ireland.json")),
+    ("gb-scotland.json", include_str!("../catalogue/calendars/gb-scotland.json")),
+    ("ie.json", include_str!("../catalogue/calendars/ie.json")),
+    ("it.json", include_str!("../catalogue/calendars/it.json")),
+    ("mx.json", include_str!("../catalogue/calendars/mx.json")),
+    ("nl.json", include_str!("../catalogue/calendars/nl.json")),
+    ("no.json", include_str!("../catalogue/calendars/no.json")),
     ("pl.json", include_str!("../catalogue/calendars/pl.json")),
+    ("pt.json", include_str!("../catalogue/calendars/pt.json")),
+    ("se.json", include_str!("../catalogue/calendars/se.json")),
+    ("sk.json", include_str!("../catalogue/calendars/sk.json")),
     ("us-banking.json", include_str!("../catalogue/calendars/us-banking.json")),
     ("us-federal.json", include_str!("../catalogue/calendars/us-federal.json")),
 ];
@@ -188,7 +210,8 @@ mod tests {
         // The canary: a list with a file left out and one written in is told apart from the folder.
         let short: Vec<(&str, &str)> = CALENDARS[1..].iter().copied().chain([("zz.json", "{}")]).collect();
         let found = differences(&short, "calendars");
-        assert!(found.iter().any(|d| d.contains("pl.json ships and is not built in")), "{found:?}");
+        let left_out = format!("{} ships and is not built in", CALENDARS[0].0);
+        assert!(found.iter().any(|d| d.contains(&left_out)), "{found:?}");
         assert!(found.iter().any(|d| d.contains("zz.json is built in and is not in the folder")), "{found:?}");
 
         let mut found = differences(CALENDARS, "calendars");

@@ -35,7 +35,7 @@ use chronomock::calc_document::{
 use chronomock::calendar::{
     add_business_days, holiday_on, is_business_day, nearest_business_day, outdated, Calendar, Holiday, HolidayRule,
 };
-use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, CalendarEntryJson, NameJson};
+use chronomock::calendar_catalogue::{calendar_entry, CalendarCatalogueJson, CalendarEntryJson, NameJson, NoteJson};
 use chronomock::calendar_file::{calendar_from_text, read_calendar};
 use chronomock::catalogue_file::{check_declared_id, is_valid_catalogue_id, CatalogueError};
 use chronomock::grammar::{parse_base, parse_nearest, parse_set_time, parse_shift, parse_snap, parse_zone_to_bias};
@@ -162,6 +162,10 @@ fn a_calendar_text() -> impl Strategy<Value = String> {
     let rule = prop_oneof![
         (month.clone(), prop_oneof![8 => 1u32..=28, 2 => 29u32..=31, 1 => any_field(1..=31)])
             .prop_map(|(m, d)| format!(r#"{{"type":"fixed","month":{m},"day":{d}}}"#)),
+        (month.clone(), any_field(1..=28), weekday.clone(), prop_oneof![8 => -6i32..=6, 1 => any::<i32>()])
+            .prop_map(|(m, d, w, by)| format!(r#"{{"type":"fixed","month":{m},"day":{d},"move_if":{{"{w}":{by}}}}}"#)),
+        (month.clone(), any_field(1..=31), weekday.clone())
+            .prop_map(|(m, d, w)| format!(r#"{{"type":"weekday_on_or_after","month":{m},"day":{d},"weekday":"{w}"}}"#)),
         (month, weekday, prop_oneof![8 => prop::sample::select(vec![-1i64, 1, 2, 3, 4, 5]), 1 => any::<i32>().prop_map(i64::from)])
             .prop_map(|(m, w, o)| format!(r#"{{"type":"nth_weekday","month":{m},"weekday":"{w}","order":{o}}}"#)),
         prop_oneof![8 => -80i32..=250, 1 => any::<i32>()]
@@ -175,10 +179,14 @@ fn a_calendar_text() -> impl Strategy<Value = String> {
             other => other,
         }
     });
-    let holiday = (rule, range).prop_map(|(rule, (from, to))| {
+    let every = prop::option::weighted(0.3, prop_oneof![4 => 2u32..=9, 1 => any::<u32>()]);
+    let left_out = prop::collection::vec(prop_oneof![4 => 1990i64..=2040, 1 => any::<i64>()], 0..=2);
+    let holiday = (rule, range, every, left_out).prop_map(|(rule, (from, to), every, left_out)| {
+        let every = every.map(|n| format!(r#","every_years":{n}"#)).unwrap_or_default();
+        let left_out = if left_out.is_empty() { String::new() } else { format!(r#","not_in_years":{left_out:?}"#) };
         let from = from.map(|y| format!(r#","valid_from":{y}"#)).unwrap_or_default();
         let to = to.map(|y| format!(r#","valid_to":{y}"#)).unwrap_or_default();
-        format!(r#""name":{{"en":"H","local":"H"}},"rule":{rule}{from}{to},"source":"s""#)
+        format!(r#""name":{{"en":"H","local":"H"}},"rule":{rule}{from}{to}{every}{left_out},"source":"s""#)
     });
     // The day the list was checked, and the first year it answers for, at most that day's year.
     let law = prop::sample::select(vec!["1583-01-01", "1900-02-28", "2026-07-01", "2028-02-29", "9999-12-31"]);
@@ -284,9 +292,20 @@ fn some_texts() -> impl Strategy<Value = std::collections::BTreeMap<String, Stri
 
 /// A calendar catalogue's entry and refusal, every field any value - the document takes them as given.
 fn a_calendar_entry() -> impl Strategy<Value = CalendarEntryJson> {
-    (any_text(), any_text(), any_text(), prop::option::of((any_text(), any_text()))).prop_map(|(file, id, country, name)| {
-        CalendarEntryJson { file, id, country, name: name.map(|(en, local)| NameJson { en, local }) }
-    })
+    let name = prop::option::of((any_text(), any_text(), prop::option::of(any_text())));
+    let note = prop::option::of((any_text(), prop::option::of(any_text())));
+    (any_text(), any_text(), any_text(), name, note, any::<i64>(), any_text(), any_text()).prop_map(
+        |(file, id, country, name, note, valid_from, law_as_of, fresh_until)| CalendarEntryJson {
+            file,
+            id,
+            country,
+            name: name.map(|(en, local, pl)| NameJson { en, local, pl }),
+            note: note.map(|(en, pl)| NoteJson { en, pl }),
+            valid_from,
+            law_as_of,
+            fresh_until,
+        },
+    )
 }
 
 fn a_calendar_refusal() -> impl Strategy<Value = calendar_catalogue::RefusedJson> {
@@ -352,6 +371,7 @@ fn read_marks(marks: Vec<Significance>) {
 fn read_holiday(holiday: &Holiday) {
     let _ = (Holiday::id(holiday), Holiday::name_en(holiday), Holiday::name_local(holiday), Holiday::valid_from(holiday));
     let _ = (Holiday::valid_to(holiday), Holiday::source(holiday), HolidayRule::check(Holiday::rule(holiday)));
+    let _ = (Holiday::name_pl(holiday), Holiday::every_years(holiday), Holiday::not_in_years(holiday));
 }
 
 /// A calendar refusal says what kind of fault it is, and why.
@@ -685,7 +705,7 @@ proptest! {
             }
             let _ = Calendar::judges_year(calendar, year);
             let _ = (Calendar::id(calendar), Calendar::country(calendar), Calendar::weekend(calendar), Calendar::observed(calendar));
-            let _ = (Calendar::valid_from(calendar), Calendar::law_as_of(calendar));
+            let _ = (Calendar::valid_from(calendar), Calendar::law_as_of(calendar), Calendar::fresh_until(calendar));
             Calendar::holidays(calendar).iter().for_each(read_holiday);
         }
     }
@@ -865,9 +885,19 @@ proptest! {
 
     /// A holiday rule is a public enum, so any rule a caller writes is checked or refused.
     #[test]
-    fn any_holiday_rule_is_checked(month in any::<u32>(), day in any::<u32>(), weekday in any::<u32>(), order in any::<i32>(), offset in any::<i32>()) {
+    fn any_holiday_rule_is_checked(
+        month in any::<u32>(),
+        day in any::<u32>(),
+        weekday in any::<u32>(),
+        order in any::<i32>(),
+        offset in any::<i32>(),
+        moves in prop::array::uniform7(any::<i32>()),
+    ) {
         for rule in [
             HolidayRule::Fixed { month, day },
+            HolidayRule::FixedMoved { month, day, moves },
+            HolidayRule::FixedMoved { month: 1 + month % 12, day: 1 + day % 31, moves },
+            HolidayRule::WeekdayOnOrAfter { month, day, weekday },
             HolidayRule::NthWeekday { month, weekday, order },
             HolidayRule::EasterOffset { offset },
         ] {

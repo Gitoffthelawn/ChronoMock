@@ -1,0 +1,112 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "be",
+  "country": "BE",
+  "subregion": null,
+  "name": {
+    "en": "Belgium",
+    "local": "België / Belgique",
+    "pl": "Belgia"
+  },
+  "note": {
+    "en": "When a holiday falls on a Saturday or Sunday, each employer picks another day off in its place. That day is not included.",
+    "pl": "Gdy święto wypada w sobotę albo niedzielę, pracodawca sam wybiera w zamian inny dzień wolny. Tego dnia tu nie ma."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The ten public holidays of the Act of 4 January 1974, listed in the Royal Decree of 18 April 1974 on public holidays, art. 1. Saturday and Sunday are the weekend, the usual working week there. Not in it: the day off that replaces a holiday falling on a Sunday or on another day without work, because each employer names it (Act of 4 January 1974)",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Nieuwjaar / Nouvel An", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Paasmaandag / Lundi de Pâques", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Dag van de Arbeid / Fête du Travail", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Onze-Lieve-Heer-Hemelvaart / Ascension", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2008],
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "ascension_day_2008",
+      "name": { "en": "Ascension Day (moved from 1 May)", "local": "Onze-Lieve-Heer-Hemelvaart / Ascension", "pl": "Wniebowstąpienie Pańskie (przeniesione z 1 maja)" },
+      "rule": { "type": "fixed", "month": 5, "day": 2 },
+      "valid_from": 2008,
+      "valid_to": 2008,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1, as the Royal Decree of 10 February 2008 changed it for 2008, when Ascension Day fell on 1 May"
+    },
+    {
+      "id": "whit_monday",
+      "name": { "en": "Whit Monday", "local": "Pinkstermaandag / Lundi de Pentecôte", "pl": "Poniedziałek Zielonych Świątek" },
+      "rule": { "type": "easter_offset", "offset": 50 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "national_day",
+      "name": { "en": "National Day", "local": "Nationale feestdag / Fête nationale", "pl": "Święto Narodowe" },
+      "rule": { "type": "fixed", "month": 7, "day": 21 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "assumption_of_mary",
+      "name": { "en": "Assumption of Mary", "local": "Onze-Lieve-Vrouw-Hemelvaart / Assomption", "pl": "Wniebowzięcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 8, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Allerheiligen / Toussaint", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "fixed", "month": 11, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "armistice_day",
+      "name": { "en": "Armistice Day", "local": "Wapenstilstand / Armistice", "pl": "Rocznica zawieszenia broni w 1918 roku" },
+      "rule": { "type": "fixed", "month": 11, "day": 11 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Kerstmis / Noël", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Royal Decree of 18 April 1974 on public holidays, art. 1"
+    }
+  ]
+}

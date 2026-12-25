@@ -457,6 +457,7 @@ try {
         'DevTools protocol instead, with nothing injected.'
     $moment = 'as if it were another moment in time - a date in the past or the future, another time zone, a ' +
         'clock that stands still or runs faster - without touching the system clock'
+    $dates = 'month and quarter ends, business days, the public holidays of 21 countries'
     $tags = @('qa', 'testing', 'time', 'date', 'clock', 'time-zone', 'mock', 'calendar', 'holidays', 'test-dates')
     $x86Note = 'It runs a 32-bit application from the 32-bit copy in the x86 folder beside it by itself.'
 
@@ -471,8 +472,7 @@ try {
             Tags       = $tags + @('gui')
             Body       = ("$($identity.Name) starts the application you are testing $moment. Its verdict says whether the " +
                 'substitution took effect, and its report lists the time channels it covered and the ones it did not.' +
-                "`n`nA second tab calculates test dates - month and quarter ends, business days, the holidays of the " +
-                "United States and Poland - and sends a date straight into a session.`n`n$made")
+                "`n`nA second tab calculates test dates - $dates - and sends a date straight into a session.`n`n$made")
             WingetHow  = ("The Windows installer puts $($identity.Name) in the Start menu of every account and the chrono " +
                 'command on the machine PATH, and asks for administrator rights. With --scope user you get the ' +
                 'portable archive instead: no administrator rights, and no Start menu entry either - start the window ' +
@@ -501,8 +501,7 @@ try {
             Body       = ("chrono is the command line of $($identity.Name). It starts the application you are testing $moment, " +
                 'and prints a verdict that says whether the substitution took effect, with the time channels it ' +
                 'covered and the ones it did not. Its exit code and its --json output are made for a test pipeline.' +
-                "`n`nchrono calc calculates test dates - month and quarter ends, business days, the holidays of the " +
-                "United States and Poland.`n`n$made")
+                "`n`nchrono calc calculates test dates - $dates.`n`n$made")
             WingetHow  = "Type chrono --help to see the commands. $x86Note The window, with a Start menu entry and the same command line, is the package DonislawDev.ChronoMock."
             ChocoHow   = "Type chrono --help to see the commands. $x86Note The window, with a Start menu entry and the same command line, is the package chrono-mock."
             Own        = [ordered]@{

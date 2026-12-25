@@ -450,6 +450,7 @@ td.n{color:var(--dim)}
   .doc .wrap tr{border-bottom:1px solid var(--line-soft);padding:12px 0}
   .doc .wrap tr:last-child{border-bottom:0}
   .doc .wrap td{border-bottom:0;padding:2px 14px}
+  .doc .wrap td[data-label]::before{content:attr(data-label) " ";color:var(--dim)}
   .facts{grid-template-columns:minmax(0,1fr);gap:0}
   .facts dd{margin-bottom:10px}
 }

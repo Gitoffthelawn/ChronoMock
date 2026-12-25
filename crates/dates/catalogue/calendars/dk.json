@@ -1,0 +1,111 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "dk",
+  "country": "DK",
+  "subregion": null,
+  "name": {
+    "en": "Denmark",
+    "local": "Danmark",
+    "pl": "Dania"
+  },
+  "note": {
+    "en": "Not included: 1 May, 5 June and 24 December. They are not public holidays by law, though many workplaces close.",
+    "pl": "Nie ma tu 1 maja, 5 czerwca ani 24 grudnia. Według prawa nie są to święta, choć wiele firm wtedy nie pracuje."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The public holidays as Act No. 214 of 6 March 2023 names them (nytårsdag, skærtorsdag, langfredag, påskedag, 2. påskedag, Kristi himmelfartsdag, pinsedag, 2. pinsedag, juledag, 2. juledag), and Great Prayer Day until it was abolished. Saturday and Sunday are the weekend, the usual working week there. Not in it: 5 June (Constitution Day), 1 May, 24 and 31 December, which are not public holidays by law",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Nytårsdag", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "maundy_thursday",
+      "name": { "en": "Maundy Thursday", "local": "Skærtorsdag", "pl": "Wielki Czwartek" },
+      "rule": { "type": "easter_offset", "offset": -3 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Langfredag", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "easter_sunday",
+      "name": { "en": "Easter Sunday", "local": "Påskedag", "pl": "Niedziela Wielkanocna" },
+      "rule": { "type": "easter_offset", "offset": 0 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "2. påskedag", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "great_prayer_day",
+      "name": { "en": "Great Prayer Day", "local": "Store bededag", "pl": "Wielki Dzień Modlitwy" },
+      "rule": { "type": "easter_offset", "offset": 26 },
+      "valid_from": null,
+      "valid_to": 2023,
+      "source": "Royal ordinance of 1686, abolished as a holiday with effect from 1 January 2024 by Order No. 270 of 7 March 2023"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Kristi himmelfartsdag", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "pentecost_whit_sunday",
+      "name": { "en": "Pentecost (Whit Sunday)", "local": "Pinsedag", "pl": "Zielone Świątki" },
+      "rule": { "type": "easter_offset", "offset": 49 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "whit_monday",
+      "name": { "en": "Whit Monday", "local": "2. pinsedag", "pl": "Poniedziałek Zielonych Świątek" },
+      "rule": { "type": "easter_offset", "offset": 50 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Juledag", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "2. juledag", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named among the public holidays in Act No. 214 of 6 March 2023, § 6"
+    }
+  ]
+}

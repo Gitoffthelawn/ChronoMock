@@ -8,8 +8,11 @@ as if it were another moment in time, and it works on its own on any system.
   move to the start or end of a month, quarter or year, find the next business day or the next 29
   February, set the time of day, read the moment in another zone. Every step's result is kept, so you
   see where a calculation turned.
-- **Holiday calendars** for Poland and the USA (federal holidays and the banking calendar), with the
-  days a holiday is observed on and the date the law was last checked.
+- **Holiday calendars** of 21 countries - Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland,
+  France, Germany, Ireland, Italy, Mexico, the Netherlands, Norway, Poland, Portugal, Slovakia, Spain,
+  Sweden, the United Kingdom and the United States - and of the closing days of the euro area payment
+  system (TARGET). They hold nationwide holidays, with the days they move to when they fall on a weekend
+  and the date each calendar was last checked against the law.
 - **Pasted dates read every way they can be read.** `04/08/2008` is 8 April in the USA and 4 August
   in Poland, and you get both.
 - **Ready test dates** (presets): the end of a month or a quarter, 29 February, the 2038 limit, a

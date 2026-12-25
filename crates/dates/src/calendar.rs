@@ -3,20 +3,19 @@
 
 //! Business-day and holiday calendar engine - pure, data-driven (docs/02, docs/04 section 5).
 //!
-//! The rules (fixed date, n-th weekday of a month, Easter offset) and the weekend-observance
-//! modifier drive the computation - the code never hard-codes a country's holidays. Calendar
-//! DATA lives in `catalogue/calendars/*.json` (loaded by the consumer, which owns the I/O and serde) -
-//! this module is the pure engine over already-parsed rules, unit-testable without files.
-//!
-//! All three rule types are built - `Fixed`, `NthWeekday` and `EasterOffset` (Meeus) - together
-//! with the four observance modifiers. The doc here used to promise an honest "not built yet" for
-//! Easter long after `holiday_days` had implemented it, which is the kind of drift that makes a
-//! reader trust the comment over the code (R2-N2).
+//! The rules ([`HolidayRule`]) and the weekend-observance modifier ([`Observed`]) drive the
+//! computation - the code never hard-codes a country's holidays. Calendar DATA lives in
+//! `catalogue/calendars/*.json` (loaded by the consumer, which owns the I/O and serde) - this module is
+//! the pure engine over already-parsed rules, unit-testable without files. A rule type exists here
+//! because a shipped calendar needs it: a law that could not be written down would otherwise be left
+//! out of its country's file, or be right in most years only.
 
 use crate::calc::CivilDateTime;
 
-/// How a holiday's calendar date is computed for a given year.
+/// How a holiday's calendar date is computed for a given year. More kinds may come with more countries,
+/// so a `match` outside this library needs an arm for the ones it does not know.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HolidayRule {
     /// A fixed month and day, e.g. July 4.
     Fixed {
@@ -24,6 +23,18 @@ pub enum HolidayRule {
         month: u32,
         /// The day of the month.
         day: u32,
+    },
+    /// A fixed month and day that the law itself moves when it falls on some weekdays: the King's
+    /// Birthday in the Netherlands is 27 April, and 26 April when the 27th is a Sunday. The moved day IS
+    /// the holiday, unlike [`Observed`], which adds a day off in place of a holiday that keeps its date.
+    FixedMoved {
+        /// The month, 1 to 12.
+        month: u32,
+        /// The day of the month.
+        day: u32,
+        /// By how many days it moves, one number for each weekday it can fall on, 0 = Sunday ..
+        /// 6 = Saturday. 0 leaves it where it is.
+        moves: [i32; 7],
     },
     /// The n-th weekday of a month: `weekday` 0 = Sunday .. 6 = Saturday, `order` 1..=5, or
     /// -1 for the last such weekday of the month (docs/02 section 4).
@@ -34,6 +45,16 @@ pub enum HolidayRule {
         weekday: u32,
         /// Which one of the month: 1 to 5, or -1 for the last.
         order: i32,
+    },
+    /// The first given weekday on a date or after it: Midsummer Day in Sweden is the Saturday from 20 to
+    /// 26 June, Victoria Day in Canada the Monday from 18 to 24 May. No n-th weekday of a month says that.
+    WeekdayOnOrAfter {
+        /// The month, 1 to 12.
+        month: u32,
+        /// The first day of the month it can fall on.
+        day: u32,
+        /// The weekday, 0 for Sunday to 6 for Saturday.
+        weekday: u32,
     },
     /// An offset in days from Gregorian Easter Sunday (Easter Monday = +1, Pentecost = +49,
     /// Corpus Christi = +60 - the Thursday after Trinity Sunday).
@@ -48,6 +69,7 @@ pub enum HolidayRule {
 /// `nth_weekday_days`. They stand here now: the engine checks a rule before it computes one, and the
 /// loader checks each field with the same functions and says the fault in its own sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RuleError {
     /// A month outside 1..=12.
     Month(u32),
@@ -66,7 +88,22 @@ pub enum RuleError {
     Order(i32),
     /// An Easter offset outside [`EASTER_OFFSET_RANGE`].
     EasterOffset(i32),
+    /// A move by more than [`LONGEST_MOVE`] days either way.
+    Move(i32),
+    /// A fixed date with moves that never move it: every one of them is 0.
+    NoMove,
+    /// A rule whose day can fall in the year before or after the one it is worked out for.
+    LeavesYear {
+        /// The month given.
+        month: u32,
+        /// The day given.
+        day: u32,
+    },
 }
+
+/// The most days a holiday moves because of the weekday it falls on. A week further is the same weekday
+/// again, so a larger number is a slip.
+pub const LONGEST_MOVE: i32 = 6;
 
 /// The Easter offsets a rule may name: inside the year of its own Easter (R4-N39, the owner's decision
 /// R4-D12). Easter falls between 22 March, day 81 of a common year, and 25 April, day 115 (116 in a leap
@@ -98,6 +135,31 @@ pub(crate) fn check_weekday(weekday: u32) -> Result<(), RuleError> {
     if weekday <= 6 { Ok(()) } else { Err(RuleError::Weekday(weekday)) }
 }
 
+/// A fixed date and its moves, every one of them inside the year. A holiday that left its year would be
+/// two things at once, as an Easter offset past its year was (R4-N39): `holiday_on` looks for it in the
+/// date's own year, and the days off are gathered a year either side.
+pub(crate) fn check_moves(month: u32, day: u32, moves: &[i32; 7]) -> Result<(), RuleError> {
+    check_day(month, day)?;
+    if let Some(by) = moves.iter().find(|by| !(-LONGEST_MOVE..=LONGEST_MOVE).contains(*by)) {
+        return Err(RuleError::Move(*by));
+    }
+    if moves.iter().all(|by| *by == 0) {
+        return Err(RuleError::NoMove);
+    }
+    let leaves = |by: &i32| {
+        let moved = day as i32 + by;
+        (month == 1 && moved < 1) || (month == 12 && moved > 31)
+    };
+    if moves.iter().any(leaves) { Err(RuleError::LeavesYear { month, day }) } else { Ok(()) }
+}
+
+/// The first date a weekday is looked for from, with the whole week after it inside the year.
+pub(crate) fn check_weekday_from(month: u32, day: u32, weekday: u32) -> Result<(), RuleError> {
+    check_day(month, day)?;
+    check_weekday(weekday)?;
+    if month == 12 && day > 31 - 6 { Err(RuleError::LeavesYear { month, day }) } else { Ok(()) }
+}
+
 /// An Easter offset that keeps the holiday in the year of its Easter.
 pub(crate) fn check_easter_offset(offset: i32) -> Result<(), RuleError> {
     if EASTER_OFFSET_RANGE.contains(&offset) { Ok(()) } else { Err(RuleError::EasterOffset(offset)) }
@@ -106,14 +168,16 @@ pub(crate) fn check_easter_offset(offset: i32) -> Result<(), RuleError> {
 impl HolidayRule {
     /// Whether the rule names a date a year can have (R5-A11).
     pub fn check(&self) -> Result<(), RuleError> {
-        match *self {
-            HolidayRule::Fixed { month, day } => check_day(month, day),
+        match self {
+            HolidayRule::Fixed { month, day } => check_day(*month, *day),
+            HolidayRule::FixedMoved { month, day, moves } => check_moves(*month, *day, moves),
             HolidayRule::NthWeekday { month, weekday, order } => {
-                check_month(month)?;
-                check_order(order)?;
-                check_weekday(weekday)
+                check_month(*month)?;
+                check_order(*order)?;
+                check_weekday(*weekday)
             }
-            HolidayRule::EasterOffset { offset } => check_easter_offset(offset),
+            HolidayRule::WeekdayOnOrAfter { month, day, weekday } => check_weekday_from(*month, *day, *weekday),
+            HolidayRule::EasterOffset { offset } => check_easter_offset(*offset),
         }
     }
 }
@@ -132,21 +196,30 @@ pub enum Observed {
     SatToFriSunToMon,
     /// Only Sunday -> the following Monday - Saturday does not shift (US banking).
     SunToMon,
-    /// Saturday and Sunday both -> the following Monday (UK-style, unconfirmed).
+    /// Saturday and Sunday both -> the following Monday (the bank holidays of the United Kingdom, the
+    /// payment systems of Canada).
     WeekendToMon,
 }
 
-/// One holiday: an identity, bilingual name, a rule, a validity range in years, and its source.
+/// One holiday: an identity, its names, a rule, the years it is kept, and its source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holiday {
     pub(crate) id: String,
     pub(crate) name_en: String,
     pub(crate) name_local: String,
+    /// Its name in Polish, the program's other language, when the file gives one.
+    pub(crate) name_pl: Option<String>,
     pub(crate) rule: HolidayRule,
     /// First year the holiday is in force (inclusive), or None = always.
     pub(crate) valid_from: Option<i64>,
     /// Last year in force (inclusive), or None = still in force.
     pub(crate) valid_to: Option<i64>,
+    /// Kept only every so many years, counted from `valid_from`: Mexico has a day off every six years,
+    /// when a president takes office. `None` = every year.
+    pub(crate) every_years: Option<u32>,
+    /// Years inside its range it was not kept in, in order: the law of one year moved the holiday or made
+    /// it a working day (the United Kingdom's spring bank holiday in 2012, Slovakia's 8 May in 2026).
+    pub(crate) not_in_years: Vec<i64>,
     pub(crate) source: String,
 }
 
@@ -196,6 +269,11 @@ impl Holiday {
         &self.name_local
     }
 
+    /// Its name in Polish, or `None` when the calendar's file gives none.
+    pub fn name_pl(&self) -> Option<&str> {
+        self.name_pl.as_deref()
+    }
+
     /// The rule that gives its date in a year.
     pub fn rule(&self) -> &HolidayRule {
         &self.rule
@@ -209,6 +287,16 @@ impl Holiday {
     /// The last year it is in force, or `None` while it still is.
     pub fn valid_to(&self) -> Option<i64> {
         self.valid_to
+    }
+
+    /// Every how many years it is kept, counted from its first one, or `None` when every year.
+    pub fn every_years(&self) -> Option<u32> {
+        self.every_years
+    }
+
+    /// The years inside its range it was not kept in, in order.
+    pub fn not_in_years(&self) -> &[i64] {
+        &self.not_in_years
     }
 
     /// Where the rule comes from: the law or the document that sets it.
@@ -247,6 +335,13 @@ impl Calendar {
     /// The day its holidays were last checked against the law - see [`outdated`].
     pub fn law_as_of(&self) -> Option<CivilDateTime> {
         self.law_as_of
+    }
+
+    /// The last day its holiday list counts as freshly checked, [`LAW_AS_OF_FRESH_DAYS`] after
+    /// [`Calendar::law_as_of`]. After it a holiday made since may be missing from the list - see
+    /// [`outdated`].
+    pub fn fresh_until(&self) -> Option<CivilDateTime> {
+        self.law_as_of.as_ref().map(fresh_until)
     }
 
     /// Its holidays, in the order of its file.
@@ -291,10 +386,23 @@ fn nth_weekday_days(year: i64, month: u32, weekday_target: u32, order: i32) -> O
         // Walk back from the first day of the next month to the last matching weekday.
         return Some(last_of_month - ((weekday(last_of_month) + 7 - weekday_target) % 7) as i64);
     }
-    let first = days(year, month, 1);
-    let shift = (weekday_target + 7 - weekday(first)) % 7;
-    let d = first + shift as i64 + (order as i64 - 1) * 7;
+    let d = weekday_from(days(year, month, 1), weekday_target) + (order as i64 - 1) * 7;
     (d <= last_of_month).then_some(d)
+}
+
+/// The first `weekday_target` on the day `from` or after it, as day counts.
+fn weekday_from(from: i64, weekday_target: u32) -> i64 {
+    from + ((weekday_target + 7 - weekday(from)) % 7) as i64
+}
+
+/// A month and day of `year` as a day count, or `None` when this year's month is too short: February 29
+/// is a legitimate rule (the loader accepts it, and a holiday observed only in leap years is a real
+/// thing), but in a common year it does not happen - it does not become March 1. `days_from_civil` is
+/// Hinnant's algorithm and does not validate, so without this check the day rolls into the next month and
+/// the report NAMES a holiday on a date that has none - the silent-wrong-date class this project calls
+/// inadmissible, and worse than the `nth_weekday` case because it also attaches a name (R2-N7).
+fn date_in_year(year: i64, month: u32, day: u32) -> Option<i64> {
+    (day <= crate::last_day_of_month(year, month as i64)).then(|| days(year, month, day))
 }
 
 /// Gregorian Easter Sunday (month, day) for a year - the Meeus/Butcher "Anonymous Gregorian"
@@ -335,16 +443,12 @@ fn holiday_days(rule: &HolidayRule, year: i64) -> Option<i64> {
         return None;
     }
     match rule {
-        // `None` when this year's month is too short: February 29 is a legitimate rule (the loader
-        // accepts it, and a holiday observed only in leap years is a real thing), but in a common
-        // year it does not happen - it does not become March 1. `days_from_civil` is Hinnant's
-        // algorithm and does not validate, so without this check the day rolls into the next month
-        // and the report NAMES a holiday on a date that has none - the silent-wrong-date class this
-        // project calls inadmissible, and worse than the `nth_weekday` case because it also attaches
-        // a name (R2-N7).
-        HolidayRule::Fixed { month, day } => {
-            (*day <= crate::last_day_of_month(year, *month as i64))
-                .then(|| days(year, *month, *day))
+        HolidayRule::Fixed { month, day } => date_in_year(year, *month, *day),
+        HolidayRule::FixedMoved { month, day, moves } => {
+            date_in_year(year, *month, *day).map(|d| d + moves[weekday(d) as usize] as i64)
+        }
+        HolidayRule::WeekdayOnOrAfter { month, day, weekday } => {
+            date_in_year(year, *month, *day).map(|d| weekday_from(d, *weekday))
         }
         // `None` when the month has no such occurrence: the holiday does not fall in this year at all
         // (R2-N4), rather than falling on an invented date in the next month.
@@ -365,9 +469,18 @@ fn holiday_days(rule: &HolidayRule, year: i64) -> Option<i64> {
     }
 }
 
-/// Whether a holiday is in force in `year` (inclusive range, open on either side).
+/// Whether a holiday is in force in `year`: inside its range (inclusive, open on either side), in a year
+/// its turn comes round, and not in one the law left it out of.
 fn in_force(h: &Holiday, year: i64) -> bool {
-    h.valid_from.is_none_or(|f| year >= f) && h.valid_to.is_none_or(|t| year <= t)
+    h.valid_from.is_none_or(|f| year >= f)
+        && h.valid_to.is_none_or(|t| year <= t)
+        // The loader asks for a first year beside `every_years`, so the turns are always counted from one.
+        // Checked, because a file may name any year there and the first possible one is out of reach.
+        && h.every_years.is_none_or(|n| {
+            year.checked_sub(h.valid_from.unwrap_or(0)).is_some_and(|since| since % i64::from(n.max(1)) == 0)
+        })
+        // Sorted by the loader, because a file may list many and every year of a walk asks.
+        && h.not_in_years.binary_search(&year).is_err()
 }
 
 /// The weekday a holiday whose calendar date is `d` (day count) is OBSERVED on, per the modifier.
@@ -616,6 +729,16 @@ fn year_band_days() -> std::ops::RangeInclusive<i64> {
 /// next one. A package older than a year warns exactly where a new holiday could be missing.
 pub const LAW_AS_OF_FRESH_DAYS: i64 = 365;
 
+/// The last day a holiday list checked on `law` counts as freshly checked. The one place the period is
+/// counted from the check: a result's mark ([`outdated`]) and the date a list of calendars gives for each
+/// ([`crate::calendar_catalogue`]) both come from here, so a surface only has to compare it with today. It
+/// stays in the years a date is written with four digits, which the list promises.
+pub(crate) fn fresh_until(law: &CivilDateTime) -> CivilDateTime {
+    let last = (days(law.year, law.month, law.day) + LAW_AS_OF_FRESH_DAYS).min(days(9999, 12, 31));
+    let (year, month, day) = crate::civil_from_days(last);
+    CivilDateTime { year, month: month as u32, day: day as u32, hour: 0, minute: 0, second: 0 }
+}
+
 /// Whether `judged` - a day this calendar decided something about - may be missing a holiday: it lies
 /// after the day the calendar was checked against the law, and that check is more than
 /// [`LAW_AS_OF_FRESH_DAYS`] older than `today`. The owner's case: a package last updated in 2030 and
@@ -628,9 +751,9 @@ pub fn outdated(cal: &Calendar, today: &CivilDateTime, judged: &CivilDateTime) -
     let Some(law) = cal.law_as_of else {
         return false;
     };
-    let law_day = days(law.year, law.month, law.day);
-    days(judged.year, judged.month, judged.day) > law_day
-        && days(today.year, today.month, today.day) - law_day > LAW_AS_OF_FRESH_DAYS
+    let fresh = fresh_until(&law);
+    days(judged.year, judged.month, judged.day) > days(law.year, law.month, law.day)
+        && days(today.year, today.month, today.day) > days(fresh.year, fresh.month, fresh.day)
 }
 
 /// `start` advanced by `n` business days (negative = backward), keeping the time of day. The start
@@ -708,6 +831,15 @@ mod tests {
             (HolidayRule::Fixed { month: 4, day: 31 }, RuleError::Day { month: 4, day: 31, longest: 30 }),
             (HolidayRule::Fixed { month: 0, day: 1 }, RuleError::Month(0)),
             (HolidayRule::EasterOffset { offset: 251 }, RuleError::EasterOffset(251)),
+            (HolidayRule::FixedMoved { month: 4, day: 31, moves: [1; 7] }, RuleError::Day { month: 4, day: 31, longest: 30 }),
+            (HolidayRule::FixedMoved { month: 4, day: 27, moves: [0, 0, 7, 0, 0, 0, 0] }, RuleError::Move(7)),
+            (HolidayRule::FixedMoved { month: 4, day: 27, moves: [0, 0, i32::MIN, 0, 0, 0, 0] }, RuleError::Move(i32::MIN)),
+            (HolidayRule::FixedMoved { month: 4, day: 27, moves: [0; 7] }, RuleError::NoMove),
+            (HolidayRule::FixedMoved { month: 1, day: 1, moves: [-1, 0, 0, 0, 0, 0, 0] }, RuleError::LeavesYear { month: 1, day: 1 }),
+            (HolidayRule::FixedMoved { month: 12, day: 30, moves: [2, 0, 0, 0, 0, 0, 0] }, RuleError::LeavesYear { month: 12, day: 30 }),
+            (HolidayRule::WeekdayOnOrAfter { month: 12, day: 26, weekday: 1 }, RuleError::LeavesYear { month: 12, day: 26 }),
+            (HolidayRule::WeekdayOnOrAfter { month: 6, day: 20, weekday: 7 }, RuleError::Weekday(7)),
+            (HolidayRule::WeekdayOnOrAfter { month: 6, day: 31, weekday: 6 }, RuleError::Day { month: 6, day: 31, longest: 30 }),
         ];
         for (rule, error) in cases {
             assert_eq!(rule.check(), Err(error), "{rule:?}");
@@ -717,6 +849,9 @@ mod tests {
             HolidayRule::Fixed { month: 2, day: 29 },
             HolidayRule::NthWeekday { month: 5, weekday: 1, order: -1 },
             HolidayRule::EasterOffset { offset: -80 },
+            HolidayRule::FixedMoved { month: 1, day: 1, moves: [1, 0, 0, 0, 0, 0, 6] },
+            HolidayRule::FixedMoved { month: 12, day: 25, moves: [-6, 0, 0, 0, 0, 0, 6] },
+            HolidayRule::WeekdayOnOrAfter { month: 12, day: 25, weekday: 0 },
         ] {
             assert_eq!(rule.check(), Ok(()), "{rule:?}");
         }
@@ -731,11 +866,74 @@ mod tests {
             id: id.into(),
             name_en: id.into(),
             name_local: id.into(),
+            name_pl: None,
             rule,
             valid_from,
             valid_to: None,
+            every_years: None,
+            not_in_years: Vec::new(),
             source: "test".into(),
         }
+    }
+
+    /// The dates of `rule` in some years, as (month, day), with the years it does not fall in left out.
+    fn falls_on(rule: &HolidayRule, years: &[i64]) -> Vec<(i64, i64, i64)> {
+        years.iter().filter_map(|y| holiday_days(rule, *y)).map(crate::civil_from_days).collect()
+    }
+
+    /// The King's Birthday of the Netherlands (27 April, the 26th when that is a Sunday) and St Brigid's
+    /// Day of Ireland (the first Monday of February, unless 1 February is a Friday, then that day): each
+    /// weekday the date falls on is moved by its own number, and one with 0 stays.
+    #[test]
+    fn a_fixed_date_moves_by_the_weekday_it_falls_on() {
+        let kings_day = HolidayRule::FixedMoved { month: 4, day: 27, moves: [-1, 0, 0, 0, 0, 0, 0] };
+        assert_eq!(falls_on(&kings_day, &[2014, 2025, 2026, 2031]), [(2014, 4, 26), (2025, 4, 26), (2026, 4, 27), (2031, 4, 26)]);
+        let st_brigid = HolidayRule::FixedMoved { month: 2, day: 1, moves: [1, 0, 6, 5, 4, 0, 2] };
+        // Every weekday of 1 February is among these years: Wednesday, Thursday, Saturday, Sunday, Monday,
+        // Tuesday, and Friday in the last two.
+        let days: Vec<i64> = falls_on(&st_brigid, &[2023, 2024, 2025, 2026, 2027, 2028, 2030, 2036]).iter().map(|d| d.2).collect();
+        assert_eq!(days, [6, 5, 3, 2, 1, 7, 1, 1], "a Friday, 1 February stays, and so does a Monday");
+    }
+
+    /// Midsummer Day of Sweden and Finland (the Saturday from 20 to 26 June), their All Saints' Day (the
+    /// Saturday from 31 October to 6 November, across the month's end) and Victoria Day of Canada (the
+    /// Monday from 18 to 24 May).
+    #[test]
+    fn a_weekday_on_or_after_a_date_is_looked_for_through_the_whole_week() {
+        let saturday_from = |month, day| HolidayRule::WeekdayOnOrAfter { month, day, weekday: 6 };
+        assert_eq!(falls_on(&saturday_from(6, 20), &[2020, 2021, 2026]), [(2020, 6, 20), (2021, 6, 26), (2026, 6, 20)]);
+        assert_eq!(falls_on(&saturday_from(10, 31), &[2020, 2021, 2026]), [(2020, 10, 31), (2021, 11, 6), (2026, 10, 31)]);
+        let victoria = HolidayRule::WeekdayOnOrAfter { month: 5, day: 18, weekday: 1 };
+        assert_eq!(falls_on(&victoria, &[2026, 2027]), [(2026, 5, 18), (2027, 5, 24)]);
+        // Looked for from a day the year does not have, it is not in that year.
+        assert_eq!(falls_on(&HolidayRule::WeekdayOnOrAfter { month: 2, day: 29, weekday: 1 }, &[2027, 2028]), [(2028, 3, 6)]);
+    }
+
+    /// A holiday kept every six years, and one left out of single years by the law of that year.
+    #[test]
+    fn a_holiday_is_kept_in_its_turn_and_not_in_the_years_left_out() {
+        let kept = |h: &Holiday| (2018..=2037).filter(|y| in_force(h, *y)).collect::<Vec<i64>>();
+        let mut handover = h("handover", HolidayRule::Fixed { month: 10, day: 1 }, Some(2024));
+        handover.every_years = Some(6);
+        assert_eq!(kept(&handover), [2024, 2030, 2036]);
+        let mut spring = h("spring", HolidayRule::Fixed { month: 5, day: 25 }, Some(2019));
+        spring.valid_to = Some(2025);
+        spring.not_in_years = vec![2020, 2022];
+        assert_eq!(kept(&spring), [2019, 2021, 2023, 2024, 2025]);
+    }
+
+    /// The day a calendar stops counting as fresh is a year after its check, and the mark on a result
+    /// starts the day after it - one count of the same days.
+    #[test]
+    fn a_calendar_is_fresh_for_a_year_and_a_result_is_marked_from_the_next_day() {
+        let mut cal = us(Observed::None);
+        assert_eq!(cal.fresh_until(), None, "a calendar built in code was never checked");
+        cal.law_as_of = Some(dt(2027, 3, 1));
+        assert_eq!(cal.fresh_until(), Some(dt(2028, 2, 29)));
+        assert_eq!(fresh_until(&dt(9999, 6, 1)), dt(9999, 12, 31), "a year is written with four digits");
+        let judged = dt(2030, 1, 2);
+        assert!(!outdated(&cal, &dt(2028, 2, 29), &judged));
+        assert!(outdated(&cal, &dt(2028, 3, 1), &judged));
     }
 
     /// A minimal US-shaped calendar for engine tests (the real data lives in catalogue/calendars/*.json).

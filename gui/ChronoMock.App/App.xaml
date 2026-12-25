@@ -2,7 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             xmlns:local="clr-namespace:ChronoMock.App">
+             xmlns:local="clr-namespace:ChronoMock.App"
+             xmlns:controls="clr-namespace:ChronoMock.App.Controls">
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -32,6 +33,7 @@
       <local:TranslationKeyConverter x:Key="KeyToText" />
       <!-- A translated template filled with the bound value, for names that carry one ("Remove step 2"). -->
       <local:KeyFillConverter x:Key="KeyFill" />
+      <local:KeepSelectionConverter x:Key="KeepSelection" />
       <local:AuditRowsConverter x:Key="AuditRows" />
       <local:AuditCountConverter x:Key="AuditCount" />
       <local:UncoveredProcessRowsConverter x:Key="UncoveredProcessRows" />
@@ -64,6 +66,33 @@
       <Style x:Key="LabelKeyCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
         <Setter Property="ItemContainerStyle" Value="{StaticResource LabelKeyComboItem}" />
         <Setter Property="ItemTemplate" Value="{StaticResource LabelKeyText}" />
+      </Style>
+
+      <!-- What stands under a calendar picker about the calendar chosen in it (CalendarAbout): the years and
+           the day of its last check, a caution once that check is over a year old, and the file's own note.
+           One drawing for the calculator and the settings window. Nothing at all for "no calendar", so the
+           picker does not keep an empty line under it. The caution is news when it comes up, so a screen
+           reader says it. -->
+      <Style x:Key="CalendarAboutBlock" TargetType="ContentPresenter">
+        <Setter Property="ContentTemplate">
+          <Setter.Value>
+            <DataTemplate>
+              <StackPanel>
+                <TextBlock Style="{StaticResource PartCaption}" Margin="{StaticResource StackGapSm}" Text="{Binding Checked}" />
+                <TextBlock Style="{StaticResource PartFieldCaution}" Margin="{StaticResource StackGapSm}" Text="{Binding Warning}"
+                           controls:Announce.Polite="{Binding Warning}"
+                           Visibility="{Binding HasWarning, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Style="{StaticResource PartCaption}" Margin="{StaticResource StackGapSm}" Text="{Binding Note}"
+                           Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
+              </StackPanel>
+            </DataTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="Content" Value="{x:Null}">
+            <Setter Property="Visibility" Value="Collapsed" />
+          </Trigger>
+        </Style.Triggers>
       </Style>
 
       <!-- The accessible name of one part of a composite input, led by the input's own name (AmountUnitInput). -->

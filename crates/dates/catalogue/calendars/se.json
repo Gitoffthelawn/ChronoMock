@@ -1,0 +1,127 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "se",
+  "country": "SE",
+  "subregion": null,
+  "name": {
+    "en": "Sweden",
+    "local": "Sverige",
+    "pl": "Szwecja"
+  },
+  "note": {
+    "en": "Not included: Midsummer Eve, Christmas Eve and New Year's Eve. They are not public holidays by law, though most workplaces close.",
+    "pl": "Nie ma tu Wigilii Bożego Narodzenia, wigilii przesilenia letniego ani sylwestra. Według prawa nie są to święta, choć większość firm wtedy nie pracuje."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2005,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2005, when 6 June became a public holiday in place of Whit Monday (Act 2004:1320). Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2. Saturday and Sunday are the weekend, the usual working week there. Not in it: Midsummer Eve, Christmas Eve and New Year's Eve, which the law treats like Sundays only for time limits (Lag 1930:173, § 2)",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Nyårsdagen", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "epiphany",
+      "name": { "en": "Epiphany", "local": "Trettondedag jul", "pl": "Święto Trzech Króli" },
+      "rule": { "type": "fixed", "month": 1, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Långfredagen", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "easter_sunday",
+      "name": { "en": "Easter Sunday", "local": "Påskdagen", "pl": "Niedziela Wielkanocna" },
+      "rule": { "type": "easter_offset", "offset": 0 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Annandag påsk", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Första maj", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Kristi himmelsfärdsdag", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "pentecost_whit_sunday",
+      "name": { "en": "Pentecost (Whit Sunday)", "local": "Pingstdagen", "pl": "Zielone Świątki" },
+      "rule": { "type": "easter_offset", "offset": 49 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "national_day",
+      "name": { "en": "National Day", "local": "Nationaldagen", "pl": "Święto Narodowe" },
+      "rule": { "type": "fixed", "month": 6, "day": 6 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2, as amended by Act 2004:1320 from 1 January 2005"
+    },
+    {
+      "id": "midsummer_day",
+      "name": { "en": "Midsummer Day", "local": "Midsommardagen", "pl": "Święto Przesilenia Letniego" },
+      "rule": { "type": "weekday_on_or_after", "month": 6, "day": 20, "weekday": "saturday" },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2: the Saturday from 20 to 26 June"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Alla helgons dag", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "weekday_on_or_after", "month": 10, "day": 31, "weekday": "saturday" },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2: the Saturday from 31 October to 6 November"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Juldagen", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "Annandag jul", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Act on public holidays (Lag 1989:253 om allmänna helgdagar), § 1 and § 2"
+    }
+  ]
+}

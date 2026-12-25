@@ -7,13 +7,13 @@
     "en": {
       "slug": "docs/holiday-calendars",
       "link_text": "Holiday calendars",
-      "title": "Chrono Mock holiday calendars - business days for the US and Poland",
+      "title": "Chrono Mock holiday calendars - business days by country",
       "description": "The holiday calendars business days are counted in: every holiday of each one with the years it applies, the years each calendar covers, the day it was checked against the law, and writing your own."
     },
     "pl": {
       "slug": "dokumentacja/kalendarze-swiat",
       "link_text": "Kalendarze świąt",
-      "title": "Kalendarze świąt Chrono Mock - dni robocze dla USA i Polski",
+      "title": "Kalendarze świąt Chrono Mock - dni robocze według kraju",
       "description": "Kalendarze świąt, w których liczą się dni robocze: każde święto z latami, w których obowiązuje, lata, które kalendarz obejmuje, dzień sprawdzenia z prawem i jak napisać własny."
     }
   }
