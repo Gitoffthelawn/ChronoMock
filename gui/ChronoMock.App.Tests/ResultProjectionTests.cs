@@ -41,7 +41,7 @@ public class ResultProjectionTests
     [Fact]
     public void A_moment_splits_into_date_time_and_zone_and_keeps_every_format_in_order()
     {
-        var lines = ResultProjection.From(Moment(), NoCalendars, Key);
+        var lines = ResultProjection.From(Moment(), NoCalendars, Key, "en");
 
         Assert.True(lines.HasResult);
         Assert.Equal(("2031-02-28", "09:30:00", "UTC+02:00"), (lines.Date, lines.Time, lines.Zone));
@@ -57,14 +57,36 @@ public class ResultProjectionTests
         Assert.Equal(("2031-02-28T09:30:00", -120), (lines.MomentLocal, lines.ZoneBias));
     }
 
+    /// <summary>A holiday is named in the window's language when its calendar has the name, in English when it
+    /// does not, and a day that is none is named nothing.</summary>
+    [Theory]
+    [InlineData("pl", "Wielki Piątek", "Wielki Piątek")]
+    [InlineData("en", "Wielki Piątek", "Good Friday")]
+    [InlineData("pl", null, "Good Friday")]
+    public void A_holiday_is_named_in_the_language_of_the_window(string language, string? polish, string shown)
+    {
+        var plain = Moment();
+        var goodFriday = plain with
+        {
+            Metadata = plain.Metadata with
+            {
+                Holiday = "Good Friday",
+                HolidayNames = new CalendarName("Good Friday", "Karfreitag", polish),
+            },
+        };
+
+        Assert.EndsWith($" · {shown}", ResultProjection.From(goodFriday, NoCalendars, Key, language).MetadataLine, StringComparison.Ordinal);
+        Assert.EndsWith("calc.md.common_year", ResultProjection.From(plain, NoCalendars, Key, language).MetadataLine, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_mask_warning_and_the_clamp_note_stand_only_with_what_they_explain()
     {
         // Unknown letters with no custom line have nothing to qualify, and a clamp note is one line per step.
-        var noMask = ResultProjection.From(Moment(unknown: ["Q"]), NoCalendars, Key);
-        var withMask = ResultProjection.From(Moment(custom: "28 Q", unknown: ["Q"]), NoCalendars, Key);
+        var noMask = ResultProjection.From(Moment(unknown: ["Q"]), NoCalendars, Key, "en");
+        var withMask = ResultProjection.From(Moment(custom: "28 Q", unknown: ["Q"]), NoCalendars, Key, "en");
         var clamped = ResultProjection.From(
-            Moment(clamps: [new CalcClampedStep(1, 31, 28), new CalcClampedStep(2, 30, 28)]), NoCalendars, Key);
+            Moment(clamps: [new CalcClampedStep(1, 31, 28), new CalcClampedStep(2, 30, 28)]), NoCalendars, Key, "en");
 
         Assert.False(noMask.HasCustomFormatWarning);
         Assert.True(withMask.HasCustomFormatWarning);

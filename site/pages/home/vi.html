@@ -94,37 +94,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Nó làm được gì</h2>
-    <p class="sub">Một tiến trình di chuyển trong thời gian. Không có gì khác trên máy làm vậy.</p>
+  <section id="features">
+    <h2>Tính năng</h2>
+    <p class="sub">Chỉ một ứng dụng du hành trong thời gian. Phần còn lại của máy tính giữ nguyên ngày thật.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Bất kỳ thời điểm nào</h3>
-        <p>Một ngày giờ cụ thể, hoặc một mốc tương đối - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Đổi thời gian của một ứng dụng</h3>
+        <ul>
+          <li><strong>Ngày giờ bất kỳ</strong> Nhập một ngày, dịch đi <code>+30 days</code> hoặc <code>-1 year</code>, hoặc chọn một ngày kiểm thử có sẵn.</li>
+          <li><strong><a href="/vi/tang-toc-thoi-gian/">Dừng hoặc tăng tốc</a></strong> Dừng đồng hồ hoặc cho nó chạy nhanh hơn. Ở <code>x1440</code>, một ngày trôi qua trong một phút. Bộ hẹn giờ và đồng hồ đếm ngược có thể chạy cùng nhịp.</li>
+          <li><strong>Nhảy khi đang chạy</strong> Tới, lùi hoặc đến thẳng ngày bạn nhập.</li>
+          <li><strong><a href="/vi/kiem-thu-mui-gio/">Múi giờ riêng</a></strong> Chỉ ứng dụng này nhận múi giờ đó. Múi giờ hệ thống không thay đổi.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Trôi, đóng băng hoặc tăng tốc</h3>
-        <p>Tốc độ bình thường, đồng hồ bị giữ nguyên, hoặc hệ số nhân là số nguyên. <code>x1440</code>
-          biến một ngày thành một phút.</p>
+        <h3>Hoạt động với hầu hết ứng dụng Windows</h3>
+        <ul>
+          <li><strong>Chương trình 32-bit và 64-bit</strong> Các ứng dụng Windows thông thường chạy được nguyên trạng. Không cần sửa gì trong đó.</li>
+          <li><strong>.NET, Java, Python và Node.js</strong> Các chương trình chạy trên những nền tảng này cũng thấy ngày của bạn.</li>
+          <li><strong><a href="/vi/electron-chromium/">Electron, Chromium và WebView2</a></strong> Các trang web hiển thị bên trong ứng dụng cũng thấy ngày của bạn.</li>
+          <li><strong>Tập lệnh và trò chơi Unity {{next_release}}</strong> Tệp batch và tập lệnh PowerShell, cùng mọi thứ chúng khởi chạy.</li>
+          <li><strong>Chương trình do ứng dụng khởi chạy</strong> Trình cài đặt và trình khởi chạy truyền ngày của bạn cho những gì chúng mở.</li>
+        </ul>
+        <p>Một phần hỗ trợ này vẫn đang thử nghiệm. <a href="{{repo}}#support-matrix">Bảng hỗ trợ</a> (tiếng Anh) cho biết từng trường hợp được bao phủ những gì.</p>
       </div>
       <div class="feat">
-        <h3>Múi giờ riêng</h3>
-        <p>Một độ lệch cố định chỉ cho tiến trình đó, trong khi múi giờ hệ thống vẫn nguyên chỗ cũ.</p>
+        <h3>Cho biết có hiệu quả hay không</h3>
+        <ul>
+          <li><strong><a href="/vi/kiem-toan-nguon-thoi-gian/">Kết luận rõ ràng</a></strong> Hoạt động, hoạt động một phần hoặc không hoạt động.</li>
+          <li><strong>Theo dõi {{channel_count}} kênh thời gian</strong> Bạn thấy ứng dụng đã dùng kênh nào, bao nhiêu lần, và kênh nào không được bao phủ.</li>
+          <li><strong>Cảnh báo hữu ích</strong> Ví dụ khi ứng dụng lấy giờ từ mạng.</li>
+          <li><strong>Báo cáo cho phiếu lỗi của bạn</strong> Thiết lập và kết luận trong một tệp, sẵn sàng đính kèm.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Tiến trình con đi theo</h3>
-        <p>Trình cài đặt và trình khởi chạy sinh ra các tiến trình con. Thiếu điều đó, bài kiểm thử chỉ
-          bao phủ một nửa những gì đã chạy.</p>
+        <h3>Máy tính ngày cho QA</h3>
+        <ul>
+          <li><strong><a href="/vi/may-tinh-ngay/">Những ngày đáng kiểm thử</a></strong> Cuối tháng và cuối quý, ngày 29 tháng 2, mốc 2038 hoặc một số ngày bất kỳ tính từ một ngày.</li>
+          <li><strong>Ngày làm việc và ngày lễ</strong> Có sẵn lịch của {{country_count}} quốc gia {{next_release}}. Bạn có thể thêm lịch của mình.</li>
+          <li><strong>Mọi định dạng cùng lúc</strong> ISO, kiểu Mỹ, thời gian Unix, FILETIME và nhiều định dạng khác, mỗi định dạng có nút sao chép.</li>
+          <li><strong>Ngày có hai cách đọc</strong> <code>04/08/2008</code> là ngày 8 tháng 4 hoặc ngày 4 tháng 8. Bạn thấy cả hai.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Nhảy giữa chừng phiên</h3>
-        <p>Tiến hoặc lùi - kể cả bước nhảy lùi mà laptop thực hiện sau khi đồng bộ lại với máy chủ thời
-          gian.</p>
+        <h3>Cho kiểm thử tự động</h3>
+        <ul>
+          <li><strong><a href="/vi/cli-va-ci/">Dòng lệnh</a></strong> Cùng động cơ với cửa sổ, dành cho tập lệnh và terminal.</li>
+          <li><strong>Sẵn sàng cho CI</strong> Mã thoát, đầu ra JSON và giới hạn thời gian cho mỗi lần chạy.</li>
+          <li><strong>Gói cho Python, Node.js và Rust</strong> Chạy ứng dụng ở ngày của bạn ngay từ bài kiểm thử Python hoặc Node.js. Cả ba đều có máy tính ngày.</li>
+          <li><strong>Kế hoạch trước khi chạy</strong> <code>--dry-run</code> cho thấy điều gì sẽ xảy ra mà không khởi chạy gì.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Cả Electron và Chromium</h3>
-        <p>Thông qua một cơ chế khác, vì đồng hồ của chúng nằm trong renderer bị cô lập mà việc chèn mã
-          không với tới.</p>
+        <h3>Đơn giản và riêng tư</h3>
+        <ul>
+          <li><strong>Cửa sổ đơn giản</strong> Thả ứng dụng vào đó, đặt ngày rồi nhấn Start.</li>
+          <li><strong>Lối tắt kèm ngày {{next_release}}</strong> Nhấp đúp để mở ứng dụng ở ngày của bạn.</li>
+          <li><strong><a href="/vi/tai-xuong/">Bản di động hoặc cài đặt</a></strong> Tệp zip không cần trình cài đặt và không cần quyền quản trị viên, hoặc trình cài đặt đã ký.</li>
+          <li><strong>Miễn phí và ngoại tuyến</strong> Mã nguồn mở theo GPL-3.0. Không cần tài khoản, không telemetry, không kết nối internet.</li>
+        </ul>
       </div>
     </div>
   </section>

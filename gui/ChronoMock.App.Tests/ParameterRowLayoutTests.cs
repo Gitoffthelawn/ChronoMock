@@ -36,7 +36,7 @@ public sealed class ParameterRowLayoutTests
         var (complaints, measured) = await WpfTestHost.RunAsync(async () =>
         {
             var vm = new CalculatorViewModel(
-                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
             var view = new CalculatorView { DataContext = vm };
             await vm.EnsureComputedAsync();
             var floor = (int)(double)view.FindResource("CalculatorMinWidth");
@@ -78,7 +78,7 @@ public sealed class ParameterRowLayoutTests
         var (complaints, measured) = await WpfTestHost.RunAsync(async () =>
         {
             var vm = new CalculatorViewModel(
-                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
             var view = new CalculatorView { DataContext = vm };
             await vm.EnsureComputedAsync();
             var floor = (int)(double)view.FindResource("CalculatorMinWidth");

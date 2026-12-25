@@ -1,0 +1,103 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "ca",
+  "country": "CA",
+  "subregion": null,
+  "name": {
+    "en": "Canada - federal holidays",
+    "local": "Canada - federal holidays / jours fériés fédéraux",
+    "pl": "Kanada - święta federalne"
+  },
+  "note": {
+    "en": "Holidays of provinces are not included. When a holiday falls on a weekend, the next working day is off, as in the payment systems.",
+    "pl": "Nie ma tu świąt poszczególnych prowincji. Gdy święto wypada w weekend, wolny jest następny dzień roboczy, tak jak w systemach płatności."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "weekend_to_mon",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The general holidays of the Canada Labour Code (R.S.C. 1985, c. L-2), s. 166, with the days off the payment systems take for them (Payments Canada, holiday schedule): a holiday on a Saturday or Sunday is taken on the next working day. Saturday and Sunday are the weekend, the usual working week there. Not in it: holidays of provinces and territories",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "New Year's Day / Jour de l'An", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Good Friday / Vendredi saint", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "victoria_day",
+      "name": { "en": "Victoria Day", "local": "Victoria Day / Fête de Victoria", "pl": "Dzień Wiktorii" },
+      "rule": { "type": "weekday_on_or_after", "month": 5, "day": 18, "weekday": "monday" },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166, on the Monday before 25 May"
+    },
+    {
+      "id": "canada_day",
+      "name": { "en": "Canada Day", "local": "Canada Day / Fête du Canada", "pl": "Dzień Kanady" },
+      "rule": { "type": "fixed", "month": 7, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Labour Day / Fête du Travail", "pl": "Święto Pracy" },
+      "rule": { "type": "nth_weekday", "month": 9, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "national_day_for_truth_and_reconciliation",
+      "name": { "en": "National Day for Truth and Reconciliation", "local": "National Day for Truth and Reconciliation / Journée nationale de la vérité et de la réconciliation", "pl": "Narodowy Dzień Prawdy i Pojednania" },
+      "rule": { "type": "fixed", "month": 9, "day": 30 },
+      "valid_from": 2021,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166, as amended by S.C. 2021, c. 11, so first kept in 2021"
+    },
+    {
+      "id": "thanksgiving_day",
+      "name": { "en": "Thanksgiving Day", "local": "Thanksgiving Day / Jour de l'Action de grâces", "pl": "Święto Dziękczynienia" },
+      "rule": { "type": "nth_weekday", "month": 10, "weekday": "monday", "order": 2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "remembrance_day",
+      "name": { "en": "Remembrance Day", "local": "Remembrance Day / Jour du Souvenir", "pl": "Dzień Pamięci" },
+      "rule": { "type": "fixed", "month": 11, "day": 11 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Christmas Day / Noël", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    },
+    {
+      "id": "boxing_day",
+      "name": { "en": "Boxing Day", "local": "Boxing Day / Lendemain de Noël", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Canada Labour Code (R.S.C. 1985, c. L-2), s. 166"
+    }
+  ]
+}

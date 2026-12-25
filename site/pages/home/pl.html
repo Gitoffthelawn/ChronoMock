@@ -97,38 +97,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Co potrafi</h2>
-    <p class="sub">Jeden proces przesuwa się w czasie. Cała reszta komputera nie.</p>
+  <section id="features">
+    <h2>Możliwości</h2>
+    <p class="sub">W czasie przenosi się jedna aplikacja. Reszta komputera zachowuje prawdziwą datę.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Dowolny moment</h3>
-        <p>Konkretna data i godzina albo względna - <code>+30 dni</code>, <code>-1 rok</code>.</p>
+        <h3>Zmienia czas jednej aplikacji</h3>
+        <ul>
+          <li><strong>Dowolna data i godzina</strong> Wpisz ją, przesuń o <code>+30 dni</code> albo <code>-1 rok</code> lub wybierz gotową datę testową.</li>
+          <li><strong><a href="/pl/przyspieszanie-czasu/">Zatrzymanie i przyspieszenie</a></strong> Zatrzymaj zegar albo go przyspiesz. Przy <code>x1440</code> doba mija w minutę. Timery i odliczanie mogą iść w tym samym tempie.</li>
+          <li><strong>Skok w trakcie działania</strong> Do przodu, wstecz albo prosto do wpisanej daty.</li>
+          <li><strong><a href="/pl/testowanie-stref-czasowych/">Własna strefa czasowa</a></strong> Dostaje ją tylko ta aplikacja. Strefa systemu się nie zmienia.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Płynny, zamrożony albo przyspieszony</h3>
-        <p>Normalne tempo, zatrzymany zegar albo całkowity mnożnik. <code>x1440</code> zamienia dobę
-          w minutę.</p>
+        <h3>Działa z większością aplikacji Windows</h3>
+        <ul>
+          <li><strong>Programy 32- i 64-bitowe</strong> Zwykłe aplikacje Windows uruchamiasz takie, jakie są. Niczego nie trzeba w nich zmieniać.</li>
+          <li><strong>.NET, Java, Python i Node.js</strong> Programy, które na nich działają, też widzą Twoją datę.</li>
+          <li><strong><a href="/pl/electron-chromium/">Electron, Chromium i WebView2</a></strong> Strony internetowe pokazywane wewnątrz aplikacji też widzą Twoją datę.</li>
+          <li><strong>Skrypty i gry w Unity {{next_release}}</strong> Pliki wsadowe i skrypty PowerShell, razem ze wszystkim, co uruchamiają.</li>
+          <li><strong>Programy uruchamiane przez aplikację</strong> Instalatory i launchery przekazują Twoją datę temu, co uruchamiają.</li>
+        </ul>
+        <p>Część z tego obsługujemy jeszcze eksperymentalnie. <a href="{{repo}}#support-matrix">Tabela zgodności</a> (po angielsku) mówi, co jest objęte w każdym przypadku.</p>
       </div>
       <div class="feat">
-        <h3>Własna strefa czasowa</h3>
-        <p>Stały offset tylko dla tego procesu, podczas gdy strefa systemu zostaje dokładnie tam,
-          gdzie była.</p>
+        <h3>Pokazuje, czy zadziałało</h3>
+        <ul>
+          <li><strong><a href="/pl/audyt-zrodel-czasu/">Jasny werdykt</a></strong> Działa, działa częściowo albo nie działa.</li>
+          <li><strong>{{channel_count}} kanałów czasu pod obserwacją</strong> Widzisz, których aplikacja użyła, ile razy i które nie zostały objęte.</li>
+          <li><strong>Przydatne ostrzeżenia</strong> Na przykład gdy aplikacja bierze czas z sieci.</li>
+          <li><strong>Raport do zgłoszenia błędu</strong> Ustawienia i werdykt w jednym pliku, gotowym do załączenia.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Procesy potomne też</h3>
-        <p>Instalatory i launchery uruchamiają dzieci. Bez tego test obejmuje połowę tego, co się
-          wykonało.</p>
+        <h3>Kalkulator dat dla QA</h3>
+        <ul>
+          <li><strong><a href="/pl/kalkulator-dat/">Daty warte sprawdzenia</a></strong> Końce miesięcy i kwartałów, 29 lutego, granica roku 2038 albo dowolna liczba dni od wybranej daty.</li>
+          <li><strong>Dni robocze i święta</strong> Wbudowane kalendarze {{country_count}} krajów {{next_release}}. Możesz dodać własny.</li>
+          <li><strong>Wszystkie formaty naraz</strong> ISO, amerykański, czas uniksowy, FILETIME i inne, każdy z przyciskiem kopiowania.</li>
+          <li><strong>Daty, które można odczytać na dwa sposoby</strong> <code>04/08/2008</code> to 8 kwietnia albo 4 sierpnia. Zobaczysz obie.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Skok w trakcie sesji</h3>
-        <p>Do przodu albo do tyłu - łącznie ze skokiem wstecz, jaki robi laptop po synchronizacji z
-          serwerem czasu.</p>
+        <h3>Do testów automatycznych</h3>
+        <ul>
+          <li><strong><a href="/pl/cli-i-ci/">Wiersz poleceń</a></strong> Ten sam silnik co w oknie, do skryptów i terminala.</li>
+          <li><strong>Gotowe do CI</strong> Kody wyjścia, wynik w formacie JSON i limit czasu dla każdego przebiegu.</li>
+          <li><strong>Paczki dla Pythona, Node.js i Rusta</strong> Z testu w Pythonie albo Node.js uruchomisz aplikację z wybraną datą. Kalkulator dat jest we wszystkich trzech.</li>
+          <li><strong>Plan przed uruchomieniem</strong> <code>--dry-run</code> pokazuje, co by się stało, i niczego nie uruchamia.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron i Chromium również</h3>
-        <p>Innym mechanizmem, bo ich zegar żyje w piaskowanym rendererze, do którego wstrzyknięcie
-          nie sięga.</p>
+        <h3>Proste i prywatne</h3>
+        <ul>
+          <li><strong>Proste okno</strong> Upuść na nie aplikację, ustaw datę i naciśnij Start.</li>
+          <li><strong>Skróty z datą {{next_release}}</strong> Dwuklik otwiera aplikację z wybraną datą.</li>
+          <li><strong><a href="/pl/pobieranie/">Przenośny albo zainstalowany</a></strong> Plik zip bez instalatora i bez uprawnień administratora albo podpisany instalator.</li>
+          <li><strong>Za darmo i offline</strong> Otwarty kod na licencji GPL-3.0. Bez konta, bez telemetrii, bez połączenia z internetem.</li>
+        </ul>
       </div>
     </div>
   </section>

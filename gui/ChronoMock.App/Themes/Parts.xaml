@@ -1141,6 +1141,12 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
+  <!-- The same short line when nothing failed and the reader should still look twice: a date that reads two
+       ways, a day moved to the end of a shorter month, a calendar not checked for over a year. -->
+  <Style x:Key="PartFieldCaution" TargetType="TextBlock" BasedOn="{StaticResource PartCaption}">
+    <Setter Property="Foreground" Value="{DynamicResource BrushStatusPartial}" />
+  </Style>
+
   <!-- 🔴 A FAILURE EXPLAINED IN A SENTENCE is prose, and a field message is not. PartFieldMessage is a
        caption in the error colour, which is right for a short line under the field it belongs to. The
        footer of a running session explains a command that failed mid-flight in a whole sentence, and at

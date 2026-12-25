@@ -93,38 +93,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Ce qu'il fait</h2>
-    <p class="sub">Un seul processus voyage dans le temps. Le reste de la machine, non.</p>
+  <section id="features">
+    <h2>Fonctionnalités</h2>
+    <p class="sub">Une seule application voyage dans le temps. Le reste de l'ordinateur garde la vraie date.</p>
     <div class="grid">
       <div class="feat">
-        <h3>N'importe quel moment</h3>
-        <p>Une date et une heure précises, ou un moment relatif - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Change l'heure d'une seule application</h3>
+        <ul>
+          <li><strong>La date et l'heure de votre choix</strong> Saisissez une date, décalez-la de <code>+30 days</code> ou <code>-1 year</code>, ou choisissez une date de test toute prête.</li>
+          <li><strong><a href="/fr/accelerer-le-temps/">Figer ou accélérer</a></strong> Arrêtez l'horloge ou faites-la tourner plus vite. À <code>x1440</code>, une journée passe en une minute. Les minuteurs et les comptes à rebours peuvent suivre le rythme.</li>
+          <li><strong>Sauter en cours d'exécution</strong> En avant, en arrière ou directement à une date saisie.</li>
+          <li><strong><a href="/fr/tester-les-fuseaux-horaires/">Son propre fuseau horaire</a></strong> Seule cette application le reçoit. Le fuseau du système ne change pas.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Qui s'écoule, figé ou accéléré</h3>
-        <p>Vitesse normale, horloge arrêtée, ou multiplicateur entier. <code>x1440</code> fait d'une
-          journée une minute.</p>
+        <h3>Fonctionne avec la plupart des applications Windows</h3>
+        <ul>
+          <li><strong>Programmes 32 et 64 bits</strong> Les applications Windows ordinaires marchent telles quelles. Il n'y a rien à y modifier.</li>
+          <li><strong>.NET, Java, Python et Node.js</strong> Les programmes qui s'exécutent dessus voient aussi votre date.</li>
+          <li><strong><a href="/fr/electron-chromium/">Electron, Chromium et WebView2</a></strong> Les pages web affichées dans une application voient aussi votre date.</li>
+          <li><strong>Jeux Unity et scripts {{next_release}}</strong> Fichiers batch et scripts PowerShell, avec tout ce qu'ils lancent.</li>
+          <li><strong>Les programmes que l'application lance</strong> Les installateurs et les lanceurs transmettent votre date à ce qu'ils lancent.</li>
+        </ul>
+        <p>Une partie de cette prise en charge est encore expérimentale. Le <a href="{{repo}}#support-matrix">tableau de compatibilité</a> (en anglais) dit ce qui est couvert dans chaque cas.</p>
       </div>
       <div class="feat">
-        <h3>Son propre fuseau horaire</h3>
-        <p>Un décalage fixe pour ce seul processus, pendant que le fuseau du système reste exactement où
-          il était.</p>
+        <h3>Montre si ça a marché</h3>
+        <ul>
+          <li><strong><a href="/fr/audit-des-sources-de-temps/">Un verdict clair</a></strong> Fonctionne, fonctionne partiellement ou ne fonctionne pas.</li>
+          <li><strong>{{channel_count}} canaux de temps surveillés</strong> Vous voyez lesquels l'application a utilisés, combien de fois, et lesquels n'ont pas été couverts.</li>
+          <li><strong>Des avertissements utiles</strong> Par exemple quand l'application prend l'heure sur le réseau.</li>
+          <li><strong>Un rapport pour votre ticket de bug</strong> Les réglages et le verdict dans un seul fichier, prêt à joindre.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Les processus enfants suivent</h3>
-        <p>Les installateurs et les lanceurs créent des processus enfants. Sans cela, le test ne couvre
-          que la moitié de ce qui s'est exécuté.</p>
+        <h3>Calculateur de dates pour la QA</h3>
+        <ul>
+          <li><strong><a href="/fr/calculateur-de-dates/">Les dates qui méritent un test</a></strong> Fins de mois et de trimestre, 29 février, limite de 2038, ou n'importe quel nombre de jours à partir d'une date.</li>
+          <li><strong>Jours ouvrés et jours fériés</strong> Calendriers intégrés de {{country_count}} pays {{next_release}}. Vous pouvez ajouter le vôtre.</li>
+          <li><strong>Tous les formats d'un coup</strong> ISO, américain, heure Unix, FILETIME et d'autres, chacun avec un bouton pour le copier.</li>
+          <li><strong>Les dates ambiguës</strong> <code>04/08/2008</code>, c'est le 8 avril ou le 4 août. Vous voyez les deux.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Des sauts en pleine session</h3>
-        <p>En avant ou en arrière - y compris le saut en arrière que fait un portable après s'être
-          resynchronisé avec un serveur de temps.</p>
+        <h3>Pour les tests automatisés</h3>
+        <ul>
+          <li><strong><a href="/fr/cli-et-ci/">Ligne de commande</a></strong> Le même moteur que la fenêtre, pour les scripts et le terminal.</li>
+          <li><strong>Prêt pour la CI</strong> Codes de sortie, sortie JSON et durée limite pour chaque exécution.</li>
+          <li><strong>Paquets pour Python, Node.js et Rust</strong> Depuis un test en Python ou Node.js, lancez une application à votre date. Le calculateur de dates existe pour les trois.</li>
+          <li><strong>Le plan avant l'exécution</strong> <code>--dry-run</code> montre ce qui se passerait et ne lance rien.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron et Chromium aussi</h3>
-        <p>Par un autre mécanisme, car leur horloge vit dans un moteur de rendu isolé où l'injection
-          n'arrive pas.</p>
+        <h3>Simple et privé</h3>
+        <ul>
+          <li><strong>Une fenêtre simple</strong> Déposez-y une application, réglez la date et cliquez sur Start.</li>
+          <li><strong>Des raccourcis avec une date {{next_release}}</strong> Un double-clic ouvre une application à votre date.</li>
+          <li><strong><a href="/fr/telecharger/">Portable ou installé</a></strong> Un zip sans installateur ni droits d'administrateur, ou un installateur signé.</li>
+          <li><strong>Gratuit et hors ligne</strong> Open source sous GPL-3.0. Sans compte, sans télémétrie, sans connexion à Internet.</li>
+        </ul>
       </div>
     </div>
   </section>

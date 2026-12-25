@@ -9,7 +9,32 @@
 /// <reference lib="esnext.disposable" />
 
 /** The holiday calendars built into chronomock, by the id a request names them with. */
-export type CalendarId = 'pl' | 'us-federal' | 'us-banking';
+export type CalendarId =
+  | 'at'
+  | 'be'
+  | 'br'
+  | 'ca'
+  | 'cz'
+  | 'de'
+  | 'dk'
+  | 'es'
+  | 'eu-target'
+  | 'fi'
+  | 'fr'
+  | 'gb-england-wales'
+  | 'gb-northern-ireland'
+  | 'gb-scotland'
+  | 'ie'
+  | 'it'
+  | 'mx'
+  | 'nl'
+  | 'no'
+  | 'pl'
+  | 'pt'
+  | 'se'
+  | 'sk'
+  | 'us-banking'
+  | 'us-federal';
 
 /** A day of the week, in English. */
 export type Weekday = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday';
@@ -244,6 +269,8 @@ export interface Metadata {
   business_day: boolean | null;
   /** The holiday's English name, or null (no calendar, a year it does not cover, or not a holiday). */
   holiday: string | null;
+  /** The same holiday's name in English, in the country's language and in Polish, or null as above. */
+  holiday_names: Names | null;
   /** The calendar that judged the two fields above, or null without one. */
   calendar: CalendarId | null;
   /** The first year that calendar covers, or null without one. */
@@ -291,13 +318,28 @@ export interface CalendarsDocument {
   refused: [];
 }
 
+/** A name in English, in the country's own language (`local`), and in Polish or null. */
+export interface Names {
+  en: string;
+  local: string;
+  pl: string | null;
+}
+
 export interface CalendarEntry {
   file: string;
   id: CalendarId;
-  /** The country, like `PL` or `US`. */
+  /** The country, like `PL` or `US`, and `EU` for the euro area. */
   country: string;
-  /** The calendar's name in English and in the country's language, or null when it has none. */
-  name: { en: string; local: string } | null;
+  /** The calendar's name, or null when it has none. */
+  name: Names | null;
+  /** What to know before counting in it, such as days off it does not hold, or null. */
+  note: { en: string; pl: string | null } | null;
+  /** The first year it covers. A date before it is not judged. */
+  valid_from: number;
+  /** The day its holidays were last checked against the law, `YYYY-MM-DD`. */
+  law_as_of: string;
+  /** The last day that check counts as fresh, a year after it. Later a holiday made since may be missing. */
+  fresh_until: string;
 }
 
 /** The answer of `presets`: the ready test dates built into chronomock. */

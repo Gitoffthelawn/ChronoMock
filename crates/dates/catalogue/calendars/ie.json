@@ -1,0 +1,119 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "ie",
+  "country": "IE",
+  "subregion": null,
+  "name": {
+    "en": "Ireland",
+    "local": "Ireland",
+    "pl": "Irlandia"
+  },
+  "note": {
+    "en": "Good Friday is not a public holiday. For a holiday that falls on a weekend the employer gives another day off or extra pay. That day is not included.",
+    "pl": "Wielki Piątek nie jest świętem. Za święto w weekend pracodawca daje inny dzień wolny albo dopłatę. Tego dnia tu nie ma."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The public holidays of the Organisation of Working Time Act 1997, Second Schedule, and Statutory Instruments No. 419 of 2001 and No. 50 of 2022, which added to them. Saturday and Sunday are the weekend, the usual working week there. Not in it: Good Friday, which is not a public holiday, and what an employer gives for a holiday that falls on a weekend",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "New Year's Day", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "st_brigids_day",
+      "name": { "en": "St Brigid's Day", "local": "St Brigid's Day", "pl": "Dzień Świętej Brygidy" },
+      "rule": { "type": "fixed", "month": 2, "day": 1, "move_if": { "sunday": 1, "tuesday": 6, "wednesday": 5, "thursday": 4, "saturday": 2 } },
+      "valid_from": 2023,
+      "valid_to": null,
+      "source": "S.I. No. 50 of 2022, from 2023: the first Monday in February, or 1 February itself when it is a Friday"
+    },
+    {
+      "id": "st_patricks_day",
+      "name": { "en": "St Patrick's Day", "local": "St Patrick's Day", "pl": "Dzień Świętego Patryka" },
+      "rule": { "type": "fixed", "month": 3, "day": 17 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "day_of_remembrance_and_recognition",
+      "name": { "en": "Day of Remembrance and Recognition", "local": "Day of Remembrance and Recognition", "pl": "Dzień Pamięci i Uznania" },
+      "rule": { "type": "fixed", "month": 3, "day": 18 },
+      "valid_from": 2022,
+      "valid_to": 2022,
+      "source": "S.I. No. 50 of 2022, for 2022 only"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Easter Monday", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "first_monday_in_may",
+      "name": { "en": "First Monday in May", "local": "First Monday in May", "pl": "Pierwszy poniedziałek maja" },
+      "rule": { "type": "nth_weekday", "month": 5, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "first_monday_in_june",
+      "name": { "en": "First Monday in June", "local": "First Monday in June", "pl": "Pierwszy poniedziałek czerwca" },
+      "rule": { "type": "nth_weekday", "month": 6, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "first_monday_in_august",
+      "name": { "en": "First Monday in August", "local": "First Monday in August", "pl": "Pierwszy poniedziałek sierpnia" },
+      "rule": { "type": "nth_weekday", "month": 8, "weekday": "monday", "order": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "national_day_of_mourning",
+      "name": { "en": "National Day of Mourning", "local": "National Day of Mourning", "pl": "Narodowy Dzień Żałoby" },
+      "rule": { "type": "fixed", "month": 9, "day": 14 },
+      "valid_from": 2001,
+      "valid_to": 2001,
+      "source": "S.I. No. 419 of 2001, for 2001 only"
+    },
+    {
+      "id": "last_monday_in_october",
+      "name": { "en": "Last Monday in October", "local": "Last Monday in October", "pl": "Ostatni poniedziałek października" },
+      "rule": { "type": "nth_weekday", "month": 10, "weekday": "monday", "order": -1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Christmas Day", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    },
+    {
+      "id": "st_stephens_day",
+      "name": { "en": "St Stephen's Day", "local": "St Stephen's Day", "pl": "Dzień Świętego Szczepana" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Organisation of Working Time Act 1997, Second Schedule"
+    }
+  ]
+}

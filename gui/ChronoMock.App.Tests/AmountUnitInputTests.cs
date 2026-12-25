@@ -149,7 +149,7 @@ public sealed class AmountUnitInputTests
             var found = Shown(setup).Select(i => ("setup", i.AccessibleName)).ToList();
 
             var vm = new CalculatorViewModel(
-                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+                new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
             await vm.EnsureComputedAsync();
             vm.SelectedPreset = vm.Presets.Single(p => p.Info.Id == "payment-due-business-days");
             var calculator = new CalculatorView { DataContext = vm };

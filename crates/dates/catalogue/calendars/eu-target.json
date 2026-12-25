@@ -1,0 +1,71 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "eu-target",
+  "country": "EU",
+  "subregion": null,
+  "name": {
+    "en": "Euro area - TARGET closing days",
+    "local": "Euro area - TARGET closing days",
+    "pl": "Strefa euro - dni bez rozliczeń TARGET"
+  },
+  "note": {
+    "en": "The days on which payments in euro between banks are not settled. Each country has its own public holidays besides.",
+    "pl": "Dni, w których banki nie rozliczają między sobą płatności w euro. Każdy kraj ma oprócz nich własne święta."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2002,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2002, the first year of the long-term calendar. European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2: on these days, and on Saturdays and Sundays, the system that settles payments in euro is closed. Not in it: bank holidays of single countries, on which the system works",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "New Year's Day", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Good Friday", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Easter Monday", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Labour Day", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Christmas Day", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "26 December", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "European Central Bank, long-term calendar of TARGET closing days (press release of 14 December 2000), confirmed by the opening hours of T2"
+    }
+  ]
+}

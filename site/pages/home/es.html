@@ -93,38 +93,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Qué hace</h2>
-    <p class="sub">Un proceso se mueve por el tiempo. Todo lo demás del equipo, no.</p>
+  <section id="features">
+    <h2>Funciones</h2>
+    <p class="sub">Una sola aplicación viaja en el tiempo. El resto del equipo conserva la fecha real.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Cualquier momento</h3>
-        <p>Una fecha y hora concretas, o una relativa - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Cambia la hora de una sola aplicación</h3>
+        <ul>
+          <li><strong>Cualquier fecha y hora</strong> Escribe una, desplázala con <code>+30 days</code> o <code>-1 year</code>, o elige una fecha de prueba ya preparada.</li>
+          <li><strong><a href="/es/acelerar-el-tiempo/">Congelar o acelerar</a></strong> Detén el reloj o haz que corra más rápido. Con <code>x1440</code>, un día pasa en un minuto. Los temporizadores y las cuentas atrás pueden seguir el mismo ritmo.</li>
+          <li><strong>Saltar mientras se ejecuta</strong> Hacia delante, hacia atrás o directamente a la fecha que escribas.</li>
+          <li><strong><a href="/es/pruebas-de-zonas-horarias/">Su propia zona horaria</a></strong> Solo la recibe esta aplicación. La zona del sistema no cambia.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Corriendo, congelado o acelerado</h3>
-        <p>Velocidad normal, un reloj detenido o un multiplicador entero. <code>x1440</code> convierte un
-          día en un minuto.</p>
+        <h3>Funciona con la mayoría de las aplicaciones de Windows</h3>
+        <ul>
+          <li><strong>Programas de 32 y 64 bits</strong> Las aplicaciones normales de Windows funcionan tal como están. No hay que cambiar nada en ellas.</li>
+          <li><strong>.NET, Java, Python y Node.js</strong> Los programas que se ejecutan sobre ellos también ven tu fecha.</li>
+          <li><strong><a href="/es/electron-chromium/">Electron, Chromium y WebView2</a></strong> Las páginas web que se muestran dentro de una aplicación también ven tu fecha.</li>
+          <li><strong>Juegos de Unity y scripts {{next_release}}</strong> Archivos por lotes y scripts de PowerShell, con todo lo que inician.</li>
+          <li><strong>Los programas que inicia la aplicación</strong> Los instaladores y lanzadores pasan tu fecha a lo que inician.</li>
+        </ul>
+        <p>Parte de esta compatibilidad aún es experimental. La <a href="{{repo}}#support-matrix">matriz de compatibilidad</a> (en inglés) indica qué se cubre en cada caso.</p>
       </div>
       <div class="feat">
-        <h3>Su propia zona horaria</h3>
-        <p>Un desfase fijo solo para ese proceso, mientras la zona del sistema sigue exactamente donde
-          estaba.</p>
+        <h3>Muestra si ha funcionado</h3>
+        <ul>
+          <li><strong><a href="/es/auditoria-de-fuentes-de-tiempo/">Un veredicto claro</a></strong> Funciona, funciona parcialmente o no funciona.</li>
+          <li><strong>{{channel_count}} canales de tiempo vigilados</strong> Ves cuáles usó la aplicación, cuántas veces y cuáles no quedaron cubiertos.</li>
+          <li><strong>Avisos útiles</strong> Por ejemplo, cuando la aplicación toma la hora de la red.</li>
+          <li><strong>Un informe para tu reporte de error</strong> La configuración y el veredicto en un solo archivo, listo para adjuntar.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Los procesos hijos se suman</h3>
-        <p>Los instaladores y lanzadores crean procesos hijos. Sin eso, la prueba cubre la mitad de lo que
-          se ejecutó.</p>
+        <h3>Calculadora de fechas para QA</h3>
+        <ul>
+          <li><strong><a href="/es/calculadora-de-fechas/">Fechas que vale la pena probar</a></strong> Fin de mes y de trimestre, 29 de febrero, el límite de 2038 o cualquier número de días desde una fecha.</li>
+          <li><strong>Días laborables y festivos</strong> Calendarios integrados de {{country_count}} países {{next_release}}. Puedes añadir el tuyo.</li>
+          <li><strong>Todos los formatos a la vez</strong> ISO, estadounidense, hora Unix, FILETIME y más, cada uno con un botón para copiarlo.</li>
+          <li><strong>Fechas ambiguas</strong> <code>04/08/2008</code> es el 8 de abril o el 4 de agosto. Verás las dos.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Saltos en plena sesión</h3>
-        <p>Hacia delante o hacia atrás - incluido el salto atrás que da un portátil al resincronizarse con
-          un servidor de hora.</p>
+        <h3>Para pruebas automatizadas</h3>
+        <ul>
+          <li><strong><a href="/es/cli-y-ci/">Línea de comandos</a></strong> El mismo motor que la ventana, para scripts y terminales.</li>
+          <li><strong>Listo para CI</strong> Códigos de salida, salida JSON y un límite de tiempo para cada ejecución.</li>
+          <li><strong>Paquetes para Python, Node.js y Rust</strong> Desde una prueba en Python o Node.js, ejecuta una aplicación en tu fecha. La calculadora de fechas está en los tres.</li>
+          <li><strong>El plan antes de ejecutar</strong> <code>--dry-run</code> muestra lo que pasaría y no inicia nada.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>También Electron y Chromium</h3>
-        <p>Mediante otro mecanismo, porque su reloj vive en un renderizador aislado al que la inyección no
-          llega.</p>
+        <h3>Sencillo y privado</h3>
+        <ul>
+          <li><strong>Una ventana sencilla</strong> Suelta una aplicación en ella, pon la fecha y pulsa Start.</li>
+          <li><strong>Accesos directos con fecha {{next_release}}</strong> Un doble clic abre una aplicación en tu fecha.</li>
+          <li><strong><a href="/es/descargar/">Portátil o instalado</a></strong> Un zip sin instalador ni permisos de administrador, o un instalador firmado.</li>
+          <li><strong>Gratis y sin conexión</strong> Código abierto con licencia GPL-3.0. Sin cuenta, sin telemetría, sin conexión a internet.</li>
+        </ul>
       </div>
     </div>
   </section>

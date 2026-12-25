@@ -5,7 +5,14 @@
 <h1>Kalendarze świąt</h1>
 <p class="sub">
   Które dni są robocze: do liczenia dni roboczych i do oznaczeń weekendu i świąt przy wyniku.
-  Liczba kalendarzy dostarczanych z programem: {{calendar_count}}.
+  Liczba kalendarzy dostarczanych z programem: {{calendar_count}}, prawie każdy dla jednego kraju.
+  Z tabeli przejdziesz do świąt każdego z nich.
+</p>
+{{calendar_table}}
+<p>
+  Są w nich święta obowiązujące w całym kraju. Świąt pojedynczych landów, prowincji, regionów i miast
+  w nich nie ma, a tam, gdzie to ważne, kalendarz sam o tym mówi. Tabela dotyczy najnowszej wersji:
+  <code>chrono calendars</code> pokazuje kalendarze z twojej.
 </p>
 
 <h2 id="co-robi-kalendarz">Co robi kalendarz</h2>
@@ -47,8 +54,9 @@ Chrono Mock - date calculator
   <li><strong>Przed pierwszym rokiem</strong> krok o dni robocze jest odrzucany z komunikatem, a
     data jest pokazana jako nieoceniona, a nie jako dzień roboczy.</li>
   <li><strong>Po dniu sprawdzenia</strong> kalendarz liczy dalej według prawa z tego dnia. Gdy ten
-    dzień minął ponad rok temu, wynik późniejszy niż on jest oznaczony jako być może nieaktualny,
-    bo od tamtej pory mogło dojść święto.</li>
+    dzień minął ponad rok temu, <code>chrono calendars</code> i okno mówią o tym, zanim cokolwiek
+    policzysz, a wynik późniejszy niż ten dzień jest oznaczony jako być może nieaktualny, bo od
+    tamtej pory mogło dojść święto. Nowsza wersja Chrono Mock może mieć nowszy kalendarz.</li>
 </ul>
 
 <h2 id="weekend">Święto w weekend</h2>
@@ -92,8 +100,11 @@ Chrono Mock - date calculator
 <tr><td><code>id</code></td><td>Nazwa do wpisania, taka sama jak nazwa pliku.</td></tr>
 <tr><td><code>country</code>, <code>subregion</code></td><td>Kraj dwiema literami, np.
   <code>PL</code>, i <code>null</code>.</td></tr>
-<tr><td><code>name</code></td><td><code>en</code> i <code>local</code> w języku tego
-  miejsca.</td></tr>
+<tr><td><code>name</code></td><td><code>en</code>, <code>local</code> w języku tego miejsca i
+  <code>pl</code> dla okna po polsku. <code>pl</code> można pominąć, a wtedy widać nazwę
+  angielską.</td></tr>
+<tr><td><code>note</code></td><td>Co trzeba wiedzieć przed liczeniem, np. jakich dni wolnych w
+  kalendarzu nie ma, w <code>en</code> i <code>pl</code>. Można pominąć.</td></tr>
 <tr><td><code>weekend</code></td><td>Dni wolne w każdym tygodniu, np.
   <code>["saturday", "sunday"]</code>.</td></tr>
 <tr><td><code>observed</code></td><td>Który dzień jest wolny za święto w weekend:
@@ -107,7 +118,10 @@ Chrono Mock - date calculator
 <tr><td><code>source</code></td><td>Skąd pierwszy rok, weekend i reguła dla weekendów.</td></tr>
 <tr><td><code>holidays</code></td><td>Każde z <code>id</code>, nazwą <code>name</code>, regułą
   daty <code>rule</code>, latami <code>valid_from</code> i <code>valid_to</code>
-  (<code>null</code> bez granicy) i własnym źródłem <code>source</code>.</td></tr>
+  (<code>null</code> bez granicy) i własnym źródłem <code>source</code>. Dwa klucze można pominąć:
+  <code>every_years</code> dla święta, które wraca co kilka lat od swojego <code>valid_from</code>,
+  np. <code>6</code>, i <code>not_in_years</code> dla lat, w których go nie było, np.
+  <code>[2020]</code>.</td></tr>
 </tbody>
 </table></div>
 <p>
@@ -121,6 +135,11 @@ Chrono Mock - date calculator
 <tbody>
 <tr><td><code class="long">{ "type": "fixed", "month": 11, "day": 11 }</code></td><td>Ta sama data
   co roku: 11 listopada.</td></tr>
+<tr><td><code class="long">{ "type": "fixed", "month": 4, "day": 27, "move_if": { "sunday": -1 } }</code></td><td>27
+  kwietnia, a gdy to niedziela, dzień wcześniej. <code>move_if</code> mówi, o ile dni przesuwa datę
+  każdy podany dzień tygodnia, od <code>-6</code> do <code>6</code>.</td></tr>
+<tr><td><code class="long">{ "type": "weekday_on_or_after", "month": 6, "day": 20, "weekday": "saturday" }</code></td><td>Pierwsza
+  sobota od 20 czerwca, razem z 20 czerwca.</td></tr>
 <tr><td><code class="long">{ "type": "nth_weekday", "month": 1, "weekday": "monday", "order": 3 }</code></td><td>Trzeci
   poniedziałek stycznia. <code>order</code> to od 1 do 5 albo <code>-1</code> dla ostatniego w
   miesiącu.</td></tr>

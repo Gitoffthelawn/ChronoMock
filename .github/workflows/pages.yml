@@ -24,7 +24,7 @@ on:
       - "crates/site/**"
       - "crates/ctl/**"
       - "crates/dates/catalogue/**"
-      - "assets/chrono-bean.svg"
+      - "assets/chrono-bean-small.svg"
       # The page on checking a download shows the README's verification commands and the certificate
       # fingerprint packaging/codesign.json pins (crates/site/src/verify.rs).
       - "README.md"

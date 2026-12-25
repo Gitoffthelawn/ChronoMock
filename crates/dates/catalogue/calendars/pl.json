@@ -6,7 +6,8 @@
   "subregion": null,
   "name": {
     "en": "Poland",
-    "local": "Polska"
+    "local": "Polska",
+    "pl": "Polska"
   },
   "weekend": ["saturday", "sunday"],
   "observed": "none",
@@ -16,7 +17,7 @@
   "holidays": [
     {
       "id": "new_years_day",
-      "name": { "en": "New Year's Day", "local": "Nowy Rok" },
+      "name": { "en": "New Year's Day", "local": "Nowy Rok", "pl": "Nowy Rok" },
       "rule": { "type": "fixed", "month": 1, "day": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -24,7 +25,7 @@
     },
     {
       "id": "epiphany",
-      "name": { "en": "Epiphany", "local": "Święto Trzech Króli" },
+      "name": { "en": "Epiphany", "local": "Święto Trzech Króli", "pl": "Święto Trzech Króli" },
       "rule": { "type": "fixed", "month": 1, "day": 6 },
       "valid_from": 2011,
       "valid_to": null,
@@ -32,7 +33,7 @@
     },
     {
       "id": "easter_sunday",
-      "name": { "en": "Easter Sunday", "local": "Niedziela Wielkanocna" },
+      "name": { "en": "Easter Sunday", "local": "Niedziela Wielkanocna", "pl": "Niedziela Wielkanocna" },
       "rule": { "type": "easter_offset", "offset": 0 },
       "valid_from": null,
       "valid_to": null,
@@ -40,7 +41,7 @@
     },
     {
       "id": "easter_monday",
-      "name": { "en": "Easter Monday", "local": "Poniedziałek Wielkanocny" },
+      "name": { "en": "Easter Monday", "local": "Poniedziałek Wielkanocny", "pl": "Poniedziałek Wielkanocny" },
       "rule": { "type": "easter_offset", "offset": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -48,7 +49,7 @@
     },
     {
       "id": "labour_day",
-      "name": { "en": "May Day (Labour Day)", "local": "Święto Pracy" },
+      "name": { "en": "May Day (Labour Day)", "local": "Święto Pracy", "pl": "Święto Pracy" },
       "rule": { "type": "fixed", "month": 5, "day": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -56,7 +57,7 @@
     },
     {
       "id": "constitution_day",
-      "name": { "en": "Constitution Day", "local": "Święto Konstytucji 3 Maja" },
+      "name": { "en": "Constitution Day", "local": "Święto Konstytucji 3 Maja", "pl": "Święto Konstytucji 3 Maja" },
       "rule": { "type": "fixed", "month": 5, "day": 3 },
       "valid_from": 1990,
       "valid_to": null,
@@ -64,7 +65,7 @@
     },
     {
       "id": "pentecost",
-      "name": { "en": "Pentecost (Whit Sunday)", "local": "Zielone Świątki" },
+      "name": { "en": "Pentecost (Whit Sunday)", "local": "Zielone Świątki", "pl": "Zielone Świątki" },
       "rule": { "type": "easter_offset", "offset": 49 },
       "valid_from": null,
       "valid_to": null,
@@ -72,7 +73,7 @@
     },
     {
       "id": "corpus_christi",
-      "name": { "en": "Corpus Christi", "local": "Boże Ciało" },
+      "name": { "en": "Corpus Christi", "local": "Boże Ciało", "pl": "Boże Ciało" },
       "rule": { "type": "easter_offset", "offset": 60 },
       "valid_from": null,
       "valid_to": null,
@@ -80,7 +81,7 @@
     },
     {
       "id": "assumption_day",
-      "name": { "en": "Assumption of the Blessed Virgin Mary / Polish Armed Forces Day", "local": "Wniebowzięcie Najświętszej Maryi Panny / Święto Wojska Polskiego" },
+      "name": { "en": "Assumption of the Blessed Virgin Mary / Polish Armed Forces Day", "local": "Wniebowzięcie Najświętszej Maryi Panny / Święto Wojska Polskiego", "pl": "Wniebowzięcie Najświętszej Maryi Panny / Święto Wojska Polskiego" },
       "rule": { "type": "fixed", "month": 8, "day": 15 },
       "valid_from": 1989,
       "valid_to": null,
@@ -88,7 +89,7 @@
     },
     {
       "id": "all_saints_day",
-      "name": { "en": "All Saints' Day", "local": "Wszystkich Świętych" },
+      "name": { "en": "All Saints' Day", "local": "Wszystkich Świętych", "pl": "Wszystkich Świętych" },
       "rule": { "type": "fixed", "month": 11, "day": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -96,7 +97,7 @@
     },
     {
       "id": "independence_day",
-      "name": { "en": "National Independence Day", "local": "Narodowe Święto Niepodległości" },
+      "name": { "en": "National Independence Day", "local": "Narodowe Święto Niepodległości", "pl": "Narodowe Święto Niepodległości" },
       "rule": { "type": "fixed", "month": 11, "day": 11 },
       "valid_from": 1989,
       "valid_to": null,
@@ -104,7 +105,7 @@
     },
     {
       "id": "independence_centenary",
-      "name": { "en": "National Holiday of the Centenary of Regained Independence", "local": "Święto Narodowe z okazji Setnej Rocznicy Odzyskania Niepodległości" },
+      "name": { "en": "National Holiday of the Centenary of Regained Independence", "local": "Święto Narodowe z okazji Setnej Rocznicy Odzyskania Niepodległości", "pl": "Święto Narodowe z okazji Setnej Rocznicy Odzyskania Niepodległości" },
       "rule": { "type": "fixed", "month": 11, "day": 12 },
       "valid_from": 2018,
       "valid_to": 2018,
@@ -112,7 +113,7 @@
     },
     {
       "id": "christmas_eve",
-      "name": { "en": "Christmas Eve", "local": "Wigilia Bożego Narodzenia" },
+      "name": { "en": "Christmas Eve", "local": "Wigilia Bożego Narodzenia", "pl": "Wigilia Bożego Narodzenia" },
       "rule": { "type": "fixed", "month": 12, "day": 24 },
       "valid_from": 2025,
       "valid_to": null,
@@ -120,7 +121,7 @@
     },
     {
       "id": "christmas_day",
-      "name": { "en": "Christmas Day", "local": "Boże Narodzenie (pierwszy dzień)" },
+      "name": { "en": "Christmas Day", "local": "Boże Narodzenie (pierwszy dzień)", "pl": "Boże Narodzenie" },
       "rule": { "type": "fixed", "month": 12, "day": 25 },
       "valid_from": null,
       "valid_to": null,
@@ -128,7 +129,7 @@
     },
     {
       "id": "second_day_of_christmas",
-      "name": { "en": "Second Day of Christmas", "local": "Drugi dzień Bożego Narodzenia" },
+      "name": { "en": "Second Day of Christmas", "local": "Drugi dzień Bożego Narodzenia", "pl": "Drugi dzień Bożego Narodzenia" },
       "rule": { "type": "fixed", "month": 12, "day": 26 },
       "valid_from": null,
       "valid_to": null,

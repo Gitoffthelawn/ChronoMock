@@ -46,8 +46,9 @@ public class CalendarRangeNoteTests
         var seen = await WpfTestHost.RunAsync(async () =>
         {
             var answer = Judged("2026-05-04T00:00:00", Polish(true), "start_of_month");
-            var vm = new CalculatorViewModel(new FakeCalcEngine(args =>
-                args.Contains("--analyze") ? CalcResults.Analysis("2008-04-08T00:00:00") : answer));
+            var vm = new CalculatorViewModel(
+                new FakeCalcEngine(args => args.Contains("--analyze") ? CalcResults.Analysis("2008-04-08T00:00:00") : answer),
+                calendars: TestCatalogues.OfferedCalendars());
             await vm.EnsureComputedAsync();
             await CalculatorAnswerTests.Until(() => vm.HasSignificanceCalendar, "the plain note to show");
             var plain = vm.SignificanceCalendar;

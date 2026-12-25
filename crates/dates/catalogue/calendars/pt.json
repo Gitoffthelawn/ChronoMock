@@ -1,0 +1,131 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "pt",
+  "country": "PT",
+  "subregion": null,
+  "name": {
+    "en": "Portugal - nationwide holidays",
+    "local": "Portugal - feriados nacionais",
+    "pl": "Portugalia - święta ogólnokrajowe"
+  },
+  "note": {
+    "en": "Not included: Carnival Tuesday, which each employer decides on, and holidays of single towns and of the islands.",
+    "pl": "Nie ma tu ostatniego wtorku karnawału, o którym decyduje pracodawca, ani świąt poszczególnych miast i wysp."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2010,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2010, the first full year of the Labour Code of 2009. Labour Code (Law 7/2009 of 12 February), art. 234(1). Saturday and Sunday are the weekend, the usual working week there. Not in it: Carnival Tuesday and the holiday of each town, which art. 235 leaves to agreements, and holidays of the Azores and Madeira",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Ano Novo", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Sexta-Feira Santa", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "easter_sunday",
+      "name": { "en": "Easter Sunday", "local": "Domingo de Páscoa", "pl": "Niedziela Wielkanocna" },
+      "rule": { "type": "easter_offset", "offset": 0 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "freedom_day",
+      "name": { "en": "Freedom Day", "local": "Dia da Liberdade", "pl": "Dzień Wolności" },
+      "rule": { "type": "fixed", "month": 4, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Dia do Trabalhador", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "corpus_christi",
+      "name": { "en": "Corpus Christi", "local": "Corpo de Deus", "pl": "Boże Ciało" },
+      "rule": { "type": "easter_offset", "offset": 60 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2013, 2014, 2015],
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1). Taken out of the list from 2013 by Law 23/2012 of 25 June and put back by Law 8/2016 of 1 April"
+    },
+    {
+      "id": "portugal_day",
+      "name": { "en": "Portugal Day", "local": "Dia de Portugal, de Camões e das Comunidades Portuguesas", "pl": "Dzień Portugalii" },
+      "rule": { "type": "fixed", "month": 6, "day": 10 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "assumption_of_mary",
+      "name": { "en": "Assumption of Mary", "local": "Assunção de Nossa Senhora", "pl": "Wniebowzięcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 8, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "establishment_of_the_republic",
+      "name": { "en": "Establishment of the Republic", "local": "Implantação da República", "pl": "Rocznica ustanowienia Republiki" },
+      "rule": { "type": "fixed", "month": 10, "day": 5 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2013, 2014, 2015],
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1). Taken out of the list from 2013 by Law 23/2012 of 25 June and put back by Law 8/2016 of 1 April"
+    },
+    {
+      "id": "all_saints_day",
+      "name": { "en": "All Saints' Day", "local": "Todos os Santos", "pl": "Wszystkich Świętych" },
+      "rule": { "type": "fixed", "month": 11, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2013, 2014, 2015],
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1). Taken out of the list from 2013 by Law 23/2012 of 25 June and put back by Law 8/2016 of 1 April"
+    },
+    {
+      "id": "restoration_of_independence",
+      "name": { "en": "Restoration of Independence", "local": "Restauração da Independência", "pl": "Rocznica odzyskania niepodległości" },
+      "rule": { "type": "fixed", "month": 12, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "not_in_years": [2013, 2014, 2015],
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1). Taken out of the list from 2013 by Law 23/2012 of 25 June and put back by Law 8/2016 of 1 April"
+    },
+    {
+      "id": "immaculate_conception",
+      "name": { "en": "Immaculate Conception", "local": "Imaculada Conceição", "pl": "Niepokalane Poczęcie Najświętszej Maryi Panny" },
+      "rule": { "type": "fixed", "month": 12, "day": 8 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Natal", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Labour Code (Law 7/2009 of 12 February), art. 234(1)"
+    }
+  ]
+}

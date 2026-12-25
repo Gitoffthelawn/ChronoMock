@@ -1,7 +1,7 @@
 {
   "name": "chronomock",
   "version": "0.0.0-development",
-  "description": "Date arithmetic, a date calculator and holiday calendars for testing software that depends on dates: business days, month ends, leap days, dates that read two ways, ready test dates.",
+  "description": "Calculate test dates: business days, public holidays, month ends, leap days, dates that read two ways. On Windows, also run an application on any date from a test: freeze its clock, speed it up or jump.",
   "license": "MPL-2.0",
   "author": "DonislawDev",
   "homepage": "https://github.com/donislawdev/ChronoMock",
@@ -19,7 +19,13 @@
     "holiday calendar",
     "test dates",
     "testing",
-    "qa"
+    "test automation",
+    "qa",
+    "fake date",
+    "fake time",
+    "time travel",
+    "freeze time",
+    "windows"
   ],
   "type": "commonjs",
   "main": "index.js",

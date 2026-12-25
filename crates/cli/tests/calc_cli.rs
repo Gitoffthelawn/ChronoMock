@@ -59,12 +59,19 @@ fn the_calendar_ids_come_from_the_folder() {
 
     let usage = String::from_utf8_lossy(&run(&["--help"]).stdout).trim().to_string();
     assert!(usage.contains("[--calendar <id>]") && !usage.contains("<us-banking|"), "{usage}");
-    assert!(usage.contains("--calendar ids: pl, us-banking, us-federal (from "), "{usage}");
+    let mut ids: Vec<String> = std::fs::read_dir(root.join("calendars"))
+        .expect("the calendars folder is there")
+        .map(|file| file.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    assert!(ids.len() >= 25, "the shipped calendars look missing: {ids:?}");
+    let ids = ids.join(", ");
+    assert!(usage.contains(&format!("--calendar ids: {ids} (from ")), "{usage}");
 
     let out = run(&["--base", "today", "--calendar", "nowhere", "--json"]);
     let said = stderr(&out);
     assert_eq!(out.status.code(), Some(1), "{said}");
-    assert!(said.contains("which holds pl, us-banking, us-federal") && said.ends_with("(calc.calendar_not_found)"), "{said}");
+    assert!(said.contains(&format!("which holds {ids}")) && said.ends_with("(calc.calendar_not_found)"), "{said}");
 }
 
 /// A person at a terminal still gets the usage under the refusal - it is only the machine caller that
@@ -374,7 +381,7 @@ mod properties {
     ];
     const SNAPS: &[&str] = &["start-of-month", "eom", "start-of-quarter", "eoq", "start-of-year", "end-of-year"];
     const NEAREST: &[&str] = &["next-business-day", "pbd", "next-leap-day", "next-feb-29"];
-    const CALENDARS: &[&str] = &["pl", "us-banking", "us-federal"];
+    const CALENDARS: &[&str] = &["pl", "us-banking", "us-federal", "nl", "se", "mx", "sk", "gb-scotland"];
     const PRESETS: &[&str] = &["month-end", "quarter-end", "feb-29", "year-2038", "payment-due-business-days"];
 
     /// A flag and its value.

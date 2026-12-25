@@ -1,0 +1,103 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "de",
+  "country": "DE",
+  "subregion": null,
+  "name": {
+    "en": "Germany - nationwide holidays",
+    "local": "Deutschland - bundesweite Feiertage",
+    "pl": "Niemcy - święta ogólnokrajowe"
+  },
+  "note": {
+    "en": "Only the holidays kept in every state. Those of single states, such as Epiphany or Corpus Christi, are not included.",
+    "pl": "Tylko święta wolne w całym kraju. Nie ma tu świąt pojedynczych landów, na przykład Trzech Króli ani Bożego Ciała."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2000,
+  "law_as_of": "2026-12-24",
+  "source": "The nine holidays kept in every state. Holidays are state law except for 3 October. Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14). Saturday and Sunday are the weekend, the usual working week there. Not in it: every holiday of only some of the states, such as Epiphany, Corpus Christi, All Saints' Day or Reformation Day, and 24 and 31 December",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Neujahr", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Karfreitag", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "easter_monday",
+      "name": { "en": "Easter Monday", "local": "Ostermontag", "pl": "Poniedziałek Wielkanocny" },
+      "rule": { "type": "easter_offset", "offset": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Tag der Arbeit", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "ascension_day",
+      "name": { "en": "Ascension Day", "local": "Christi Himmelfahrt", "pl": "Wniebowstąpienie Pańskie" },
+      "rule": { "type": "easter_offset", "offset": 39 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "whit_monday",
+      "name": { "en": "Whit Monday", "local": "Pfingstmontag", "pl": "Poniedziałek Zielonych Świątek" },
+      "rule": { "type": "easter_offset", "offset": 50 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "german_unity_day",
+      "name": { "en": "German Unity Day", "local": "Tag der Deutschen Einheit", "pl": "Dzień Jedności Niemiec" },
+      "rule": { "type": "fixed", "month": 10, "day": 3 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Unification Treaty of 31 August 1990 (Einigungsvertrag), art. 2(2)"
+    },
+    {
+      "id": "reformation_day_2017",
+      "name": { "en": "Reformation Day", "local": "Reformationstag", "pl": "Święto Reformacji" },
+      "rule": { "type": "fixed", "month": 10, "day": 31 },
+      "valid_from": 2017,
+      "valid_to": 2017,
+      "source": "Made a holiday for 2017 in every state that did not keep it already, for 500 years of the Reformation. Listed for all of Germany in the public holidays of 2017 (Official Journal of the European Union)"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Erster Weihnachtstag", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    },
+    {
+      "id": "second_day_of_christmas",
+      "name": { "en": "Second Day of Christmas", "local": "Zweiter Weihnachtstag", "pl": "Drugi dzień Bożego Narodzenia" },
+      "rule": { "type": "fixed", "month": 12, "day": 26 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Holiday act of each of the 16 states, summarised for all of them by the research service of the Bundestag (WD 6 - 3000 - 217/14)"
+    }
+  ]
+}

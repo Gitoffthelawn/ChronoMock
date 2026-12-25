@@ -576,18 +576,91 @@ fn the_packages_are_rendered_from_a_published_release_or_not_at_all() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    only_a_release_into_a_new_folder_outside_the_repository(&tag, &base);
+
+    let _ = std::fs::remove_dir_all(&base);
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("chrono-feeds-guard-{}-fixture.ps1", std::process::id())));
+}
+
+/// What the two packages of `tag` say, from the script that renders them.
+fn package_texts(tag: &str) -> serde_json::Value {
+    let output = Command::new(pwsh())
+        .args(["-NoProfile", "-NonInteractive", "-File"])
+        .arg(repo_root().join("packaging").join("build-feeds.ps1"))
+        .args(["-Tag", tag, "-TextsOnly"])
+        .output()
+        .expect("pwsh could not be started");
+    assert!(output.status.success(), "-TextsOnly for {tag} said:\n{}", String::from_utf8_lossy(&output.stderr));
+    serde_json::from_slice(&output.stdout).expect("the texts are JSON")
+}
+
+/// Why a feed would refuse these texts, or a file they land in would break. WinGet's limits are those of its
+/// manifest schema 1.28.0: 16 tags, 256 characters of short description. Chocolatey takes 4000 characters of
+/// description, separates its tags by spaces, and refuses the tag `chocolatey`.
+fn text_faults(short: &str, body: &str, tags: &[&str]) -> Vec<String> {
+    let mut faults = Vec::new();
+    let mut unlike = |wrong: bool, why: String| {
+        if wrong {
+            faults.push(why);
+        }
+    };
+    unlike(!(30..=256).contains(&short.len()), format!("a short description of {} characters", short.len()));
+    unlike(!(30..=4000).contains(&body.len()), format!("a description of {} characters", body.len()));
+    unlike(!(1..=16).contains(&tags.len()), format!("{} tags", tags.len()));
+    let breaks = |c: char| !(c == '\n' || (' '..='~').contains(&c)) || "'\"`$<>&{}".contains(c);
+    unlike(short.contains('\n') || short.contains(breaks) || body.contains(breaks), "a character that a file would read as its own".into());
+    for (i, tag) in tags.iter().enumerate() {
+        let word = !tag.is_empty() && tag.len() <= 40 && tag.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        unlike(!word || *tag == "chocolatey" || tags[..i].contains(tag), format!("the tag '{tag}'"));
+    }
+    faults
+}
+
+#[test]
+fn the_descriptions_fit_both_feeds_and_promise_only_what_the_release_has() {
+    let (past, coming) = (package_texts("v0.6.1"), package_texts("v99.0.0"));
+    for (release, texts) in [("0.6.1", &past), ("a later release", &coming)] {
+        for kind in ["window", "cli"] {
+            let field = |name: &str| texts[kind][name].as_str().unwrap_or_else(|| panic!("no {name} for the {kind}"));
+            let tags: Vec<&str> = texts[kind]["Tags"].as_array().expect("tags").iter().filter_map(|t| t.as_str()).collect();
+            let faults = text_faults(field("Short"), field("Body"), &tags);
+            assert!(faults.is_empty(), "the {kind} package of {release}: {faults:?}");
+        }
+    }
+    // 0.6.1 cannot do these, and its packages can still be rendered.
+    for added in ["shortcut", "PowerShell script", "Unity"] {
+        assert!(coming["window"]["Body"].as_str().is_some_and(|b| b.contains(added)), "a later release says {added}");
+        assert!(!past.to_string().contains(added), "0.6.1 has no {added}, and its description promises it");
+    }
+
+    // The canary: a text of each kind that a feed or a file refuses.
+    let (short, body) = ("x".repeat(40), "y".repeat(400));
+    assert!(text_faults(&short, &body, &["qa"]).is_empty());
+    let many = vec!["qa"; 17];
+    let refused = [
+        text_faults(&"x".repeat(257), &body, &["qa"]),
+        text_faults(&short, &"y".repeat(4001), &["qa"]),
+        text_faults(&short, "a description with a \"quoted\" word in it", &["qa"]),
+        text_faults(&short, &body, &["two words"]),
+        text_faults(&short, &body, &["chocolatey"]),
+        text_faults(&short, &body, &["qa", "qa"]),
+        text_faults(&short, &body, &many),
+    ];
+    assert!(refused.iter().all(|faults| !faults.is_empty()), "{refused:?}");
+}
+
+/// What the script is told, refused before it looks at the release folder: a tag that is no release, a
+/// destination inside the repository, and one that is there already.
+fn only_a_release_into_a_new_folder_outside_the_repository(tag: &str, base: &Path) {
     for (asked, says) in [("v0.5.0-rc.1", "is a release candidate"), ("0.5.0", "is not a release tag")] {
         let run = build_feeds(asked, &base.join("release"), &base.join("out"));
         assert!(run.code == 1 && run.said.contains(says), "-Tag {asked} exited {} and said:\n{}", run.code, run.said);
     }
     let inside = repo_root().join("target").join("feeds-guard-out");
-    let run = build_feeds(&tag, &base.join("release"), &inside);
+    let run = build_feeds(tag, &base.join("release"), &inside);
     assert!(run.code == 1 && run.said.contains("is inside the repository"), "a destination in the repository exited {}:\n{}", run.code, run.said);
     assert!(!inside.exists(), "nothing was written into the repository");
     std::fs::create_dir_all(base.join("taken")).expect("a folder");
-    let run = build_feeds(&tag, &base.join("release"), &base.join("taken"));
+    let run = build_feeds(tag, &base.join("release"), &base.join("taken"));
     assert!(run.code == 1 && run.said.contains("exists already"), "a destination that exists exited {}:\n{}", run.code, run.said);
-
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("chrono-feeds-guard-{}-fixture.ps1", std::process::id())));
 }

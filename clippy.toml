@@ -141,7 +141,12 @@ too-many-lines-threshold = 139
 #
 # Measured 2026-12-22: only two tests stand at 22, in `proto` and in the calendar file. The highest in
 # shipped code is `cdp_requests::on_reply` at 19.
-cognitive-complexity-threshold = 22
+#
+# Lowered 2026-12-25: clippy 1.101 no longer counts the branch inside `assert!`, so the tests that held 22
+# measured less there, and CI still had 1.100. Five tests gave repeated assertions to a table or a helper, so
+# the measurement is 20 with both. The holder in both is `hygiene`'s `collect_rust` (measured by
+# `tools/margin.ps1 -Rust`).
+cognitive-complexity-threshold = 20
 
 # Three blocks reach 6 and nothing reaches 7: `cdp_session.rs:294` plus two in `tests/hygiene.rs`.
 # The lint is OFF by default (its default threshold is 0, meaning disabled), so this line is what

@@ -78,6 +78,7 @@
       "days_from_today": -269,
       "business_day": null,
       "holiday": null,
+      "holiday_names": null,
       "calendar": null,
       "calendar_valid_from": null,
       "calendar_law_as_of": null
@@ -131,7 +132,10 @@
   first one.</td></tr>
 <tr><td><code>moment.metadata.holiday</code></td><td>The English name of the holiday on that date,
   or null.</td></tr>
-<tr><td><code>moment.metadata.calendar</code></td><td>The calendar the two fields above come
+<tr><td><code>moment.metadata.holiday_names</code></td><td>The same holiday as <code>en</code>, in
+  the country's own language as <code>local</code>, and in Polish as <code>pl</code>, which is null
+  when the calendar has no Polish name for it. Null when there is no holiday.</td></tr>
+<tr><td><code>moment.metadata.calendar</code></td><td>The calendar the three fields above come
   from, or null.</td></tr>
 <tr><td><code>moment.metadata.calendar_valid_from</code></td><td>The first year that calendar
   covers.</td></tr>
@@ -287,8 +291,16 @@
 <tr><td><code>calendars[].id</code></td><td>What <code>--calendar</code> takes.</td></tr>
 <tr><td><code>calendars[].country</code></td><td>The two-letter code of the country, such as
   <code>PL</code>.</td></tr>
-<tr><td><code>calendars[].name</code></td><td>Its name, as <code>en</code> and in the country's own
-  language as <code>local</code>.</td></tr>
+<tr><td><code>calendars[].name</code></td><td>Its name, as <code>en</code>, in the country's own
+  language as <code>local</code>, and in Polish as <code>pl</code>, which is null when the file has
+  none.</td></tr>
+<tr><td><code>calendars[].note</code></td><td>What to know before counting in it, as <code>en</code>
+  and <code>pl</code>, such as days off it does not hold. Null when there is nothing to add.</td></tr>
+<tr><td><code>calendars[].valid_from</code></td><td>The first year it covers.</td></tr>
+<tr><td><code>calendars[].law_as_of</code></td><td>The day its holidays were last checked against
+  the law, <code>YYYY-MM-DD</code>.</td></tr>
+<tr><td><code>calendars[].fresh_until</code></td><td>A year after that day. Once today is later than
+  this, a holiday added since may be missing.</td></tr>
 <tr><td><code>refused[].file</code></td><td>The name of a file the program refuses.</td></tr>
 <tr><td><code>refused[].id</code></td><td>The id its name gives it, or null when the name cannot be
   one.</td></tr>

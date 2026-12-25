@@ -93,38 +93,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>O que ele faz</h2>
-    <p class="sub">Um processo viaja no tempo. Todo o resto da máquina, não.</p>
+  <section id="features">
+    <h2>Recursos</h2>
+    <p class="sub">Um só aplicativo viaja no tempo. O resto do computador mantém a data real.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Qualquer momento</h3>
-        <p>Uma data e hora específicas, ou uma relativa - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Muda a hora de um só aplicativo</h3>
+        <ul>
+          <li><strong>Qualquer data e hora</strong> Digite uma, desloque-a em <code>+30 days</code> ou <code>-1 year</code>, ou escolha uma data de teste pronta.</li>
+          <li><strong><a href="/pt-br/acelerar-o-tempo/">Congelar ou acelerar</a></strong> Pare o relógio ou faça-o andar mais rápido. Em <code>x1440</code>, um dia passa em um minuto. Temporizadores e contagens regressivas podem seguir o mesmo ritmo.</li>
+          <li><strong>Saltar durante a execução</strong> Para frente, para trás ou direto para a data que você digitar.</li>
+          <li><strong><a href="/pt-br/teste-de-fuso-horario/">Fuso horário próprio</a></strong> Só este aplicativo o recebe. O fuso do sistema não muda.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Correndo, congelado ou acelerado</h3>
-        <p>Velocidade normal, um relógio parado ou um multiplicador inteiro. <code>x1440</code> transforma
-          um dia em um minuto.</p>
+        <h3>Funciona com a maioria dos aplicativos do Windows</h3>
+        <ul>
+          <li><strong>Programas de 32 e 64 bits</strong> Aplicativos comuns do Windows funcionam como estão. Não é preciso mudar nada neles.</li>
+          <li><strong>.NET, Java, Python e Node.js</strong> Os programas que rodam neles também veem a sua data.</li>
+          <li><strong><a href="/pt-br/electron-chromium/">Electron, Chromium e WebView2</a></strong> As páginas web mostradas dentro de um aplicativo também veem a sua data.</li>
+          <li><strong>Jogos em Unity e scripts {{next_release}}</strong> Arquivos em lote e scripts do PowerShell, com tudo o que eles iniciam.</li>
+          <li><strong>Os programas que o aplicativo inicia</strong> Instaladores e inicializadores passam a sua data para o que iniciam.</li>
+        </ul>
+        <p>Parte desse suporte ainda é experimental. A <a href="{{repo}}#support-matrix">matriz de compatibilidade</a> (em inglês) diz o que é coberto em cada caso.</p>
       </div>
       <div class="feat">
-        <h3>Seu próprio fuso horário</h3>
-        <p>Um deslocamento fixo só para aquele processo, enquanto o fuso do sistema fica exatamente onde
-          estava.</p>
+        <h3>Mostra se funcionou</h3>
+        <ul>
+          <li><strong><a href="/pt-br/auditoria-das-fontes-de-tempo/">Um veredito claro</a></strong> Funciona, funciona parcialmente ou não funciona.</li>
+          <li><strong>{{channel_count}} canais de tempo monitorados</strong> Você vê quais o aplicativo usou, quantas vezes e quais não foram cobertos.</li>
+          <li><strong>Avisos úteis</strong> Por exemplo, quando o aplicativo pega a hora da rede.</li>
+          <li><strong>Um relatório para o seu chamado de bug</strong> As configurações e o veredito em um só arquivo, pronto para anexar.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Os processos filhos vão junto</h3>
-        <p>Instaladores e inicializadores criam processos filhos. Sem isso, o teste cobre só metade do que
-          rodou.</p>
+        <h3>Calculadora de datas para QA</h3>
+        <ul>
+          <li><strong><a href="/pt-br/calculadora-de-datas/">Datas que merecem um teste</a></strong> Fim de mês e de trimestre, 29 de fevereiro, o limite de 2038 ou qualquer número de dias a partir de uma data.</li>
+          <li><strong>Dias úteis e feriados</strong> Calendários embutidos de {{country_count}} países {{next_release}}. Você pode adicionar o seu.</li>
+          <li><strong>Todos os formatos de uma vez</strong> ISO, americano, hora Unix, FILETIME e outros, cada um com um botão para copiar.</li>
+          <li><strong>Datas ambíguas</strong> <code>04/08/2008</code> é 8 de abril ou 4 de agosto. Você vê as duas.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Saltos no meio da sessão</h3>
-        <p>Para frente ou para trás - inclusive o salto para trás que um notebook dá depois de
-          ressincronizar com um servidor de horário.</p>
+        <h3>Para testes automatizados</h3>
+        <ul>
+          <li><strong><a href="/pt-br/cli-e-ci/">Linha de comando</a></strong> O mesmo motor da janela, para scripts e terminais.</li>
+          <li><strong>Pronto para CI</strong> Códigos de saída, saída em JSON e um limite de tempo para cada execução.</li>
+          <li><strong>Pacotes para Python, Node.js e Rust</strong> De um teste em Python ou Node.js, execute um aplicativo na sua data. A calculadora de datas está nos três.</li>
+          <li><strong>O plano antes da execução</strong> <code>--dry-run</code> mostra o que aconteceria e não inicia nada.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron e Chromium também</h3>
-        <p>Por outro mecanismo, porque o relógio deles vive em um renderizador isolado que a injeção não
-          alcança.</p>
+        <h3>Simples e privado</h3>
+        <ul>
+          <li><strong>Uma janela simples</strong> Solte um aplicativo nela, defina a data e clique em Start.</li>
+          <li><strong>Atalhos com data {{next_release}}</strong> Um clique duplo abre um aplicativo na sua data.</li>
+          <li><strong><a href="/pt-br/baixar/">Portátil ou instalado</a></strong> Um zip sem instalador e sem direitos de administrador, ou um instalador assinado.</li>
+          <li><strong>Gratuito e offline</strong> Código aberto sob a GPL-3.0. Sem conta, sem telemetria, sem conexão com a internet.</li>
+        </ul>
       </div>
     </div>
   </section>

@@ -10,6 +10,10 @@
 // Every public item says what it is: the page on docs.rs is the reference of the library, and an item
 // without a sentence there leaves a reader to guess from its name.
 #![deny(missing_docs)]
+// A module's own text names its types by their full path. Rust 1.100 reads such a link from the crate
+// root when the module has a line here too, so a short name leads nowhere there, and 1.101 reads it from
+// inside the module and calls the path redundant. The path is right in both.
+#![allow(rustdoc::redundant_explicit_links)]
 
 // Chrono Mock date library - civil date arithmetic, the date calculator and the holiday calendars.
 //

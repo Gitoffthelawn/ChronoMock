@@ -201,7 +201,7 @@ public class CalculatorArgsTests
     [Fact]
     public void A_market_preset_picks_the_calendar_the_catalogue_names()
     {
-        var vm = new CalculatorViewModel(new FakeCalcEngine());
+        var vm = new CalculatorViewModel(new FakeCalcEngine(), calendars: TestCatalogues.OfferedCalendars());
         Assert.Null(vm.SelectedCalendar.Id);
 
         vm.ApplyPreset(TestCatalogues.ShippedPreset("payment-due-business-days"));

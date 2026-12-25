@@ -44,7 +44,9 @@ impl CalendarCatalogueJson {
     }
 }
 
-/// One calendar, by the id `--calendar` takes, with what a person knows it by.
+/// One calendar, by the id `--calendar` takes, with what a person knows it by and how old its holiday list
+/// is. The dates stand on the list, before anything is counted: somebody who gets the program years after
+/// it was made sees at once from when its calendars are.
 #[derive(Debug, Serialize)]
 pub struct CalendarEntryJson {
     /// The name of the file, like `pl.json`.
@@ -55,15 +57,37 @@ pub struct CalendarEntryJson {
     pub country: String,
     /// The file's own name for the calendar, absent when the file gives none.
     pub name: Option<NameJson>,
+    /// What a person has to know before counting in it, such as days off it leaves out, absent when the
+    /// file says nothing.
+    pub note: Option<NoteJson>,
+    /// The first year it answers for.
+    pub valid_from: i64,
+    /// The day its holidays were last checked against the law, `YYYY-MM-DD`.
+    pub law_as_of: String,
+    /// The last day that check counts as fresh, a year after it, `YYYY-MM-DD`. From the next day on a
+    /// holiday made since may be missing, and a later result carries the mark `calendar_outdated`.
+    pub fresh_until: String,
 }
 
-/// A calendar's own name, in English and in the country's language.
-#[derive(Debug, Serialize)]
+/// A name of a calendar or of a holiday: in English, in the country's language, and in Polish when the
+/// file gives it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NameJson {
-    /// The name in English, like `Poland`.
+    /// The name in English, like `Germany`.
     pub en: String,
-    /// The name in the country's language, like `Polska`.
+    /// The name in the country's language, like `Deutschland`.
     pub local: String,
+    /// The name in Polish, like `Niemcy`, absent when the file gives none.
+    pub pl: Option<String>,
+}
+
+/// A calendar's note, in English, and in Polish when the file gives it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NoteJson {
+    /// The note in English.
+    pub en: String,
+    /// The note in Polish, absent when the file gives none.
+    pub pl: Option<String>,
 }
 
 /// A file the catalogue left out, with the sentence `--calendar` gives for it. `id` is the name the
@@ -108,7 +132,11 @@ pub fn calendar_entry(
             file,
             id: stem,
             country: title.country,
-            name: title.name.map(|(en, local)| NameJson { en, local }),
+            name: title.name,
+            note: title.note,
+            valid_from: title.valid_from,
+            law_as_of: title.law_as_of,
+            fresh_until: title.fresh_until,
         }),
         Err(reason) => Err(RefusedJson { file, id: Some(stem), reason }),
     }

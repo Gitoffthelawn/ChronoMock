@@ -294,10 +294,12 @@
                  shows, bound to the flag the result sentence is bound to. The edge only changes colour, so
                  turning it on never moves the row. -->
             <TextBlock Style="{StaticResource PartFieldLabel}" Text="{DynamicResource calc.field_calendar}" />
-            <ComboBox x:Name="CalendarBox" ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar}"
+            <ComboBox x:Name="CalendarBox" ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar, Converter={StaticResource KeepSelection}}"
                       Style="{StaticResource LabelKeyCombo}" ToolTip="{DynamicResource tip.calc_calendar}"
                       app:PartState.HasError="{Binding CalendarMissing}"
                       AutomationProperties.Name="{DynamicResource calc.field_calendar}" />
+            <ContentPresenter x:Name="CalendarAboutText" Style="{StaticResource CalendarAboutBlock}"
+                              Content="{Binding SelectedCalendar.About}" />
             <!-- Why the list holds only "no calendar": the engine could not say which calendars there are
                  (R5-P12). Below the field, like the start point's message, so it never shifts the row. -->
             <TextBlock Style="{StaticResource PartFieldMessage}" Margin="{StaticResource StackGapSm}"
@@ -331,8 +333,7 @@
               <!-- Everything below answers the text above, so it fades while that text is newer than the
                    readings shown (PartAnswerBlock). The box itself stays outside: it is the input. -->
               <StackPanel Style="{StaticResource PartAnswerBlock}" app:PartState.IsStale="{Binding IsAnalysisStale}">
-                <TextBlock Text="{DynamicResource calc.analyze_ambiguous}" TextWrapping="Wrap" Margin="{StaticResource StackGapSm}"
-                           FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource BrushStatusPartial}"
+                <TextBlock Style="{StaticResource PartFieldCaution}" Text="{DynamicResource calc.analyze_ambiguous}" Margin="{StaticResource StackGapSm}"
                            Visibility="{Binding AnalyzeAmbiguous, Converter={StaticResource BoolToVis}}" />
                 <!-- The failure and, under it, the engine's own sentence - the same pair the result column
                      shows, in the same two parts (R4-N44: the sentence used to be dropped here). -->
@@ -435,9 +436,8 @@
                 <!-- "Fill in the parameters" while one has no value, that the calendar the preset counts in
                      is not here (R5-P12), or - a defence after R4/18 - that the preset is in a shape this
                      build cannot read. One line, composed by the view model with the calendar it names. -->
-                <TextBlock Text="{Binding ActiveNoteText}" TextWrapping="Wrap"
+                <TextBlock Style="{StaticResource PartFieldCaution}" Text="{Binding ActiveNoteText}"
                            Margin="{StaticResource StackGapSm}"
-                           FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource BrushStatusPartial}"
                            Visibility="{Binding HasActiveNote, Converter={StaticResource BoolToVis}}" />
               </StackPanel>
             </Border>
@@ -499,10 +499,9 @@
                    a shorter month (31 January + 1 month = 28 February). Correct and documented, and
                    otherwise invisible here, since this window shows no intermediate steps - the reader
                    would see a changed day with no reason and could not tell the rule from a defect. -->
-              <TextBlock Text="{Binding ClampNotice}" TextWrapping="Wrap"
+              <TextBlock Style="{StaticResource PartFieldCaution}" Text="{Binding ClampNotice}"
                          Visibility="{Binding HasClampNotice, Converter={StaticResource BoolToVis}}"
-                         Margin="{StaticResource SpaceXs}"
-                         FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource BrushStatusPartial}" />
+                         Margin="{StaticResource SpaceXs}" />
 
               <TextBlock Style="{StaticResource PartGroupHeading}" Text="{DynamicResource calc.all_formats}" Margin="{StaticResource SpaceXs}" />
               <!-- Copy carries the ROW, not its text: the press waits for a result being computed and then
@@ -543,10 +542,9 @@
               <!-- Why the line above may not be what the reader expects: letter runs the engine does not
                    know are passed through as text, so the result LOOKS formatted while carrying raw mask
                    letters. Below the row, mirroring the base validation message, so it never shifts it. -->
-              <TextBlock Text="{Binding CustomFormatWarning}"
+              <TextBlock Style="{StaticResource PartFieldCaution}" Text="{Binding CustomFormatWarning}"
                          Visibility="{Binding HasCustomFormatWarning, Converter={StaticResource BoolToVis}}"
-                         Margin="{StaticResource SpaceXs}" TextWrapping="Wrap"
-                         FontSize="{StaticResource FontSizeCaption}" Foreground="{DynamicResource BrushStatusPartial}" />
+                         Margin="{StaticResource SpaceXs}" />
 
               <TextBlock Style="{StaticResource PartGroupHeading}" Text="{DynamicResource calc.metadata}" Margin="{StaticResource SpaceXs}" />
               <TextBlock Style="{StaticResource PartValue}" Text="{Binding MetadataLine}"

@@ -83,33 +83,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>它能做什么</h2>
-    <p class="sub">只有一个进程穿越时间，机器上的其他一切都不受影响。</p>
+  <section id="features">
+    <h2>功能</h2>
+    <p class="sub">只有一个应用穿越时间，计算机的其余部分保持真实日期。</p>
     <div class="grid">
       <div class="feat">
-        <h3>任意时刻</h3>
-        <p>一个具体的日期和时间，或者一个相对的时间——<code>+30 days</code>、<code>-1 year</code>。</p>
+        <h3>只改变一个应用的时间</h3>
+        <ul>
+          <li><strong>任意日期和时间</strong> 输入一个日期，用 <code>+30 days</code> 或 <code>-1 year</code> 偏移，或选择现成的测试日期。</li>
+          <li><strong><a href="/zh-hans/speed-up-time/">冻结或加速</a></strong> 让时钟停住，或走得更快。在 <code>x1440</code> 下，一天只需一分钟。定时器和倒计时也可以保持同样的速度。</li>
+          <li><strong>运行中跳转</strong> 向前、向后，或直接跳到输入的日期。</li>
+          <li><strong><a href="/zh-hans/timezone-testing/">独立的时区</a></strong> 只对这个应用生效，系统时区保持不变。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>流动、冻结或加速</h3>
-        <p>正常速度、停住的时钟，或者一个整数倍率。<code>x1440</code> 让一天只需一分钟。</p>
+        <h3>适用于大多数 Windows 应用</h3>
+        <ul>
+          <li><strong>32 位和 64 位程序</strong> 普通 Windows 应用可以直接运行，无需做任何修改。</li>
+          <li><strong>.NET、Java、Python 和 Node.js</strong> 在这些平台上运行的程序同样会看到设定的日期。</li>
+          <li><strong><a href="/zh-hans/electron-chromium/">Electron、Chromium 和 WebView2</a></strong> 应用内部显示的网页同样会看到设定的日期。</li>
+          <li><strong>脚本和 Unity 游戏 {{next_release}}</strong> 批处理文件和 PowerShell 脚本，连同它们启动的所有程序。</li>
+          <li><strong>应用启动的程序</strong> 安装程序和启动器会把设定的日期传给它们启动的程序。</li>
+        </ul>
+        <p>其中一部分支持仍是实验性的。每种情况覆盖了什么，请看<a href="{{repo}}#support-matrix">支持矩阵</a>（英文）。</p>
       </div>
       <div class="feat">
-        <h3>独立的时区</h3>
-        <p>只对该进程生效的固定偏移量，系统时区则原封不动。</p>
+        <h3>告知是否生效</h3>
+        <ul>
+          <li><strong><a href="/zh-hans/time-source-audit/">明确的判定</a></strong> 生效、部分生效或未生效。</li>
+          <li><strong>监视 {{channel_count}} 个时间通道</strong> 可以看到应用用了哪些通道、用了多少次，以及哪些没有被覆盖。</li>
+          <li><strong>有用的警告</strong> 例如，当应用从网络获取时间时。</li>
+          <li><strong>可附到缺陷单的报告</strong> 设置和判定都在一个文件里，可直接作为附件。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>子进程一并跟随</h3>
-        <p>安装程序和启动器都会派生子进程。没有这一点，测试只覆盖了实际运行内容的一半。</p>
+        <h3>面向 QA 的日期计算器</h3>
+        <ul>
+          <li><strong><a href="/zh-hans/date-calculator/">值得测试的日期</a></strong> 月末和季末、2 月 29 日、2038 年边界，或与某个日期相隔任意天数的日期。</li>
+          <li><strong>工作日和节假日</strong> 内置 {{country_count}} 个国家的日历 {{next_release}}，也可以添加自己的日历。</li>
+          <li><strong>一次列出所有格式</strong> ISO、美国格式、Unix 时间、FILETIME 等，每一种都有复制按钮。</li>
+          <li><strong>有歧义的日期</strong> <code>04/08/2008</code> 可能是 4 月 8 日，也可能是 8 月 4 日。两种都会显示。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>会话中途跳转</h3>
-        <p>向前或向后都可以——包括笔记本与时间服务器重新同步后发生的那种向后跳变。</p>
+        <h3>用于自动化测试</h3>
+        <ul>
+          <li><strong><a href="/zh-hans/cli-and-ci/">命令行</a></strong> 与窗口使用同一个引擎，适合脚本和终端。</li>
+          <li><strong>可直接用于 CI</strong> 退出码、JSON 输出，以及每次运行的时间限制。</li>
+          <li><strong>Python、Node.js 和 Rust 软件包</strong> 在 Python 或 Node.js 测试中，让应用在指定日期运行。三者都带有日期计算器。</li>
+          <li><strong>运行前的计划</strong> <code>--dry-run</code> 显示将会发生什么，但不启动任何程序。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>同样支持 Electron 和 Chromium</h3>
-        <p>通过另一种机制实现，因为它们的时钟位于沙盒渲染进程中，注入够不到那里。</p>
+        <h3>简单且保护隐私</h3>
+        <ul>
+          <li><strong>简单的窗口</strong> 把应用拖进来，设好日期，点击 Start。</li>
+          <li><strong>带日期的快捷方式 {{next_release}}</strong> 双击即可在指定日期打开应用。</li>
+          <li><strong><a href="/zh-hans/download/">便携版或安装版</a></strong> 无需安装程序和管理员权限的 zip，或已签名的安装程序。</li>
+          <li><strong>免费且离线</strong> GPL-3.0 开源。无需账号，没有遥测，不连接互联网。</li>
+        </ul>
       </div>
     </div>
   </section>

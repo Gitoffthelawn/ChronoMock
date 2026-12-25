@@ -3,8 +3,8 @@
      preview on GitHub. Kept as SVG in the repository so it can be regenerated rather than
      only inherited:
 
-       magick -density 384 -background none site/assets/social-preview.svg \
-              -resize 1280x640 site/assets/social-preview.png
+       magick -density 384 -background none RSVG:site/assets/social-preview.svg \
+              -resize 1280x640 -alpha off -depth 8 -strip site/assets/social-preview.png
 
      1280x640 is 2:1, which is what a large summary card crops to without cutting, and it is
      also the size GitHub recommends. GitHub's other two rules are met by construction: the
@@ -13,94 +13,137 @@
      a manual step in Settings > General > Social preview - GitHub exposes no API for it.
 
      Judge a change to this file at about 300 pixels wide, not at full size: that is how it
-     arrives in a chat preview. What has to survive that shrink is the headline, the two dates
-     and the wordmark. The chips are texture at that size and are meant to be.
+     arrives in a chat preview. What has to survive that shrink is the headline and the two
+     dates. Everything else is for the reader who opens it, and more of it hides those two.
 
-     Every claim here is checkable: the count is chrono_ctl::CHANNEL_COUNT, and a test in
-     crates/site/tests/build.rs fails when the two differ, the calculator ships the
-     us-banking, us-federal and pl calendars, "a day in a minute" is the x1440 multiplier, and
-     "portable or installed" is the zips beside the .msi. The test reads this file, not the
-     PNG, so a change here is finished only once the PNG is rebuilt and uploaded again.
-     The bean path is the same one as assets/chrono-bean.svg. -->
+     Every claim here is checkable. The number of time channels is chrono_ctl::CHANNEL_COUNT,
+     and a test in crates/site/tests/build.rs fails when the two differ. "A day in a minute" is
+     the x1440 multiplier, the tests in Python, Node.js and Rust are the packages of the
+     project, and the two moments and the verdict are those of the session shown in
+     site/assets/docs/session.png. "Most Windows apps" and not all of them: the support matrix
+     in README.md names the ones that keep the real date. The test reads this file, not the PNG,
+     so a change here is finished only once the PNG is rebuilt and uploaded again.
+     The wordmark is the drawing in assets/chrono-bean.svg, copied, because a picture in an SVG
+     cannot point at another file and still be rendered everywhere. A test in
+     crates/site/tests/build.rs fails when the two differ. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
   <defs>
-    <radialGradient id="bean" cx="62%" cy="28%" r="85%">
-      <stop offset="0%" stop-color="#E4573F"/>
-      <stop offset="42%" stop-color="#C0392B"/>
-      <stop offset="100%" stop-color="#6E1414"/>
+    <radialGradient id="body" cx="16%" cy="72%" r="100%">
+      <stop offset="0" stop-color="#F57C64"/>
+      <stop offset=".32" stop-color="#D8432F"/>
+      <stop offset=".7" stop-color="#AE2A23"/>
+      <stop offset="1" stop-color="#741515"/>
     </radialGradient>
-    <linearGradient id="glow" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1a1216"/>
-      <stop offset="100%" stop-color="#0f1013"/>
+    <linearGradient id="dial" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDF6"/>
+      <stop offset="1" stop-color="#F3E2C2"/>
+    </linearGradient>
+    <radialGradient id="warm" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(1178 51) scale(900 460)">
+      <stop offset="0" stop-color="#E4573F" stop-opacity=".17"/>
+      <stop offset=".62" stop-color="#E4573F" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gold" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(51 640) scale(700 380)">
+      <stop offset="0" stop-color="#F6AE34" stop-opacity=".09"/>
+      <stop offset=".6" stop-color="#F6AE34" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="app" x1=".28" y1="-.1" x2=".72" y2="1.1">
+      <stop offset="0" stop-color="#7BC4F5"/>
+      <stop offset="1" stop-color="#2F7FC4"/>
     </linearGradient>
   </defs>
 
-  <rect width="1280" height="640" fill="url(#glow)"/>
-  <rect x="0" y="0" width="1280" height="6" fill="#c0392b"/>
+  <rect width="1280" height="640" fill="#141316"/>
+  <rect width="1280" height="640" fill="url(#warm)"/>
+  <rect width="1280" height="640" fill="url(#gold)"/>
 
   <!-- Wordmark -->
-  <g transform="translate(80,60) scale(0.1875)">
-    <g transform="translate(128,128) scale(1.38) translate(-147,-128)">
-      <path d="M 140 46 C 178 48, 204 82, 202 128 C 200 174, 180 210, 146 210
-               C 118 210, 98 192, 94 166 C 90 150, 120 142, 122 128
-               C 124 114, 92 106, 96 84 C 100 60, 112 46, 140 46 Z"
-            fill="url(#bean)" stroke="#560E0E" stroke-width="4"/>
-      <ellipse cx="150" cy="92" rx="20" ry="40" fill="#FFFFFF" opacity="0.20"
-               transform="rotate(-28 150 92)"/>
+  <g transform="translate(60,60.5) scale(0.234375)">
+  <g transform="translate(128 128) scale(.8616) translate(-40.5 -15.75)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- The bean, its light and the eye in its hollow. -->
+    <g transform="rotate(92)">
+      <path d="M-122 8C-128 -52 -68 -86 0 -86C68 -86 128 -52 122 8C118 54 88 80 60 70C38 62 28 30 0 30C-28 30 -38 62 -60 70C-88 80 -118 54 -122 8Z" fill="url(#body)" stroke="#4A0D0D" stroke-width="9"/>
+      <path d="M-76 48C-96 42 -102 20 -99 -6M-90 -31L-88 -34" stroke="#FFF" stroke-width="13" opacity=".6"/>
+      <path d="M-24 13C-14 5 -2 4 8 8" stroke="#4A0D0D" stroke-width="15"/>
+      <path d="M-22 13C-13 6 -2 5 7 8" stroke="#FFE3C4" stroke-width="7"/>
     </g>
+    <!-- The dial and the ring that turns it back. -->
+    <circle cx="76" cy="74" r="83.2" fill="#3B2418"/>
+    <circle cx="76" cy="74" r="68" fill="url(#dial)"/>
+    <path d="M12.1 50.7A68 68 0 1 0 40 16.3" stroke="#3B2418" stroke-width="32.4"/>
+    <path d="M29.1 -1.1L18.1 38.3L50.9 33.8Z" fill="#3B2418" stroke="#3B2418" stroke-width="18"/>
+    <path d="M12.1 50.7A68 68 0 1 0 40 16.3" stroke="#F6AE34" stroke-width="18.4"/>
+    <path d="M29.1 -1.1L18.1 38.3L50.9 33.8Z" fill="#F6AE34" stroke="#F6AE34" stroke-width="4"/>
+    <path d="M123.8 74H118.8M76 121.8V116.8M28.2 74H33.2" stroke="#4A0D0D" stroke-width="6"/>
+    <path d="M76 37.3V74L103.7 90" stroke="#4A0D0D" stroke-width="12"/>
   </g>
-  <text x="136" y="92" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-        font-size="30" font-weight="600" fill="#e7e9ee">Chrono Mock</text>
-  <rect x="80" y="112" width="92" height="5" rx="2.5" fill="#c0392b"/>
+  </g>
+  <g font-family="Segoe UI, Arial, Helvetica, sans-serif" font-weight="700">
+    <text x="135" y="102.5" font-size="30" fill="#E8EAED">Chrono Mock</text>
+    <rect x="344.5" y="73.5" width="107" height="34" rx="17" fill="#F4735A" fill-opacity=".1" stroke="#F4735A"/>
+    <text x="398" y="97" font-size="18" fill="#F4735A" text-anchor="middle">GUI + CLI</text>
+  </g>
 
   <!-- Headline -->
-  <text x="80" y="212" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-        font-size="53" font-weight="700" fill="#e7e9ee">Run a Windows app</text>
-  <text x="80" y="276" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-        font-size="53" font-weight="700" fill="#e4573f">at any date.</text>
-
-  <!-- Sub: the promise that removes the fear, then the second half of the product -->
-  <text x="80" y="330" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-        font-size="24" fill="#a6adb9">Without touching the system clock. Plus a date</text>
-  <text x="80" y="362" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-        font-size="24" fill="#a6adb9">calculator for working out which dates to test.</text>
-
-  <!-- Chips: both halves of the product, six facts a reader can go and check -->
-  <g font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="20" fill="#c8ccd4">
-    <rect x="80"  y="398" width="250" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="100" y="426">no system clock change</text>
-    <rect x="342" y="398" width="202" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="362" y="426">a day in a minute</text>
-
-    <rect x="80"  y="450" width="268" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="100" y="478">date calculator built in</text>
-    <rect x="360" y="450" width="192" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="380" y="478">US + PL holidays</text>
-
-    <rect x="80"  y="502" width="268" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="100" y="530">49 time channels audited</text>
-    <rect x="360" y="502" width="126" height="42" rx="21" fill="#181c22" stroke="#2d323d"/>
-    <text x="380" y="530">GUI + CLI</text>
+  <g font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="58" font-weight="700" letter-spacing="-1.74">
+    <text x="60" y="199.5" fill="#E8EAED">Your app works today.</text>
+    <text x="60" y="262" fill="#F4735A">What about in 2038?</text>
   </g>
 
-  <text x="80" y="590" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-        font-size="22" font-weight="600" fill="#c8ccd4">Windows<tspan fill="#6f7784" font-weight="400"> · portable or installed · free and open source, GPL-3.0</tspan></text>
+  <!-- Sub: what it does, then the promise that removes the fear -->
+  <g font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="24" fill="#B9C0CA">
+    <text x="60" y="317.5">Run one Windows app on any date, or speed up its time.</text>
+    <text x="60" y="350">Your PC keeps the real date.</text>
+  </g>
 
-  <!-- Proof: the whole product idea in two timestamps, both of them real readings -->
-  <g>
-    <rect x="650" y="176" width="550" height="152" rx="14" fill="#17131a" stroke="#7d2b22"/>
-    <text x="682" y="222" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-          font-size="22" fill="#9aa1ae">The application sees</text>
-    <text x="682" y="292" font-family="Consolas, Menlo, monospace"
-          font-size="42" font-weight="700" fill="#e4573f">2027-12-31 23:59:50</text>
+  <!-- Chips: three things anybody can use, then two for a tester -->
+  <g fill="#F4735A" fill-opacity=".15" stroke="#F4735A">
+    <rect x="60.5" y="385" width="138" height="44" rx="22"/>
+    <rect x="210.5" y="385" width="195" height="44" rx="22"/>
+    <rect x="417.5" y="385" width="199" height="44" rx="22"/>
+  </g>
+  <g fill="#242227" stroke="#3A3436">
+    <rect x="60.5" y="441" width="206" height="44" rx="22"/>
+    <rect x="278.5" y="441" width="303" height="44" rx="22"/>
+  </g>
+  <g font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="21" fill="#DDE1E7" text-anchor="middle">
+    <text x="129.6" y="414.5">freeze time</text>
+    <text x="308" y="414.5">a day in a minute</text>
+    <text x="517.2" y="414.5">save as a shortcut</text>
+    <text x="163.6" y="470.5">QA date calculator</text>
+    <text x="430" y="470.5">tests in Python, Node.js, Rust</text>
+  </g>
 
-    <rect x="650" y="352" width="550" height="152" rx="14" fill="#141920" stroke="#2a2f39"/>
-    <text x="682" y="398" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-          font-size="22" fill="#9aa1ae">The machine still sees</text>
-    <text x="682" y="468" font-family="Consolas, Menlo, monospace"
-          font-size="42" font-weight="700" fill="#e7e9ee">2026-09-05 18:12:33</text>
+  <text x="60" y="534.5" font-family="Segoe UI, Arial, Helvetica, sans-serif"
+        font-size="21" fill="#B9C0CA">For most Windows apps, <tspan font-weight="600" fill="#E8EAED">even Electron, WebView2 and Unity</tspan></text>
+  <text x="60" y="570.5" font-family="Segoe UI, Arial, Helvetica, sans-serif"
+        font-size="19" fill="#949CA8">Windows · free, GPL-3.0 · works offline</text>
 
-    <text x="650" y="548" font-family="Segoe UI, Arial, Helvetica, sans-serif"
-          font-size="21" fill="#6f7784">same machine, same second</text>
+  <!-- Proof: the whole product idea in two dates -->
+  <rect x="700.5" y="92.5" width="559" height="292" rx="14" fill="#231A1B" stroke="#8A3A2D"/>
+  <text x="727" y="139" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="22" fill="#B9C0CA">Your app sees</text>
+  <text x="727" y="228" font-family="Consolas, Menlo, monospace" font-size="88" font-weight="700" letter-spacing="-1" fill="#F4735A">2038-01-19</text>
+  <text x="727" y="282.5" font-family="Consolas, Menlo, monospace" font-size="38" fill="#F4735A">03:20:18</text>
+  <path d="M727 311H1233" stroke="#54302B"/>
+  <text x="727" y="353" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="21" fill="#B9C0CA"><tspan font-weight="700" fill="#F0B45A">49</tspan> time channels watched</text>
+  <rect x="1153" y="327.5" width="80" height="33" rx="9" fill="#6FCF97" fill-opacity=".16"/>
+  <text x="1193" y="350.5" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#6FCF97" text-anchor="middle">Works</text>
+
+  <rect x="700.5" y="402" width="365" height="174" rx="14" fill="#1B1A1E" stroke="#3A3436"/>
+  <text x="727" y="448.5" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="22" fill="#B9C0CA">Your PC still says</text>
+  <text x="727" y="505.5" font-family="Consolas, Menlo, monospace" font-size="48" font-weight="700" fill="#E8EAED">2026-11-24</text>
+  <text x="727" y="544.5" font-family="Consolas, Menlo, monospace" font-size="27" fill="#B9C0CA">11:34:49</text>
+
+  <!-- A shortcut on the desktop, with the small arrow Windows puts on one -->
+  <rect x="1082.5" y="402" width="177" height="174" rx="14" fill="#26415F" stroke="#6A8DB5"/>
+  <rect x="1129" y="417" width="84" height="84" rx="16" fill="url(#app)"/>
+  <rect x="1142" y="434" width="58" height="50" rx="5" fill="#143A5E"/>
+  <path d="M1142 447H1200V479A5 5 0 0 1 1195 484H1147A5 5 0 0 1 1142 479Z" fill="#F6FAFF"/>
+  <g transform="translate(1122 472) scale(1.0625)">
+    <rect x="1" y="1" width="30" height="30" rx="4" fill="#FFF" stroke="#9AA7B5"/>
+    <path d="M9 24C9 16 13 12 19 12V7L26 15L19 23V18C15 18 12 19 9 24Z" fill="#1F6FB5"/>
+  </g>
+  <g font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="20" font-weight="600" fill="#FFF" text-anchor="middle">
+    <text x="1171" y="533">My app</text>
+    <text x="1171" y="557">in 2038</text>
   </g>
 </svg>

@@ -83,33 +83,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>它能做什麼</h2>
-    <p class="sub">只有一個處理序穿越時間，電腦上的其他一切都不受影響。</p>
+  <section id="features">
+    <h2>功能</h2>
+    <p class="sub">只有一個應用程式穿越時間，電腦的其餘部分保持真實日期。</p>
     <div class="grid">
       <div class="feat">
-        <h3>任意時刻</h3>
-        <p>一個具體的日期與時間，或是一個相對的時間——<code>+30 days</code>、<code>-1 year</code>。</p>
+        <h3>只改變一個應用程式的時間</h3>
+        <ul>
+          <li><strong>任意日期和時間</strong> 輸入一個日期，用 <code>+30 days</code> 或 <code>-1 year</code> 位移，或選擇現成的測試日期。</li>
+          <li><strong><a href="/zh-hant/speed-up-time/">凍結或加速</a></strong> 讓時鐘停住，或走得更快。在 <code>x1440</code> 下，一天只需一分鐘。計時器和倒數也可以保持同樣的速度。</li>
+          <li><strong>執行中跳轉</strong> 向前、向後，或直接跳到輸入的日期。</li>
+          <li><strong><a href="/zh-hant/timezone-testing/">獨立的時區</a></strong> 只對這個應用程式生效，系統時區保持不變。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>流動、凍結或加速</h3>
-        <p>正常速度、停住的時鐘，或是一個整數倍率。<code>x1440</code> 讓一天只需一分鐘。</p>
+        <h3>適用於大多數 Windows 應用程式</h3>
+        <ul>
+          <li><strong>32 位元和 64 位元程式</strong> 一般的 Windows 應用程式可以直接執行，無需做任何修改。</li>
+          <li><strong>.NET、Java、Python 和 Node.js</strong> 在這些平台上執行的程式同樣會看到設定的日期。</li>
+          <li><strong><a href="/zh-hant/electron-chromium/">Electron、Chromium 和 WebView2</a></strong> 應用程式內部顯示的網頁同樣會看到設定的日期。</li>
+          <li><strong>指令碼和 Unity 遊戲 {{next_release}}</strong> 批次檔和 PowerShell 指令碼，連同它們啟動的所有程式。</li>
+          <li><strong>應用程式啟動的程式</strong> 安裝程式和啟動器會把設定的日期傳給它們啟動的程式。</li>
+        </ul>
+        <p>其中一部分支援仍屬實驗性。每種情況涵蓋了什麼，請看<a href="{{repo}}#support-matrix">支援矩陣</a>（英文）。</p>
       </div>
       <div class="feat">
-        <h3>獨立的時區</h3>
-        <p>只對該處理序生效的固定偏移量，系統時區則原封不動。</p>
+        <h3>告知是否生效</h3>
+        <ul>
+          <li><strong><a href="/zh-hant/time-source-audit/">明確的判定</a></strong> 生效、部分生效或未生效。</li>
+          <li><strong>監看 {{channel_count}} 個時間通道</strong> 可以看到應用程式用了哪些通道、用了多少次，以及哪些沒有被涵蓋。</li>
+          <li><strong>有用的警告</strong> 例如，當應用程式從網路取得時間時。</li>
+          <li><strong>可附到錯誤回報的報告</strong> 設定和判定都在一個檔案裡，可直接附上。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>子處理序一併跟隨</h3>
-        <p>安裝程式與啟動器都會衍生子處理序。少了這一點，測試只涵蓋了實際執行內容的一半。</p>
+        <h3>為 QA 打造的日期計算機</h3>
+        <ul>
+          <li><strong><a href="/zh-hant/date-calculator/">值得測試的日期</a></strong> 月底和季底、2 月 29 日、2038 年邊界，或與某個日期相隔任意天數的日期。</li>
+          <li><strong>工作日和假日</strong> 內建 {{country_count}} 個國家的日曆 {{next_release}}，也可以加入自己的日曆。</li>
+          <li><strong>一次列出所有格式</strong> ISO、美國格式、Unix 時間、FILETIME 等，每一種都有複製按鈕。</li>
+          <li><strong>有歧義的日期</strong> <code>04/08/2008</code> 可能是 4 月 8 日，也可能是 8 月 4 日。兩種都會顯示。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>工作階段中途跳轉</h3>
-        <p>往前或往後都可以——包括筆電與時間伺服器重新同步後發生的那種往後跳變。</p>
+        <h3>用於自動化測試</h3>
+        <ul>
+          <li><strong><a href="/zh-hant/cli-and-ci/">命令列</a></strong> 與視窗使用同一個引擎，適合指令碼和終端機。</li>
+          <li><strong>可直接用於 CI</strong> 結束代碼、JSON 輸出，以及每次執行的時間限制。</li>
+          <li><strong>Python、Node.js 和 Rust 套件</strong> 在 Python 或 Node.js 測試中，讓應用程式在指定日期執行。三者都帶有日期計算機。</li>
+          <li><strong>執行前的計畫</strong> <code>--dry-run</code> 顯示將會發生什麼，但不啟動任何程式。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>同樣支援 Electron 與 Chromium</h3>
-        <p>透過另一種機制實現，因為它們的時鐘位於沙盒轉譯處理序中，注入搆不到那裡。</p>
+        <h3>簡單且保護隱私</h3>
+        <ul>
+          <li><strong>簡單的視窗</strong> 把應用程式拖進來，設好日期，按一下 Start。</li>
+          <li><strong>帶日期的捷徑 {{next_release}}</strong> 按兩下即可在指定日期開啟應用程式。</li>
+          <li><strong><a href="/zh-hant/download/">可攜版或安裝版</a></strong> 無需安裝程式和系統管理員權限的 zip，或已簽署的安裝程式。</li>
+          <li><strong>免費且離線</strong> GPL-3.0 開放原始碼。無需帳戶，沒有遙測，不連上網際網路。</li>
+        </ul>
       </div>
     </div>
   </section>

@@ -58,7 +58,7 @@ public sealed class FilledScreenSweepTests
                 {
                     LocalizationService.Apply(Application.Current, culture);
                     var vm = new CalculatorViewModel(
-                        new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+                        new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
                     await vm.EnsureComputedAsync();
                     var stateNames = new List<string> { "no scenario" };
                     stateNames.AddRange(vm.Presets.Select(p => p.Info.Id));
@@ -160,7 +160,7 @@ public sealed class FilledScreenSweepTests
                 {
                     LocalizationService.Apply(Application.Current, culture);
                     var vm = new CalculatorViewModel(
-                        new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+                        new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
                     await vm.EnsureComputedAsync();
                     foreach (var preset in vm.Presets.ToList())
                     {
@@ -209,19 +209,21 @@ public sealed class FilledScreenSweepTests
     private const int TextReadingsAtLeast = 35;
 
     /// <summary>
-    /// Every zone either zone field offers, in every language, reads whole in the closed box at the
-    /// narrowest the screen gets. The sweeps above see only the zone a state happens to have chosen.
+    /// Every zone either zone field offers and every calendar of the calculator, in every language, reads whole
+    /// in the closed box at the narrowest the screen gets. The sweeps above see only the one a state happens
+    /// to have chosen.
     /// </summary>
     /// <remarks>
     /// Found by the filled sweep the first time it read the window in Polish: "UTC+00:00 · Uniwersalny czas
     /// koordynowany" needed 285 px and the box left 270, in the setup at every window size and in the
     /// calculator at its floor. The Polish gloss is "Czas uniwersalny" now (owner's decision, 2026-10-06).
-    /// Reversal probe: put the long gloss back in Strings.pl.json and this reddens on UTC in both fields.
+    /// Reversal probe: put the long gloss back in Strings.pl.json and this reddens on UTC in both fields. A name
+    /// too long for a calendar is shortened in the calendar's file, where every other surface reads it from.
     /// </remarks>
     [Fact]
-    public void Every_zone_reads_whole_in_both_zone_fields_in_every_language()
+    public void Every_zone_and_every_calendar_reads_whole_in_its_field_in_every_language()
     {
-        var (complaints, zones) = WpfTestHost.InvokeSettled(() =>
+        var (complaints, choices) = WpfTestHost.InvokeSettled(() =>
         {
             var found = new List<string>();
             var measured = 0;
@@ -240,7 +242,8 @@ public sealed class FilledScreenSweepTests
                         measured++;
                     }
 
-                    var calculator = new CalculatorViewModel(new FakeCalcEngine(CalculatorSheetEngine.Answer));
+                    var calculator = new CalculatorViewModel(
+                        new FakeCalcEngine(CalculatorSheetEngine.Answer), calendars: TestCatalogues.OfferedCalendars());
                     var view = new CalculatorView { DataContext = calculator };
                     var floor = (int)(double)view.FindResource("CalculatorMinWidth");
                     foreach (var zone in calculator.BaseZones.ToList())
@@ -248,6 +251,14 @@ public sealed class FilledScreenSweepTests
                         calculator.SelectedBaseZone = zone;
                         LayoutProbe.Settle(view, floor, LayoutProbe.WindowHeight);
                         found.AddRange(Cut(view).Select(c => $"{culture} calculator, {zone.Label}: {c}"));
+                        measured++;
+                    }
+
+                    foreach (var calendar in calculator.Calendars.ToList())
+                    {
+                        calculator.SelectedCalendar = calendar;
+                        LayoutProbe.Settle(view, floor, LayoutProbe.WindowHeight);
+                        found.AddRange(Cut(view).Select(c => $"{culture} calculator, {calendar.DisplayText}: {c}"));
                         measured++;
                     }
                 }
@@ -260,12 +271,13 @@ public sealed class FilledScreenSweepTests
             return (found, measured);
         });
 
-        Assert.True(zones >= ZoneChoicesAtLeast, $"only {zones} zone choices were laid out");
+        Assert.True(choices >= ChoicesAtLeast, $"only {choices} choices were laid out");
         Assert.True(complaints.Count == 0, string.Join("\n", complaints));
     }
 
-    /// <summary>Eight zones in each of two fields in each of two languages today, 32 in all.</summary>
-    private const int ZoneChoicesAtLeast = 24;
+    /// <summary>Eight zones in each of two fields and 26 calendar rows, in each of two languages today, 84 in
+    /// all.</summary>
+    private const int ChoicesAtLeast = 76;
 
     internal static IEnumerable<string> Cut(FrameworkElement root)
     {

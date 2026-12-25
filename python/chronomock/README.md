@@ -8,14 +8,20 @@ package can also start an application on another clock and steer that clock from
 - **Steps on a date, one at a time.** Add or take away seconds, days, months, years or business days,
   move to the start or end of a month, quarter or year, find the next business day or the next 29
   February, set the time of day, read the moment in another zone.
-- **Holiday calendars** for Poland and the USA (federal holidays and the banking calendar), with the
-  days a holiday is observed on and the date the law was last checked.
+- **Holiday calendars** of 21 countries - Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland,
+  France, Germany, Ireland, Italy, Mexico, the Netherlands, Norway, Poland, Portugal, Slovakia, Spain,
+  Sweden, the United Kingdom and the United States - and of the closing days of the euro area payment
+  system (TARGET). They hold nationwide holidays, with the days they move to when they fall on a weekend
+  and the date each calendar was last checked against the law.
 - **Pasted dates read every way they can be read.** `04/08/2008` is 8 April in the USA and 4 August
   in Poland, and you get both.
 - **Ready test dates** (presets): the end of a month or a quarter, 29 February, the 2038 limit, a
   payment due in N business days, the last day of a fiscal year.
 - **The same answer on every machine.** Pass the present moment and the zone, and a test gets the
   same date in every year.
+- **Sessions, on Windows.** Start an application from a test on the date you choose, freeze its clock,
+  speed it up or jump while it runs, and read whether it really used that date. The clock of the
+  computer stays as it is.
 
 **[The library guide](https://chronomock.donislawdev.com/docs/library/)** explains it all with
 examples: steps, business days and holidays, recipes for month ends, payment terms, leap days and the

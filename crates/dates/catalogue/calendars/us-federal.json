@@ -6,7 +6,8 @@
   "subregion": null,
   "name": {
     "en": "United States - federal",
-    "local": "United States - federal"
+    "local": "United States - federal",
+    "pl": "USA - święta federalne"
   },
   "weekend": ["saturday", "sunday"],
   "observed": "sat_to_fri_sun_to_mon",
@@ -16,7 +17,7 @@
   "holidays": [
     {
       "id": "new_years_day",
-      "name": { "en": "New Year's Day", "local": "New Year's Day" },
+      "name": { "en": "New Year's Day", "local": "New Year's Day", "pl": "Nowy Rok" },
       "rule": { "type": "fixed", "month": 1, "day": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -24,7 +25,7 @@
     },
     {
       "id": "mlk_day",
-      "name": { "en": "Birthday of Martin Luther King, Jr.", "local": "Birthday of Martin Luther King, Jr." },
+      "name": { "en": "Birthday of Martin Luther King, Jr.", "local": "Birthday of Martin Luther King, Jr.", "pl": "Rocznica urodzin Martina Luthera Kinga" },
       "rule": { "type": "nth_weekday", "month": 1, "weekday": "monday", "order": 3 },
       "valid_from": 1986,
       "valid_to": null,
@@ -32,7 +33,7 @@
     },
     {
       "id": "washingtons_birthday",
-      "name": { "en": "Washington's Birthday", "local": "Washington's Birthday" },
+      "name": { "en": "Washington's Birthday", "local": "Washington's Birthday", "pl": "Rocznica urodzin Waszyngtona" },
       "rule": { "type": "nth_weekday", "month": 2, "weekday": "monday", "order": 3 },
       "valid_from": 1971,
       "valid_to": null,
@@ -40,7 +41,7 @@
     },
     {
       "id": "washingtons_birthday_pre_1971",
-      "name": { "en": "Washington's Birthday", "local": "Washington's Birthday" },
+      "name": { "en": "Washington's Birthday", "local": "Washington's Birthday", "pl": "Rocznica urodzin Waszyngtona" },
       "rule": { "type": "fixed", "month": 2, "day": 22 },
       "valid_from": null,
       "valid_to": 1970,
@@ -48,7 +49,7 @@
     },
     {
       "id": "memorial_day",
-      "name": { "en": "Memorial Day", "local": "Memorial Day" },
+      "name": { "en": "Memorial Day", "local": "Memorial Day", "pl": "Dzień Pamięci Poległych" },
       "rule": { "type": "nth_weekday", "month": 5, "weekday": "monday", "order": -1 },
       "valid_from": 1971,
       "valid_to": null,
@@ -56,7 +57,7 @@
     },
     {
       "id": "memorial_day_pre_1971",
-      "name": { "en": "Memorial Day", "local": "Memorial Day" },
+      "name": { "en": "Memorial Day", "local": "Memorial Day", "pl": "Dzień Pamięci Poległych" },
       "rule": { "type": "fixed", "month": 5, "day": 30 },
       "valid_from": null,
       "valid_to": 1970,
@@ -64,7 +65,7 @@
     },
     {
       "id": "juneteenth",
-      "name": { "en": "Juneteenth National Independence Day", "local": "Juneteenth National Independence Day" },
+      "name": { "en": "Juneteenth National Independence Day", "local": "Juneteenth National Independence Day", "pl": "Juneteenth - rocznica zniesienia niewolnictwa" },
       "rule": { "type": "fixed", "month": 6, "day": 19 },
       "valid_from": 2021,
       "valid_to": null,
@@ -72,7 +73,7 @@
     },
     {
       "id": "independence_day",
-      "name": { "en": "Independence Day", "local": "Independence Day" },
+      "name": { "en": "Independence Day", "local": "Independence Day", "pl": "Dzień Niepodległości" },
       "rule": { "type": "fixed", "month": 7, "day": 4 },
       "valid_from": null,
       "valid_to": null,
@@ -80,7 +81,7 @@
     },
     {
       "id": "labor_day",
-      "name": { "en": "Labor Day", "local": "Labor Day" },
+      "name": { "en": "Labor Day", "local": "Labor Day", "pl": "Święto Pracy" },
       "rule": { "type": "nth_weekday", "month": 9, "weekday": "monday", "order": 1 },
       "valid_from": null,
       "valid_to": null,
@@ -88,7 +89,7 @@
     },
     {
       "id": "columbus_day",
-      "name": { "en": "Columbus Day", "local": "Columbus Day" },
+      "name": { "en": "Columbus Day", "local": "Columbus Day", "pl": "Dzień Kolumba" },
       "rule": { "type": "nth_weekday", "month": 10, "weekday": "monday", "order": 2 },
       "valid_from": 1971,
       "valid_to": null,
@@ -96,7 +97,7 @@
     },
     {
       "id": "veterans_day",
-      "name": { "en": "Veterans Day", "local": "Veterans Day" },
+      "name": { "en": "Veterans Day", "local": "Veterans Day", "pl": "Dzień Weteranów" },
       "rule": { "type": "fixed", "month": 11, "day": 11 },
       "valid_from": 1978,
       "valid_to": null,
@@ -104,7 +105,7 @@
     },
     {
       "id": "veterans_day_october_monday",
-      "name": { "en": "Veterans Day", "local": "Veterans Day" },
+      "name": { "en": "Veterans Day", "local": "Veterans Day", "pl": "Dzień Weteranów" },
       "rule": { "type": "nth_weekday", "month": 10, "weekday": "monday", "order": 4 },
       "valid_from": 1971,
       "valid_to": 1977,
@@ -112,7 +113,7 @@
     },
     {
       "id": "veterans_day_pre_1971",
-      "name": { "en": "Veterans Day", "local": "Veterans Day" },
+      "name": { "en": "Veterans Day", "local": "Veterans Day", "pl": "Dzień Weteranów" },
       "rule": { "type": "fixed", "month": 11, "day": 11 },
       "valid_from": null,
       "valid_to": 1970,
@@ -120,7 +121,7 @@
     },
     {
       "id": "thanksgiving_day",
-      "name": { "en": "Thanksgiving Day", "local": "Thanksgiving Day" },
+      "name": { "en": "Thanksgiving Day", "local": "Thanksgiving Day", "pl": "Święto Dziękczynienia" },
       "rule": { "type": "nth_weekday", "month": 11, "weekday": "thursday", "order": 4 },
       "valid_from": null,
       "valid_to": null,
@@ -128,7 +129,7 @@
     },
     {
       "id": "christmas_day",
-      "name": { "en": "Christmas Day", "local": "Christmas Day" },
+      "name": { "en": "Christmas Day", "local": "Christmas Day", "pl": "Boże Narodzenie" },
       "rule": { "type": "fixed", "month": 12, "day": 25 },
       "valid_from": null,
       "valid_to": null,

@@ -70,6 +70,7 @@ pub fn build(root: &Path, out: &Path) -> Result<Report> {
     let cli: CliData = parse_json(&site_dir.join("data").join("cli.json"))?;
     reference::check(&cli, &docs_cfg.languages)?;
     let catalogue = catalogue::load(root)?;
+    tok.insert("country_count".into(), catalogue.countries().to_string());
     check_pages(&cfg, &docs_cfg, &pages)?;
 
     prepare_out(out)?;
@@ -361,9 +362,11 @@ pub fn render_page(ctx: &Ctx, page: &Page, lang: &str) -> Result<String> {
     let base = tokens.clone();
     let resolve = |text: &str| resolve_tokens(text, &base, &whence);
     let docs_tokens = docs::tokens(ctx.docs, ctx.pages, lang, &resolve)?;
-    if let Some(badge) = docs_tokens.get("next_release") {
-        tokens.extend(reference::tokens(ctx.cli, lang, badge, &resolve)?);
+    let badge = next_release(ctx, lang)?;
+    if ctx.docs.text.contains_key(lang) {
+        tokens.extend(reference::tokens(ctx.cli, lang, &badge, &resolve)?);
     }
+    tokens.insert("next_release".into(), badge);
     let calendars_page = ctx
         .pages
         .iter()
@@ -521,7 +524,12 @@ fn render_head(
         esc(social_alt)
     ));
 
-    h.push_str("<link rel=\"icon\" href=\"/assets/icon.png\" type=\"image/png\">\n");
+    // A browser tab gets the drawings made for its size. The large one shrunk to 16 pixels is a smudge.
+    for (file, side) in [("icon-16.png", 16), ("icon-32.png", 32), ("icon.png", 256)] {
+        h.push_str(&format!(
+            "<link rel=\"icon\" href=\"/assets/{file}\" type=\"image/png\" sizes=\"{side}x{side}\">\n"
+        ));
+    }
     h.push_str("<link rel=\"apple-touch-icon\" href=\"/assets/icon.png\">\n");
     h.push_str("<link rel=\"stylesheet\" href=\"/assets/style.css\">\n");
 
@@ -531,6 +539,16 @@ fn render_head(
 
     h.push_str("</head>\n");
     Ok(h)
+}
+
+/// The badge beside something the latest release does not have yet. A page asks for it with the token
+/// `next_release` rather than with markup of its own, so the release check can find every one that is left.
+fn next_release(ctx: &Ctx, lang: &str) -> Result<String> {
+    Ok(format!(
+        "<span class=\"badge\" title=\"{}\">{}</span>",
+        esc(ctx.s(lang, "next_release_title")?),
+        esc(ctx.s(lang, "next_release")?)
+    ))
 }
 
 /// Structured data for the home page of each language. Kept to facts that are true
@@ -564,7 +582,7 @@ fn render_header(ctx: &Ctx, page: &Page, lang: &str) -> Result<String> {
     let cfg = ctx.cfg;
     let mut h = String::from("<header>\n<div class=\"shell bar\">\n");
     h.push_str(&format!(
-        "<a class=\"brand\" href=\"{}\"><img class=\"bean\" src=\"/assets/bean.svg\" alt=\"\" width=\"20\" height=\"20\">{}</a>\n",
+        "<a class=\"brand\" href=\"{}\"><img class=\"bean\" src=\"/assets/bean.svg\" alt=\"\" width=\"28\" height=\"28\">{}</a>\n",
         url_path(lang, ""),
         esc(&cfg.product)
     ));
@@ -780,8 +798,8 @@ fn copy_assets(root: &Path, site_dir: &Path, out: &Path) -> Result<()> {
     copy_tree(&site_dir.join("assets"), &dst)?;
 
     // The wordmark uses the product's own icon rather than a second drawing of it, so
-    // that changing the program's icon changes the site.
-    let bean = root.join("assets").join("chrono-bean.svg");
+    // that changing the program's icon changes the site. It is shown small, so it is the drawing for small sizes.
+    let bean = root.join("assets").join("chrono-bean-small.svg");
     // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path
     fs::copy(&bean, dst.join("bean.svg")).map_err(|e| format!("{}: {e}", bean.display()))?;
     Ok(())

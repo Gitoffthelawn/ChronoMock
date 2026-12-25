@@ -1,0 +1,103 @@
+{
+  "schema": "chronomock.calendar/1",
+  "stability": "unstable",
+  "id": "br",
+  "country": "BR",
+  "subregion": null,
+  "name": {
+    "en": "Brazil - nationwide holidays",
+    "local": "Brasil - feriados nacionais",
+    "pl": "Brazylia - święta ogólnokrajowe"
+  },
+  "note": {
+    "en": "Not included: holidays of states and cities, and optional days off such as Carnival and Corpus Christi.",
+    "pl": "Nie ma tu świąt stanowych i miejskich ani nieobowiązkowych dni wolnych, takich jak karnawał i Boże Ciało."
+  },
+  "weekend": ["saturday", "sunday"],
+  "observed": "none",
+  "valid_from": 2003,
+  "law_as_of": "2026-12-24",
+  "source": "Range from 2003, the first full year of Law 10.607 of 19 December 2002. The national holidays: Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002, and the laws named at each day. Saturday and Sunday are the weekend, the usual working week there. Not in it: holidays of states and cities, and the days the yearly federal order names as optional (Carnival, Ash Wednesday, Corpus Christi and others)",
+  "holidays": [
+    {
+      "id": "new_years_day",
+      "name": { "en": "New Year's Day", "local": "Confraternização Universal", "pl": "Nowy Rok" },
+      "rule": { "type": "fixed", "month": 1, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    },
+    {
+      "id": "good_friday",
+      "name": { "en": "Good Friday", "local": "Paixão de Cristo", "pl": "Wielki Piątek" },
+      "rule": { "type": "easter_offset", "offset": -2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Named a national holiday in the federal order on holidays of each year, for 2026 Portaria MGI 11.460 of 2025. Law 9.093 of 12 September 1995 leaves the religious holidays, Good Friday among them, to the cities"
+    },
+    {
+      "id": "tiradentes_day",
+      "name": { "en": "Tiradentes Day", "local": "Tiradentes", "pl": "Dzień Tiradentesa" },
+      "rule": { "type": "fixed", "month": 4, "day": 21 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    },
+    {
+      "id": "labour_day",
+      "name": { "en": "Labour Day", "local": "Dia Mundial do Trabalho", "pl": "Święto Pracy" },
+      "rule": { "type": "fixed", "month": 5, "day": 1 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    },
+    {
+      "id": "independence_day",
+      "name": { "en": "Independence Day", "local": "Independência do Brasil", "pl": "Dzień Niepodległości" },
+      "rule": { "type": "fixed", "month": 9, "day": 7 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    },
+    {
+      "id": "our_lady_of_aparecida",
+      "name": { "en": "Our Lady of Aparecida", "local": "Nossa Senhora Aparecida", "pl": "Święto Matki Boskiej z Aparecidy" },
+      "rule": { "type": "fixed", "month": 10, "day": 12 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 6.802 of 30 June 1980"
+    },
+    {
+      "id": "all_souls_day",
+      "name": { "en": "All Souls' Day", "local": "Finados", "pl": "Dzień Zaduszny" },
+      "rule": { "type": "fixed", "month": 11, "day": 2 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    },
+    {
+      "id": "proclamation_of_the_republic",
+      "name": { "en": "Proclamation of the Republic", "local": "Proclamação da República", "pl": "Rocznica proklamowania Republiki" },
+      "rule": { "type": "fixed", "month": 11, "day": 15 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    },
+    {
+      "id": "black_consciousness_day",
+      "name": { "en": "Black Consciousness Day", "local": "Dia Nacional de Zumbi e da Consciência Negra", "pl": "Dzień Świadomości Czarnej Ludności" },
+      "rule": { "type": "fixed", "month": 11, "day": 20 },
+      "valid_from": 2024,
+      "valid_to": null,
+      "source": "Law 14.759 of 21 December 2023, so first kept in 2024"
+    },
+    {
+      "id": "christmas_day",
+      "name": { "en": "Christmas Day", "local": "Natal", "pl": "Boże Narodzenie" },
+      "rule": { "type": "fixed", "month": 12, "day": 25 },
+      "valid_from": null,
+      "valid_to": null,
+      "source": "Law 662 of 6 April 1949, art. 1, as amended by Law 10.607 of 19 December 2002"
+    }
+  ]
+}

@@ -77,6 +77,7 @@
       "days_from_today": -269,
       "business_day": null,
       "holiday": null,
+      "holiday_names": null,
       "calendar": null,
       "calendar_valid_from": null,
       "calendar_law_as_of": null
@@ -129,7 +130,10 @@
   kalendarza.</td></tr>
 <tr><td><code>moment.metadata.holiday</code></td><td>Angielska nazwa święta w tym dniu albo
   null.</td></tr>
-<tr><td><code>moment.metadata.calendar</code></td><td>Kalendarz, z którego są dwa pola wyżej, albo
+<tr><td><code>moment.metadata.holiday_names</code></td><td>To samo święto jako <code>en</code>, w
+  języku kraju jako <code>local</code> i po polsku jako <code>pl</code>, gdzie jest null, gdy
+  kalendarz nie ma polskiej nazwy. Null, gdy tego dnia nie ma święta.</td></tr>
+<tr><td><code>moment.metadata.calendar</code></td><td>Kalendarz, z którego są trzy pola wyżej, albo
   null.</td></tr>
 <tr><td><code>moment.metadata.calendar_valid_from</code></td><td>Pierwszy rok, który ten kalendarz
   obejmuje.</td></tr>
@@ -287,8 +291,16 @@
 <tr><td><code>calendars[].id</code></td><td>To, co przyjmuje <code>--calendar</code>.</td></tr>
 <tr><td><code>calendars[].country</code></td><td>Dwuliterowy kod kraju, np.
   <code>PL</code>.</td></tr>
-<tr><td><code>calendars[].name</code></td><td>Nazwa, jako <code>en</code> i w języku kraju jako
-  <code>local</code>.</td></tr>
+<tr><td><code>calendars[].name</code></td><td>Nazwa jako <code>en</code>, w języku kraju jako
+  <code>local</code> i po polsku jako <code>pl</code>, gdzie jest null, gdy plik jej nie ma.</td></tr>
+<tr><td><code>calendars[].note</code></td><td>Co trzeba wiedzieć przed liczeniem, jako
+  <code>en</code> i <code>pl</code>, np. jakich dni wolnych w nim nie ma. Null, gdy nie ma nic do
+  dodania.</td></tr>
+<tr><td><code>calendars[].valid_from</code></td><td>Pierwszy rok, który obejmuje.</td></tr>
+<tr><td><code>calendars[].law_as_of</code></td><td>Dzień, w którym jego święta ostatnio sprawdzono z
+  prawem, <code>YYYY-MM-DD</code>.</td></tr>
+<tr><td><code>calendars[].fresh_until</code></td><td>Rok po tym dniu. Gdy dziś jest później, może w
+  nim brakować święta, które od tamtej pory doszło.</td></tr>
 <tr><td><code>refused[].file</code></td><td>Nazwa pliku, którego program nie przyjmuje.</td></tr>
 <tr><td><code>refused[].id</code></td><td>Id, które daje mu nazwa, albo null, gdy nazwa nie może nim
   być.</td></tr>

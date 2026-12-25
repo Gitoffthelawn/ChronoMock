@@ -6,7 +6,8 @@ namespace ChronoMock.App.Tests;
 /// <summary>
 /// The engine behind the calculator renders in the state sheet: New Year's Day 2026 plus the day shift
 /// asked for, with every format filled the way the real engine fills it, a refusal past a hundred thousand
-/// days, and a fixed ambiguous analysis that refuses a date with a thirty-first month.
+/// days, and a fixed ambiguous analysis that refuses a date with a thirty-first month. With a calendar it
+/// judges the day the way every shipped one would: weekends off, and New Year's Day a holiday.
 /// <para>
 /// A type of its own rather than a method on the sheet, because answering in full takes most of the
 /// protocol's result types, and the sheet's own coupling is measured like any other class's.
@@ -52,6 +53,8 @@ internal static class CalculatorSheetEngine
         var moment = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(days);
         var epoch = new DateTimeOffset(moment).ToUnixTimeSeconds();
         var mask = question.ValueOf("--format");
+        var calendar = question.ValueOf("--calendar");
+        var newYear = calendar is not null && moment.DayOfYear == 1;
         return new CalcResult(
             "chronomock.calc/1",
             new CalcMoment(
@@ -68,8 +71,13 @@ internal static class CalculatorSheetEngine
                     epoch * 1000,
                     moment.ToFileTimeUtc(),
                     moment.ToString("R", CultureInfo.InvariantCulture)),
-                new CalcMetadata(moment.DayOfWeek.ToString(), 2026, 5, 5, moment.DayOfYear, 1, false, days, null, null),
-                [],
+                new CalcMetadata(
+                    moment.DayOfWeek.ToString(), 2026, 5, 5, moment.DayOfYear, 1, false, days,
+                    calendar is null ? null : !newYear && moment.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday),
+                    newYear ? "New Year's Day" : null,
+                    calendar,
+                    HolidayNames: newYear ? new CalendarName("New Year's Day", "Nowy Rok", "Nowy Rok") : null),
+                newYear ? ["public_holiday"] : [],
                 mask is null ? null : moment.ToString(mask, CultureInfo.InvariantCulture),
                 null,
                 null,

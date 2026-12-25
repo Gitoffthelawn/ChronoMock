@@ -19,17 +19,41 @@ public sealed record CalendarCatalogue(
     public const string SupportedSchema = "chronomock.calendars/1";
 }
 
-/// <summary>One listed calendar: the id <c>--calendar</c> takes, the country it is for, and the file's own
-/// name for it - absent when the file gives none.</summary>
+/// <summary>One listed calendar: the id <c>--calendar</c> takes, the country it is for, the file's own name for
+/// it (absent when the file gives none), the first year it covers, the day its holidays were last checked
+/// against the law, the last day that check counts as fresh, and what to know before counting in it.</summary>
 public sealed record CatalogueCalendar(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("country")] string Country,
-    [property: JsonPropertyName("name")] CalendarName? Name);
+    [property: JsonPropertyName("name")] CalendarName? Name,
+    [property: JsonPropertyName("valid_from")] long ValidFrom,
+    [property: JsonPropertyName("law_as_of")] DateOnly LawAsOf,
+    [property: JsonPropertyName("fresh_until")] DateOnly FreshUntil,
+    [property: JsonPropertyName("note")] CalendarText? Note = null);
 
-/// <summary>A calendar's own name: in English, and in the language of the country it is for.</summary>
+/// <summary>A name a calendar file gives, to the calendar or to one of its holidays: in English, in the
+/// language of the country it is for, and in Polish when the file has it.</summary>
 public sealed record CalendarName(
     [property: JsonPropertyName("en")] string En,
-    [property: JsonPropertyName("local")] string Local);
+    [property: JsonPropertyName("local")] string Local,
+    [property: JsonPropertyName("pl")] string? Pl = null)
+{
+    /// <summary>The name for an interface in the language <paramref name="culture"/>.</summary>
+    public string In(string culture) => CalendarText.In(culture, En, Pl);
+}
+
+/// <summary>A sentence of a calendar file: in English, and in Polish when the file has it.</summary>
+public sealed record CalendarText(
+    [property: JsonPropertyName("en")] string En,
+    [property: JsonPropertyName("pl")] string? Pl = null)
+{
+    /// <summary>The sentence for an interface in the language <paramref name="culture"/>.</summary>
+    public string In(string culture) => In(culture, En, Pl);
+
+    /// <summary>The Polish text for a Polish interface when there is one, and the English one otherwise.</summary>
+    internal static string In(string culture, string en, string? pl)
+        => string.Equals(culture, "pl", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(pl) ? pl : en;
+}
 
 /// <summary>A file the engine left out of the catalogue, with the sentence <c>--calendar</c> gives for it.</summary>
 public sealed record RefusedCalendarFile(

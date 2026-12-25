@@ -16,23 +16,28 @@ namespace ChronoMock.App.Calc;
 public sealed class CalendarChoices : ObservableObject
 {
     private readonly ICalendarSource? _source;
+    private readonly TimeProvider _time;
     private readonly CancellationTokenSource _life = new();
-    private IReadOnlyList<CalendarOption> _options = CalendarOption.Shipped;
+    private IReadOnlyList<CalendarOption> _options = [CalendarOption.None];
+    private IReadOnlyList<CatalogueCalendar> _listed = [];
+    private DateOnly _offeredOn;
     private string _error = string.Empty;
     private string _engineMessage = string.Empty;
 
     /// <summary>Choices read from <paramref name="source"/>. With no source (a test, a window that asks no
-    /// engine) the list stays the shipped one it starts as.</summary>
+    /// engine) the list stays as it starts: no calendar, and the one to begin with.</summary>
     /// <param name="source">Who is asked for the list.</param>
-    /// <param name="start">The calendar the user wants to begin with, from the settings. One that is not
-    /// shipped stands on the list from the start, under its id, so it stays chosen until the engine has said
-    /// whether it is there.</param>
-    public CalendarChoices(ICalendarSource? source, string? start = null)
+    /// <param name="start">The calendar the user wants to begin with, from the settings. It stands on the list
+    /// from the start, under its id, so it stays chosen until the engine has said whether it is there.</param>
+    /// <param name="time">What tells which day it is today, for how old a calendar's check is - the machine's
+    /// clock when left out.</param>
+    public CalendarChoices(ICalendarSource? source, string? start = null, TimeProvider? time = null)
     {
         _source = source;
-        if (start is not null && !Lists(start))
+        _time = time ?? TimeProvider.System;
+        if (start is not null)
         {
-            _options = [.. _options, new CalendarOption(start, start)];
+            _options = [CalendarOption.None, new CalendarOption(start, start)];
         }
 
         Start = Find(start);
@@ -41,7 +46,7 @@ public sealed class CalendarChoices : ObservableObject
     /// <summary>The calendar to begin with, "no calendar" when none was asked for.</summary>
     public CalendarOption Start { get; }
 
-    /// <summary>No calendar, then the engine's list - the shipped calendars until it has answered.</summary>
+    /// <summary>No calendar, then the engine's list by name, in the order of the window's language.</summary>
     public IReadOnlyList<CalendarOption> Options { get => _options; private set => Set(ref _options, value); }
 
     /// <summary>Why the list could not be read, in the interface language - empty when it was read.</summary>
@@ -74,8 +79,8 @@ public sealed class CalendarChoices : ObservableObject
 
         try
         {
-            var catalogue = await _source.ReadAsync(_life.Token);
-            Options = [CalendarOption.None, .. catalogue.Calendars.Select(CalendarOption.From)];
+            _listed = (await _source.ReadAsync(_life.Token)).Calendars;
+            Offer();
         }
         catch (OperationCanceledException)
         {
@@ -89,9 +94,35 @@ public sealed class CalendarChoices : ObservableObject
         }
     }
 
-    /// <summary>Say why the list could not be read, in the window's language - nothing when it was read.</summary>
+    // By the name on screen and not by the id, which nobody sees here: a reader looks for "Niemcy" under N.
+    private void Offer()
+    {
+        _offeredOn = Today();
+        var byName = StringComparer.Create(LocalizationService.CurrentFormatCulture, ignoreCase: true);
+        Options = [CalendarOption.None, .. _listed.Select(c => CalendarOption.From(c, _offeredOn)).OrderBy(c => c.LabelKey, byName)];
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
+
+    /// <summary>The list again when the day has changed since it was offered: a window left open past
+    /// midnight would otherwise count in a calendar whose check has just become a year old, and say so only
+    /// after the next start.</summary>
+    internal void FollowTheDay()
+    {
+        if (_listed.Count > 0 && Today() != _offeredOn)
+        {
+            Offer();
+        }
+    }
+
+    /// <summary>The list again in the window's language, and why it could not be read when it was not.</summary>
     internal void Reword()
     {
+        if (_listed.Count > 0)
+        {
+            Offer();
+        }
+
         if (_engineMessage.Length > 0)
         {
             Error = TextFormat.Translate(

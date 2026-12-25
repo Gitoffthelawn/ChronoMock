@@ -7,7 +7,7 @@
 //! reads today, and the build checks that it names the same presets as the folder.
 //!
 //! The calendars are read from `calendars/*.json` themselves, because the program's list of them
-//! names each calendar and nothing more. A rule of a kind this file does not know stops the build
+//! holds no holidays. A rule of a kind this file does not know stops the build
 //! rather than leaving a holiday off the page.
 //!
 //! The words around both are in `site/data/catalogue.json`, in the languages of the documentation.
@@ -110,7 +110,10 @@ pub enum Step {
 #[derive(Debug, Deserialize)]
 pub struct Calendar {
     pub id: String,
+    pub country: String,
     pub name: Names,
+    #[serde(default)]
+    pub note: Option<Note>,
     pub weekend: Vec<String>,
     pub observed: String,
     pub valid_from: i32,
@@ -123,6 +126,16 @@ pub struct Calendar {
 pub struct Names {
     pub en: String,
     pub local: String,
+    #[serde(default)]
+    pub pl: Option<String>,
+}
+
+/// What a reader has to know before counting in a calendar.
+#[derive(Debug, Deserialize)]
+pub struct Note {
+    pub en: String,
+    #[serde(default)]
+    pub pl: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,12 +146,23 @@ pub struct Holiday {
     pub valid_from: Option<i32>,
     #[serde(default)]
     pub valid_to: Option<i32>,
+    #[serde(default)]
+    pub every_years: Option<u32>,
+    #[serde(default)]
+    pub not_in_years: Vec<i32>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Rule {
-    Fixed { month: usize, day: u32 },
+    Fixed {
+        month: usize,
+        day: u32,
+        /// How many days the date moves by when it falls on a weekday, by its name.
+        #[serde(default)]
+        move_if: BTreeMap<String, i32>,
+    },
+    WeekdayOnOrAfter { month: usize, day: u32, weekday: String },
     NthWeekday { month: usize, weekday: String, order: i32 },
     EasterOffset { offset: i32 },
 }
@@ -176,6 +200,7 @@ pub struct Words {
     pub weekend: String,
     pub on_weekend: String,
     pub sources: String,
+    pub calendar: String,
     pub holiday: String,
     pub date: String,
     pub every_year: String,
@@ -183,11 +208,20 @@ pub struct Words {
     pub until: String,
     pub only: String,
     pub between: String,
+    pub every_so_often: String,
+    pub every_so_often_between: String,
+    pub except: String,
     pub and: String,
+    pub or: String,
     pub months: Vec<String>,
     pub weekdays: BTreeMap<String, Weekday>,
     pub ordinals: BTreeMap<String, BTreeMap<String, String>>,
     pub fixed: String,
+    pub moved_when: String,
+    pub moved_unless: String,
+    pub days_before: Plural,
+    pub days_after: Plural,
+    pub weekday_from: String,
     pub nth_weekday: String,
     pub easter: String,
     pub after_easter: Plural,
@@ -228,6 +262,14 @@ pub struct Catalogue {
     pub calendars: Vec<Calendar>,
     pub preset_example: String,
     pub holiday_example: String,
+}
+
+impl Catalogue {
+    /// How many countries the calendars are for. The euro area is no country, so its calendar of bank days
+    /// is left out, as in the README.
+    pub fn countries(&self) -> usize {
+        self.calendars.iter().map(|c| c.country.as_str()).filter(|c| *c != "EU").collect::<BTreeSet<_>>().len()
+    }
 }
 
 /// The page the calendars are listed on, which a scenario that counts business days links to.
@@ -527,22 +569,94 @@ fn weekday<'w>(words: &'w Words, name: &str, whence: &str) -> Result<&'w Weekday
         .ok_or_else(|| format!("{whence}: no words for the day '{name}'"))
 }
 
+/// The word for "third" that agrees with a weekday.
+fn ordinal<'w>(words: &'w Words, day: &Weekday, order: i32, whence: &str) -> Result<&'w str> {
+    words
+        .ordinals
+        .get(&day.form)
+        .and_then(|forms| forms.get(&order.to_string()))
+        .map(String::as_str)
+        .ok_or_else(|| format!("{whence}: no ordinal {order} of the form '{}'", day.form))
+}
+
+/// "a, b and c", with the last joined by `joint` - `and` or `or`.
+fn joined(parts: &[String], joint: &str) -> String {
+    match parts.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} {} {last}", rest.join(", "), esc(joint)),
+        _ => parts.join(""),
+    }
+}
+
+/// A number of days in the words for one day or for more.
+fn days_text(plural: &Plural, n: u32, whence: &str) -> Result<String> {
+    let template = if n == 1 { &plural.one } else { &plural.other };
+    say(template, &[("n", &n.to_string())], whence)
+}
+
+/// The weekdays from Monday on, the order a reader lists them in.
+const WEEK: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+/// A date that moves with the weekday it falls on. A law says it in one of two ways, and each reads as
+/// itself: a few weekdays move it by some days ("27 April, or the day before when it falls on a Sunday"),
+/// or every weekday but a few moves it to the next one of a kind ("1 February when it falls on a Monday or
+/// Friday, otherwise the first Monday after it").
+fn moved_text(date: &str, moves: &BTreeMap<String, i32>, words: &Words, whence: &str) -> Result<String> {
+    if let Some(unknown) = moves.keys().find(|day| !WEEK.contains(&day.as_str())) {
+        return Err(format!("{whence}: 'move_if' names '{unknown}', which is no weekday"));
+    }
+    let move_of = |day: &str| moves.get(day).copied().unwrap_or(0);
+    let name = |day: &str| weekday(words, day, whence).map(|d| esc(&d.name));
+    let named = |days: Vec<&str>| -> Result<String> {
+        Ok(joined(&days.into_iter().map(name).collect::<Result<Vec<_>>>()?, &words.or))
+    };
+    let moved: Vec<(usize, i32)> = (0..WEEK.len()).map(|i| (i, move_of(WEEK[i]))).filter(|(_, by)| *by != 0).collect();
+    let lands = |(i, by): &(usize, i32)| (*i as i32 + by).rem_euclid(7) as usize;
+    if let Some(day) = moved.first().map(lands)
+        && moved.len() > WEEK.len() / 2
+        && moved.iter().all(|m| m.1 > 0 && lands(m) == day)
+    {
+        let target = weekday(words, WEEK[day], whence)?;
+        let kept = named(WEEK.into_iter().filter(|day| move_of(day) == 0).collect())?;
+        let first = esc(ordinal(words, target, 1, whence)?);
+        let values = [("date", date), ("days", &kept), ("first", &first), ("weekday", &esc(&target.name))];
+        return say(&words.moved_unless, &values, whence);
+    }
+    let mut text = date.to_string();
+    for by in moved.iter().map(|(_, by)| *by).collect::<BTreeSet<_>>() {
+        let plural = if by > 0 { &words.days_after } else { &words.days_before };
+        let days = named(WEEK.into_iter().filter(|day| move_of(day) == by).collect())?;
+        let values = [("moved", days_text(plural, by.unsigned_abs(), whence)?), ("days", days)];
+        let values: Vec<(&str, &str)> = values.iter().map(|(key, value)| (*key, value.as_str())).collect();
+        text.push_str(&say(&words.moved_when, &values, whence)?);
+    }
+    Ok(text)
+}
+
 /// The date a holiday falls on, in words: "1 January", "third Monday of January", "49 days after
 /// Easter Sunday".
 pub fn rule_text(rule: &Rule, words: &Words, whence: &str) -> Result<String> {
     match rule {
-        Rule::Fixed { month: m, day } => say(
-            &words.fixed,
-            &[("day", &day.to_string()), ("month", &month(words, *m, whence)?)],
-            whence,
-        ),
+        Rule::Fixed { month: m, day, move_if } => {
+            let values = [("day", day.to_string()), ("month", month(words, *m, whence)?)];
+            let date = say(&words.fixed, &[("day", &values[0].1), ("month", &values[1].1)], whence)?;
+            moved_text(&date, move_if, words, whence)
+        }
+        Rule::WeekdayOnOrAfter { month: m, day, weekday: name } => {
+            let named = weekday(words, name, whence)?;
+            say(
+                &words.weekday_from,
+                &[
+                    ("first", &esc(ordinal(words, named, 1, whence)?)),
+                    ("weekday", &esc(&named.name)),
+                    ("day", &day.to_string()),
+                    ("month", &month(words, *m, whence)?),
+                ],
+                whence,
+            )
+        }
         Rule::NthWeekday { month: m, weekday: day, order } => {
             let day = weekday(words, day, whence)?;
-            let nth = words
-                .ordinals
-                .get(&day.form)
-                .and_then(|forms| forms.get(&order.to_string()))
-                .ok_or_else(|| format!("{whence}: no ordinal {order} of the form '{}'", day.form))?;
+            let nth = ordinal(words, day, *order, whence)?;
             say(
                 &words.nth_weekday,
                 &[("nth", &esc(nth)), ("weekday", &esc(&day.name)), ("month", &month(words, *m, whence)?)],
@@ -552,16 +666,41 @@ pub fn rule_text(rule: &Rule, words: &Words, whence: &str) -> Result<String> {
         Rule::EasterOffset { offset: 0 } => say(&words.easter, &[], whence),
         Rule::EasterOffset { offset } => {
             let plural = if *offset > 0 { &words.after_easter } else { &words.before_easter };
-            let n = offset.unsigned_abs();
-            let template = if n == 1 { &plural.one } else { &plural.other };
-            say(template, &[("n", &n.to_string())], whence)
+            days_text(plural, offset.unsigned_abs(), whence)
         }
     }
 }
 
-/// The years a holiday is kept, within the years the calendar covers: a law older than the
-/// calendar's first year is no news to the reader.
+/// The years a holiday is kept, within the years the calendar covers, without the ones it was left out of.
 pub fn years_text(holiday: &Holiday, first_year: i32, words: &Words, whence: &str) -> Result<String> {
+    let kept = match holiday.every_years {
+        Some(n) => every_so_often_text(holiday, n, words, whence)?,
+        None => span_text(holiday, first_year, words, whence)?,
+    };
+    if holiday.not_in_years.is_empty() {
+        return Ok(kept);
+    }
+    let left_out: Vec<String> = holiday.not_in_years.iter().map(i32::to_string).collect();
+    say(&words.except, &[("kept", &kept), ("years", &joined(&left_out, &words.and))], whence)
+}
+
+/// A holiday that comes round every so many years. Two to four take another form of the Polish word for
+/// years, and no calendar has such a holiday, so the build stops there rather than write it wrong.
+fn every_so_often_text(holiday: &Holiday, n: u32, words: &Words, whence: &str) -> Result<String> {
+    let from = holiday.valid_from.ok_or_else(|| format!("{whence}: every_years without valid_from"))?;
+    if n < 5 {
+        return Err(format!("{whence}: no words for a holiday every {n} years - the ones there are go with five and more"));
+    }
+    let (n, from) = (n.to_string(), from.to_string());
+    match holiday.valid_to {
+        Some(to) => say(&words.every_so_often_between, &[("n", &n), ("from", &from), ("to", &to.to_string())], whence),
+        None => say(&words.every_so_often, &[("n", &n), ("from", &from)], whence),
+    }
+}
+
+/// The years from the first to the last: a law older than the calendar's first year is no news to the
+/// reader.
+fn span_text(holiday: &Holiday, first_year: i32, words: &Words, whence: &str) -> Result<String> {
     let from = holiday.valid_from.filter(|year| *year > first_year);
     match (from, holiday.valid_to) {
         (None, None) => say(&words.every_year, &[], whence),
@@ -585,15 +724,26 @@ fn long_date(text: &str, words: &Words, whence: &str) -> Result<String> {
     }
 }
 
-/// The name in the reader's language first: the local name on a page in another language than
-/// English, the English one on the English page, and the other one beside it when they differ.
+/// The text in the page's language, the English one when the file has none in it.
+fn read_in<'n>(lang: &str, en: &'n str, pl: Option<&'n str>) -> &'n str {
+    pl.filter(|_| lang == "pl").unwrap_or(en)
+}
+
+/// The name in the reader's language, and the country's own name beside it when that differs.
 fn names<'n>(names: &'n Names, lang: &str) -> (&'n str, Option<&'n str>) {
-    let (first, second) = if lang == "en" {
-        (&names.en, &names.local)
-    } else {
-        (&names.local, &names.en)
-    };
-    (first, (second != first).then_some(second.as_str()))
+    let read = read_in(lang, &names.en, names.pl.as_deref());
+    (read, (names.local != read).then_some(names.local.as_str()))
+}
+
+/// What puts names in the order of the Polish alphabet, which is the English one with nine letters more:
+/// each stands right after the letter it is made of. By their bytes they would all come after `z`.
+fn alphabetical(name: &str) -> Vec<(char, u8)> {
+    const POLISH: [(char, char, u8); 9] = [
+        ('ą', 'a', 1), ('ć', 'c', 1), ('ę', 'e', 1), ('ł', 'l', 1), ('ń', 'n', 1), ('ó', 'o', 1), ('ś', 's', 1), ('ź', 'z', 1),
+        ('ż', 'z', 2),
+    ];
+    let place = |c: char| POLISH.iter().find(|(letter, ..)| *letter == c).map_or((c, 0), |(_, base, after)| (*base, *after));
+    name.chars().flat_map(char::to_lowercase).map(place).collect()
 }
 
 fn weekend_text(calendar: &Calendar, words: &Words, whence: &str) -> Result<String> {
@@ -602,10 +752,7 @@ fn weekend_text(calendar: &Calendar, words: &Words, whence: &str) -> Result<Stri
         .iter()
         .map(|day| weekday(words, day, whence).map(|d| esc(&d.name)))
         .collect::<Result<_>>()?;
-    Ok(match days.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} {} {last}", rest.join(", "), esc(&words.and)),
-        _ => days.join(""),
-    })
+    Ok(joined(&days, &words.and))
 }
 
 /// A cell or a value of its own starts with a capital, while the words stay usable inside a
@@ -628,6 +775,9 @@ fn calendar_entry(calendar: &Calendar, lang: &str, words: &Words) -> Result<Stri
         .ok_or_else(|| format!("{whence}: no words for observed '{}'", calendar.observed))?;
     let mut h = String::new();
     heading(&mut h, &anchor, name, other, words);
+    if let Some(note) = &calendar.note {
+        h.push_str(&format!("<p>{}</p>\n", esc(read_in(lang, &note.en, note.pl.as_deref()))));
+    }
     h.push_str("<dl class=\"facts\">\n");
     fact(&mut h, &words.name_to_type, &format!("<code>{}</code>", esc(&calendar.id)));
     fact(
@@ -667,12 +817,38 @@ fn calendar_entry(calendar: &Calendar, lang: &str, words: &Words) -> Result<Stri
     Ok(h)
 }
 
+/// The calendars on one line each: the name, which leads to the holidays, the id to type, the first year
+/// and the day of the last check. A phone shows the cells under each other without the headings, where a
+/// bare date says nothing, so that cell carries its heading along.
+fn calendar_table(calendars: &[&Calendar], lang: &str, words: &Words, calendars_page: &str) -> Result<String> {
+    let mut h = format!(
+        "<div class=\"wrap\"><table>\n<thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead>\n<tbody>\n",
+        esc(&words.calendar),
+        esc(&words.name_to_type),
+        esc(&words.years),
+        esc(&words.checked)
+    );
+    for calendar in calendars {
+        let whence = format!("calendars/{}.json", calendar.id);
+        h.push_str(&format!(
+            "<tr><td><a href=\"{calendars_page}#calendar-{0}\">{1}</a></td><td><code>{0}</code></td><td>{2}</td><td data-label=\"{4}\">{3}</td></tr>\n",
+            esc(&calendar.id),
+            esc(names(&calendar.name, lang).0),
+            capital(say(&words.from_year, &[("year", &calendar.valid_from.to_string())], &whence)?).replace(' ', "&nbsp;"),
+            long_date(&calendar.law_as_of, words, &whence)?,
+            esc(&words.checked)
+        ));
+    }
+    h.push_str("</tbody>\n</table></div>");
+    Ok(h)
+}
+
 // ---------------------------------------------------------------------- tokens --
 
-/// The tokens of both pages in one language: `scenario_list`, `calendar_list`, `preset_example`
-/// and `holiday_example`. A language without words in `catalogue.json` gets none, so a page in it that
-/// uses one fails on an unknown token. `calendars_page` is the address of the calendars page in
-/// that language, which a scenario that counts business days links to.
+/// The tokens of both pages in one language: `scenario_list`, `calendar_table`, `calendar_list`,
+/// `preset_example` and `holiday_example`. A language without words in `catalogue.json` gets none, so a
+/// page in it that uses one fails on an unknown token. `calendars_page` is the address of the calendars
+/// page in that language, which the table and a scenario that counts business days link to.
 pub fn tokens(catalogue: &Catalogue, lang: &str, calendars_page: Option<&str>) -> Result<BTreeMap<String, String>> {
     let mut t = BTreeMap::new();
     let Some(words) = catalogue.words.get(lang) else {
@@ -687,12 +863,16 @@ pub fn tokens(catalogue: &Catalogue, lang: &str, calendars_page: Option<&str>) -
     scenarios.push_str("</div>");
     t.insert("scenario_list".into(), scenarios);
 
-    let mut calendars = String::from("<div class=\"entries\">\n");
-    for calendar in &catalogue.calendars {
-        calendars.push_str(&calendar_entry(calendar, lang, words)?);
+    // In the order of the names the reader sees, not of the files.
+    let mut calendars: Vec<&Calendar> = catalogue.calendars.iter().collect();
+    calendars.sort_by_key(|calendar| alphabetical(names(&calendar.name, lang).0));
+    t.insert("calendar_table".into(), calendar_table(&calendars, lang, words, calendars_page)?);
+    let mut entries = String::from("<div class=\"entries\">\n");
+    for calendar in calendars {
+        entries.push_str(&calendar_entry(calendar, lang, words)?);
     }
-    calendars.push_str("</div>");
-    t.insert("calendar_list".into(), calendars);
+    entries.push_str("</div>");
+    t.insert("calendar_list".into(), entries);
 
     for (token, text) in [
         ("preset_example", &catalogue.preset_example),
@@ -741,11 +921,57 @@ mod tests {
         );
         assert_eq!(text(r#"{"type":"easter_offset","offset":1}"#), "dzień po Wielkanocy");
         assert_eq!(text(r#"{"type":"easter_offset","offset":-2}"#), "2 dni przed Wielkanocą");
-        let en = words("en");
         assert_eq!(
-            rule_text(&rule(r#"{"type":"nth_weekday","month":5,"weekday":"monday","order":-1}"#), &en, "t").expect("en"),
-            "last Monday of May"
+            text(r#"{"type":"weekday_on_or_after","month":6,"day":20,"weekday":"saturday"}"#),
+            "pierwsza sobota od 20 czerwca"
         );
+        let en = words("en");
+        let text = |json: &str| rule_text(&rule(json), &en, "t").expect("en");
+        assert_eq!(text(r#"{"type":"nth_weekday","month":5,"weekday":"monday","order":-1}"#), "last Monday of May");
+        assert_eq!(
+            text(r#"{"type":"weekday_on_or_after","month":6,"day":20,"weekday":"saturday"}"#),
+            "first Saturday on or after 20 June"
+        );
+    }
+
+    #[test]
+    fn a_date_that_moves_says_when_and_where_to() {
+        let (en, pl) = (words("en"), words("pl"));
+        let text = |json: &str, words: &Words| rule_text(&serde_json::from_str(json).expect("rule"), words, "t");
+        let one_day = r#"{"type":"fixed","month":4,"day":27,"move_if":{"sunday":-1}}"#;
+        assert_eq!(text(one_day, &en).unwrap(), "27 April, or the day before when it falls on a Sunday");
+        assert_eq!(text(one_day, &pl).unwrap(), "27 kwietnia, a gdy to niedziela, dzień wcześniej");
+        let two_moves = r#"{"type":"fixed","month":4,"day":27,"move_if":{"sunday":1,"saturday":2,"monday":1}}"#;
+        assert_eq!(
+            text(two_moves, &en).unwrap(),
+            "27 April, or the day after when it falls on a Monday or Sunday, or 2 days after when it falls on a Saturday"
+        );
+        let to_monday =
+            r#"{"type":"fixed","month":2,"day":1,"move_if":{"sunday":1,"tuesday":6,"wednesday":5,"thursday":4,"saturday":2}}"#;
+        assert_eq!(
+            text(to_monday, &en).unwrap(),
+            "1 February when it falls on a Monday or Friday, otherwise the first Monday after it"
+        );
+        assert_eq!(
+            text(to_monday, &pl).unwrap(),
+            "1 lutego, gdy to poniedziałek albo piątek, a inaczej pierwszy poniedziałek po tym dniu"
+        );
+        let err = text(r#"{"type":"fixed","month":4,"day":27,"move_if":{"sonday":-1}}"#, &en).expect_err("no such day");
+        assert!(err.contains("sonday"), "{err}");
+    }
+
+    #[test]
+    fn names_are_read_in_the_language_of_the_page_and_listed_by_its_alphabet() {
+        let name = |pl: Option<&str>| Names { en: "Slovakia".into(), local: "Slovensko".into(), pl: pl.map(str::to_string) };
+        assert_eq!(names(&name(Some("Słowacja")), "pl"), ("Słowacja", Some("Slovensko")));
+        assert_eq!(names(&name(Some("Słowacja")), "en"), ("Slovakia", Some("Slovensko")));
+        assert_eq!(names(&name(None), "pl"), ("Slovakia", Some("Slovensko")), "no Polish name reads in English");
+        let same = Names { en: "Ireland".into(), local: "Ireland".into(), pl: None };
+        assert_eq!(names(&same, "en"), ("Ireland", None));
+
+        let mut listed = ["Włochy", "Szwecja", "Słowacja", "USA", "Strefa euro", "Wielka Brytania"];
+        listed.sort_by_key(|name| alphabetical(name));
+        assert_eq!(listed, ["Słowacja", "Strefa euro", "Szwecja", "USA", "Wielka Brytania", "Włochy"]);
     }
 
     #[test]
@@ -765,22 +991,31 @@ mod tests {
 
     #[test]
     fn the_years_of_a_holiday_are_said_within_the_years_of_its_calendar() {
-        let en = words("en");
-        let years = |from: Option<i32>, to: Option<i32>| {
-            let holiday = Holiday {
-                name: Names { en: "h".into(), local: "h".into() },
-                rule: Rule::EasterOffset { offset: 0 },
-                valid_from: from,
-                valid_to: to,
-            };
-            years_text(&holiday, 2002, &en, "t").expect("years")
+        let (en, pl) = (words("en"), words("pl"));
+        let holiday = |from, to| Holiday {
+            name: Names { en: "h".into(), local: "h".into(), pl: None },
+            rule: Rule::EasterOffset { offset: 0 },
+            valid_from: from,
+            valid_to: to,
+            every_years: None,
+            not_in_years: Vec::new(),
         };
+        let years = |from: Option<i32>, to: Option<i32>| years_text(&holiday(from, to), 2002, &en, "t").expect("years");
         assert_eq!(years(None, None), "every year");
         assert_eq!(years(Some(1990), None), "every year", "a law older than the calendar is not news");
         assert_eq!(years(Some(2011), None), "since 2011");
         assert_eq!(years(None, Some(1970)), "until 1970");
         assert_eq!(years(Some(2018), Some(2018)), "only in 2018");
         assert_eq!(years(Some(2005), Some(2007)), "2005 to 2007");
+
+        let left_out = Holiday { not_in_years: vec![2013, 2014, 2015], ..holiday(None, None) };
+        assert_eq!(years_text(&left_out, 2002, &en, "t").unwrap(), "every year except 2013, 2014 and 2015");
+        assert_eq!(years_text(&left_out, 2002, &pl, "t").unwrap(), "co roku oprócz 2013, 2014 i 2015");
+        let sixth = |to| Holiday { every_years: Some(6), ..holiday(Some(2012), to) };
+        assert_eq!(years_text(&sixth(None), 2002, &en, "t").unwrap(), "every 6 years from 2012");
+        assert_eq!(years_text(&sixth(Some(2018)), 2002, &pl, "t").unwrap(), "co 6 lat od 2012 do 2018");
+        let third = Holiday { every_years: Some(3), ..holiday(Some(2012), None) };
+        assert!(years_text(&third, 2002, &pl, "t").is_err(), "Polish has another word for 3 years");
     }
 
     #[test]

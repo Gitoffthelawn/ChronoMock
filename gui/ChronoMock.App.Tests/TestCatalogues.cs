@@ -24,6 +24,15 @@ internal static class TestCatalogues
     public static CalendarCatalogue ShippedCalendars()
         => CalendarCatalogueClient.Parse(File.ReadAllText(Recorded("calendars-shipped.json")));
 
+    /// <summary>The shipped calendars as a window offers them once the engine has answered, which it does at
+    /// once here - asserted, not assumed.</summary>
+    public static CalendarChoices OfferedCalendars(string? start = null, TimeProvider? time = null)
+    {
+        var choices = new CalendarChoices(new FakeCalendarSource(ShippedCalendars()), start, time);
+        Assert.True(choices.LoadAsync().IsCompletedSuccessfully, "the fake catalogue answers at once");
+        return choices;
+    }
+
     /// <summary>What the engine answers for the test catalogue - the bridge the Rust side records.</summary>
     public static PresetCatalogue TestCatalogue() => PresetCatalogueClient.Parse(File.ReadAllText(Recorded("preset-catalogue.json")));
 

@@ -4,8 +4,8 @@
  * no JavaScript anywhere on this site - the same promise the program makes about
  * itself, and the cheapest way to keep the pages fast without measuring anything.
  *
- * The palette is taken from the product icon (assets/chrono-bean.svg) rather than
- * chosen separately: #C0392B is the bean body and #E4573F its highlight. The
+ * The palette is taken from the red kidney bean of the product icon rather than
+ * chosen separately: #C0392B for its body and #E4573F for its highlight. The
  * background matches the application's own dark theme.
  */
 
@@ -94,7 +94,7 @@ header{
   font-weight:650;letter-spacing:-.01em;color:var(--text);white-space:nowrap;
 }
 .brand:hover{text-decoration:none}
-.bean{width:20px;height:20px;flex:0 0 20px}
+.bean{width:28px;height:28px;flex:0 0 28px}
 /* Scoped to the bar on purpose: the footer site map is a <nav> too, and a bare `nav`
    rule pushes `margin-left:auto` and this padding onto it. */
 .bar nav{display:flex;gap:10px 16px;margin-inline-start:auto;flex-wrap:wrap;justify-content:flex-end;padding:9px 0}
@@ -240,6 +240,13 @@ h3{font-size:17px;margin:0 0 6px;font-weight:640;letter-spacing:-.008em}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .feat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
 .feat p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.6}
+.feat ul{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px}
+.feat li{color:var(--muted);font-size:14.5px;line-height:1.6}
+.feat li strong{display:block;color:var(--text);font-weight:620}
+.feat li code{white-space:nowrap}
+/* In a narrow column the badge often starts a line, where its margin would read as an indent. */
+.feat .badge{margin-inline-start:0}
+.feat ul + p{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 
 .callout{
   background:linear-gradient(180deg,rgba(192,57,43,.10),rgba(192,57,43,.03));
@@ -450,6 +457,7 @@ td.n{color:var(--dim)}
   .doc .wrap tr{border-bottom:1px solid var(--line-soft);padding:12px 0}
   .doc .wrap tr:last-child{border-bottom:0}
   .doc .wrap td{border-bottom:0;padding:2px 14px}
+  .doc .wrap td[data-label]::before{content:attr(data-label) " ";color:var(--dim)}
   .facts{grid-template-columns:minmax(0,1fr);gap:0}
   .facts dd{margin-bottom:10px}
 }

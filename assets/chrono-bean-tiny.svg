@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The icon for 24 pixels and less. At 16 pixels one pixel is 16 units here, and the hands of the clock lie
+       on whole pixels, so they stay sharp. See chrono-bean.svg. -->
+  <defs>
+    <radialGradient id="body" cx="16%" cy="72%" r="100%">
+      <stop offset="0" stop-color="#F57C64"/>
+      <stop offset=".32" stop-color="#D8432F"/>
+      <stop offset=".7" stop-color="#AE2A23"/>
+      <stop offset="1" stop-color="#741515"/>
+    </radialGradient>
+  </defs>
+  <path transform="translate(94 124) scale(.98) rotate(92)" d="M-122 8C-128 -52 -68 -86 0 -86C68 -86 128 -52 122 8C118 54 88 80 60 70C38 62 28 30 0 30C-28 30 -38 62 -60 70C-88 80 -118 54 -122 8Z" fill="url(#body)" stroke="#4A0D0D" stroke-width="15" stroke-linejoin="round"/>
+  <circle cx="168" cy="168" r="82" fill="#3B2418"/>
+  <circle cx="168" cy="168" r="70" fill="#F6AE34"/>
+  <circle cx="168" cy="168" r="50" fill="#FFF9EA"/>
+  <path d="M142 96.6L155.7 134.2L118.8 137.3Z" fill="#F6AE34"/>
+  <path d="M168 136V168H192" fill="none" stroke="#4A0D0D" stroke-width="16" stroke-linecap="square"/>
+</svg>

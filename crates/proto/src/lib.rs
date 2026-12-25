@@ -832,15 +832,16 @@ mod tests {
         };
         let line = ev.to_ndjson();
         assert!(line.starts_with(r#"{"type":"session_verdict""#), "got {line}");
-        assert!(line.contains(r#""context_count":2"#), "got {line}");
-        assert!(
-            line.contains(r#""engines":[{"pid":8072,"port":51234,"browser":"Engine/1.0","context_count":2}]"#),
-            "got {line}"
-        );
-        // A process the list did not name carries no `image` key, as an unnamed child does.
-        assert!(line.contains(r#""followed":[{"pid":5150,"image":"app.exe"},{"pid":5151}]"#), "got {line}");
-        // An unnamed child carries no `image` key at all, rather than a null the panel would render.
-        assert!(line.contains(r#"{"pid":4243,"parent_pid":100}"#), "got {line}");
+        for part in [
+            r#""context_count":2"#,
+            r#""engines":[{"pid":8072,"port":51234,"browser":"Engine/1.0","context_count":2}]"#,
+            // A process the list did not name carries no `image` key, as an unnamed child does.
+            r#""followed":[{"pid":5150,"image":"app.exe"},{"pid":5151}]"#,
+            // An unnamed child carries no `image` key at all, rather than a null the panel would render.
+            r#"{"pid":4243,"parent_pid":100}"#,
+        ] {
+            assert!(line.contains(part), "no {part} in {line}");
+        }
         match parse_event(&line).unwrap() {
             Event::SessionVerdict {
                 verdict,

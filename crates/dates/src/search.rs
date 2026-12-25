@@ -67,7 +67,21 @@ pub(crate) fn calendar() -> impl Strategy<Value = Calendar> {
         (1u32..=12, 0u32..=6, prop_oneof![Just(-1i32), 1i32..=5])
             .prop_map(|(month, weekday, order)| HolidayRule::NthWeekday { month, weekday, order }),
         (-120i32..=120).prop_map(|offset| HolidayRule::EasterOffset { offset }),
+        (1u32..=12, 1u32..=31, proptest::array::uniform7(-7i32..=7))
+            .prop_map(|(month, day, moves)| HolidayRule::FixedMoved { month, day, moves }),
+        (1u32..=12, 1u32..=31, 0u32..=6)
+            .prop_map(|(month, day, weekday)| HolidayRule::WeekdayOnOrAfter { month, day, weekday }),
     ];
+    // The years a holiday is kept in, most often every one.
+    let years = prop_oneof![
+        3 => Just((None, None, Vec::new())),
+        1 => (1900i64..=2100, 1u32..=8, proptest::collection::vec(0i64..=60, 0..=3)).prop_map(|(from, every, left_out)| {
+            let mut left_out: Vec<i64> = left_out.into_iter().map(|after| from + after).collect();
+            left_out.sort_unstable();
+            (Some(from), Some(every), left_out)
+        }),
+    ];
+    let rule = (rule, years);
     let observed = prop_oneof![
         Just(Observed::None),
         Just(Observed::SatToFriSunToMon),
@@ -86,13 +100,16 @@ pub(crate) fn calendar() -> impl Strategy<Value = Calendar> {
             holidays: rules
                 .into_iter()
                 .enumerate()
-                .map(|(index, rule)| Holiday {
+                .map(|(index, (rule, (valid_from, every_years, not_in_years)))| Holiday {
                     id: format!("drawn_{index}"),
                     name_en: format!("drawn {index}"),
                     name_local: format!("drawn {index}"),
+                    name_pl: None,
                     rule,
-                    valid_from: None,
+                    valid_from,
                     valid_to: None,
+                    every_years,
+                    not_in_years,
                     source: "drawn".into(),
                 })
                 .collect(),

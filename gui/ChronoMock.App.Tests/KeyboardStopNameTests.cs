@@ -179,7 +179,7 @@ public sealed class KeyboardStopNameTests
 
         // The calculator with a specific base and one step of every kind, so every editor is on the screen.
         var builder = new CalculatorViewModel(
-            new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+            new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
         await builder.EnsureComputedAsync();
         builder.SelectedBase = builder.BaseKinds.Single(b => b.Kind == BaseKind.Specific);
         foreach (var kind in Enum.GetValues<StepKind>())
@@ -196,7 +196,7 @@ public sealed class KeyboardStopNameTests
 
         // Every shipped scenario, for the parameter inputs each one brings.
         var scenarios = new CalculatorViewModel(
-            new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()));
+            new FakeCalcEngine(CalculatorSheetEngine.Answer), TestCatalogues.Library(TestCatalogues.Shipped()), TestCatalogues.OfferedCalendars());
         await scenarios.EnsureComputedAsync();
         foreach (var preset in scenarios.Presets.ToList())
         {

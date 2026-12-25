@@ -1,4 +1,6 @@
 using System.Windows.Controls;
+using ChronoMock.App.Calc;
+using ChronoMock.Protocol;
 
 namespace ChronoMock.App.Views;
 
@@ -33,6 +35,22 @@ public partial class ComponentCatalogue : UserControl
         Wall = "2038-01-19T03:14:07",
         Zone = "UTC+00:00",
     };
+
+    /// <summary>What a calendar picker says about a calendar: one checked lately, one checked too long ago,
+    /// and one with a note besides, longer than any a shipped calendar has.</summary>
+    public IReadOnlyList<CalendarAbout> SampleCalendars { get; } =
+    [
+        About(note: null, today: Checked),
+        About(note: null, today: Checked.AddYears(4)),
+        About(
+            "Only the holidays kept in the whole country. Those of single states, provinces, regions, islands and towns are not in it, and neither are the days off most companies give without the law asking for them.",
+            Checked.AddYears(4)),
+    ];
+
+    private static readonly DateOnly Checked = new(2026, 12, 24);
+
+    private static CalendarAbout About(string? note, DateOnly today) => CalendarAbout.Of(
+        new CatalogueCalendar("sample", "XX", null, 2000, Checked, Checked.AddYears(1), note is null ? null : new CalendarText(note)), today);
 
     /// <summary>Every status the audit fold can produce, in the order the table lists them, plus the extremes:
     /// a function name longer than any real one and a count past six digits. Rows, not lists, because the

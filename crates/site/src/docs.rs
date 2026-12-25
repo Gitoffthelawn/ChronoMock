@@ -25,8 +25,6 @@ pub struct DocsText {
     pub pager_label: String,
     pub previous: String,
     pub next: String,
-    pub next_release: String,
-    pub next_release_title: String,
     /// The note beside a page the documentation has in the root language only, in the menu and the
     /// list of contents of another language. Never shown in the root language itself.
     pub in_root_language: String,
@@ -395,13 +393,10 @@ pub fn layout(docs: &DocsConfig, pages: &[Page], page: &Page, lang: &str, body: 
 
 // ----------------------------------------------------------------------- tokens --
 
-/// The tokens a page in a documentation language may use, on top of the site's own.
-///
-/// * `next_release` marks something the latest release does not have yet. It is a token rather
-///   than markup typed into the page, so the release check can find every one that is left.
-/// * `docs_contents` is every documentation page with its description, for the first page of the
-///   documentation, so that list cannot fall behind the menu. A page written in the root language
-///   alone is there in every language, with its note and its description in the root language.
+/// The token a page in a documentation language may use, on top of the site's own: `docs_contents` is
+/// every documentation page with its description, for the first page of the documentation, so that list
+/// cannot fall behind the menu. A page written in the root language alone is there in every language,
+/// with its note and its description in the root language.
 pub fn tokens(
     docs: &DocsConfig,
     pages: &[Page],
@@ -412,14 +407,6 @@ pub fn tokens(
     let Some(text) = docs.text.get(lang) else {
         return Ok(t);
     };
-    t.insert(
-        "next_release".into(),
-        format!(
-            "<span class=\"badge\" title=\"{}\">{}</span>",
-            esc(&text.next_release_title),
-            esc(&text.next_release)
-        ),
-    );
     let mut contents = String::from("<div class=\"doclist\">\n");
     for section in &docs.sections {
         contents.push_str(&format!("<h3>{}</h3>\n<dl>\n", esc(&section.title[lang])));
@@ -514,7 +501,7 @@ mod tests {
             .iter()
             .map(|l| {
                 format!(
-                    r#""{l}":{{"menu":"m","menu_label":"m","on_this_page":"o","pager_label":"p","previous":"p","next":"n","next_release":"r","next_release_title":"r","in_root_language":"in-root-{l}"}}"#
+                    r#""{l}":{{"menu":"m","menu_label":"m","on_this_page":"o","pager_label":"p","previous":"p","next":"n","in_root_language":"in-root-{l}"}}"#
                 )
             })
             .collect();

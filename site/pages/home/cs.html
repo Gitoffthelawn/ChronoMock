@@ -94,37 +94,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Co umí</h2>
-    <p class="sub">Jeden proces se pohybuje v čase. Nic jiného na počítači ne.</p>
+  <section id="features">
+    <h2>Funkce</h2>
+    <p class="sub">V čase cestuje jen jedna aplikace. Zbytek počítače si nechává skutečné datum.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Libovolný okamžik</h3>
-        <p>Konkrétní datum a čas, nebo relativní - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Mění čas jediné aplikace</h3>
+        <ul>
+          <li><strong>Libovolné datum a čas</strong> Zadejte datum, posuňte ho o <code>+30 days</code> nebo <code>-1 year</code>, případně vyberte připravené testovací datum.</li>
+          <li><strong><a href="/cs/zrychleni-casu/">Zastavení i zrychlení</a></strong> Zastavte hodiny, nebo je nechte běžet rychleji. Při <code>x1440</code> uplyne den za minutu. Časovače a odpočty mohou běžet stejným tempem.</li>
+          <li><strong>Skok za běhu</strong> Dopředu, zpět nebo rovnou na datum, které zadáte.</li>
+          <li><strong><a href="/cs/testovani-casovych-pasem/">Vlastní časové pásmo</a></strong> Dostane ho jen tato aplikace. Pásmo systému se nemění.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Plynoucí, zastavený nebo zrychlený</h3>
-        <p>Běžná rychlost, zastavené hodiny nebo celočíselný násobitel. <code>x1440</code> promění den
-          v minutu.</p>
+        <h3>Funguje s většinou aplikací pro Windows</h3>
+        <ul>
+          <li><strong>32bitové i 64bitové programy</strong> Běžné aplikace pro Windows fungují tak, jak jsou. Nic se v nich nemusí měnit.</li>
+          <li><strong>.NET, Java, Python a Node.js</strong> Programy, které na nich běží, vidí vaše datum také.</li>
+          <li><strong><a href="/cs/electron-chromium/">Electron, Chromium a WebView2</a></strong> Webové stránky zobrazené uvnitř aplikace vidí vaše datum také.</li>
+          <li><strong>Skripty a hry v Unity {{next_release}}</strong> Dávkové soubory a skripty PowerShellu se vším, co spouštějí.</li>
+          <li><strong>Programy, které aplikace spustí</strong> Instalátory a spouštěče předají vaše datum tomu, co spouštějí.</li>
+        </ul>
+        <p>Část této podpory je zatím experimentální. Co je v jednotlivých případech pokryto, uvádí <a href="{{repo}}#support-matrix">tabulka podpory</a> (anglicky).</p>
       </div>
       <div class="feat">
-        <h3>Vlastní časové pásmo</h3>
-        <p>Pevný posun jen pro tento proces, zatímco systémové pásmo zůstane přesně tam, kde bylo.</p>
+        <h3>Ukáže, jestli to zafungovalo</h3>
+        <ul>
+          <li><strong><a href="/cs/audit-zdroju-casu/">Jasný verdikt</a></strong> Funguje, funguje částečně, nebo nefunguje.</li>
+          <li><strong>{{channel_count}} sledovaných časových kanálů</strong> Uvidíte, které aplikace použila, kolikrát, a které pokryté nebyly.</li>
+          <li><strong>Užitečná varování</strong> Například když si aplikace bere čas ze sítě.</li>
+          <li><strong>Zpráva k hlášení chyby</strong> Nastavení a verdikt v jednom souboru, který stačí přiložit.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Podřízené procesy jdou s ním</h3>
-        <p>Instalátory a spouštěče vytvářejí podřízené procesy. Bez toho test pokryje jen polovinu toho,
-          co běželo.</p>
+        <h3>Datumová kalkulačka pro QA</h3>
+        <ul>
+          <li><strong><a href="/cs/kalkulacka-dat/">Dny, které stojí za test</a></strong> Konce měsíců a čtvrtletí, 29. únor, hranice roku 2038 nebo libovolný počet dní od zvoleného data.</li>
+          <li><strong>Pracovní dny a svátky</strong> Vestavěné kalendáře {{country_count}} zemí {{next_release}}. Můžete přidat i vlastní.</li>
+          <li><strong>Všechny formáty najednou</strong> ISO, americký, unixový čas, FILETIME a další, každý s tlačítkem pro kopírování.</li>
+          <li><strong>Nejednoznačné datum</strong> <code>04/08/2008</code> je 8. dubna, nebo 4. srpna. Uvidíte obojí.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Skok uprostřed sezení</h3>
-        <p>Dopředu i zpět - včetně skoku zpět, který udělá notebook po opětovné synchronizaci s časovým
-          serverem.</p>
+        <h3>Pro automatické testy</h3>
+        <ul>
+          <li><strong><a href="/cs/cli-a-ci/">Příkazový řádek</a></strong> Stejné jádro jako v okně, pro skripty a terminál.</li>
+          <li><strong>Připraveno pro CI</strong> Návratové kódy, výstup v JSON a časový limit pro každý běh.</li>
+          <li><strong>Balíčky pro Python, Node.js a Rust</strong> Z testu v Pythonu nebo Node.js spustíte aplikaci s vybraným datem. Datumová kalkulačka je ve všech třech.</li>
+          <li><strong>Plán před spuštěním</strong> <code>--dry-run</code> ukáže, co by se stalo, a nic nespustí.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>I Electron a Chromium</h3>
-        <p>Jiným mechanismem, protože jejich hodiny žijí v izolovaném rendereru, kam injektáž
-          nedosáhne.</p>
+        <h3>Jednoduché a soukromé</h3>
+        <ul>
+          <li><strong>Jednoduché okno</strong> Přetáhněte do něj aplikaci, nastavte datum a stiskněte Start.</li>
+          <li><strong>Zástupci s datem {{next_release}}</strong> Dvojklik otevře aplikaci s vybraným datem.</li>
+          <li><strong><a href="/cs/stazeni/">Přenosně i nainstalovaně</a></strong> Zip bez instalátoru a bez práv správce, nebo podepsaný instalátor.</li>
+          <li><strong>Zdarma a offline</strong> Open source pod licencí GPL-3.0. Bez účtu, bez telemetrie, bez připojení k internetu.</li>
+        </ul>
       </div>
     </div>
   </section>

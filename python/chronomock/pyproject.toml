@@ -5,7 +5,7 @@
 [project]
 name = "chronomock"
 version = "0.0.0.dev0"
-description = "Date arithmetic, a date calculator and holiday calendars for testing software that depends on dates: business days, month ends, leap days, dates that read two ways, ready test dates."
+description = "Calculate test dates: business days, public holidays, month ends, leap days, dates that read two ways. On Windows, also run an application on any date from a test: freeze its clock, speed it up or jump."
 # 3.11 and newer: 3.10 reached its end of life in October 2026, before the package's first release.
 requires-python = ">=3.11"
 readme = "README.md"
@@ -15,7 +15,10 @@ license-files = ["LICENSE"]
 # Windows alone. release/wheel.py requires it at the version of the release.
 dependencies = ['chronomock-win32-x64; sys_platform == "win32"']
 authors = [{ name = "DonislawDev" }]
-keywords = ["date", "date calculator", "business days", "holidays", "holiday calendar", "test dates", "testing", "qa"]
+keywords = [
+    "date", "date calculator", "business days", "holidays", "holiday calendar", "test dates", "testing", "test automation", "qa",
+    "fake date", "fake time", "time travel", "freeze time", "windows",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

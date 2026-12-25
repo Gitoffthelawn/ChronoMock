@@ -47,9 +47,10 @@ internal sealed record FormatValue(string LabelKey, string? Value);
 internal static class ResultProjection
 {
     /// <summary>The result column for <paramref name="moment"/>. The caller has checked that its formats and
-    /// metadata are present - System.Text.Json does not enforce non-nullability (M-11).</summary>
+    /// metadata are present - System.Text.Json does not enforce non-nullability (M-11). The name of a holiday
+    /// is data with languages of its own, so <paramref name="culture"/> picks it and not the translator.</summary>
     internal static ResultLines From(
-        CalcMoment moment, IReadOnlyList<CalendarOption> calendars, Func<string, string> tr)
+        CalcMoment moment, IReadOnlyList<CalendarOption> calendars, Func<string, string> tr, string culture)
     {
         var t = moment.Iso.IndexOf('T', StringComparison.Ordinal);
         var significance = moment.Significance.Select(key => $"calc.sig.{key}").ToList();
@@ -71,7 +72,7 @@ internal static class ResultProjection
             Date: t >= 0 ? moment.Iso[..t] : moment.Iso,
             Time: t >= 0 ? moment.Iso[(t + 1)..] : string.Empty,
             Zone: ZoneLabel.FromBiasMinutes(moment.ZoneBiasMin),
-            MetadataLine: MetadataLine(moment.Metadata, tr),
+            MetadataLine: MetadataLine(moment.Metadata, tr, culture),
             SignificanceKeys: significance,
             SignificanceCalendar: significance.Count > 0
                 ? CalendarNote(
@@ -154,10 +155,10 @@ internal static class ResultProjection
     internal static string WeekdayKey(string engineWeekday)
         => $"calc.weekday.{engineWeekday.ToLowerInvariant()}";
 
-    private static string MetadataLine(CalcMetadata m, Func<string, string> tr)
+    private static string MetadataLine(CalcMetadata m, Func<string, string> tr, string culture)
     {
-        // Labels are translated (rule 15) - ISO and Q are universal notation, and the numbers and holiday
-        // name are data. The weekday comes from the engine in English, mapped to a key and resolved.
+        // Labels are translated (rule 15) - ISO and Q are universal notation, and the numbers are data. The
+        // weekday comes from the engine in English, mapped to a key and resolved.
         var parts = new List<string>
         {
             tr(WeekdayKey(m.Weekday)),
@@ -172,9 +173,10 @@ internal static class ResultProjection
             parts.Add(tr(business ? "calc.md.business_day" : "calc.md.not_business_day"));
         }
 
-        if (m.Holiday is { } holiday)
+        // In the window's language when the calendar file has it, in English when not.
+        if ((m.HolidayNames?.In(culture) ?? m.Holiday) is { } holiday)
         {
-            parts.Add(holiday); // the holiday name follows the DATA locale (the calendar), not the UI (rule 15)
+            parts.Add(holiday);
         }
 
         return string.Join(" · ", parts);

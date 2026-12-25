@@ -12,7 +12,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
-from helpers import NOW, ask, raw
+from helpers import NOW, REPO, ask, raw
 
 from chronomock import ChronomockError
 from chronomock import _questions
@@ -43,7 +43,10 @@ class Answers(unittest.TestCase):
         calendars = QUESTIONS.calendars()
         self.assertIsNone(calendars["dir"])
         self.assertEqual(calendars["refused"], [])
-        self.assertEqual([c["id"] for c in calendars["calendars"]], ["pl", "us-banking", "us-federal"])
+        files = sorted(file.name for file in (REPO / "crates/dates/catalogue/calendars").iterdir())
+        self.assertGreaterEqual(len(files), 25)
+        self.assertEqual(sorted(c["file"] for c in calendars["calendars"]), files)
+        self.assertTrue(all(c["law_as_of"] < c["fresh_until"] for c in calendars["calendars"]))
         presets = QUESTIONS.presets()
         self.assertEqual(presets["schema"], "chronomock.presets/1")
         self.assertIsNone(presets["dir"])

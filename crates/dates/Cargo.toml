@@ -2,7 +2,7 @@
 name = "chronomock"
 version.workspace = true
 edition.workspace = true
-description = "Date arithmetic, a date calculator and holiday calendars for Poland and the USA, for testing software that depends on dates - the engine of Chrono Mock"
+description = "Date arithmetic, a date calculator and holiday calendars of 21 countries, for testing software that depends on dates - the engine of Chrono Mock"
 # crates.io and lib.rs link this field without nofollow, so it points at the project, and the README
 # and the crate's documentation link the site (owner's decision 2026-11-30, docs/plan-paczki.md).
 homepage = "https://github.com/donislawdev/ChronoMock"
