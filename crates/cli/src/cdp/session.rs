@@ -329,7 +329,20 @@ const SHIM_TEMPLATE: &str = r#"(function(){
      repeating timer, which keeps that floor's cadence best. The level is followed as the engine follows it, through
      the callbacks the shim runs: a timer armed from a promise that a callback left behind is not seen
      at its level, and is not noted. */
-  var _si = globalThis.setInterval, _st = globalThis.setTimeout, _ci = globalThis.clearInterval, _ct = globalThis.clearTimeout;
+  /* The engine's own timer of that name. A worker paused on start has none yet: they come onto its
+     prototype once it is let go (measured 2026-12-25 on Chromium 156), and a shim that took their
+     absence as final left every timer of the worker at real speed without a word. So there each is
+     looked up at its first use, behind the shim's own, which stands on the global itself. Any other
+     scope without timers keeps having none. */
+  function engineTimer(name){
+    var native = globalThis[name];
+    if (native || typeof WorkerGlobalScope !== 'function' || !(globalThis instanceof WorkerGlobalScope)) { return native; }
+    return function(){
+      native = native || Object.getPrototypeOf(globalThis)[name];
+      return native.apply(globalThis, arguments);
+    };
+  }
+  var _si = engineTimer('setInterval'), _st = engineTimer('setTimeout'), _ci = engineTimer('clearInterval'), _ct = engineTimer('clearTimeout');
   var level = 0;                    /* the timer nesting level of the callback the shim runs now, 0 outside one */
   var chains = (typeof Map === 'function' && _st && _ct) ? new Map() : null;  /* a repeating timer's id -> its chain */
   var realNow = _perf || _now;

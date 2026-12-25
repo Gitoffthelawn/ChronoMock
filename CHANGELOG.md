@@ -155,6 +155,11 @@ Notable changes to Chrono Mock, newest first. The format follows
   session could not reach it in that game. Measured on a small test game of our own, built with
   Unity 2022.3 and 6.0, in a window and in full screen: x10 gives between x9.4 and x10. The engine's
   own limit stays, about x20 at 60 frames a second, and the report now says so with that number.
+- **The timers of a web worker follow the speed in an Electron or Chromium application.** A worker is a
+  part of a page that works in the background. Its date followed the session, but a one-second timer in
+  it still fired once a second at x60, and the report did not say so.
+- **The report says that the main process of an Electron application is on the real clock also when a
+  launcher starts the application.** It used to say so only when you picked the application itself.
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
   environment, or with WebView2 arguments of its own, left that console on the real clock.

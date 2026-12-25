@@ -229,9 +229,7 @@ fn a_hidden_window_is_said_unless_its_timers_were_kept() {
     assert!(command_line.contains("--disable-backgrounding-occluded-windows"), "{command_line}");
     assert!(!kept.contains("chromium.background_timers_slowed"), "kept timers are not said to be slowed:\n{kept}");
 
-    let resources = std::path::Path::new(&target).parent().map(|d| d.join("resources"));
-    let electron = resources.is_some_and(|r| r.join("app.asar").exists() || r.join("app").is_dir() || r.join("default_app.asar").exists());
-    assert_eq!(kept.contains("\"chromium.main_process_uncovered\""), electron, "the main process is said of an Electron app only:\n{kept}");
+    assert_eq!(kept.contains("\"chromium.main_process_uncovered\""), is_electron(&target), "the main process is said of an Electron app only:\n{kept}");
 }
 
 /// Run a Windows PowerShell script for a check of the browser the session started, and hand back what
@@ -326,6 +324,14 @@ fn a_launcher_that_hands_the_app_over_does_not_end_the_session() {
         "the browser the session went on with is named in `followed`:\n{verdict}"
     );
     assert_eq!(out.status.code(), Some(0), "a covered session exits 0:\n{stdout}");
+    // The launcher's own folder is no Electron app, so this is said of the application it started.
+    assert_eq!(stdout.contains("\"chromium.main_process_uncovered\""), is_electron(&target), "the main process is said of an Electron app only:\n{stdout}");
+}
+
+/// Whether the target under test is an Electron application, by the app its `resources` folder holds.
+fn is_electron(target: &str) -> bool {
+    let resources = std::path::Path::new(target).parent().map(|d| d.join("resources"));
+    resources.is_some_and(|r| r.join("app.asar").exists() || r.join("app").is_dir() || r.join("default_app.asar").exists())
 }
 
 /// Ask every window of that executable to close, the way a user would - not a kill, which tears the
