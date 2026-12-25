@@ -576,18 +576,24 @@ fn the_packages_are_rendered_from_a_published_release_or_not_at_all() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    only_a_release_into_a_new_folder_outside_the_repository(&tag, &base);
+
+    let _ = std::fs::remove_dir_all(&base);
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("chrono-feeds-guard-{}-fixture.ps1", std::process::id())));
+}
+
+/// What the script is told, refused before it looks at the release folder: a tag that is no release, a
+/// destination inside the repository, and one that is there already.
+fn only_a_release_into_a_new_folder_outside_the_repository(tag: &str, base: &Path) {
     for (asked, says) in [("v0.5.0-rc.1", "is a release candidate"), ("0.5.0", "is not a release tag")] {
         let run = build_feeds(asked, &base.join("release"), &base.join("out"));
         assert!(run.code == 1 && run.said.contains(says), "-Tag {asked} exited {} and said:\n{}", run.code, run.said);
     }
     let inside = repo_root().join("target").join("feeds-guard-out");
-    let run = build_feeds(&tag, &base.join("release"), &inside);
+    let run = build_feeds(tag, &base.join("release"), &inside);
     assert!(run.code == 1 && run.said.contains("is inside the repository"), "a destination in the repository exited {}:\n{}", run.code, run.said);
     assert!(!inside.exists(), "nothing was written into the repository");
     std::fs::create_dir_all(base.join("taken")).expect("a folder");
-    let run = build_feeds(&tag, &base.join("release"), &base.join("taken"));
+    let run = build_feeds(tag, &base.join("release"), &base.join("taken"));
     assert!(run.code == 1 && run.said.contains("exists already"), "a destination that exists exited {}:\n{}", run.code, run.said);
-
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("chrono-feeds-guard-{}-fixture.ps1", std::process::id())));
 }

@@ -3067,12 +3067,17 @@ mod tests {
     #[test]
     fn the_identity_fields_are_aligned_and_no_padding_hides_before_the_slots() {
         use core::mem::{offset_of, size_of};
-        assert_eq!(offset_of!(Ctl, core_created) % 8, 0, "core_created is not 8-byte aligned");
-        assert_eq!(offset_of!(Cov, created) % 8, 0, "Cov.created is not 8-byte aligned");
-        assert_eq!(offset_of!(Cov, failed_channels) % 8, 0, "Cov.failed_channels is not 8-byte aligned");
-        assert_eq!(offset_of!(Cov, timers_at_floor) % 8, 0, "Cov.timers_at_floor is not 8-byte aligned");
-        assert_eq!(offset_of!(Cov, calls_without_storage) % 8, 0, "Cov.calls_without_storage is not 8-byte aligned");
-        assert_eq!(offset_of!(Cov, exit_began_qpc) % 8, 0, "Cov.exit_began_qpc is not 8-byte aligned");
+        for (field, offset) in [
+            ("Ctl.core_created", offset_of!(Ctl, core_created)),
+            ("Ctl.a_fake", offset_of!(Ctl, a_fake)),
+            ("Cov.created", offset_of!(Cov, created)),
+            ("Cov.failed_channels", offset_of!(Cov, failed_channels)),
+            ("Cov.timers_at_floor", offset_of!(Cov, timers_at_floor)),
+            ("Cov.calls_without_storage", offset_of!(Cov, calls_without_storage)),
+            ("Cov.exit_began_qpc", offset_of!(Cov, exit_began_qpc)),
+        ] {
+            assert_eq!(offset % 8, 0, "{field} is not 8-byte aligned");
+        }
         assert_eq!(offset_of!(Cov, zone_not_read_again), offset_of!(Cov, exit_began_qpc) + 8, "Cov.zone_not_read_again moved");
         assert_eq!(
             offset_of!(Cov, engine_already_running),
@@ -3090,7 +3095,6 @@ mod tests {
         // reads with one load (version 16 named the four bytes alignment had left there).
         assert_eq!(offset_of!(Ctl, zone_name), offset_of!(Ctl, tz_bias) + 4, "zone_name moved away from tz_bias");
         assert_eq!(offset_of!(Ctl, a_fake), offset_of!(Ctl, zone_name) + 4, "padding the layout does not name sits before a_fake");
-        assert_eq!(offset_of!(Ctl, a_fake) % 8, 0, "a_fake is not 8-byte aligned");
         assert_eq!(
             offset_of!(Ctl, pending_loads),
             offset_of!(Ctl, covs) + size_of::<[Cov; MAX_COV_PIDS]>(),
@@ -3529,8 +3533,11 @@ mod tests {
             );
             // Before the instant it is the session's own line, so a detour that answered from the
             // session just before the release answered what the release answers (R4/10a, F6).
-            assert_eq!(r.quit_at(end - 1), dur_quit_at(quit_c0, q0, m, end - 1), "quit before the release (x{m})");
-            assert_eq!(r.qpc_at(end_qpc - 1), dur_qpc_at(qpc_c0, qpc_q0, m, end_qpc - 1), "qpc before the release (x{m})");
+            assert_eq!(
+                (r.quit_at(end - 1), r.qpc_at(end_qpc - 1)),
+                (dur_quit_at(quit_c0, q0, m, end - 1), dur_qpc_at(qpc_c0, qpc_q0, m, end_qpc - 1)),
+                "quit and qpc before the release (x{m})"
+            );
         }
 
         // Dense sampling across the release at x60, 1 ms of real time a step: never a step down. The
