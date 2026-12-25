@@ -4086,6 +4086,11 @@ mod tests {
         assert_eq!(late_channels_wanted(true, false), duration);
         assert_eq!(late_channels_wanted(false, true), CH_GFS);
         assert_eq!(late_channels_wanted(true, true), LATE_CHANNELS);
+        // A window started from a shortcut closes over the warning that a channel was hooked late, because no
+        // reading of the real date can hide behind it.
+        for ch in CHANNELS.iter().filter(|ch| LATE_CHANNELS & ch.bit != 0) {
+            assert!(!matches!(ch.category, ChannelCategory::Wall | ChannelCategory::Zone), "{} reads the date", ch.name);
+        }
     }
 
     /// The hook resolves every channel by `export`, and the report names it by `name`. The two differ
