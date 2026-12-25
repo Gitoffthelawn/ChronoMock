@@ -33,58 +33,45 @@ been nothing comparable.
 ⭐ **If it saved you a 30-day wait, leave a star.** That is how the next tester who needs it finds out
 it exists.
 
-**What it can do**
+## What it can do
 
-**Move one application's clock**
+- **Run one application on any date** - type a date and time, shift it by `+30 days` or `-1 year`, or
+  pick a ready-made one, such as the last day of a month or the 2038 boundary. The rest of the computer
+  keeps the real date.
+- **Freeze time or speed it up** - stop the clock, or run it faster: at `x1440` a day passes in a
+  minute. Timers, countdowns and stopwatches can keep the same pace, when you ask for it.
+- **Jump while it runs** - forward, back, or straight to a date you type. That covers the jump back a
+  laptop makes when it sets its clock from a time server.
+- **Give it a time zone of its own** - the zone of the system stays as it is.
+- **Tell you whether it worked** - [a verdict](#how-do-you-know-it-worked---the-time-source-audit) says
+  whether the application really uses your date, with the ways of reading time that were covered and the
+  ones that were not.
+- **Work with most Windows applications** - 32-bit and 64-bit, native ones and those on .NET, Java,
+  Python, Node.js or Unity. The [support matrix](#support-matrix) says what is covered in each.
+- **Reach Electron and Chromium applications** - and the web pages that an ordinary application shows
+  through WebView2 or Qt WebEngine.
+- **Follow what the application starts** - installers and launchers included. The session lasts until the
+  last program on its clock closes.
+- **Run scripts** - `.bat`, `.cmd` and PowerShell, with every program they start.
+- **Save a date as a shortcut** - a Windows shortcut that opens an application on the date you chose, or
+  on a date counted from the day you open it.
+- **Calculate test dates** - [a date calculator made for QA](#built-in-date-calculator): month and
+  quarter ends, business days and the public holidays of 21 countries, in every format at once.
+- **Read a date that could mean two days** - paste `04/08/2008` from a log and see both readings, instead
+  of one that was guessed.
+- **Fit into tests and CI** - a command line with exit codes, JSON output and a time limit for a run, and
+  [packages for Python, Node.js and Rust](#in-your-own-tests-python-node-and-rust).
+- **Show the plan first** - `--dry-run` says what date the application would see and how it would be
+  started, and starts nothing.
+- **Write a report for a bug** - `--report` puts the settings, the verdict and everything behind it into
+  one file.
+- **Use a window or the command line** - the same engine runs both. Drop an application or a shortcut on
+  the window, and copy the command for any date you calculated. The window speaks English and Polish.
+- **Run from a folder or be installed** - a zip that needs no installer and no administrator rights, or a
+  signed installer for the whole computer.
+- **Work offline, for free** - no account, no telemetry, open source under GPL-3.0.
 
-- **Any moment, absolute or relative** - a specific date and time, `+30 days`, `-1 year`, or a named
-  scenario such as the year rollover, the last day of a month or the 2038 boundary.
-- **Flowing, frozen, or accelerated** - run from the shifted point at normal speed, hold the clock
-  still, or multiply it by any whole number up to a million (x1440 turns a day into a minute).
-  Countdowns, timeouts and stopwatches can follow the same speed when you ask for it.
-- **Jump mid-session** - forward or backward, or straight to a date you type, including the backward
-  jump a laptop makes after resyncing with a time server, which breaks anything measuring elapsed
-  time without a guard.
-- **Its own time zone** - a fixed offset for that process only, while the system zone stays put.
-
-**Beyond the main process**
-
-- **Child processes come along** - installers and launchers spawn children, and without that the test
-  covers only half of what ran. A launcher or a script that starts the application and ends does not
-  end the session: it lasts until the last program on the session clock closes.
-- **Native code and the common runtimes** - besides native Windows programs, applications on .NET,
-  Java, Python and JavaScript runtimes such as Node.js read the session clock too. These are still
-  marked experimental, and the [support matrix](#support-matrix) says what each one covers.
-- **Electron and Chromium apps too** - through a different mechanism, because their clock lives in a
-  sandboxed renderer where injection does not reach.
-- **The web pages inside an ordinary application too** - an application with a built-in web engine
-  (WebView2, Qt WebEngine) runs its pages in a process the hook cannot enter. The session asks the
-  engine to open a local debugging port and puts those pages on the same clock as the rest of the
-  application, through it. On by default, off with one switch. An application on Mozilla's Gecko
-  engine keeps its pages in a sandbox instead, and they follow the session when you switch that
-  sandbox off for the run.
-
-**Prove that it worked**
-
-- **Tells you if it worked** - a verdict, the channels covered with call counts, the channels missed,
-  and warnings with consequences. [See below](#how-do-you-know-it-worked---the-time-source-audit) - this
-  is the part no other tool does. `--report` writes all of it to a file you can attach to a bug.
-- **A plan before the run** - `chrono run app.exe --dry-run` shows the moment the application would see, the
-  zone it is read in and how the application would be started, and starts nothing.
-
-**Around it**
-
-- **A date calculator built for QA** - month-end, quarter close, the 2038 boundary, "the first day
-  after a 14-day trial", business days and holidays, every format at once. Copy as command turns any
-  answer into the command line that gives it.
-- **A window and a command line** - the same engine behind both, `--json` and exit codes for CI. The
-  window takes a program or a shortcut dropped on it or passed on its command line, and a screen
-  reader hears its status and verdict as they change.
-- **Shortcuts with a date** - a Windows shortcut that opens an application on the date you chose, or on a
-  date counted from the day you open it.
-- **Portable, or installed** - the zips need no installer and no administrator rights and run from a USB
-  stick, and a signed installer is there for a whole machine. From v0.2.0 on, the programs are signed
-  and every release carries checksums and a bill of materials you can [check](#download-and-run).
+The [documentation](https://chronomock.donislawdev.com/docs/) goes through all of it step by step.
 
 ![Chrono Mock running another Windows application at a fake date. The left window is Chrono Mock: the application's clock reads 19 January 2038 and climbs at sixty times real speed while the real clock beside it moves a few seconds. The right window is the application under test, whose own session record shows it started on 19 January 2038 and has been running for minutes while barely half a minute has passed in the room.](site/assets/chrono-in-action.gif)
 

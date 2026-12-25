@@ -98,36 +98,92 @@
     </div>
   </section>
 
-  <section>
-    <h2>What it does</h2>
-    <p class="sub">One process moves through time. Everything else on the machine does not.</p>
+  <section id="features">
+    <h2>Features</h2>
+    <p class="sub">One application moves through time. The rest of the computer keeps the real date.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Any moment</h3>
-        <p>A specific date and time, or a relative one - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Changes the time of one application</h3>
+        <ul>
+          <li><strong>Any date and time</strong> Type one, shift it by <code>+30 days</code> or
+            <code>-1 year</code>, or pick a ready-made test date.</li>
+          <li><strong><a href="/speed-up-time/">Freeze it or speed it up</a></strong> Stop the clock
+            or run it faster. At <code>x1440</code> a day passes in a minute. Timers and countdowns
+            can keep the same pace.</li>
+          <li><strong>Jump while it runs</strong> Go forward, back, or straight to a date you
+            type.</li>
+          <li><strong><a href="/timezone-testing/">A time zone of its own</a></strong> Only this
+            application gets it. The system zone stays as it is.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Flowing, frozen or accelerated</h3>
-        <p>Normal speed, a held clock, or a whole-number multiplier. <code>x1440</code> turns a day
-          into a minute.</p>
+        <h3>Works with most Windows applications</h3>
+        <ul>
+          <li><strong>32-bit and 64-bit programs</strong> Ordinary Windows applications work as they
+            are, with nothing to change in them.</li>
+          <li><strong>.NET, Java, Python and Node.js</strong> Programs that run on them see your
+            date too.</li>
+          <li><strong><a href="/electron-chromium/">Electron, Chromium and WebView2</a></strong> Web
+            pages shown inside an application see your date too.</li>
+          <li><strong>Scripts and Unity games {{next_release}}</strong> Batch files and PowerShell
+            scripts, with everything they start.</li>
+          <li><strong>Programs the application starts</strong> Installers and launchers pass your
+            date on to what they start.</li>
+        </ul>
+        <p>Support for some of these is still experimental. The <a
+          href="{{repo}}#support-matrix">support matrix</a> says what is covered in each case.</p>
       </div>
       <div class="feat">
-        <h3>Its own time zone</h3>
-        <p>A fixed offset for that process only, while the system zone stays exactly where it was.</p>
+        <h3>Shows whether it worked</h3>
+        <ul>
+          <li><strong><a href="/time-source-audit/">A clear verdict</a></strong> Works, works
+            partially or does not work.</li>
+          <li><strong>{{channel_count}} time channels watched</strong> You see which ones the
+            application used, how many times, and which were not covered.</li>
+          <li><strong>Useful warnings</strong> For example, when the application takes its time from
+            the network.</li>
+          <li><strong>A report for your bug ticket</strong> The settings and the verdict in one
+            file, ready to attach.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Child processes come along</h3>
-        <p>Installers and launchers spawn children. Without that, the test covers half of what ran.</p>
+        <h3>QA date calculator</h3>
+        <ul>
+          <li><strong><a href="/date-calculator/">Dates worth testing</a></strong> Month and quarter
+            ends, 29 February, the 2038 boundary, or any number of days from a date.</li>
+          <li><strong>Business days and holidays</strong> Built-in calendars of {{country_count}}
+            countries {{next_release}}. You can add your own.</li>
+          <li><strong>Every format at once</strong> ISO, US, Unix time, FILETIME and more, each with
+            a copy button.</li>
+          <li><strong>Dates that read two ways</strong> <code>04/08/2008</code> is 8 April or 4
+            August. You see both.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Jump mid-session</h3>
-        <p>Forward or backward - including the backward jump a laptop makes after resyncing with a
-          time server.</p>
+        <h3>For automated tests</h3>
+        <ul>
+          <li><strong><a href="/cli-and-ci/">Command line</a></strong> The same engine as the
+            window, for scripts and terminals.</li>
+          <li><strong>Ready for CI</strong> Exit codes, JSON output and a time limit for each
+            run.</li>
+          <li><strong>Packages for Python, Node.js and Rust</strong> Run an application on your date
+            from a test in Python or Node.js. The date calculator is in all three.</li>
+          <li><strong>The plan before the run</strong> <code>--dry-run</code> shows what would
+            happen and starts nothing.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron and Chromium too</h3>
-        <p>Through a different mechanism, because their clock lives in a sandboxed renderer where
-          injection does not reach.</p>
+        <h3>Simple and private</h3>
+        <ul>
+          <li><strong>A simple window</strong> Drop an application on it, set the date and press
+            Start.</li>
+          <li><strong>Shortcuts with a date {{next_release}}</strong> A double click opens an
+            application on your date.</li>
+          <li><strong><a href="/download/">Portable or installed</a></strong> A zip that needs no
+            installer and no administrator rights, or a signed installer.</li>
+          <li><strong>Free and offline</strong> Open source under GPL-3.0. No account, no telemetry,
+            no connection to the internet.</li>
+        </ul>
       </div>
     </div>
   </section>

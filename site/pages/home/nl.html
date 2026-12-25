@@ -92,37 +92,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Wat het doet</h2>
-    <p class="sub">Eén proces beweegt door de tijd. De rest van de machine niet.</p>
+  <section id="features">
+    <h2>Functies</h2>
+    <p class="sub">Eén applicatie reist door de tijd. De rest van de computer houdt de echte datum.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Elk moment</h3>
-        <p>Een specifieke datum en tijd, of een relatieve - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Verandert de tijd van één applicatie</h3>
+        <ul>
+          <li><strong>Elke datum en tijd</strong> Typ een datum, verschuif hem met <code>+30 days</code> of <code>-1 year</code>, of kies een kant-en-klare testdatum.</li>
+          <li><strong><a href="/nl/tijd-versnellen/">Stilzetten of versnellen</a></strong> Zet de klok stil of laat hem sneller lopen. Bij <code>x1440</code> gaat een dag voorbij in een minuut. Timers en aftelklokken kunnen hetzelfde tempo volgen.</li>
+          <li><strong>Springen terwijl de applicatie draait</strong> Vooruit, terug of meteen naar een datum die je typt.</li>
+          <li><strong><a href="/nl/tijdzones-testen/">Een eigen tijdzone</a></strong> Alleen deze applicatie krijgt die. De tijdzone van het systeem blijft zoals hij is.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Lopend, bevroren of versneld</h3>
-        <p>Normale snelheid, een stilgezette klok of een geheel getal als vermenigvuldiger.
-          <code>x1440</code> maakt van een dag een minuut.</p>
+        <h3>Werkt met de meeste Windows-applicaties</h3>
+        <ul>
+          <li><strong>32-bits en 64-bits programma's</strong> Gewone Windows-applicaties werken zoals ze zijn. Je hoeft er niets aan te veranderen.</li>
+          <li><strong>.NET, Java, Python en Node.js</strong> Programma's die daarop draaien, zien jouw datum ook.</li>
+          <li><strong><a href="/nl/electron-chromium/">Electron, Chromium en WebView2</a></strong> Webpagina's die binnen een applicatie worden getoond, zien jouw datum ook.</li>
+          <li><strong>Scripts en Unity-games {{next_release}}</strong> Batchbestanden en PowerShell-scripts, met alles wat ze starten.</li>
+          <li><strong>Programma's die de applicatie start</strong> Installatieprogramma's en launchers geven jouw datum door aan wat ze starten.</li>
+        </ul>
+        <p>Een deel hiervan is nog experimenteel. In de <a href="{{repo}}#support-matrix">ondersteuningsmatrix</a> (in het Engels) staat wat er per geval gedekt is.</p>
       </div>
       <div class="feat">
-        <h3>Een eigen tijdzone</h3>
-        <p>Een vaste offset alleen voor dat proces, terwijl de systeemzone precies blijft waar hij was.</p>
+        <h3>Laat zien of het gewerkt heeft</h3>
+        <ul>
+          <li><strong><a href="/nl/tijdbronnen-audit/">Een duidelijk oordeel</a></strong> Werkt, werkt gedeeltelijk of werkt niet.</li>
+          <li><strong>{{channel_count}} tijdkanalen in het oog gehouden</strong> Je ziet welke de applicatie gebruikte, hoe vaak, en welke niet gedekt waren.</li>
+          <li><strong>Nuttige waarschuwingen</strong> Bijvoorbeeld als de applicatie de tijd van het netwerk haalt.</li>
+          <li><strong>Een rapport voor je bugmelding</strong> De instellingen en het oordeel in één bestand, klaar om bij te voegen.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Kindprocessen gaan mee</h3>
-        <p>Installatieprogramma's en launchers starten kindprocessen. Zonder dat dekt de test maar de helft
-          van wat er draaide.</p>
+        <h3>Datumcalculator voor QA</h3>
+        <ul>
+          <li><strong><a href="/nl/datumcalculator/">Datums die een test waard zijn</a></strong> Maand- en kwartaaleinden, 29 februari, de grens van 2038 of elk aantal dagen vanaf een datum.</li>
+          <li><strong>Werkdagen en feestdagen</strong> Ingebouwde kalenders van {{country_count}} landen {{next_release}}. Je kunt er zelf een toevoegen.</li>
+          <li><strong>Alle formaten tegelijk</strong> ISO, Amerikaans, Unix-tijd, FILETIME en meer, elk met een kopieerknop.</li>
+          <li><strong>Dubbelzinnige datums</strong> <code>04/08/2008</code> is 8 april of 4 augustus. Je ziet ze allebei.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Springen tijdens de sessie</h3>
-        <p>Vooruit of achteruit - ook de sprong terug die een laptop maakt na synchronisatie met een
-          tijdserver.</p>
+        <h3>Voor geautomatiseerde tests</h3>
+        <ul>
+          <li><strong><a href="/nl/cli-en-ci/">Opdrachtregel</a></strong> Dezelfde engine als het venster, voor scripts en de terminal.</li>
+          <li><strong>Klaar voor CI</strong> Afsluitcodes, JSON-uitvoer en een tijdslimiet voor elke run.</li>
+          <li><strong>Pakketten voor Python, Node.js en Rust</strong> Start een applicatie op jouw datum vanuit een test in Python of Node.js. De datumcalculator zit in alle drie.</li>
+          <li><strong>Het plan vooraf</strong> <code>--dry-run</code> laat zien wat er zou gebeuren en start niets.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Ook Electron en Chromium</h3>
-        <p>Via een ander mechanisme, omdat hun klok in een afgeschermde renderer leeft waar injectie niet
-          bij komt.</p>
+        <h3>Eenvoudig en privé</h3>
+        <ul>
+          <li><strong>Een eenvoudig venster</strong> Sleep er een applicatie in, stel de datum in en klik op Start.</li>
+          <li><strong>Snelkoppelingen met een datum {{next_release}}</strong> Een dubbelklik opent een applicatie op jouw datum.</li>
+          <li><strong><a href="/nl/downloaden/">Draagbaar of geïnstalleerd</a></strong> Een zip zonder installatieprogramma en zonder beheerdersrechten, of een ondertekend installatieprogramma.</li>
+          <li><strong>Gratis en offline</strong> Open source onder GPL-3.0. Geen account, geen telemetrie, geen verbinding met internet.</li>
+        </ul>
       </div>
     </div>
   </section>

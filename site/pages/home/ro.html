@@ -94,37 +94,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Ce face</h2>
-    <p class="sub">Un singur proces călătorește prin timp. Nimic altceva de pe mașină nu o face.</p>
+  <section id="features">
+    <h2>Funcționalități</h2>
+    <p class="sub">O singură aplicație călătorește în timp. Restul calculatorului păstrează data reală.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Orice moment</h3>
-        <p>O dată și o oră anume, sau una relativă - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Schimbă ora unei singure aplicații</h3>
+        <ul>
+          <li><strong>Orice dată și oră</strong> Scrie o dată, mut-o cu <code>+30 days</code> sau <code>-1 year</code>, ori alege o dată de test gata pregătită.</li>
+          <li><strong><a href="/ro/accelerarea-timpului/">Oprește sau accelerează</a></strong> Oprește ceasul sau lasă-l să meargă mai repede. La <code>x1440</code>, o zi trece într-un minut. Temporizatoarele și numărătorile inverse pot păstra același ritm.</li>
+          <li><strong>Salt în timpul rulării</strong> Înainte, înapoi sau direct la o dată pe care o scrii.</li>
+          <li><strong><a href="/ro/testarea-fusurilor-orare/">Propriul fus orar</a></strong> Îl primește doar această aplicație. Fusul sistemului nu se schimbă.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Curgând, oprit sau accelerat</h3>
-        <p>Viteză normală, un ceas oprit sau un multiplicator întreg. <code>x1440</code> face dintr-o zi
-          un minut.</p>
+        <h3>Funcționează cu majoritatea aplicațiilor Windows</h3>
+        <ul>
+          <li><strong>Programe pe 32 și 64 de biți</strong> Aplicațiile Windows obișnuite funcționează așa cum sunt. Nu trebuie modificat nimic în ele.</li>
+          <li><strong>.NET, Java, Python și Node.js</strong> Și programele care rulează pe ele văd data ta.</li>
+          <li><strong><a href="/ro/electron-chromium/">Electron, Chromium și WebView2</a></strong> Și paginile web afișate în interiorul unei aplicații văd data ta.</li>
+          <li><strong>Jocuri Unity și scripturi {{next_release}}</strong> Fișiere batch și scripturi PowerShell, cu tot ce pornesc.</li>
+          <li><strong>Programele pornite de aplicație</strong> Instalatoarele și lansatoarele transmit data ta către ceea ce pornesc.</li>
+        </ul>
+        <p>O parte din acest suport este încă experimentală. <a href="{{repo}}#support-matrix">Matricea de compatibilitate</a> (în engleză) spune ce este acoperit în fiecare caz.</p>
       </div>
       <div class="feat">
-        <h3>Propriul fus orar</h3>
-        <p>Un decalaj fix doar pentru acel proces, în timp ce fusul sistemului rămâne exact unde era.</p>
+        <h3>Arată dacă a funcționat</h3>
+        <ul>
+          <li><strong><a href="/ro/auditul-surselor-de-timp/">Un verdict clar</a></strong> Funcționează, funcționează parțial sau nu funcționează.</li>
+          <li><strong>{{channel_count}} de canale de timp urmărite</strong> Vezi pe care le-a folosit aplicația, de câte ori și care nu au fost acoperite.</li>
+          <li><strong>Avertismente utile</strong> De exemplu, când aplicația ia ora din rețea.</li>
+          <li><strong>Un raport pentru tichetul de bug</strong> Setările și verdictul într-un singur fișier, gata de atașat.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Procesele copil vin la pachet</h3>
-        <p>Instalatoarele și lansatoarele pornesc procese copil. Fără asta, testul acoperă doar jumătate
-          din ce a rulat.</p>
+        <h3>Calculator de date calendaristice pentru QA</h3>
+        <ul>
+          <li><strong><a href="/ro/calculator-de-date/">Date care merită testate</a></strong> Sfârșit de lună și de trimestru, 29 februarie, limita din 2038 sau orice număr de zile de la o dată.</li>
+          <li><strong>Zile lucrătoare și sărbători</strong> Calendare incluse pentru {{country_count}} de țări {{next_release}}. Îl poți adăuga și pe al tău.</li>
+          <li><strong>Toate formatele deodată</strong> ISO, american, timp Unix, FILETIME și altele, fiecare cu un buton de copiere.</li>
+          <li><strong>Date ambigue</strong> <code>04/08/2008</code> înseamnă 8 aprilie sau 4 august. Le vezi pe amândouă.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Salt în timpul sesiunii</h3>
-        <p>Înainte sau înapoi - inclusiv saltul înapoi pe care îl face un laptop după ce se resincronizează
-          cu un server de timp.</p>
+        <h3>Pentru teste automate</h3>
+        <ul>
+          <li><strong><a href="/ro/cli-si-ci/">Linie de comandă</a></strong> Același motor ca în fereastră, pentru scripturi și terminal.</li>
+          <li><strong>Pregătit pentru CI</strong> Coduri de ieșire, ieșire JSON și o limită de timp pentru fiecare rulare.</li>
+          <li><strong>Pachete pentru Python, Node.js și Rust</strong> Dintr-un test în Python sau Node.js rulezi o aplicație la data ta. Calculatorul de date există în toate trei.</li>
+          <li><strong>Planul înainte de rulare</strong> <code>--dry-run</code> arată ce s-ar întâmpla și nu pornește nimic.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Și Electron, și Chromium</h3>
-        <p>Printr-un mecanism diferit, pentru că ceasul lor trăiește într-un renderer izolat, unde injecția
-          nu ajunge.</p>
+        <h3>Simplu și privat</h3>
+        <ul>
+          <li><strong>O fereastră simplă</strong> Trage o aplicație în ea, alege data și apasă Start.</li>
+          <li><strong>Scurtături cu dată {{next_release}}</strong> Un dublu clic deschide o aplicație la data ta.</li>
+          <li><strong><a href="/ro/descarcare/">Portabil sau instalat</a></strong> Un zip fără instalator și fără drepturi de administrator, sau un instalator semnat.</li>
+          <li><strong>Gratuit și offline</strong> Open source sub GPL-3.0. Fără cont, fără telemetrie, fără conexiune la internet.</li>
+        </ul>
       </div>
     </div>
   </section>

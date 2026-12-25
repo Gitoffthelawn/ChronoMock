@@ -84,33 +84,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>できること</h2>
-    <p class="sub">時間を旅するのは 1 つのプロセスだけ。マシン上のほかのものは動きません。</p>
+  <section id="features">
+    <h2>機能</h2>
+    <p class="sub">時間を旅するのは 1 つのアプリだけ。コンピューターのほかの部分は本当の日付のままです。</p>
     <div class="grid">
       <div class="feat">
-        <h3>好きな時点へ</h3>
-        <p>具体的な日時でも、<code>+30 days</code> や <code>-1 year</code> のような相対指定でも指定できます。</p>
+        <h3>1 つのアプリの時刻だけを変える</h3>
+        <ul>
+          <li><strong>好きな日時</strong> 日付を入力するか、<code>+30 days</code> や <code>-1 year</code> でずらすか、用意されたテスト用の日付を選びます。</li>
+          <li><strong><a href="/ja/speed-up-time/">止める・速める</a></strong> 時計を止めることも、速く進めることもできます。<code>x1440</code> なら 1 日が 1 分で過ぎます。タイマーやカウントダウンも同じ速さにできます。</li>
+          <li><strong>実行中のジャンプ</strong> 前へ、後ろへ、または入力した日付へ直接移動できます。</li>
+          <li><strong><a href="/ja/timezone-testing/">独自のタイムゾーン</a></strong> このアプリだけに適用されます。システムのタイムゾーンは変わりません。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>流す・止める・加速する</h3>
-        <p>通常速度、止めた時計、整数倍の加速。<code>x1440</code> なら 1 日が 1 分になります。</p>
+        <h3>ほとんどの Windows アプリに対応</h3>
+        <ul>
+          <li><strong>32 ビットと 64 ビットのプログラム</strong> 一般的な Windows アプリがそのまま動きます。アプリ側の変更は不要です。</li>
+          <li><strong>.NET、Java、Python、Node.js</strong> これらの上で動くプログラムにも、設定した日付が見えます。</li>
+          <li><strong><a href="/ja/electron-chromium/">Electron、Chromium、WebView2</a></strong> アプリの中に表示される Web ページにも、設定した日付が見えます。</li>
+          <li><strong>スクリプトと Unity ゲーム {{next_release}}</strong> バッチファイルや PowerShell スクリプトは、そこから起動されるプログラムも含めて対象になります。</li>
+          <li><strong>アプリが起動するプログラム</strong> インストーラーやランチャーが起動するプログラムにも、同じ日付が引き継がれます。</li>
+        </ul>
+        <p>一部の対応はまだ実験的です。それぞれ何がカバーされるかは<a href="{{repo}}#support-matrix">対応表</a>（英語）に書かれています。</p>
       </div>
       <div class="feat">
-        <h3>独自のタイムゾーン</h3>
-        <p>そのプロセスだけに固定オフセットを与え、システムのタイムゾーンはそのままです。</p>
+        <h3>うまくいったかどうかがわかる</h3>
+        <ul>
+          <li><strong><a href="/ja/time-source-audit/">はっきりした判定</a></strong> 有効、一部有効、無効のいずれかで示します。</li>
+          <li><strong>{{channel_count}} 個の時刻チャネルを監視</strong> アプリがどれを何回使ったか、どれがカバーされなかったかがわかります。</li>
+          <li><strong>役に立つ警告</strong> たとえば、アプリがネットワークから時刻を取得している場合に知らせます。</li>
+          <li><strong>バグ報告に添えるレポート</strong> 設定と判定が 1 つのファイルにまとまり、そのまま添付できます。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>子プロセスも一緒に</h3>
-        <p>インストーラーやランチャーは子プロセスを起動します。これがないと、テストは実行されたものの半分しかカバーできません。</p>
+        <h3>QA 向けの日付電卓</h3>
+        <ul>
+          <li><strong><a href="/ja/date-calculator/">テストする価値のある日付</a></strong> 月末や四半期末、2 月 29 日、2038 年の境界、ある日付から好きな日数だけ離れた日など。</li>
+          <li><strong>営業日と祝日</strong> {{country_count}} か国のカレンダーを内蔵しています {{next_release}}。自分のカレンダーも追加できます。</li>
+          <li><strong>すべての形式を一度に</strong> ISO、米国式、Unix 時間、FILETIME などを表示し、それぞれにコピーボタンがあります。</li>
+          <li><strong>2 通りに読める日付</strong> <code>04/08/2008</code> は 4 月 8 日とも 8 月 4 日とも読めます。両方を表示します。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>セッション中のジャンプ</h3>
-        <p>前にも後ろにも。ノートパソコンが時刻サーバーと再同期したあとに起こる、後ろ向きのジャンプも含みます。</p>
+        <h3>自動テスト向け</h3>
+        <ul>
+          <li><strong><a href="/ja/cli-and-ci/">コマンドライン</a></strong> ウィンドウと同じエンジンを、スクリプトやターミナルから使えます。</li>
+          <li><strong>CI ですぐ使える</strong> 終了コード、JSON 出力、実行ごとの時間制限があります。</li>
+          <li><strong>Python、Node.js、Rust 用パッケージ</strong> Python や Node.js のテストから、好きな日付でアプリを実行できます。日付電卓は 3 つすべてにあります。</li>
+          <li><strong>実行前の計画</strong> <code>--dry-run</code> は、何が起こるかを表示するだけで、何も起動しません。</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron と Chromium にも対応</h3>
-        <p>別の仕組みを使います。これらの時計は、インジェクションが届かないサンドボックス化されたレンダラーの中にあるためです。</p>
+        <h3>シンプルで、プライバシーも守る</h3>
+        <ul>
+          <li><strong>シンプルなウィンドウ</strong> アプリをドロップし、日付を設定して Start を押すだけです。</li>
+          <li><strong>日付つきショートカット {{next_release}}</strong> ダブルクリックすると、選んだ日付でアプリが開きます。</li>
+          <li><strong><a href="/ja/download/">ポータブル版もインストーラーも</a></strong> インストーラーも管理者権限も不要な zip 版と、署名済みのインストーラーがあります。</li>
+          <li><strong>無料、オフラインで動作</strong> GPL-3.0 のオープンソース。アカウントもテレメトリもインターネット接続もありません。</li>
+        </ul>
       </div>
     </div>
   </section>

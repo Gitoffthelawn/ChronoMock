@@ -93,37 +93,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Was es kann</h2>
-    <p class="sub">Ein einziger Prozess bewegt sich durch die Zeit. Alles andere auf dem Rechner nicht.</p>
+  <section id="features">
+    <h2>Funktionen</h2>
+    <p class="sub">Eine einzige Anwendung reist durch die Zeit. Der Rest des Computers behält das echte Datum.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Jeder Zeitpunkt</h3>
-        <p>Ein bestimmtes Datum mit Uhrzeit oder ein relativer Wert - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Ändert die Zeit einer Anwendung</h3>
+        <ul>
+          <li><strong>Jedes Datum, jede Uhrzeit</strong> Geben Sie das Datum ein, verschieben Sie es um <code>+30 days</code> oder <code>-1 year</code>, oder wählen Sie ein fertiges Testdatum.</li>
+          <li><strong><a href="/de/zeit-beschleunigen/">Anhalten oder beschleunigen</a></strong> Halten Sie die Uhr an oder lassen Sie sie schneller laufen. Bei <code>x1440</code> vergeht ein Tag in einer Minute. Timer und Countdowns können das Tempo mitgehen.</li>
+          <li><strong>Sprünge während der Ausführung</strong> Vorwärts, rückwärts oder direkt zu einem eingegebenen Datum.</li>
+          <li><strong><a href="/de/zeitzonen-testen/">Eine eigene Zeitzone</a></strong> Sie gilt nur für diese Anwendung. Die Zeitzone des Systems bleibt, wie sie ist.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Laufend, eingefroren oder beschleunigt</h3>
-        <p>Normale Geschwindigkeit, eine angehaltene Uhr oder ein ganzzahliger Faktor. <code>x1440</code>
-          macht aus einem Tag eine Minute.</p>
+        <h3>Funktioniert mit den meisten Windows-Anwendungen</h3>
+        <ul>
+          <li><strong>32-Bit- und 64-Bit-Programme</strong> Gewöhnliche Windows-Anwendungen laufen, wie sie sind. Nichts daran muss geändert werden.</li>
+          <li><strong>.NET, Java, Python und Node.js</strong> Auch Programme, die darauf laufen, sehen Ihr Datum.</li>
+          <li><strong><a href="/de/electron-chromium/">Electron, Chromium und WebView2</a></strong> Auch Webseiten, die innerhalb einer Anwendung angezeigt werden, sehen Ihr Datum.</li>
+          <li><strong>Skripte und Unity-Spiele {{next_release}}</strong> Batchdateien und PowerShell-Skripte, mit allem, was sie starten.</li>
+          <li><strong>Programme, die die Anwendung startet</strong> Installer und Launcher geben Ihr Datum an alles weiter, was sie starten.</li>
+        </ul>
+        <p>Ein Teil davon ist noch experimentell. Was im Einzelfall abgedeckt ist, steht in der <a href="{{repo}}#support-matrix">Support-Matrix</a> (auf Englisch).</p>
       </div>
       <div class="feat">
-        <h3>Eine eigene Zeitzone</h3>
-        <p>Ein fester Offset nur für diesen Prozess, während die Systemzone genau dort bleibt, wo sie war.</p>
+        <h3>Zeigt, ob es gewirkt hat</h3>
+        <ul>
+          <li><strong><a href="/de/zeitquellen-pruefung/">Ein klares Urteil</a></strong> Funktioniert, funktioniert teilweise oder funktioniert nicht.</li>
+          <li><strong>{{channel_count}} Zeitkanäle im Blick</strong> Sie sehen, welche die Anwendung genutzt hat, wie oft, und welche nicht abgedeckt waren.</li>
+          <li><strong>Nützliche Warnungen</strong> Zum Beispiel, wenn die Anwendung ihre Zeit aus dem Netzwerk holt.</li>
+          <li><strong>Ein Bericht für Ihr Bug-Ticket</strong> Einstellungen und Urteil in einer Datei, fertig zum Anhängen.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Kindprozesse kommen mit</h3>
-        <p>Installer und Launcher starten Kindprozesse. Ohne sie deckt der Test nur die Hälfte dessen ab,
-          was lief.</p>
+        <h3>Datumsrechner für QA</h3>
+        <ul>
+          <li><strong><a href="/de/datumsrechner/">Tage, die einen Test wert sind</a></strong> Monats- und Quartalsenden, der 29. Februar, die Grenze im Jahr 2038 oder beliebig viele Tage ab einem Datum.</li>
+          <li><strong>Werktage und Feiertage</strong> Eingebaute Kalender für {{country_count}} Länder {{next_release}}. Eigene können Sie hinzufügen.</li>
+          <li><strong>Alle Formate auf einmal</strong> ISO, US-Format, Unix-Zeit, FILETIME und weitere, jedes mit einer Schaltfläche zum Kopieren.</li>
+          <li><strong>Mehrdeutige Datumsangaben</strong> <code>04/08/2008</code> ist der 8. April oder der 4. August. Sie sehen beides.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Sprünge mitten in der Sitzung</h3>
-        <p>Vorwärts oder rückwärts - auch der Rückwärtssprung, den ein Laptop nach dem Abgleich mit einem
-          Zeitserver macht.</p>
+        <h3>Für automatisierte Tests</h3>
+        <ul>
+          <li><strong><a href="/de/cli-und-ci/">Kommandozeile</a></strong> Dieselbe Engine wie im Fenster, für Skripte und das Terminal.</li>
+          <li><strong>Bereit für die CI</strong> Exit-Codes, JSON-Ausgabe und ein Zeitlimit für jeden Lauf.</li>
+          <li><strong>Pakete für Python, Node.js und Rust</strong> Starten Sie aus einem Test in Python oder Node.js eine Anwendung mit Ihrem Datum. Den Datumsrechner gibt es in allen drei Sprachen.</li>
+          <li><strong>Der Plan vor dem Start</strong> <code>--dry-run</code> zeigt, was passieren würde, und startet nichts.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Auch Electron und Chromium</h3>
-        <p>Über einen anderen Mechanismus, denn ihre Uhr liegt in einem abgeschotteten Renderer, den
-          Injektion nicht erreicht.</p>
+        <h3>Einfach und privat</h3>
+        <ul>
+          <li><strong>Ein einfaches Fenster</strong> Ziehen Sie eine Anwendung hinein, stellen Sie das Datum ein und klicken Sie auf Start.</li>
+          <li><strong>Verknüpfungen mit Datum {{next_release}}</strong> Ein Doppelklick öffnet eine Anwendung mit Ihrem Datum.</li>
+          <li><strong><a href="/de/herunterladen/">Portabel oder installiert</a></strong> Eine ZIP-Datei ohne Installer und ohne Administratorrechte oder ein signierter Installer.</li>
+          <li><strong>Kostenlos und offline</strong> Open Source unter GPL-3.0. Kein Konto, keine Telemetrie, keine Verbindung zum Internet.</li>
+        </ul>
       </div>
     </div>
   </section>

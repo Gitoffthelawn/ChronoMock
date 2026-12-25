@@ -70,6 +70,7 @@ pub fn build(root: &Path, out: &Path) -> Result<Report> {
     let cli: CliData = parse_json(&site_dir.join("data").join("cli.json"))?;
     reference::check(&cli, &docs_cfg.languages)?;
     let catalogue = catalogue::load(root)?;
+    tok.insert("country_count".into(), catalogue.countries().to_string());
     check_pages(&cfg, &docs_cfg, &pages)?;
 
     prepare_out(out)?;
@@ -361,9 +362,11 @@ pub fn render_page(ctx: &Ctx, page: &Page, lang: &str) -> Result<String> {
     let base = tokens.clone();
     let resolve = |text: &str| resolve_tokens(text, &base, &whence);
     let docs_tokens = docs::tokens(ctx.docs, ctx.pages, lang, &resolve)?;
-    if let Some(badge) = docs_tokens.get("next_release") {
-        tokens.extend(reference::tokens(ctx.cli, lang, badge, &resolve)?);
+    let badge = next_release(ctx, lang)?;
+    if ctx.docs.text.contains_key(lang) {
+        tokens.extend(reference::tokens(ctx.cli, lang, &badge, &resolve)?);
     }
+    tokens.insert("next_release".into(), badge);
     let calendars_page = ctx
         .pages
         .iter()
@@ -536,6 +539,16 @@ fn render_head(
 
     h.push_str("</head>\n");
     Ok(h)
+}
+
+/// The badge beside something the latest release does not have yet. A page asks for it with the token
+/// `next_release` rather than with markup of its own, so the release check can find every one that is left.
+fn next_release(ctx: &Ctx, lang: &str) -> Result<String> {
+    Ok(format!(
+        "<span class=\"badge\" title=\"{}\">{}</span>",
+        esc(ctx.s(lang, "next_release_title")?),
+        esc(ctx.s(lang, "next_release")?)
+    ))
 }
 
 /// Structured data for the home page of each language. Kept to facts that are true

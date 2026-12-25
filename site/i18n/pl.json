@@ -10,6 +10,9 @@
   "//social_image_alt": "Tekst alternatywny obrazka podglądu linku. Obrazek jest wspólny dla wszystkich języków, więc w każdym opisuje się to, co na nim widać - tłumaczy się opis, nie napisy narysowane na obrazku.",
   "social_image_alt": "Chrono Mock - uruchom aplikację Windows z dowolną datą i godziną, bez zmiany zegara systemowego",
 
+  "next_release": "W następnym wydaniu",
+  "next_release_title": "Jeszcze nie ma tego w ostatnim wydaniu. Przyjdzie z następnym.",
+
   "skip_to_content": "Przejdź do treści",
   "nav_label": "Główna",
 

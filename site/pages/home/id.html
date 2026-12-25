@@ -95,37 +95,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Apa yang dilakukannya</h2>
-    <p class="sub">Satu proses bergerak melintasi waktu. Tidak ada yang lain di mesin yang ikut.</p>
+  <section id="features">
+    <h2>Fitur</h2>
+    <p class="sub">Hanya satu aplikasi yang menjelajah waktu. Bagian lain komputer tetap memakai tanggal sebenarnya.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Momen apa pun</h3>
-        <p>Tanggal dan jam tertentu, atau yang relatif - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Mengubah waktu satu aplikasi</h3>
+        <ul>
+          <li><strong>Tanggal dan waktu apa pun</strong> Ketik tanggal, geser dengan <code>+30 days</code> atau <code>-1 year</code>, atau pilih tanggal uji yang sudah siap.</li>
+          <li><strong><a href="/id/mempercepat-waktu/">Bekukan atau percepat</a></strong> Hentikan jam atau jalankan lebih cepat. Pada <code>x1440</code>, satu hari berlalu dalam satu menit. Timer dan hitung mundur bisa mengikuti kecepatan yang sama.</li>
+          <li><strong>Melompat saat berjalan</strong> Maju, mundur, atau langsung ke tanggal yang Anda ketik.</li>
+          <li><strong><a href="/id/pengujian-zona-waktu/">Zona waktunya sendiri</a></strong> Hanya aplikasi ini yang mendapatkannya. Zona waktu sistem tidak berubah.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Mengalir, dibekukan, atau dipercepat</h3>
-        <p>Kecepatan normal, jam yang ditahan, atau pengali bilangan bulat. <code>x1440</code> mengubah
-          satu hari menjadi satu menit.</p>
+        <h3>Berfungsi dengan sebagian besar aplikasi Windows</h3>
+        <ul>
+          <li><strong>Program 32-bit dan 64-bit</strong> Aplikasi Windows biasa berjalan apa adanya. Tidak ada yang perlu diubah di dalamnya.</li>
+          <li><strong>.NET, Java, Python, dan Node.js</strong> Program yang berjalan di atasnya juga melihat tanggal Anda.</li>
+          <li><strong><a href="/id/electron-chromium/">Electron, Chromium, dan WebView2</a></strong> Halaman web yang ditampilkan di dalam aplikasi juga melihat tanggal Anda.</li>
+          <li><strong>Skrip dan game Unity {{next_release}}</strong> Berkas batch dan skrip PowerShell, beserta semua yang dijalankannya.</li>
+          <li><strong>Program yang dijalankan aplikasi</strong> Installer dan launcher meneruskan tanggal Anda ke program yang dijalankannya.</li>
+        </ul>
+        <p>Sebagian dukungan ini masih eksperimental. <a href="{{repo}}#support-matrix">Tabel dukungan</a> (dalam bahasa Inggris) menjelaskan apa yang tercakup di setiap kasus.</p>
       </div>
       <div class="feat">
-        <h3>Zona waktunya sendiri</h3>
-        <p>Selisih tetap untuk proses itu saja, sementara zona sistem tetap persis di tempatnya.</p>
+        <h3>Menunjukkan apakah berhasil</h3>
+        <ul>
+          <li><strong><a href="/id/audit-sumber-waktu/">Putusan yang jelas</a></strong> Berhasil, berhasil sebagian, atau tidak berhasil.</li>
+          <li><strong>{{channel_count}} kanal waktu diawasi</strong> Anda melihat mana yang dipakai aplikasi, berapa kali, dan mana yang tidak tercakup.</li>
+          <li><strong>Peringatan yang berguna</strong> Misalnya saat aplikasi mengambil waktu dari jaringan.</li>
+          <li><strong>Laporan untuk tiket bug Anda</strong> Pengaturan dan putusan dalam satu berkas, siap dilampirkan.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Proses anak ikut serta</h3>
-        <p>Installer dan launcher memunculkan proses anak. Tanpa itu, pengujian hanya mencakup separuh
-          dari yang berjalan.</p>
+        <h3>Kalkulator tanggal untuk QA</h3>
+        <ul>
+          <li><strong><a href="/id/kalkulator-tanggal/">Tanggal yang layak diuji</a></strong> Akhir bulan dan akhir kuartal, 29 Februari, batas 2038, atau berapa pun hari dari suatu tanggal.</li>
+          <li><strong>Hari kerja dan hari libur</strong> Kalender bawaan untuk {{country_count}} negara {{next_release}}. Anda bisa menambahkan kalender sendiri.</li>
+          <li><strong>Semua format sekaligus</strong> ISO, format AS, waktu Unix, FILETIME, dan lainnya, masing-masing dengan tombol salin.</li>
+          <li><strong>Tanggal yang bermakna ganda</strong> <code>04/08/2008</code> bisa berarti 8 April atau 4 Agustus. Anda melihat keduanya.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Melompat di tengah sesi</h3>
-        <p>Maju atau mundur - termasuk lompatan mundur yang dilakukan laptop setelah menyinkronkan ulang
-          dengan server waktu.</p>
+        <h3>Untuk pengujian otomatis</h3>
+        <ul>
+          <li><strong><a href="/id/cli-dan-ci/">Baris perintah</a></strong> Mesin yang sama dengan jendelanya, untuk skrip dan terminal.</li>
+          <li><strong>Siap untuk CI</strong> Kode keluar, keluaran JSON, dan batas waktu untuk setiap eksekusi.</li>
+          <li><strong>Paket untuk Python, Node.js, dan Rust</strong> Dari pengujian di Python atau Node.js, jalankan aplikasi pada tanggal Anda. Kalkulator tanggal ada di ketiganya.</li>
+          <li><strong>Rencana sebelum dijalankan</strong> <code>--dry-run</code> menunjukkan apa yang akan terjadi tanpa menjalankan apa pun.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron dan Chromium juga</h3>
-        <p>Melalui mekanisme yang berbeda, karena jam mereka berada di renderer yang terisolasi tempat
-          injeksi tidak menjangkau.</p>
+        <h3>Sederhana dan privat</h3>
+        <ul>
+          <li><strong>Jendela yang sederhana</strong> Seret aplikasi ke jendela itu, atur tanggal, lalu klik Start.</li>
+          <li><strong>Pintasan dengan tanggal {{next_release}}</strong> Klik dua kali untuk membuka aplikasi pada tanggal Anda.</li>
+          <li><strong><a href="/id/unduh/">Portabel atau terpasang</a></strong> Berkas zip tanpa installer dan tanpa hak administrator, atau installer bertanda tangan.</li>
+          <li><strong>Gratis dan offline</strong> Open source dengan lisensi GPL-3.0. Tanpa akun, tanpa telemetri, tanpa koneksi internet.</li>
+        </ul>
       </div>
     </div>
   </section>

@@ -93,37 +93,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Cosa fa</h2>
-    <p class="sub">Un solo processo si muove nel tempo. Tutto il resto della macchina no.</p>
+  <section id="features">
+    <h2>Funzionalità</h2>
+    <p class="sub">Una sola applicazione viaggia nel tempo. Il resto del computer mantiene la data vera.</p>
     <div class="grid">
       <div class="feat">
-        <h3>Qualsiasi momento</h3>
-        <p>Una data e un'ora precise, oppure un momento relativo - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Cambia l'ora di una sola applicazione</h3>
+        <ul>
+          <li><strong>Qualsiasi data e ora</strong> Scrivi una data, spostala di <code>+30 days</code> o <code>-1 year</code>, oppure scegli una data di test già pronta.</li>
+          <li><strong><a href="/it/accelerare-il-tempo/">Ferma o accelera</a></strong> Ferma l'orologio o fallo andare più veloce. Con <code>x1440</code> un giorno passa in un minuto. Timer e conti alla rovescia possono tenere lo stesso ritmo.</li>
+          <li><strong>Salti durante l'esecuzione</strong> In avanti, all'indietro o direttamente a una data che scrivi.</li>
+          <li><strong><a href="/it/test-dei-fusi-orari/">Un fuso orario tutto suo</a></strong> Lo riceve solo questa applicazione. Il fuso del sistema non cambia.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Che scorre, congelato o accelerato</h3>
-        <p>Velocità normale, un orologio fermo o un moltiplicatore intero. <code>x1440</code> trasforma un
-          giorno in un minuto.</p>
+        <h3>Funziona con la maggior parte delle applicazioni Windows</h3>
+        <ul>
+          <li><strong>Programmi a 32 e 64 bit</strong> Le normali applicazioni Windows funzionano così come sono. Non c'è nulla da modificare.</li>
+          <li><strong>.NET, Java, Python e Node.js</strong> Anche i programmi che ci girano sopra vedono la tua data.</li>
+          <li><strong><a href="/it/electron-chromium/">Electron, Chromium e WebView2</a></strong> Anche le pagine web mostrate dentro un'applicazione vedono la tua data.</li>
+          <li><strong>Giochi Unity e script {{next_release}}</strong> File batch e script PowerShell, con tutto ciò che avviano.</li>
+          <li><strong>I programmi avviati dall'applicazione</strong> Installer e launcher passano la tua data a ciò che avviano.</li>
+        </ul>
+        <p>Una parte di questo supporto è ancora sperimentale. La <a href="{{repo}}#support-matrix">matrice di supporto</a> (in inglese) dice che cosa è coperto in ogni caso.</p>
       </div>
       <div class="feat">
-        <h3>Un fuso orario tutto suo</h3>
-        <p>Uno scostamento fisso solo per quel processo, mentre il fuso del sistema resta esattamente dov'era.</p>
+        <h3>Mostra se ha funzionato</h3>
+        <ul>
+          <li><strong><a href="/it/audit-delle-fonti-di-tempo/">Un verdetto chiaro</a></strong> Funziona, funziona in parte o non funziona.</li>
+          <li><strong>{{channel_count}} canali temporali sorvegliati</strong> Vedi quali ha usato l'applicazione, quante volte e quali non sono stati coperti.</li>
+          <li><strong>Avvisi utili</strong> Per esempio quando l'applicazione prende l'ora dalla rete.</li>
+          <li><strong>Un report per la segnalazione del bug</strong> Le impostazioni e il verdetto in un solo file, pronto da allegare.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>I processi figlio vengono con lui</h3>
-        <p>Gli installer e i launcher avviano processi figlio. Senza questo, il test copre solo metà di ciò
-          che è stato eseguito.</p>
+        <h3>Calcolatore di date per il QA</h3>
+        <ul>
+          <li><strong><a href="/it/calcolatore-di-date/">Date che meritano un test</a></strong> Fine mese e fine trimestre, 29 febbraio, il limite del 2038 o qualsiasi numero di giorni da una data.</li>
+          <li><strong>Giorni lavorativi e festivi</strong> Calendari integrati di {{country_count}} paesi {{next_release}}. Puoi aggiungere il tuo.</li>
+          <li><strong>Tutti i formati insieme</strong> ISO, americano, ora Unix, FILETIME e altri, ognuno con un pulsante per copiarlo.</li>
+          <li><strong>Date ambigue</strong> <code>04/08/2008</code> è l'8 aprile o il 4 agosto. Le vedi entrambe.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Salti a sessione in corso</h3>
-        <p>In avanti o indietro - compreso il salto all'indietro che fa un portatile dopo essersi
-          risincronizzato con un server orario.</p>
+        <h3>Per i test automatici</h3>
+        <ul>
+          <li><strong><a href="/it/cli-e-ci/">Riga di comando</a></strong> Lo stesso motore della finestra, per script e terminale.</li>
+          <li><strong>Pronto per la CI</strong> Codici di uscita, output JSON e un limite di tempo per ogni esecuzione.</li>
+          <li><strong>Pacchetti per Python, Node.js e Rust</strong> Da un test in Python o Node.js esegui un'applicazione alla tua data. Il calcolatore di date c'è in tutti e tre.</li>
+          <li><strong>Il piano prima dell'esecuzione</strong> <code>--dry-run</code> mostra che cosa succederebbe e non avvia nulla.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Anche Electron e Chromium</h3>
-        <p>Con un meccanismo diverso, perché il loro orologio vive in un renderer isolato che l'iniezione
-          non raggiunge.</p>
+        <h3>Semplice e privato</h3>
+        <ul>
+          <li><strong>Una finestra semplice</strong> Trascinaci un'applicazione, imposta la data e premi Start.</li>
+          <li><strong>Collegamenti con una data {{next_release}}</strong> Un doppio clic apre un'applicazione alla tua data.</li>
+          <li><strong><a href="/it/scarica/">Portatile o installato</a></strong> Uno zip senza installer e senza diritti di amministratore, oppure un installer firmato.</li>
+          <li><strong>Gratuito e offline</strong> Open source con licenza GPL-3.0. Nessun account, nessuna telemetria, nessuna connessione a internet.</li>
+        </ul>
       </div>
     </div>
   </section>

@@ -11,6 +11,10 @@
   "//social_image_alt": "Alternative text of the link-preview picture. The picture is the same for every language, so what it shows is described in each - translate the description, not the words that are drawn in it.",
   "social_image_alt": "Chrono Mock - run a Windows application at any date and time, without changing the system clock",
 
+  "//next_release": "The badge beside something the latest release does not have yet, and the sentence shown when the pointer rests on it. A page asks for it with the token next_release.",
+  "next_release": "In the next release",
+  "next_release_title": "Not in the latest release yet. It comes with the next one.",
+
   "skip_to_content": "Skip to content",
   "nav_label": "Main",
 

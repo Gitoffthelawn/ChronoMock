@@ -15,8 +15,6 @@
       "pager_label": "Previous and next page",
       "previous": "Previous",
       "next": "Next",
-      "next_release": "In the next release",
-      "next_release_title": "Not in the latest release yet. It comes with the next one.",
       "in_root_language": "in English"
     },
     "pl": {
@@ -26,8 +24,6 @@
       "pager_label": "Poprzednia i następna strona",
       "previous": "Poprzednia",
       "next": "Następna",
-      "next_release": "W następnym wydaniu",
-      "next_release_title": "Jeszcze nie ma tego w ostatnim wydaniu. Przyjdzie z następnym.",
       "in_root_language": "po angielsku"
     }
   },

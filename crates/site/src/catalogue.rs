@@ -110,6 +110,7 @@ pub enum Step {
 #[derive(Debug, Deserialize)]
 pub struct Calendar {
     pub id: String,
+    pub country: String,
     pub name: Names,
     #[serde(default)]
     pub note: Option<Note>,
@@ -261,6 +262,14 @@ pub struct Catalogue {
     pub calendars: Vec<Calendar>,
     pub preset_example: String,
     pub holiday_example: String,
+}
+
+impl Catalogue {
+    /// How many countries the calendars are for. The euro area is no country, so its calendar of bank days
+    /// is left out, as in the README.
+    pub fn countries(&self) -> usize {
+        self.calendars.iter().map(|c| c.country.as_str()).filter(|c| *c != "EU").collect::<BTreeSet<_>>().len()
+    }
 }
 
 /// The page the calendars are listed on, which a scenario that counts business days links to.

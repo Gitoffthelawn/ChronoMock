@@ -95,37 +95,65 @@
     </div>
   </section>
 
-  <section>
-    <h2>Ne yapar</h2>
-    <p class="sub">Tek bir süreç zamanda yolculuk eder. Makinedeki başka hiçbir şey etmez.</p>
+  <section id="features">
+    <h2>Özellikler</h2>
+    <p class="sub">Yalnızca bir uygulama zamanda yolculuk eder. Bilgisayarın geri kalanı gerçek tarihi korur.</p>
     <div class="grid">
       <div class="feat">
-        <h3>İstediğiniz an</h3>
-        <p>Belirli bir tarih ve saat ya da göreli bir an - <code>+30 days</code>, <code>-1 year</code>.</p>
+        <h3>Tek bir uygulamanın zamanını değiştirir</h3>
+        <ul>
+          <li><strong>İstediğiniz tarih ve saat</strong> Bir tarih yazın, <code>+30 days</code> ya da <code>-1 year</code> kadar kaydırın veya hazır bir test tarihi seçin.</li>
+          <li><strong><a href="/tr/zamani-hizlandirma/">Durdurun ya da hızlandırın</a></strong> Saati durdurun veya daha hızlı çalıştırın. <code>x1440</code> hızında bir gün bir dakikada geçer. Zamanlayıcılar ve geri sayımlar da aynı hıza uyabilir.</li>
+          <li><strong>Çalışırken atlama</strong> İleri, geri ya da doğrudan yazdığınız bir tarihe.</li>
+          <li><strong><a href="/tr/saat-dilimi-testi/">Kendi saat dilimi</a></strong> Yalnızca bu uygulama için geçerlidir. Sistemin saat dilimi değişmez.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Akan, durmuş ya da hızlanmış</h3>
-        <p>Normal hız, tutulmuş bir saat ya da tam sayı bir çarpan. <code>x1440</code> bir günü bir
-          dakikaya çevirir.</p>
+        <h3>Çoğu Windows uygulamasıyla çalışır</h3>
+        <ul>
+          <li><strong>32 bit ve 64 bit programlar</strong> Sıradan Windows uygulamaları olduğu gibi çalışır. İçlerinde hiçbir şeyi değiştirmeniz gerekmez.</li>
+          <li><strong>.NET, Java, Python ve Node.js</strong> Bunların üzerinde çalışan programlar da tarihinizi görür.</li>
+          <li><strong><a href="/tr/electron-chromium/">Electron, Chromium ve WebView2</a></strong> Bir uygulamanın içinde gösterilen web sayfaları da tarihinizi görür.</li>
+          <li><strong>Betikler ve Unity oyunları {{next_release}}</strong> Toplu iş dosyaları ve PowerShell betikleri, başlattıkları her şeyle birlikte.</li>
+          <li><strong>Uygulamanın başlattığı programlar</strong> Yükleyiciler ve başlatıcılar, tarihinizi başlattıkları programlara aktarır.</li>
+        </ul>
+        <p>Bu desteğin bir bölümü hâlâ deneysel. Her durumda neyin kapsandığını <a href="{{repo}}#support-matrix">destek tablosu</a> (İngilizce) gösterir.</p>
       </div>
       <div class="feat">
-        <h3>Kendi saat dilimi</h3>
-        <p>Yalnızca o süreç için sabit bir kayma; sistem dilimi tam olarak olduğu yerde kalır.</p>
+        <h3>İşe yarayıp yaramadığını gösterir</h3>
+        <ul>
+          <li><strong><a href="/tr/zaman-kaynagi-denetimi/">Net bir karar</a></strong> Çalışıyor, kısmen çalışıyor ya da çalışmıyor.</li>
+          <li><strong>İzlenen {{channel_count}} zaman kanalı</strong> Uygulamanın hangilerini kaç kez kullandığını ve hangilerinin kapsanmadığını görürsünüz.</li>
+          <li><strong>İşe yarar uyarılar</strong> Örneğin uygulama zamanı ağdan aldığında.</li>
+          <li><strong>Hata kaydınız için bir rapor</strong> Ayarlar ve karar tek bir dosyada, eklemeye hazır.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Alt süreçler de gelir</h3>
-        <p>Yükleyiciler ve başlatıcılar alt süreçler oluşturur. Bu olmadan test, çalışanların yalnızca
-          yarısını kapsar.</p>
+        <h3>QA için tarih hesaplayıcı</h3>
+        <ul>
+          <li><strong><a href="/tr/tarih-hesaplayici/">Test etmeye değer tarihler</a></strong> Ay ve çeyrek sonları, 29 Şubat, 2038 sınırı ya da bir tarihten istediğiniz kadar gün uzaktaki bir gün.</li>
+          <li><strong>İş günleri ve resmî tatiller</strong> {{country_count}} ülkenin takvimi hazır gelir {{next_release}}. Kendi takviminizi de ekleyebilirsiniz.</li>
+          <li><strong>Tüm biçimler bir arada</strong> ISO, ABD biçimi, Unix zamanı, FILETIME ve daha fazlası, her birinin yanında kopyalama düğmesiyle.</li>
+          <li><strong>İki türlü okunan tarihler</strong> <code>04/08/2008</code>, 8 Nisan da olabilir 4 Ağustos da. İkisini de görürsünüz.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Oturum sırasında atlama</h3>
-        <p>İleri ya da geri - bir dizüstü bilgisayarın zaman sunucusuyla yeniden eşitlendikten sonra
-          yaptığı geri atlama dahil.</p>
+        <h3>Otomatik testler için</h3>
+        <ul>
+          <li><strong><a href="/tr/cli-ve-ci/">Komut satırı</a></strong> Penceredekiyle aynı motor, betikler ve terminal için.</li>
+          <li><strong>CI için hazır</strong> Çıkış kodları, JSON çıktısı ve her çalıştırma için süre sınırı.</li>
+          <li><strong>Python, Node.js ve Rust paketleri</strong> Python ya da Node.js testinden bir uygulamayı istediğiniz tarihte çalıştırın. Tarih hesaplayıcı üçünde de var.</li>
+          <li><strong>Çalıştırmadan önce plan</strong> <code>--dry-run</code> ne olacağını gösterir ve hiçbir şey başlatmaz.</li>
+        </ul>
       </div>
       <div class="feat">
-        <h3>Electron ve Chromium da</h3>
-        <p>Farklı bir mekanizmayla; çünkü saatleri, enjeksiyonun ulaşamadığı yalıtılmış bir renderer
-          içinde yaşar.</p>
+        <h3>Basit ve gizliliğe saygılı</h3>
+        <ul>
+          <li><strong>Basit bir pencere</strong> Bir uygulamayı üzerine bırakın, tarihi ayarlayın ve Start düğmesine basın.</li>
+          <li><strong>Tarihli kısayollar {{next_release}}</strong> Çift tıklama, uygulamayı seçtiğiniz tarihte açar.</li>
+          <li><strong><a href="/tr/indir/">Taşınabilir ya da kurulu</a></strong> Yükleyici ve yönetici hakkı gerektirmeyen bir zip ya da imzalı bir yükleyici.</li>
+          <li><strong>Ücretsiz ve çevrimdışı</strong> GPL-3.0 lisanslı açık kaynak. Hesap yok, telemetri yok, internet bağlantısı yok.</li>
+        </ul>
       </div>
     </div>
   </section>

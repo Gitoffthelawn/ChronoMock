@@ -204,6 +204,64 @@ fn the_channel_count_on_the_page_is_the_one_the_program_implements() {
     );
 }
 
+/// What a list of features is made of, apart from its words: the cards, the items, the badges, and the
+/// pages it leads to.
+fn outline(section: &str, page_of: &BTreeMap<String, String>) -> (usize, usize, usize, BTreeSet<String>) {
+    let links = chrono_site::internal_links(section);
+    (
+        section.matches(r#"class="feat""#).count(),
+        section.matches("<li>").count(),
+        section.matches(r#"class="badge""#).count(),
+        links.iter().map(|l| page_of.get(l).unwrap_or_else(|| panic!("{l} is no page")).clone()).collect(),
+    )
+}
+
+#[test]
+fn the_home_page_lists_the_same_features_in_every_language() {
+    // The list is the page an assistant or a search engine reads to say what the program does. An item
+    // dropped or left behind in one language is a program that does less, or more, for that reader.
+    let out = built("features");
+    let (cfg, _) = configured();
+    let pages = load_pages(&repo_root().join("site")).expect("pages");
+    let mut page_of = BTreeMap::new();
+    for page in &pages {
+        for (lang, meta) in &page.meta.languages {
+            page_of.insert(url_path(lang, &meta.slug), page.meta.id.clone());
+        }
+    }
+    let list = |lang: &str| {
+        let home = read(&out, &format!("{}index.html", lang_dir(lang)));
+        between(&home, r#"<section id="features">"#, "</section>").to_string()
+    };
+    let english = list("en");
+    let expected = outline(&english, &page_of);
+    assert!(expected.1 > 20 && expected.3.len() > 5, "{expected:?}");
+
+    // The number of countries is counted here on its own, from the files the program reads.
+    let calendars = chrono_site::catalogue_root(&repo_root()).join("calendars");
+    let mut countries = BTreeSet::new();
+    for file in fs::read_dir(calendars).expect("calendars") {
+        let text = fs::read_to_string(file.expect("entry").path()).expect("a calendar");
+        let calendar: serde_json::Value = serde_json::from_str(&text).expect("a calendar is JSON");
+        countries.insert(calendar["country"].as_str().expect("a country").to_string());
+    }
+    countries.remove("EU");
+
+    for lang in &cfg.languages {
+        let section = list(lang);
+        assert_eq!(outline(&section, &page_of), expected, "{lang} against en");
+        for number in [countries.len(), chrono_ctl::CHANNEL_COUNT] {
+            assert!(section.contains(&number.to_string()), "{lang} does not state {number}");
+        }
+    }
+
+    // The canary: a list one item short, and one that leads to another page, are both told apart.
+    let short = english.replacen("<li>", "", 1);
+    assert_ne!(outline(&short, &page_of), expected);
+    let astray = english.replacen(r#"href="/speed-up-time/""#, r#"href="/faq/""#, 1);
+    assert_ne!(outline(&astray, &page_of), expected);
+}
+
 #[test]
 fn a_download_size_is_written_with_the_decimal_mark_of_its_language() {
     // site.json holds 2.4 and the Polish page must print 2,4 - read in half of these languages, a point
@@ -236,12 +294,12 @@ fn the_link_preview_picture_states_the_channel_count_the_program_implements() {
     // message is where that step is written down.
     let svg = fs::read_to_string(repo_root().join("site").join("assets").join("social-preview.svg"))
         .expect("site/assets/social-preview.svg");
-    let expected = format!(">{} time channels", chrono_ctl::CHANNEL_COUNT);
+    // The number has a colour of its own, so its tag closes between it and the words.
+    let count = chrono_ctl::CHANNEL_COUNT;
     assert!(
-        svg.contains(&expected),
-        "site/assets/social-preview.svg must say '{}' - redraw it, rebuild the PNG with the magick line at \
-         its top, and upload the PNG in the repository settings (General, Social preview)",
-        &expected[1..]
+        svg.contains(&format!(">{count}</tspan> time channels")),
+        "site/assets/social-preview.svg must say '{count} time channels' - redraw it, rebuild the PNG with the \
+         magick line at its top, and upload the PNG in the repository settings (General, Social preview)"
     );
 }
 
