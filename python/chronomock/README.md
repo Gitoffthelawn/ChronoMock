@@ -19,6 +19,9 @@ package can also start an application on another clock and steer that clock from
   payment due in N business days, the last day of a fiscal year.
 - **The same answer on every machine.** Pass the present moment and the zone, and a test gets the
   same date in every year.
+- **Sessions, on Windows.** Start an application from a test on the date you choose, freeze its clock,
+  speed it up or jump while it runs, and read whether it really used that date. The clock of the
+  computer stays as it is.
 
 **[The library guide](https://chronomock.donislawdev.com/docs/library/)** explains it all with
 examples: steps, business days and holidays, recipes for month ends, payment terms, leap days and the
