@@ -155,6 +155,9 @@ Notable changes to Chrono Mock, newest first. The format follows
   session could not reach it in that game. Measured on a small test game of our own, built with
   Unity 2022.3 and 6.0, in a window and in full screen: x10 gives between x9.4 and x10. The engine's
   own limit stays, about x20 at 60 frames a second, and the report now says so with that number.
+- **A repeating timer keeps closer to the session's speed.** Windows takes the period of a timer in whole
+  milliseconds, and a session cut off the rest. At x600 a one-second timer ran at x1000, with no word in
+  the report. The period is now rounded to the nearest millisecond, as it already was in web pages.
 - **The timers of a web worker follow the speed in an Electron or Chromium application.** A worker is a
   part of a page that works in the background. Its date followed the session, but a one-second timer in
   it still fired once a second at x60, and the report did not say so.
