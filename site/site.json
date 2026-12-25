@@ -14,7 +14,7 @@
     "ar", "ro", "nl", "zh-hant", "uk", "th"
   ],
 
-  "//theme": "Taken from the product icon (assets/chrono-bean.svg), not chosen separately - #C0392B is the bean body and #E4573F its highlight. The background matches the application's dark theme.",
+  "//theme": "Taken from the red kidney bean of the product icon, not chosen separately - #C0392B for its body and #E4573F for its highlight. The background matches the application's dark theme.",
   "theme_color": "#0f1013",
 
   "//social_image": "The picture is shared by every language; its alternative text is not - it is the social_image_alt key in each i18n/<lang>.json, so a link preview read aloud is in the language of the page that was shared.",

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The icon for 25 to 47 pixels: thicker lines, a larger clock and no small details. See chrono-bean.svg. -->
+  <defs>
+    <radialGradient id="body" cx="16%" cy="72%" r="100%">
+      <stop offset="0" stop-color="#F57C64"/>
+      <stop offset=".32" stop-color="#D8432F"/>
+      <stop offset=".7" stop-color="#AE2A23"/>
+      <stop offset="1" stop-color="#741515"/>
+    </radialGradient>
+    <linearGradient id="dial" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFDF6"/>
+      <stop offset="1" stop-color="#F3E2C2"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(128 128) scale(.82) translate(-45.75 -21)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path transform="rotate(92)" d="M-122 8C-128 -52 -68 -86 0 -86C68 -86 128 -52 122 8C118 54 88 80 60 70C38 62 28 30 0 30C-28 30 -38 62 -60 70C-88 80 -118 54 -122 8Z" fill="url(#body)" stroke="#4A0D0D" stroke-width="13"/>
+    <circle cx="76" cy="74" r="95.9" fill="#3B2418"/>
+    <circle cx="76" cy="74" r="76" fill="url(#dial)"/>
+    <path d="M4.6 48A76 76 0 1 0 35.7 9.5" stroke="#3B2418" stroke-width="41.8"/>
+    <path d="M20.4 -15L7.1 42L51.1 34.1Z" fill="#3B2418" stroke="#3B2418" stroke-width="20"/>
+    <path d="M4.6 48A76 76 0 1 0 35.7 9.5" stroke="#F6AE34" stroke-width="25.8"/>
+    <path d="M20.4 -15L7.1 42L51.1 34.1Z" fill="#F6AE34" stroke="#F6AE34" stroke-width="4"/>
+    <path d="M76 33V74L106.9 91.9" stroke="#4A0D0D" stroke-width="17"/>
+  </g>
+</svg>

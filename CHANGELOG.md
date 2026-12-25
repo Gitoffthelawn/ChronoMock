@@ -87,6 +87,9 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Changed
 
+- **The program has a new icon.** The red bean is joined by a clock that is being turned back, so the icon
+  says what the program does. It has separate drawings for small sizes and stays sharp on the taskbar and
+  in lists.
 - **The list of calendars in the window is in alphabetical order**, with the names in the language of the
   window. Start typing a country to jump to it.
 - **`chrono calendars` lists more about each calendar**: the first year it covers and the day it was last

@@ -4,8 +4,8 @@
  * no JavaScript anywhere on this site - the same promise the program makes about
  * itself, and the cheapest way to keep the pages fast without measuring anything.
  *
- * The palette is taken from the product icon (assets/chrono-bean.svg) rather than
- * chosen separately: #C0392B is the bean body and #E4573F its highlight. The
+ * The palette is taken from the red kidney bean of the product icon rather than
+ * chosen separately: #C0392B for its body and #E4573F for its highlight. The
  * background matches the application's own dark theme.
  */
 
@@ -94,7 +94,7 @@ header{
   font-weight:650;letter-spacing:-.01em;color:var(--text);white-space:nowrap;
 }
 .brand:hover{text-decoration:none}
-.bean{width:20px;height:20px;flex:0 0 20px}
+.bean{width:28px;height:28px;flex:0 0 28px}
 /* Scoped to the bar on purpose: the footer site map is a <nav> too, and a bare `nav`
    rule pushes `margin-left:auto` and this padding onto it. */
 .bar nav{display:flex;gap:10px 16px;margin-inline-start:auto;flex-wrap:wrap;justify-content:flex-end;padding:9px 0}

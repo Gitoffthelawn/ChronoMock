@@ -245,6 +245,44 @@ fn the_link_preview_picture_states_the_channel_count_the_program_implements() {
     );
 }
 
+/// The drawn part of an icon file: everything from the group that places it to that group's end.
+fn icon_drawing(svg: &str) -> Vec<&str> {
+    let start = svg.find("<g transform=\"translate(128 128)").expect("the group that places the icon");
+    let mut depth = 0;
+    let mut lines = Vec::new();
+    for line in svg[start..].lines().map(str::trim) {
+        lines.push(line);
+        depth += line.matches("<g ").count();
+        depth -= line.matches("</g>").count();
+        if depth == 0 {
+            return lines;
+        }
+    }
+    panic!("the group that places the icon is not closed");
+}
+
+#[test]
+fn the_link_preview_picture_carries_the_icon_the_program_has() {
+    // The picture holds a copy of the drawing, and nothing would say that it still shows an older icon.
+    let read = |path: &[&str]| {
+        let file = path.iter().fold(repo_root(), |at, part| at.join(part));
+        fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    };
+    let icon = read(&["assets", "chrono-bean.svg"]);
+    let picture = read(&["site", "assets", "social-preview.svg"]);
+    let drawing = icon_drawing(&icon);
+    assert!(drawing.len() > 10, "the icon was not read whole: {drawing:?}");
+    assert_eq!(
+        drawing,
+        icon_drawing(&picture),
+        "site/assets/social-preview.svg shows another icon than assets/chrono-bean.svg - copy the group over, \
+         rebuild the PNG with the magick line at its top, and upload it in the repository settings"
+    );
+    // A drawing that differs by one line is told apart.
+    let older = picture.replacen("<circle", "<ellipse", 1);
+    assert_ne!(drawing, icon_drawing(&older));
+}
+
 #[test]
 fn every_page_has_exactly_one_title_and_one_description() {
     let out = built("headuniq");

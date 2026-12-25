@@ -1,7 +1,7 @@
-//! Build script: embed the application icon (the red kidney bean) into chrono.exe on Windows.
+//! Build script: embed the application icon (the red kidney bean and a clock turned back) into chrono.exe on Windows.
 //! winresource drives the Windows SDK resource compiler (rc.exe). It is a build-time dependency
 //! only - no winresource code ships in the binary, so it needs no third-party notice, like cc.
-//! The .ico is the shared branding asset under the repo's assets/ directory.
+//! The .ico is the shared branding asset under the repo's assets/ directory, made by packaging/build-icon.ps1.
 
 fn main() {
     // A build script runs on the host, so gate on the TARGET os, never a host cfg.
