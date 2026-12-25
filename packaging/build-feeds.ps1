@@ -25,9 +25,10 @@
     published release. The installer has to carry the tag's version and the UpgradeCode build-msi.ps1 builds
     with, and each archive has to hold the programs the manifests start, at the version of the tag. Our file
     names carry no version, so these checks are what tell a folder of another release apart.
-    The names and addresses come from packaging/components.json, the installer's name, UpgradeCode and
-    shortcut sentence from build-msi.ps1 (its -SourceOnly output, the source the installer was built
-    from), the release date from CHANGELOG.md, the templates from packaging/winget and packaging/chocolatey.
+    The names and addresses come from packaging/components.json, the installer's name and UpgradeCode from
+    build-msi.ps1 (its -SourceOnly output, the source the installer was built from), the release date from
+    CHANGELOG.md, the templates from packaging/winget and packaging/chocolatey, and the number of countries
+    in the descriptions from the calendars in the release itself.
 
     Written to -OutDir, which must not exist yet, under a parent that does, outside the repository:
       winget/manifests/d/DonislawDev/ChronoMock/<version>/       the three files of one WinGet pull request
@@ -50,12 +51,18 @@
 
 .PARAMETER OutDir
     Where the packages go. Must not exist, and must be outside the repository.
+
+.PARAMETER TextsOnly
+    Write the descriptions and tags the packages of -Tag would carry, as JSON, and render nothing. It needs
+    no release, so a text can be read, and held to the limits of the feeds, before there is one. The number
+    of countries is that of the calendars in this checkout.
 #>
-[CmdletBinding(PositionalBinding = $false)]
+[CmdletBinding(PositionalBinding = $false, DefaultParameterSetName = 'Render')]
 param(
     [Parameter(Mandatory)] [string] $Tag,
-    [Parameter(Mandatory)] [string] $Release,
-    [Parameter(Mandatory)] [string] $OutDir
+    [Parameter(Mandatory, ParameterSetName = 'Render')] [string] $Release,
+    [Parameter(Mandatory, ParameterSetName = 'Render')] [string] $OutDir,
+    [Parameter(Mandatory, ParameterSetName = 'Texts')] [switch] $TextsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,6 +85,10 @@ $WingetSchema = '1.28.0'
 $SIGNED_SINCE = @{
     'chrono-cli/chronomock_ffi.dll' = '0.6.0'
 }
+
+# The last release without the shortcuts, the PowerShell scripts, the measured Unity games and the Polish
+# window. A description is of the release it is rendered for, so it names them only for a later one.
+$BEFORE_SHORTCUTS = '0.6.1'
 
 # A refusal is one plain line on stderr and exit 1, the way build-msi.ps1 refuses. `exit` still runs the
 # `finally` that removes the working folders.
@@ -262,7 +273,6 @@ function Get-InstallerIdentity([string] $releaseTag) {
     $patterns = [ordered]@{
         Name        = '<Package\b[^>]*?\sName="([^"]+)"'
         UpgradeCode = '<Package\b[^>]*?\sUpgradeCode="([0-9A-F-]{36})"'
-        Shortcut    = '<Shortcut\b[^>]*?\sDescription="([^"]+)"'
     }
     foreach ($key in $patterns.Keys) {
         $found = [regex]::Matches($source, $patterns[$key])
@@ -277,6 +287,99 @@ function Get-ReleaseDate([string] $version) {
     $dates = [regex]::Matches([System.IO.File]::ReadAllText($changelog), "(?m)^## \[$([regex]::Escape($version))\] - (\d{4}-\d{2}-\d{2})\s*$")
     if ($dates.Count -ne 1) { Stop-Render "CHANGELOG.md dates $version $($dates.Count) times, and a release is dated once" }
     return $dates[0].Groups[1].Value
+}
+
+# --- what the packages say -----------------------------------------------------------------------------
+
+# How many countries the calendars are for, from their own `country`. The euro area is no country, so its
+# calendar of bank days is left out, as in the README.
+function Measure-Countries([string[]] $calendars, [string] $where) {
+    $codes = foreach ($calendar in $calendars) {
+        try { $code = ($calendar | ConvertFrom-Json).country }
+        catch { Stop-Render "a calendar in $where is not JSON with a country: $(Get-Reason $_)" }
+        if ($code -cnotmatch '^[A-Z]{2}$') { Stop-Render "a calendar in $where names no country, and the description counts them" }
+        $code
+    }
+    $countries = @($codes | Where-Object { $_ -ne 'EU' } | Sort-Object -Unique)
+    if ($countries.Count -lt 2) { Stop-Render "$where holds calendars of $($countries.Count) countries, and every release has more" }
+    return $countries.Count
+}
+
+# The calendars in the command line's archive, as text. A calendar is a few kilobytes.
+function Read-Calendars([string] $zip) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        foreach ($entry in $archive.Entries) {
+            if ($entry.FullName -notmatch '^chrono-cli/calendars/[^/]+\.json$') { continue }
+            if ($entry.Length -gt 1MB) { Stop-Render "$($entry.FullName) in $(Split-Path -Leaf $zip) holds $($entry.Length) bytes, and a calendar is a few kilobytes" }
+            $reader = [System.IO.StreamReader]::new($entry.Open(), [System.Text.UTF8Encoding]::new($false, $true))
+            try { $reader.ReadToEnd() }
+            catch { Stop-Render "$($entry.FullName) could not be read out of $(Split-Path -Leaf $zip): $(Get-Reason $_)" }
+            finally { $reader.Dispose() }
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+# The name, the texts and the tags of the two packages. They are for a person who has not heard of the
+# program, so they say what it does before how it does it. Both feeds show them: Chocolatey as Markdown,
+# WinGet as plain text, so the one markup here is a list, which reads the same in both.
+function Get-PackageTexts([string] $name, [string] $version, [int] $countries) {
+    $new = [version]$version -gt [version]$BEFORE_SHORTCUTS
+    $promise = 'runs one Windows application on the date and time you choose. That application sees your date, and ' +
+        'the rest of the computer keeps the real one: the system clock is never touched.'
+    $verdict = 'A verdict says whether the application really uses your date, and the report behind it says what was covered and what was not.'
+    $dates = "month and quarter ends, business days and the public holidays of $countries countries. " +
+        'A date that can be read two ways, such as 04/08/2008, is shown both ways'
+    $worksWith = 'It works with most Windows applications, 32-bit and 64-bit, and with the programs they start. It also ' +
+        "reaches .NET, Java, Python and Node.js programs,$(if ($new) { ' Unity games,' }) Electron and Chromium applications, and the " +
+        'web pages an application shows through WebView2 or Qt WebEngine. The support for these is marked ' +
+        "experimental.$(if ($new) { ' Batch files and PowerShell scripts can be run too.' }) Not supported: programs written in Go, and UWP apps."
+    $free = 'Free and open source under GPL-3.0. No account, no telemetry, and it works offline.'
+    $languages = if ($new) { ' The window speaks English and Polish.' } else { '' }
+    $made = 'It is made for testing your own software. A native application gets a small library injected into ' +
+        'its process, which antivirus software may flag. A Chromium or Electron application is driven over its ' +
+        'DevTools protocol instead, with nothing injected.'
+    # WinGet takes 16 tags at most. A tag is a word somebody searches for, so the name of the program is not
+    # one, and Chocolatey separates them by spaces, so each is one word.
+    $tags = @('qa', 'testing', 'test-automation', 'time', 'date', 'clock', 'time-zone', 'fake-time', 'fake-date', 'time-travel',
+        'freeze-time', 'date-calculator', 'business-days', 'holidays')
+
+    $window = @(
+        '- Set any date, time and time zone, or pick a ready-made test date, such as the end of a month, 29 February or the 2038 boundary.'
+        '- Freeze the clock, jump forward or back while the application runs, or speed it up. At x1440 a day passes in a minute, and timers and countdowns can run faster with it.'
+        if ($new) { '- Save a date as a Windows shortcut. Open the shortcut, and the application starts on that date, or on a date counted from the day you open it.' }
+        "- See whether it worked. $verdict"
+        "- Calculate test dates: $dates. The result goes straight into a session."
+        '- Automate it. The chrono command has exit codes and JSON output for CI. Packages named chronomock run an application on your date from a test in Python or Node.js, and calculate dates there and in Rust.'
+    )
+    $cli = @(
+        '- chrono run takes a date, a time zone or a ready-made test date. It can freeze the clock, make it jump during the run, or speed it up: at x1440 a day passes in a minute.'
+        "- $verdict"
+        '- It is made for CI: exit codes, --json, --report for a file you can attach to a bug, --timeout for a run that hangs, and --dry-run to see the plan without starting anything.'
+        "- chrono calc calculates test dates: $dates."
+        '- chrono presets and chrono calendars list the ready-made test dates and the holiday calendars.'
+        '- Packages named chronomock do the same from your own tests: they run an application on your date from Python or Node.js, and calculate dates there and in Rust.'
+    )
+
+    return @{
+        window = @{
+            Title = $name
+            Short = 'Run a Windows application on any date, freeze or speed up its time, and calculate test dates. The system clock is never touched'
+            Tags  = $tags + @('calendar', 'gui')
+            Body  = "$name $promise`n`n$($window -join "`n")`n`n$worksWith`n`n$free$languages`n`n$made"
+        }
+        cli    = @{
+            Title = "$name CLI"
+            Short = 'Run a Windows application on any date from the command line or CI, freeze or speed up its time, and calculate test dates'
+            Tags  = $tags + @('cli', 'ci')
+            Body  = "chrono, the command line of $name, $promise`n`nFor example, a program at the 2038 boundary, sixty times faster than normal:`n`n" +
+                "    chrono run app.exe --at 2038-01-19T03:14:07 --mode x60`n`n$($cli -join "`n")`n`n$worksWith`n`n$free`n`n$made"
+        }
+    }
 }
 
 # --- where the packages go -----------------------------------------------------------------------------
@@ -349,6 +452,14 @@ function Write-Rendered([string] $path, [string] $text) {
 # --- the run -------------------------------------------------------------------------------------------
 
 $version = Get-ReleaseVersion $Tag
+$register = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'components.json') | ConvertFrom-Json
+$product = $register.product
+if ($TextsOnly) {
+    $calendars = Join-Path $root 'crates/dates/catalogue/calendars'
+    $here = Measure-Countries @(Get-ChildItem -LiteralPath $calendars -Filter *.json | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) $calendars
+    Get-PackageTexts $product.name $version $here | ConvertTo-Json -Depth 4
+    exit 0
+}
 # Against the location of this session, as PowerShell resolves a path. .NET resolves a relative path against
 # the process folder, which Set-Location does not move, so `out` given after a cd would be another folder.
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
@@ -357,8 +468,6 @@ Assert-Destination $OutDir
 $releaseDir = [System.IO.Path]::GetFullPath($Release)
 if (-not (Test-Path -LiteralPath $releaseDir -PathType Container)) { Stop-Render "$Release is not a folder. Download the release files into one" }
 
-$register = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'components.json') | ConvertFrom-Json
-$product = $register.product
 $publisher = ($product.supplier -split ':\s*', 2)[-1]
 foreach ($field in @($product.name, $publisher, $product.homepage, $product.source, $product.license, $product.copyright)) {
     if (-not $field) { Stop-Render 'packaging/components.json is missing a product field the packages name' }
@@ -452,14 +561,7 @@ try {
         ICON_URL           = "https://cdn.jsdelivr.net/gh/$repoPath@$Tag/$iconPath"
     }
 
-    $made = 'It is made for testing your own software. A native application gets a small library injected into ' +
-        'its process, which antivirus software may flag. A Chromium or Electron application is driven over its ' +
-        'DevTools protocol instead, with nothing injected.'
-    $moment = 'as if it were another moment in time - a date in the past or the future, another time zone, a ' +
-        'clock that stands still or runs faster - without touching the system clock'
-    # No number of countries: this renders any published release, and each holds its own calendars.
-    $dates = 'month and quarter ends, business days and public holidays'
-    $tags = @('qa', 'testing', 'time', 'date', 'clock', 'time-zone', 'mock', 'calendar', 'holidays', 'test-dates')
+    $texts = Get-PackageTexts $identity.Name $version (Measure-Countries @(Read-Calendars (Join-Path $releaseDir $cliZipName)) $cliZipName)
     $x86Note = 'It runs a 32-bit application from the 32-bit copy in the x86 folder beside it by itself.'
 
     $packages = @(
@@ -467,13 +569,7 @@ try {
             Kind       = 'window'
             WingetId   = 'DonislawDev.ChronoMock'
             ChocoId    = 'chrono-mock'
-            Title      = $identity.Name
             Moniker    = 'chronomock'
-            Short      = $identity.Shortcut
-            Tags       = $tags + @('gui')
-            Body       = ("$($identity.Name) starts the application you are testing $moment. Its verdict says whether the " +
-                'substitution took effect, and its report lists the time channels it covered and the ones it did not.' +
-                "`n`nA second tab calculates test dates - $dates - and sends a date straight into a session.`n`n$made")
             WingetHow  = ("The Windows installer puts $($identity.Name) in the Start menu of every account and the chrono " +
                 'command on the machine PATH, and asks for administrator rights. With --scope user you get the ' +
                 'portable archive instead: no administrator rights, and no Start menu entry either - start the window ' +
@@ -495,14 +591,7 @@ try {
             Kind       = 'cli'
             WingetId   = 'DonislawDev.ChronoMock.CLI'
             ChocoId    = 'chrono-mock-cli'
-            Title      = "$($identity.Name) CLI"
             Moniker    = 'chronomock-cli'
-            Short      = 'Run any Windows application at a different date from the command line, without touching the system clock'
-            Tags       = $tags + @('cli', 'command-line', 'ci')
-            Body       = ("chrono is the command line of $($identity.Name). It starts the application you are testing $moment, " +
-                'and prints a verdict that says whether the substitution took effect, with the time channels it ' +
-                'covered and the ones it did not. Its exit code and its --json output are made for a test pipeline.' +
-                "`n`nchrono calc calculates test dates - $dates.`n`n$made")
             WingetHow  = "Type chrono --help to see the commands. $x86Note The window, with a Start menu entry and the same command line, is the package DonislawDev.ChronoMock."
             ChocoHow   = "Type chrono --help to see the commands. $x86Note The window, with a Start menu entry and the same command line, is the package chrono-mock."
             Own        = [ordered]@{
@@ -521,14 +610,15 @@ try {
         foreach ($key in $package.Own.Keys) { $values[$key] = $package.Own[$key] }
         $values['WINGET_ID'] = $package.WingetId
         $values['CHOCO_ID'] = $package.ChocoId
-        $values['TITLE'] = $package.Title
+        $text = $texts[$package.Kind]
+        $values['TITLE'] = $text.Title
         $values['MONIKER'] = $package.Moniker
-        $values['SHORT_DESCRIPTION'] = $package.Short
-        $values['DESCRIPTION'] = $package.Body
+        $values['SHORT_DESCRIPTION'] = $text.Short
+        $values['DESCRIPTION'] = $text.Body
         $values['WINGET_HOW_TO_START'] = $package.WingetHow
         $values['CHOCO_HOW_TO_START'] = $package.ChocoHow
-        $values['WINGET_TAGS'] = ($package.Tags | ForEach-Object { "- $_" }) -join "`n"
-        $values['CHOCO_TAGS'] = $package.Tags -join ' '
+        $values['WINGET_TAGS'] = ($text.Tags | ForEach-Object { "- $_" }) -join "`n"
+        $values['CHOCO_TAGS'] = $text.Tags -join ' '
         foreach ($key in $values.Keys) {
             $multiLine = $key -in @('DESCRIPTION', 'WINGET_TAGS')
             $value = [string]$values[$key]
