@@ -47,7 +47,7 @@ use crate::late::{HOOK_FAILED, INSTALL_DONE, LATE_TODO, pin_module};
 use crate::load::process_created;
 use crate::notify::refresh_c_runtime_zones;
 use crate::originals::{
-    O_CPA, O_CPIW, O_CPW, O_FTLFT, O_GDTZI, O_GLT, O_GQCS, O_GQCSEX, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
+    O_CPA, O_CPIW, O_CPW, O_EXIT, O_FTLFT, O_GDTZI, O_GLT, O_GQCS, O_GQCSEX, O_GST, O_GSTAFT, O_GSTPAFT, O_GTZI,
     O_GTZIFY, O_KILLTIMER, O_LFTFT, O_MWFMO, O_MWFMOEX, O_NTCANCEL, O_NTCUP, O_NTDELAY, O_NTDIOCF, O_NTQSI, O_NTQST, O_QIT,
     O_QITP, O_QPC, O_QUIT, O_QUITP, O_SCVCS, O_SCVSRW, O_SETCTIMER, O_SETTIMER, O_SLEEP, O_SLEEPEX, O_SOAW, O_STSL,
     O_STSLEX, O_SWT, O_SWTEX, O_TICK, O_TICK32, O_TICK32_KB, O_TICK_KB, O_TIMEGETTIME, O_TIMESETEVENT, O_TLTST,
@@ -55,6 +55,7 @@ use crate::originals::{
     O_WSAWFME,
 };
 use crate::sleep::find_wait;
+use crate::starts::h_exit;
 use crate::timers::{
     h_killtimer, h_ntcancel, h_set_tp_timer, h_set_tp_timer_ex, h_setctimer, h_settimer, h_swt, h_swtex, h_timesetevent,
     h_tp_alloc, h_tp_group, h_tp_release,
@@ -545,11 +546,15 @@ unsafe fn make_channel_hooks(ctl: *const Ctl, k32: HMODULE, ntdll: HMODULE) -> u
 /// Child inheritance (ADR-3): hook CreateProcessW and CreateProcessA so the whole process tree joins the
 /// session whichever spawn API the parent uses. Not coverage channels - plumbing, not time sources.
 /// (CreateProcessA funnels through CreateProcessInternalW, not the W export, so the two never re-enter each
-/// other. Both reach h_cpiw with SPAWNING raised.)
+/// other. Both reach h_cpiw with SPAWNING raised.) The process's own exit comes with them, because it waits
+/// for the starts these detours have under way (`starts`).
 ///
 /// # Safety
 /// Called from `install` only, under the same conditions as `make_hook`.
-unsafe fn make_child_hooks(k32: HMODULE) { unsafe {
+unsafe fn make_child_hooks(k32: HMODULE, ntdll: HMODULE) { unsafe {
+    if let Some(exit) = GetProcAddress(ntdll, s!("RtlExitUserProcess")) {
+        make_plumbing_hook("RtlExitUserProcess", exit as *const () as *mut c_void, h_exit as *const () as *mut c_void, &O_EXIT);
+    }
     if let Some(cpw) = GetProcAddress(k32, s!("CreateProcessW")) {
         make_plumbing_hook("CreateProcessW", cpw as *const () as *mut c_void, h_cpw as *const () as *mut c_void, &O_CPW);
     }
@@ -670,7 +675,7 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     find_wait(ntdll);
 
     let pending = make_channel_hooks(ctl, k32, ntdll);
-    make_child_hooks(k32);
+    make_child_hooks(k32, ntdll);
 
     // Enable every prepared detour, THEN publish what is actually live. Until this call returns Ok,
     // the trampolines exist but no detour runs, so nothing may be claimed as covered. If it fails

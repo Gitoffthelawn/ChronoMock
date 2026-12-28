@@ -16,8 +16,8 @@ use windows::Win32::System::Memory::{
 };
 use windows::Win32::System::SystemInformation::{IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_UNKNOWN};
 use windows::Win32::System::Threading::{
-    CreateEventW, CreateRemoteThread, GetCurrentProcess, GetExitCodeProcess, GetExitCodeThread,
-    GetProcessId, GetProcessTimes, INFINITE, IsWow64Process2, LPTHREAD_START_ROUTINE, SetEvent,
+    CreateEventW, CreateMutexW, CreateRemoteThread, GetCurrentProcess, GetExitCodeProcess, GetExitCodeThread,
+    GetProcessId, GetProcessTimes, INFINITE, IsWow64Process2, LPTHREAD_START_ROUTINE, ReleaseMutex, SetEvent,
 };
 use windows::core::s;
 
@@ -250,13 +250,27 @@ unsafe fn end_remote_load(hproc: HANDLE, load: RemoteLoad, limit_ms: u32, gate: 
 /// target, where the measurements and the reasons stand (`chrono-mech`, module `park`): signal `parked`,
 /// wait for `go`, close both handles of the child's own. A remote thread that was the child's first
 /// thread started the process itself, and a runtime that takes "the process is attaching" for its main
-/// thread crashed (a Free Pascal application, measured). These are this process's handles to the two
-/// events. Dropped, `go` is set - so a child whose calls are delivered late passes straight through, and
-/// a suspension is never what holds it - and both are closed. No allocation: a detour of process
-/// creation reaches it.
+/// thread crashed (a Free Pascal application, measured). These are this process's handles to the two.
+/// Dropped, `go` lets the child through - also one whose calls are delivered late, and a suspension is
+/// never what holds it - and both are closed. No allocation: a detour of process creation reaches it.
+///
+/// `go` is a mutex the thread that put the park on owns, where that thread is also the one to let the child
+/// go: Windows gives up a mutex whose owner has ended, so a child whose parent is terminated at that moment
+/// goes on by itself instead of standing at its park for good (ADR-39).
 pub(crate) struct ChildPark {
     parked: HANDLE,
     go: HANDLE,
+    release: Release,
+}
+
+/// Which thread of this process lets a parked child go.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Release {
+    /// The one that put the park on, and no other - a mutex answers to its owner alone.
+    ByThisThread,
+    /// Whichever drops it: an event. For a debugged child, which a thread of its own follows and which
+    /// Windows ends together with its debugger.
+    ByAnyThread,
 }
 
 impl ChildPark {
@@ -267,8 +281,8 @@ impl ChildPark {
     /// # Safety
     /// `process` must be the child's handle with handle-duplication access, `thread` its main thread with
     /// the access to queue a call, and the child of this process's bitness - the calls are this process's
-    /// addresses.
-    pub(crate) unsafe fn put_on(process: HANDLE, thread: HANDLE) -> Option<Self> { unsafe {
+    /// addresses. With `Release::ByThisThread` the park must be dropped on the calling thread.
+    pub(crate) unsafe fn put_on(process: HANDLE, thread: HANDLE, release: Release) -> Option<Self> { unsafe {
         let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
         let k32 = GetModuleHandleA(s!("kernel32.dll")).ok()?;
         let queue = GetProcAddress(ntdll, s!("NtQueueApcThread"))?;
@@ -277,11 +291,15 @@ impl ChildPark {
         let set_event = GetProcAddress(k32, s!("SetEvent"))? as *const c_void;
         let close = GetProcAddress(k32, s!("CloseHandle"))? as *const c_void;
         let parked = CreateEventW(None, true, false, None).ok()?;
-        let Ok(go) = CreateEventW(None, true, false, None) else {
+        let go = match release {
+            Release::ByThisThread => CreateMutexW(None, true, None),
+            Release::ByAnyThread => CreateEventW(None, true, false, None),
+        };
+        let Ok(go) = go else {
             let _ = CloseHandle(parked);
             return None;
         };
-        let park = ChildPark { parked, go };
+        let park = ChildPark { parked, go, release };
         let parked_there = handle_in(process, parked)?;
         let Some(go_there) = handle_in(process, go) else {
             close_in(process, parked_there);
@@ -342,7 +360,10 @@ impl Drop for ChildPark {
     fn drop(&mut self) {
         // SAFETY: both handles are this value's own and closed once, here.
         unsafe {
-            let _ = SetEvent(self.go);
+            let _ = match self.release {
+                Release::ByThisThread => ReleaseMutex(self.go),
+                Release::ByAnyThread => SetEvent(self.go),
+            };
             let _ = CloseHandle(self.parked);
             let _ = CloseHandle(self.go);
         }
@@ -410,7 +431,7 @@ pub(crate) unsafe fn load_into_parked(process: HANDLE, park: &ChildPark, began: 
 
 /// Milliseconds since `began`, a `real_quit` reading: the real interrupt clock, which the session's own
 /// scaling never reaches, so a child's budget is real time whatever rate the application runs at.
-fn ms_since(began: i64) -> u64 {
+pub(crate) fn ms_since(began: i64) -> u64 {
     u64::try_from(real_quit().saturating_sub(began)).unwrap_or(0) / 10_000
 }
 
@@ -473,10 +494,12 @@ mod tests {
                 .expect("a handle to this thread");
             let before = count();
             for _ in 0..TRIES {
-                assert!(
-                    ChildPark::put_on(GetCurrentProcess(), thread).is_none(),
-                    "a call was queued on a thread handle without the access for it"
-                );
+                for release in [Release::ByThisThread, Release::ByAnyThread] {
+                    assert!(
+                        ChildPark::put_on(GetCurrentProcess(), thread, release).is_none(),
+                        "a call was queued on a thread handle without the access for it"
+                    );
+                }
             }
             // Other tests open and close handles meanwhile, so the bound is a quarter of what a leak would add.
             let grew = count().saturating_sub(before);

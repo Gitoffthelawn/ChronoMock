@@ -162,6 +162,10 @@ Notable changes to Chrono Mock, newest first. The format follows
   it still fired once a second at x60, and the report did not say so.
 - **The report says that the main process of an Electron application is on the real clock also when a
   launcher starts the application.** It used to say so only when you picked the application itself.
+- **A program is no longer left frozen when the application that starts it closes at that moment.** Such a
+  program could stay suspended: it never ran, and it kept its files in use until you ended it in Task
+  Manager. Opening a second copy of a WebView2 application in a session could leave one each time. The
+  closing application now lets the start finish first, so the program runs on the session's date.
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
   environment, or with WebView2 arguments of its own, left that console on the real clock.

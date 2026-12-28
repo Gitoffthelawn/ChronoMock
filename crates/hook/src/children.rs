@@ -3,7 +3,8 @@
 //! Detour CreateProcessW so children join the session: create suspended, let the child's own
 //! main thread start it and park before its entry point (ADR-25), inject the same DLL, then
 //! let it go (handed back suspended when the caller wanted it so). The child opens the
-//! shared Ctl and hooks itself, so it sees the same wall clock as the parent.
+//! shared Ctl and hooks itself, so it sees the same wall clock as the parent. The process does not exit
+//! while one of its threads is at it (`starts`).
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -24,8 +25,9 @@ use crate::block::{bump, ctl_ptr, live_cov};
 use crate::clock::real_quit;
 use crate::engine::webview2_line;
 use crate::flags::{read_flag, thread_has_tls};
-use crate::load::{bitness_differs, ChildPark, load_into_parked, process_created, process_machine};
+use crate::load::{bitness_differs, ChildPark, load_into_parked, process_created, process_machine, Release};
 use crate::originals::{O_CPA, O_CPIW, O_CPW, O_NTCUP, STATUS_UNSUCCESSFUL};
+use crate::starts::StartUnderWay;
 use crate::watch::session_over;
 
 /// Whether a child the parent tried to inject ran on the real clock, from what the parent can see once
@@ -75,7 +77,7 @@ unsafe fn inherit_into_child(r: i32, pi: *mut PROCESS_INFORMATION, flags: u32) {
     }
     // The caller stays in this call until it returns, so nothing else touches the child's thread meanwhile:
     // it is resumed for its start, and suspended again before it is let go when the caller asked for that.
-    let Some(park) = ChildPark::put_on(info.hProcess, info.hThread) else {
+    let Some(park) = ChildPark::put_on(info.hProcess, info.hThread, Release::ByThisThread) else {
         log("[chrono_hook] could not hold the child's start - not injected, it runs uncovered");
         account_child(info.hProcess, info.dwProcessId, remote_load::Outcome::LibraryNotLoaded);
         if resume {
@@ -129,7 +131,7 @@ unsafe fn inherit_into_debugged_child(info: &PROCESS_INFORMATION, resume: bool) 
         }
         return;
     };
-    let park = ChildPark::put_on(process, info.hThread);
+    let park = ChildPark::put_on(process, info.hThread, Release::ByAnyThread);
     // The child's start is under way from here when it is resumed here, so the budget a start and a load
     // share counts from here. One its caller holds starts whenever the caller resumes it.
     let began = resume.then(real_quit);
@@ -245,6 +247,7 @@ unsafe fn create_followed(pi: *mut PROCESS_INFORMATION, flags: u32, create: impl
         // started after the end on the session's date for good, or on the next session's.
         return create(flags);
     }
+    let _start = StartUnderWay::begin();
     // SPAWNING held across the original: the NtCreateUserProcess it funnels into is not counted as a
     // direct spawn (this child is already being inherited below). Cleared before inherit_into_child.
     let r = {
@@ -331,6 +334,7 @@ pub(crate) unsafe extern "system" fn h_cpiw(
     let mut browser = webview2_line(app, cmd);
     let cmd = browser.as_mut().map_or(cmd, |browser| browser.line(cmd));
     let passed_on = session_over() || spawning() || !token.0.is_null() || pi.is_null();
+    let _start = (!passed_on).then(StartUnderWay::begin);
     let r = if passed_on {
         o(token, app, cmd, pa, ta, inherit, flags, env, cwd, si, pi, new_token)
     } else {
