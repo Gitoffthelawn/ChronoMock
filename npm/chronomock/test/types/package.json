@@ -4,6 +4,6 @@
   "description": "Compiles uses of the package and its real documents against index.d.ts. Never published.",
   "license": "MPL-2.0",
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
