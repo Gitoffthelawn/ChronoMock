@@ -21,8 +21,14 @@
 //! the README support matrix, "Electron / Chromium ... measured by hand on an Electron app (x64)". This
 //! harness makes that repeatable against any permissive target.
 
+#[path = "support/scratch.rs"]
+mod scratch;
+
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use scratch::scratch;
 
 /// Held by each test for as long as it runs, so the tests start one browser at a time whichever way they
 /// are run. Side by side they see each other: `page_reads` asks the newest session profile, which can be
@@ -328,10 +334,36 @@ fn a_launcher_that_hands_the_app_over_does_not_end_the_session() {
     assert_eq!(stdout.contains("\"chromium.main_process_uncovered\""), is_electron(&target), "the main process is said of an Electron app only:\n{stdout}");
 }
 
-/// Whether the target under test is an Electron application, by the app its `resources` folder holds.
+/// Whether the target under test is an Electron application, by the app a `resources` folder holds: beside
+/// the exe, or in a folder beside it that a starter keeps the runtime in. The target is known to be a
+/// Chromium one by then, so the finer rules that tell such a starter from other programs are not repeated.
 fn is_electron(target: &str) -> bool {
-    let resources = std::path::Path::new(target).parent().map(|d| d.join("resources"));
-    resources.is_some_and(|r| r.join("app.asar").exists() || r.join("app").is_dir() || r.join("default_app.asar").exists())
+    let Some(dir) = Path::new(target).parent() else {
+        return false;
+    };
+    let holds_app = |folder: &Path| {
+        let resources = folder.join("resources");
+        resources.join("app.asar").exists() || resources.join("app").is_dir() || resources.join("default_app.asar").exists()
+    };
+    let mut beside = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path());
+    holds_app(dir) || beside.any(|folder| holds_app(&folder))
+}
+
+/// The expectation of the tests above needs no browser to be checked: an application beside its starter, one
+/// in a folder of its own, and a browser that is no Electron application.
+#[test]
+fn an_electron_target_is_told_in_either_place_its_runtime_is_kept() {
+    let root = scratch("conformance-electron");
+    for (shape, app, electron) in [
+        ("beside", r"resources\app.asar", true),
+        ("bundled", r"runtime\resources\app", true),
+        ("browser", r"150.0.1.2\resources\extension", false),
+    ] {
+        let dir = root.join(shape);
+        std::fs::create_dir_all(dir.join(app)).expect("the application's folders");
+        assert_eq!(is_electron(&dir.join("app.exe").display().to_string()), electron, "{shape}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// Ask every window of that executable to close, the way a user would - not a kill, which tears the

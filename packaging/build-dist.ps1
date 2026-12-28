@@ -245,7 +245,7 @@ foreach ($file in 'Microsoft.Windows.SDK.NET.dll', 'WinRT.Runtime.dll') {
     }
 }
 
-$debuggerFiles = @(Get-ChildItem -LiteralPath $publish -Recurse -File -Filter '*.pdb' | ForEach-Object Name)
+$debuggerFiles = @(Get-ChildItem -LiteralPath $publish -Recurse -File -Force -Filter '*.pdb' | ForEach-Object Name)
 if ($debuggerFiles.Count) {
     throw ("the GUI publish under $publish carries debugger data ($($debuggerFiles -join ', ')) - DebugType=none " +
         'no longer applies. Publish again without -SkipPublish')

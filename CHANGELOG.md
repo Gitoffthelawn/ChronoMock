@@ -165,7 +165,8 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **A program is no longer left frozen when the application that starts it closes at that moment.** Such a
   program could stay suspended: it never ran, and it kept its files in use until you ended it in Task
   Manager. Opening a second copy of a WebView2 application in a session could leave one each time. The
-  closing application now lets the start finish first, so the program runs on the session's date.
+  closing application now lets the start finish first, for up to ten seconds, so the program runs the way
+  it would if the application stayed open.
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
   environment, or with WebView2 arguments of its own, left that console on the real clock.
