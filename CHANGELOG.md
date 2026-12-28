@@ -6,7 +6,7 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-12-28
+## [0.7.0] - 2026-12-29
 
 ### Added
 
