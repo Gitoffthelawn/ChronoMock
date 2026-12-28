@@ -16,9 +16,12 @@
 //!   application's: a program the tester opens there by hand would be taken for the application's.
 //!
 //! A program that is part of Windows is never taken for the application's: a console window's host has the
-//! program as its parent as well. One that names a process of the session as its parent and that this user may
-//! not ask about is named all the same - a program started as another administrator is like that, and one
-//! named too many is the safer error.
+//! program as its parent as well. The Windows folder holds programs of others too, for example those a
+//! service unpacks into its temporary folder, and they are judged like any other ([`of_others_in`]).
+//!
+//! A program that names a process of the session as its parent and that this user may not ask about is named
+//! all the same: one started as another administrator is like that, and one named too many is the safer
+//! error.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -26,7 +29,7 @@ use std::path::Path;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
-use crate::folders::{is_shared, windows_folder};
+use crate::folders::{is_shared, of_others_in, windows_folder};
 use crate::handoff::fold_case;
 use crate::identity::{image_path_of, name_unhooked, open_error_means_alive, process_created, UncoveredChild};
 use crate::tree::{process_entries, ProcessEntry};
@@ -48,6 +51,8 @@ pub struct ApplicationFolders {
     /// end. `None` for one that is not known, or that is nobody's: nothing is then taken to be in it.
     application: Option<String>,
     windows: Option<String>,
+    /// The places inside the Windows folder whose programs are not part of Windows, written the same way.
+    of_others: Vec<String>,
 }
 
 impl ApplicationFolders {
@@ -57,7 +62,16 @@ impl ApplicationFolders {
     }
 
     fn from_paths(application: Option<&Path>, windows: Option<&Path>) -> ApplicationFolders {
-        ApplicationFolders { application: application.and_then(as_prefix), windows: windows.and_then(as_prefix) }
+        ApplicationFolders {
+            application: application.and_then(as_prefix),
+            windows: windows.and_then(as_prefix),
+            of_others: windows.into_iter().flat_map(of_others_in).filter_map(|place| as_prefix(&place)).collect(),
+        }
+    }
+
+    /// Whether `program` is part of Windows.
+    fn of_windows(&self, program: &str) -> bool {
+        lies_in(program, self.windows.as_deref()) && !self.of_others.iter().any(|place| lies_in(program, Some(place)))
     }
 }
 
@@ -175,7 +189,7 @@ impl OutsideStarts {
             return Judged::NotOurs;
         }
         let (in_folder, created) = match about(entry.pid) {
-            Asked::Known { program, created } if created >= self.since && !lies_in(&program, self.folders.windows.as_deref()) => {
+            Asked::Known { program, created } if created >= self.since && !self.folders.of_windows(&program) => {
                 (lies_in(&program, self.folders.application.as_deref()), Some(created))
             }
             Asked::Refused => (false, None),
@@ -316,6 +330,22 @@ mod tests {
         assert_eq!(as_administrator.named_after(1, false), [NEW], "its parent has ended, so its start is over");
         let console_host = Machine { program: r"C:\WINDOWS\system32\conhost.exe", ..as_administrator };
         assert!(console_host.named_after(3, true).is_empty(), "a part of Windows");
+        let beside = Machine { program: r"C:\Windows\Temporary\part.exe", ..as_administrator };
+        assert!(beside.named_after(3, true).is_empty(), "a folder of Windows whose name only begins like the temporary one");
+        for unpacked in [r"C:\WINDOWS\TEMP\is-4\helper.exe", r"c:\windows\system32\config\systemprofile\tool\helper.exe"] {
+            let helper = Machine { program: unpacked, ..as_administrator };
+            assert_eq!(helper.named_after(2, true), [NEW], "{unpacked} lies in the Windows folder and is no part of Windows");
+        }
+    }
+
+    /// A service unpacks its application into the temporary folder inside the Windows folder.
+    #[test]
+    fn an_application_in_the_temporary_folder_of_windows_has_a_folder_like_any_other() {
+        let windows = Path::new(r"C:\Windows");
+        let folders = ApplicationFolders::from_paths(Some(Path::new(r"C:\Windows\Temp\app")), Some(windows));
+        let mut watch = OutsideStarts::new(folders, Some(BEGAN));
+        Machine { parent: SHELL, program: r"C:\Windows\Temp\app\console.exe", created: BEGAN }.look(&mut watch, true);
+        assert_eq!(watch.finish(true, only_the_application).total, 1);
     }
 
     /// A program started as another administrator is there and answers nothing. Under a process of the session

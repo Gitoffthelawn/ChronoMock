@@ -2922,37 +2922,46 @@ pub fn scale_delay_deadline(deadline: i64, fake_now: i64, wall_m: i64) -> i64 {
     }
 }
 
+/// A length a timer repeats at, divided by the duration multiplier and rounded to the nearest whole
+/// millisecond, the only unit Windows takes one in. The error comes back at every firing, so it is a wrong
+/// speed and not a wrong moment: cut off instead of rounded, 1000 ms at x600 came out as 1 ms and the timer
+/// ran at x1000 (found 2026-12-25 on 10 s at x1440, x1667 there). Rounded it is never further off than half a
+/// millisecond. The page shim rounds the same way. `m` clamped to >= 1 (rule 3, frozen/slow leave it real).
+fn repeat_ms(length_ms: u32, m: i64) -> u32 {
+    let m = m.max(1) as u64;
+    ((u64::from(length_ms) + m / 2) / m) as u32
+}
+
 /// Scale a periodic waitable-timer period (milliseconds) by the duration multiplier: real period =
-/// period / M. A POSITIVE period never collapses to 0 (that would silently turn a periodic timer
-/// into a one-shot), so it is clamped to >= 1. A 0 period (one-shot) stays 0, and a negative period
-/// (the API rejects it) passes through unchanged. `m` clamped to >= 1 (rule 3, like `scale_wait`).
+/// period / M, to the nearest millisecond ([`repeat_ms`]). A POSITIVE period never collapses to 0 (that
+/// would silently turn a periodic timer into a one-shot), so it is clamped to >= 1. A 0 period (one-shot)
+/// stays 0, and a negative period (the API rejects it) passes through unchanged.
 pub fn scale_timer_period(period_ms: i32, m: i64) -> i32 {
     if period_ms <= 0 {
         return period_ms; // 0 = one-shot, negative = API error: leave both untouched
     }
-    (period_ms as i64 / m.max(1)).max(1) as i32
+    repeat_ms(period_ms as u32, m).max(1) as i32
 }
 
 /// Scale a `SetTimer`/WM_TIMER interval (milliseconds) by the duration multiplier: real interval =
 /// uElapse / M. `SetTimer` has no INFINITE and no absolute form - every value is a relative interval -
-/// so, unlike `scale_wait`, there is no 0xFFFFFFFF guard. A 0 (or a sub-M value that truncates to 0)
-/// is left as is: Windows clamps any interval below USER_TIMER_MINIMUM (10 ms) up to it, so under a
-/// large M the timer cannot beat that 10 ms floor (documented limit, the WM_TIMER analog of
-/// `scale_wait`'s truncation). `m` clamped to >= 1 (rule 3, frozen/slow leave it real).
+/// so, unlike `scale_wait`, there is no 0xFFFFFFFF guard. To the nearest millisecond ([`repeat_ms`]). A 0,
+/// or a value that rounds to it, is left as is: Windows clamps any interval below USER_TIMER_MINIMUM
+/// (10 ms) up to it, so under a large M the timer cannot beat that 10 ms floor (documented limit).
 pub fn scale_timer_elapse(elapse_ms: u32, m: i64) -> u32 {
-    (elapse_ms as u64 / m.max(1) as u64) as u32
+    repeat_ms(elapse_ms, m)
 }
 
 /// Scale a thread-pool timer period (milliseconds, DWORD) by the duration multiplier: real period =
-/// period / M, clamped to >= 1 so a positive period never collapses to 0 (0 = one-shot, which would
-/// silently turn a periodic timer into a one-shot). A 0 period (one-shot) stays 0. Unlike
-/// `scale_timer_period` this takes a u32, because SetThreadpoolTimer's msPeriod is a DWORD, not the
-/// signed LONG lPeriod of SetWaitableTimer. `m` clamped to >= 1 (rule 3, frozen/slow leave it real).
+/// period / M, to the nearest millisecond ([`repeat_ms`]) and clamped to >= 1 so a positive period never
+/// collapses to 0 (0 = one-shot, which would silently turn a periodic timer into a one-shot). A 0 period
+/// (one-shot) stays 0. Unlike `scale_timer_period` this takes a u32, because SetThreadpoolTimer's msPeriod
+/// is a DWORD, not the signed LONG lPeriod of SetWaitableTimer.
 pub fn scale_timer_period_ms(period_ms: u32, m: i64) -> u32 {
     if period_ms == 0 {
         return 0; // one-shot
     }
-    (period_ms as u64 / m.max(1) as u64).max(1) as u32
+    repeat_ms(period_ms, m).max(1)
 }
 
 /// `USER_TIMER_MINIMUM` from the Windows SDK: `SetTimer` lifts any shorter interval to it (the
@@ -4077,6 +4086,11 @@ mod tests {
         assert_eq!(late_channels_wanted(true, false), duration);
         assert_eq!(late_channels_wanted(false, true), CH_GFS);
         assert_eq!(late_channels_wanted(true, true), LATE_CHANNELS);
+        // A window started from a shortcut closes over the warning that a channel was hooked late, because no
+        // reading of the real date can hide behind it.
+        for ch in CHANNELS.iter().filter(|ch| LATE_CHANNELS & ch.bit != 0) {
+            assert!(!matches!(ch.category, ChannelCategory::Wall | ChannelCategory::Zone), "{} reads the date", ch.name);
+        }
     }
 
     /// The hook resolves every channel by `export`, and the report names it by `name`. The two differ
@@ -4342,8 +4356,12 @@ mod tests {
         // Positive period scaled by M.
         assert_eq!(scale_timer_period(6000, 60), 100);
         assert_eq!(scale_timer_period(6000, 1), 6000);
+        // To the nearest millisecond: cut off, the first would run at x1000 and the second at x1667.
+        assert_eq!(scale_timer_period(1000, 600), 2);
+        assert_eq!(scale_timer_period(10_000, 1440), 7);
+        assert_eq!(scale_timer_period(1000, 700), 1);
         // A >0 period never collapses to 0 (that would turn a periodic timer one-shot).
-        assert_eq!(scale_timer_period(30, 60), 1);
+        assert_eq!(scale_timer_period(20, 60), 1);
         // 0 = one-shot stays 0 - negative (API error) passes through untouched.
         assert_eq!(scale_timer_period(0, 60), 0);
         assert_eq!(scale_timer_period(-5, 60), -5);
@@ -4357,8 +4375,11 @@ mod tests {
         // Positive period scaled by M (u32 variant for SetThreadpoolTimer's DWORD msPeriod).
         assert_eq!(scale_timer_period_ms(6000, 60), 100);
         assert_eq!(scale_timer_period_ms(6000, 1), 6000);
+        // To the nearest millisecond, up to the longest period the DWORD holds.
+        assert_eq!(scale_timer_period_ms(1000, 600), 2);
+        assert_eq!(scale_timer_period_ms(u32::MAX, 2), 0x8000_0000);
         // A >0 period never collapses to 0 (would turn a periodic timer one-shot).
-        assert_eq!(scale_timer_period_ms(30, 60), 1);
+        assert_eq!(scale_timer_period_ms(20, 60), 1);
         // 0 = one-shot stays 0.
         assert_eq!(scale_timer_period_ms(0, 60), 0);
         // Frozen and slow motion clamp to real length (>= 1) - rule 3.
@@ -4373,7 +4394,8 @@ mod tests {
     fn a_timer_counts_as_floored_only_when_the_scaling_could_not_reach_the_session_rate() {
         assert!(timer_elapse_hit_floor(100, 60), "100 ms at x60 is 1 ms, under the 10 ms Windows lifts it to");
         assert!(!timer_elapse_hit_floor(600, 60), "600 ms at x60 is exactly the minimum");
-        assert!(timer_elapse_hit_floor(599, 60), "one below that is under it");
+        assert!(!timer_elapse_hit_floor(599, 60), "a hair under it rounds to it");
+        assert!(timer_elapse_hit_floor(569, 60), "nine and a half is the first that does not");
         assert!(!timer_elapse_hit_floor(5, 60), "an interval under the minimum sits there without a session too");
         assert!(!timer_elapse_hit_floor(0, 60), "zero asks for the minimum itself");
         assert!(!timer_elapse_hit_floor(100, 1), "real speed divides nothing");
@@ -4393,10 +4415,12 @@ mod tests {
         // Real interval = uElapse / M.
         assert_eq!(scale_timer_elapse(6000, 60), 100);
         assert_eq!(scale_timer_elapse(6000, 1), 6000);
-        // Sub-M truncates toward 0 - Windows then clamps up to USER_TIMER_MINIMUM (not our job).
-        assert_eq!(scale_timer_elapse(30, 60), 0);
+        // To the nearest millisecond.
+        assert_eq!(scale_timer_elapse(1000, 60), 17);
+        // Under half a millisecond it rounds to 0 - Windows then clamps up to USER_TIMER_MINIMUM (not our job).
+        assert_eq!(scale_timer_elapse(29, 60), 0);
         // No INFINITE guard, unlike scale_wait: a huge interval still scales.
-        assert_eq!(scale_timer_elapse(0xFFFF_FFFF, 60), 0xFFFF_FFFF / 60);
+        assert_eq!(scale_timer_elapse(0xFFFF_FFFF, 60), 71_582_788);
         // Frozen and slow motion clamp to real length (>= 1) - rule 3.
         assert_eq!(scale_timer_elapse(6000, 0), 6000);
         assert_eq!(scale_timer_elapse(6000, -5), 6000);
@@ -4976,11 +5000,13 @@ mod tests {
         /// a window timer's interval, with what each says about its floor.
         fn periods(period: i32, period_ms: u32, m: i64) -> Result<(), TestCaseError> {
             let rate = i128::from(m.max(1));
+            // Whole and nearest: never more than half a millisecond from the exact division.
+            let nearest = |scaled: i128, asked: i128| (2 * (scaled * rate - asked)).abs() <= rate;
             let scaled = scale_timer_period(period, m);
             if period <= 0 {
                 prop_assert_eq!(scaled, period, "a one-shot and a refused period pass through");
             } else {
-                prop_assert_eq!(i128::from(scaled), (i128::from(period) / rate).max(1));
+                prop_assert!(nearest(scaled.into(), period.into()) || (scaled == 1 && 2 * i128::from(period) < rate), "{} at x{} came out as {}", period, m, scaled);
                 prop_assert!(scaled >= 1 && scaled <= period);
             }
             prop_assert_eq!(timer_period_hit_floor(i64::from(period), m), period > 0 && i128::from(period) / rate == 0);
@@ -4989,14 +5015,14 @@ mod tests {
             if period_ms == 0 {
                 prop_assert_eq!(scaled, 0, "a one-shot stays one");
             } else {
-                prop_assert_eq!(i128::from(scaled), (i128::from(period_ms) / rate).max(1));
+                prop_assert!(nearest(scaled.into(), period_ms.into()) || (scaled == 1 && 2 * i128::from(period_ms) < rate), "{} at x{} came out as {}", period_ms, m, scaled);
                 prop_assert!(scaled >= 1 && scaled <= period_ms);
             }
             prop_assert_eq!(timer_period_hit_floor(i64::from(period_ms), m), period_ms > 0 && i128::from(period_ms) / rate == 0);
 
             // A window timer has no floor of ours: Windows lifts anything under its minimum to it.
             let interval = scale_timer_elapse(period_ms, m);
-            prop_assert_eq!(i128::from(interval), i128::from(period_ms) / rate);
+            prop_assert!(nearest(interval.into(), period_ms.into()), "{} at x{} came out as {}", period_ms, m, interval);
             prop_assert_eq!(
                 timer_elapse_hit_floor(period_ms, m),
                 period_ms >= USER_TIMER_MINIMUM_MS && interval < USER_TIMER_MINIMUM_MS

@@ -218,7 +218,7 @@ pub(crate) fn cdp_session(start_id: u64, target: TargetSpec, starter_skipped: bo
         // Not said when the browser was started with the slowdown switched off - its timers kept the
         // session speed while hidden (measured, R4-N28).
         background_timers_slowed: outcome.hidden_fast > 0 && !target.keep_background_timers,
-        main_process_uncovered: cdp::is_electron_target(&target.path),
+        main_process_uncovered: cdp::is_electron_target(&target.path) || handoff.went_on_with_electron(),
         starter_skipped,
     };
     for event in coverage_events(&outcome.seen, &covered, session_warnings(&facts)) {
@@ -428,16 +428,25 @@ struct Handoff {
     /// before the browser opens its port is first seen on the loop's first turn.
     seen_ended: Option<Instant>,
     /// The process that held the debugging port once the launched one had ended.
-    holder: Option<FollowedProcess>,
+    holder: Option<Holder>,
     /// When the socket table was last read for the holder, so it is read at most once a second.
     asked: Option<Instant>,
+}
+
+/// The process a launcher handed the application to: how the report names it, and whether it is an
+/// Electron application - looked at while it runs, since the file it was started from cannot be asked
+/// about once it has ended.
+#[derive(Debug)]
+struct Holder {
+    process: FollowedProcess,
+    electron: bool,
 }
 
 impl Handoff {
     /// One look at the launched process, every turn of the loop. Nothing happens while it runs. Once
     /// it has ended, `find_holder` reads the socket table, at most once per [`HANDOFF_MARGIN`], until
     /// it names a holder - a few milliseconds each time, and none at all once one is named.
-    fn observe(&mut self, launched_alive: bool, now: Instant, find_holder: impl FnOnce() -> Option<FollowedProcess>) {
+    fn observe(&mut self, launched_alive: bool, now: Instant, find_holder: impl FnOnce() -> Option<Holder>) {
         if launched_alive || self.holder.is_some() {
             return;
         }
@@ -455,7 +464,13 @@ impl Handoff {
     /// same, and the key says that much.
     fn followed(&self, ended: Instant) -> Option<Vec<FollowedProcess>> {
         let seen = self.seen_ended?;
-        (ended.saturating_duration_since(seen) >= HANDOFF_MARGIN).then(|| self.holder.iter().cloned().collect())
+        (ended.saturating_duration_since(seen) >= HANDOFF_MARGIN).then(|| self.holder.iter().map(|h| h.process.clone()).collect())
+    }
+
+    /// Whether the application the session went on with is an Electron one, whose main process no page
+    /// session reaches - a launcher in a folder of its own says nothing of that (rule 4).
+    fn went_on_with_electron(&self) -> bool {
+        self.holder.as_ref().is_some_and(|h| h.electron)
     }
 }
 
@@ -463,11 +478,12 @@ impl Handoff {
 /// one: the browser a launcher handed the application to. `None` when the table cannot be read or
 /// nothing else holds the port. Its name goes through the same sieve as every other name a process
 /// gives the report.
-fn port_holder(port: u16, launched: u32) -> Option<FollowedProcess> {
+fn port_holder(port: u16, launched: u32) -> Option<Holder> {
     let table = chrono_mech::listening_sockets().ok()?;
     let pid = holder_pid(&table.sockets, port, launched)?;
     let image = chrono_mech::process_image_name(pid);
-    Some(named_process(pid, image.as_deref()))
+    let electron = chrono_mech::process_image_path(pid).is_some_and(|path| cdp::is_electron_target(&path.to_string_lossy()));
+    Some(Holder { process: named_process(pid, image.as_deref()), electron })
 }
 
 /// The choice behind [`port_holder`], pure over the table so it is tested without a socket.
@@ -485,6 +501,10 @@ mod tests {
 
     fn browser() -> FollowedProcess {
         FollowedProcess { pid: 7, image: Some("browser.exe".into()) }
+    }
+
+    fn holding(electron: bool) -> Option<Holder> {
+        Some(Holder { process: browser(), electron })
     }
 
     /// R5-P19: a rate change is a caveat about running timers only when a context was there to run
@@ -545,7 +565,9 @@ mod tests {
     fn a_launcher_that_ends_hands_the_session_to_the_port_holder() {
         let t0 = Instant::now();
         let mut h = Handoff::default();
-        h.observe(false, t0, || Some(browser()));
+        assert!(!h.went_on_with_electron(), "nobody took the session over yet");
+        h.observe(false, t0, || holding(true));
+        assert!(h.went_on_with_electron(), "an Electron app started by a launcher has a main process too");
         h.observe(false, t0 + Duration::from_millis(200), || panic!("a named holder is not asked for again"));
         assert_eq!(h.followed(t0 + Duration::from_secs(3)), Some(vec![browser()]));
         assert_eq!(h.followed(t0 + Duration::from_millis(999)), None, "the margin is a full second");

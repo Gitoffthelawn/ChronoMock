@@ -271,6 +271,11 @@ pub(crate) static O_CPW: OnceLock<CpwFn> = OnceLock::new();
 pub(crate) static O_CPA: OnceLock<CpaFn> = OnceLock::new();
 pub(crate) static O_CPIW: OnceLock<CpiwFn> = OnceLock::new();
 
+// RtlExitUserProcess (ntdll), which kernel32's ExitProcess goes to: it ends the other threads, tells the
+// libraries the process detaches, and never returns.
+pub(crate) type ExitFn = unsafe extern "system" fn(u32) -> !;
+pub(crate) static O_EXIT: OnceLock<ExitFn> = OnceLock::new();
+
 pub(crate) type QpcFn = unsafe extern "system" fn(*mut i64) -> i32;
 pub(crate) static O_QPC: OnceLock<QpcFn> = OnceLock::new();
 

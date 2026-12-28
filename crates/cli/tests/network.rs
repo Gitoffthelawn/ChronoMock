@@ -432,6 +432,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          only reads the clock, waits and ends with a chosen code. Nothing reaches past this machine",
     ),
     (
+        "crates/cli/tests/starter_exit.rs",
+        "spawn",
+        "runs this test binary's own ignored probe under a session through the built binary. The probe starts \
+         the same binary's second probe and ends while it is starting, and that one writes the clock it read \
+         to a scratch file. Nothing reaches past this machine",
+    ),
+    (
         "crates/cli/tests/launch_job.rs",
         "spawn",
         "runs this test binary under a session through the built binary, and a callback in it ends the \

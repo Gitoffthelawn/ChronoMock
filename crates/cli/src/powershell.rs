@@ -13,6 +13,7 @@ use chrono_mech::{
     is_batch_script, is_powershell_script, policy_in_force, ExecutionPolicy, PolicyInForce, PowerShell, ScriptStart, SevenSettings,
 };
 use chrono_proto::{PowerShellChoice, TargetConsole, TargetSpec};
+use windows::Win32::Foundation::ERROR_CANT_ACCESS_FILE;
 
 /// The execution policy blocks the script, and `--allow-script` starts it all the same.
 pub(crate) const KEY_BLOCKED: &str = "target.script_blocked";
@@ -213,9 +214,15 @@ fn seven_settings(host: &Host, program: &Path) -> [SevenSettings; 2] {
         return [SevenSettings::default(); 2];
     }
     let (user, computer) = chrono_mech::seven_settings_files(program);
-    // An alias of the Store is found and still cannot be followed to a file (`powershell_program`).
-    let is_alias = std::fs::metadata(program).is_err();
-    [user.as_deref().map(settings_in).unwrap_or_default(), if is_alias { SEVEN_SHIPPED } else { settings_in(&computer) }]
+    let computer = if is_store_alias(program) { SEVEN_SHIPPED } else { settings_in(&computer) };
+    [user.as_deref().map(settings_in).unwrap_or_default(), computer]
+}
+
+/// Whether `program` is the alias a Store package leaves on `PATH`. It is found and it starts, and only
+/// opening it says it is no file: `metadata` answers about the alias itself (measured 2026-12-25).
+fn is_store_alias(program: &Path) -> bool {
+    let refused = |error: std::io::Error| error.raw_os_error() == Some(ERROR_CANT_ACCESS_FILE.0 as i32);
+    std::fs::File::open(program).is_err_and(refused)
 }
 
 /// What one settings file says: nothing when it is not there.
@@ -458,8 +465,53 @@ mod tests {
         }
     }
 
-    /// A PowerShell 7 that lost its settings file runs no scripts, and one from the Store, whose file cannot
-    /// be looked at, has the settings it shipped with. A file that is there and is not one says nothing certain.
+    /// Makes `file` the kind of alias a Store package leaves on `PATH`: a link that names a package in place
+    /// of a file, so Windows starts it and cannot open it.
+    fn turn_into_a_store_alias(file: &Path) {
+        use std::ffi::OsStr;
+        use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle};
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::IO::DeviceIoControl;
+        const OPEN_THE_LINK_ITSELF: u32 = 0x0020_0000; // FILE_FLAG_OPEN_REPARSE_POINT
+        const SET_REPARSE_POINT: u32 = 0x0009_00A4; // FSCTL_SET_REPARSE_POINT
+        const APP_EXEC_LINK: u32 = 0x8000_001B; // IO_REPARSE_TAG_APPEXECLINK
+
+        // The version of the layout, then the package, the application in it, its program and its kind.
+        let mut said = 3u32.to_le_bytes().to_vec();
+        for name in ["Example.Package_0", "Example.Package_0!App", r"C:\no-such-folder\pwsh.exe", "0"] {
+            said.extend(OsStr::new(name).encode_wide().chain([0]).flat_map(u16::to_le_bytes));
+        }
+        // Two bytes of length and two that stay zero.
+        let length = u32::from(u16::try_from(said.len()).expect("a short link"));
+        let link = [&APP_EXEC_LINK.to_le_bytes()[..], &length.to_le_bytes(), &said].concat();
+        let file = std::fs::File::options().write(true).custom_flags(OPEN_THE_LINK_ITSELF).open(file).expect("the file");
+        // SAFETY: the handle is open for the whole call, and the buffer is ours and goes with its own length.
+        let set = unsafe {
+            DeviceIoControl(HANDLE(file.as_raw_handle()), SET_REPARSE_POINT, Some(link.as_ptr().cast()), link.len() as u32, None, 0, None, None)
+        };
+        set.expect("an alias");
+    }
+
+    /// The Store's PowerShell 7 is on `PATH` as an alias, and beside it stands no settings file. Taken for a
+    /// program that lost that file, it would have every script refused. It has the settings it shipped with.
+    /// The folder is beside the test, because an alias in the temp folder of a packaged application is not
+    /// even found, and that is not how the Store's looks.
+    #[test]
+    fn the_powershell_of_the_store_has_the_settings_it_shipped_with() {
+        let test = std::env::current_exe().expect("this test");
+        let dir = test.with_file_name(unique_temp_dir("chrono-ps-store").file_name().expect("a name"));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let program = dir.join("pwsh.exe");
+        std::fs::write(&program, "").expect("a program");
+        turn_into_a_store_alias(&program);
+        std::fs::symlink_metadata(&program).expect("the alias is found");
+        let host = Host { powershell: PowerShell::Seven, chosen_by: ChosenBy::Tester, program: Some(program.clone()) };
+        assert_eq!(seven_settings(&host, &program)[1], SEVEN_SHIPPED);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A PowerShell 7 that lost its settings file runs no scripts. A file that is there and is not one says
+    /// nothing certain.
     #[test]
     fn a_settings_file_that_is_not_there_is_told_from_one_that_cannot_be_read() {
         let dir = unique_temp_dir("chrono-ps-settings");
@@ -467,7 +519,6 @@ mod tests {
         let program = dir.join("pwsh.exe");
         let host = |powershell| Host { powershell, chosen_by: ChosenBy::Tester, program: Some(program.clone()) };
         let computer = || seven_settings(&host(PowerShell::Seven), &program)[1];
-        assert_eq!(computer(), SEVEN_SHIPPED, "a program that cannot be followed is an alias");
         std::fs::write(&program, "").expect("a program");
         assert_eq!(computer(), SevenSettings::default());
         let file = dir.join("powershell.config.json");

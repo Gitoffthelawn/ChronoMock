@@ -116,7 +116,6 @@ Notable changes to Chrono Mock, newest first. The format follows
 - **Your own WebView2 arguments stay in force during a session**, set in the registry or in an
   environment variable. The session used to replace those from the registry, and said so with
   `embedded.registry_arguments_hidden`, a warning that is gone now.
-
 - **A program of the other bitness can be refused a web page during a session.** A session cannot follow a
   32-bit program that a 64-bit application starts, or the other way round. When both show WebView2 pages
   from one data folder, WebView2 can refuse the page to that program while the application has a page of
@@ -155,6 +154,19 @@ Notable changes to Chrono Mock, newest first. The format follows
   session could not reach it in that game. Measured on a small test game of our own, built with
   Unity 2022.3 and 6.0, in a window and in full screen: x10 gives between x9.4 and x10. The engine's
   own limit stays, about x20 at 60 frames a second, and the report now says so with that number.
+- **A repeating timer keeps closer to the session's speed.** Windows takes the period of a timer in whole
+  milliseconds, and a session cut off the rest. At x600 a one-second timer ran at x1000, with no word in
+  the report. The period is now rounded to the nearest millisecond, as it already was in web pages.
+- **The timers of a web worker follow the speed in an Electron or Chromium application.** A worker is a
+  part of a page that works in the background. Its date followed the session, but a one-second timer in
+  it still fired once a second at x60, and the report did not say so.
+- **The report says that the main process of an Electron application is on the real clock also when a
+  launcher starts the application.** It used to say so only when you picked the application itself.
+- **A program is no longer left frozen when the application that starts it closes at that moment.** Such a
+  program could stay suspended: it never ran, and it kept its files in use until you ended it in Task
+  Manager. Opening a second copy of a WebView2 application in a session could leave one each time. The
+  closing application now lets the start finish first, for up to ten seconds, so the program runs the way
+  it would if the application stayed open.
 - **A web console that a program opens in a process of its own is on the session's date whatever the
   program does with its environment.** A program that started its WebView2 console with a cleared
   environment, or with WebView2 arguments of its own, left that console on the real clock.

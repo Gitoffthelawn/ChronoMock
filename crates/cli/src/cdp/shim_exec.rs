@@ -516,6 +516,48 @@ fn a_repeating_timer_keeps_its_cadence_and_takes_a_new_rate_from_its_next_tick()
     );
 }
 
+/// A worker paused on start gets its timers only once it is let go (measured on Chromium 156), after the
+/// shim is in: they run at the session's speed all the same, are cleared and counted as any other, and
+/// each call goes to the engine's timer. A scope that is no worker and has no timers is given none.
+#[test]
+fn a_worker_whose_timers_come_after_the_shim_runs_them_at_the_session_speed() {
+    let mut vars = numbers();
+    vars.push(("SHIM", shim(60, 60)));
+    let late = r"
+        const names = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'];
+        const engine = {};
+        for (const name of names) { engine[name] = globalThis[name]; delete globalThis[name]; }
+        check('the scope has no timers yet', names.every((name) => typeof globalThis[name] === 'undefined'));
+    ";
+    let worker = r"
+        class WorkerGlobalScope {}
+        globalThis.WorkerGlobalScope = WorkerGlobalScope;
+        Object.setPrototypeOf(globalThis, WorkerGlobalScope.prototype);
+        run(SHIM);
+        Object.assign(WorkerGlobalScope.prototype, engine);
+        let ticks = 0;
+        const id = setInterval((a) => { ticks += a; }, 1000, 1);
+        advance(1000);
+        check('sixty ticks in a real second at x60', ticks === 60, ticks);
+        clearInterval(id);
+        advance(1000);
+        check('the clear stops it', ticks === 60, ticks);
+        const once = setTimeout(() => { ticks = -1; }, 1000);
+        check('a one-time delay is the session speed too', env.timers.find((t) => t.id === once).delay === 17);
+        clearTimeout(once);
+        advance(1000);
+        check('and its clear stops it', ticks === 60, ticks);
+        const counts = globalThis.__chronomock.audit();
+        check('both are counted', counts.si === 1 && counts.st === 1, counts);
+    ";
+    run_scenario("late-timers-worker", &vars, &format!("{late}{worker}"));
+    let elsewhere = r"
+        run(SHIM);
+        check('a scope that is no worker is given no timer', names.every((name) => typeof globalThis[name] === 'undefined'));
+    ";
+    run_scenario("late-timers-elsewhere", &vars, &format!("{late}{elsewhere}"));
+}
+
 /// R5-P6: a timer that would have to run more often than every 4 ms at the session's speed, armed past
 /// the nesting level the engine floors at (HTML: past 5, measured on Electron 44 from the seventh), is
 /// noted in the audit - a repeating one from its seventh tick, a one-time chain from its seventh link.

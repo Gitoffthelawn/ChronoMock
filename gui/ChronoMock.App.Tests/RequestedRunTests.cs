@@ -84,6 +84,17 @@ public sealed class RequestedRunTests
             await Run(FakePlanner.Application, CoreEndingWith("works", SessionResult.WarningsThatOnlyExplain), background: true));
     }
 
+    /// <summary>What an ordinary .NET program raises with the form as it comes, and an ordinary window program at a
+    /// high speed (measured 2026-12-25). With one of these missing from the list, no shortcut would ever close its
+    /// window by itself.</summary>
+    [Theory]
+    [InlineData("wait.object_waits_not_scaled", "coverage.channel_installed_late", "runtime.dotnet_stopwatch_qpc")]
+    [InlineData("coverage.channel_installed_late", "timer.interval_floored", "wait.timeout_collapsed")]
+    public async Task A_window_in_the_background_closes_after_an_ordinary_program(params string[] warnings)
+        => Assert.Equal(
+            (true, WindowState.Minimized, null),
+            await Run(FakePlanner.Application, CoreEndingWith("works", warnings), background: true));
+
     [Fact]
     public async Task A_window_somebody_opened_meanwhile_stays_open()
         => Assert.Equal(

@@ -31,12 +31,14 @@ internal sealed class SessionResult
     /// The warnings that explain how such an application runs under such a session: by its runtime, its web
     /// engine, the speed or the zone, the same at every start, with no real date read and nothing left behind. A
     /// window that waits in the background does not open for these (ADR-35). It opens for every other one,
-    /// also one added later that nobody thought of here.
+    /// also one added later that nobody thought of here. A function hooked late belongs here because the late
+    /// ones are timers, waits and frame times, never the date (chrono-ctl's test holds that).
     /// </summary>
     internal static readonly string[] WarningsThatOnlyExplain =
     [
         "chromium.contexts_pooled", "chromium.followed_browser", "chromium.launched_with_debug_port",
-        "clock.timegettime_scaled_audio_may_shift",
+        "chromium.timer_rate_capped",
+        "clock.timegettime_scaled_audio_may_shift", "coverage.channel_installed_late",
         "embedded.debug_port_open", "embedded.policy_value_removed", "embedded.web_engine_reached",
         "qpc.scaled_render_may_distort",
         "runtime.dotnet_stopwatch_qpc", "runtime.java_nanotime_qpc", "runtime.javascript_date_qpc",
@@ -44,8 +46,9 @@ internal sealed class SessionResult
         "runtime.unity_delta_time_capped", "runtime.unity_frame_time_qpc",
         "session.followed_family", "session.gecko_sandbox_off", "session.squirrel_starter_skipped",
         "session.tz_variable_removed", "session.zone_unnamed",
-        "timer.multimedia_not_scaled", "wait.network_timeouts_scaled", "wait.object_waits_not_scaled",
-        "wait.time_limits_scaled",
+        "timer.interval_floored", "timer.multimedia_not_scaled",
+        "wait.network_timeouts_scaled", "wait.object_waits_not_scaled", "wait.time_limits_scaled",
+        "wait.timeout_collapsed",
     ];
 
     /// <summary>

@@ -206,9 +206,11 @@ if (-not $SkipPublish) {
     Write-Host '== dotnet publish GUI (Release, self-contained win-x64) =='
     if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
     # ChronoMockLayout=portable is what tells the window it runs from this layout (R4-S26) - without it the
-    # packaged GUI looks for a repo root and does not start.
+    # packaged GUI looks for a repo root and does not start. DebugType=none keeps debugger data (.pdb) out of
+    # what a user downloads: a publish carries it by default, and nothing in the program reads it.
     dotnet publish (Join-Path $root 'gui/ChronoMock.App/ChronoMock.App.csproj') `
         -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:ChronoMockLayout=portable `
+        -p:DebugType=none -p:DebugSymbols=false `
         -o $publish --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit $LASTEXITCODE" }
 }
@@ -241,6 +243,12 @@ foreach ($file in 'Microsoft.Windows.SDK.NET.dll', 'WinRT.Runtime.dll') {
             'here uses - IncludeWindowsSDKRefFrameworkReferences in gui/Directory.Build.props no longer ' +
             'keeps it out. Publish again without -SkipPublish, and if it stays, find what the SDK now reads')
     }
+}
+
+$debuggerFiles = @(Get-ChildItem -LiteralPath $publish -Recurse -File -Force -Filter '*.pdb' | ForEach-Object Name)
+if ($debuggerFiles.Count) {
+    throw ("the GUI publish under $publish carries debugger data ($($debuggerFiles -join ', ')) - DebugType=none " +
+        'no longer applies. Publish again without -SkipPublish')
 }
 
 # --- 3. Assemble dist/ChronoMock fresh. --------------------------------------------------------
