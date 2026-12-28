@@ -42,23 +42,23 @@
   <li><strong>Działa już inna sesja Chrono Mock</strong>
     (<code>session.already_active</code>). Naraz działa jedna sesja, więc najpierw zakończ tamtą,
     w drugim oknie albo w drugim <code>chrono run</code>.</li>
-  <li>{{next_release}} <strong>Windows nie pozwala uruchomić skryptu PowerShell</strong>
+  <li><strong>Windows nie pozwala uruchomić skryptu PowerShell</strong>
     (<code>target.script_blocked</code>): zatrzymują go zasady wykonywania tego komputera, z Chrono
     Mock i bez niego. Jeśli ufasz skryptowi, zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#skrypt-zablokowany"><strong>Start this script even if
-    Windows blocks it</strong></a> albo dodaj
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#skrypt-zablokowany"><strong>Uruchom ten skrypt,
+    nawet jeśli Windows go blokuje</strong></a> albo dodaj
     <a href="/pl/dokumentacja-cli/#run-allow-script"><code>--allow-script</code></a>. Gdy te zasady
     ustawia organizacja (<code>target.script_blocked_by_group_policy</code>), zmieni je tylko osoba,
     która zarządza komputerem.</li>
-  <li>{{next_release}} <strong>Nie znaleziono PowerShell 7</strong>
+  <li><strong>Nie znaleziono PowerShell 7</strong>
     (<code>target.powershell_missing</code>): prosi o niego skrypt albo jest wybrany w opcjach
     sesji. Zainstaluj PowerShell 7 albo uruchom skrypt w Windows PowerShell 5.1.</li>
-  <li>{{next_release}} <strong>Skrypt PowerShell ma ponad 64 MB</strong>
+  <li><strong>Skrypt PowerShell ma ponad 64 MB</strong>
     (<code>target.script_too_long</code>). Chrono Mock nie czyta takiego skryptu w całości, więc nie
     wie, którego PowerShella on potrzebuje. Wybierz go samodzielnie, w oknie albo opcją
     <a href="/pl/dokumentacja-cli/#run-powershell"><code>--powershell</code></a>.</li>
   <li><strong>Plik nie jest programem, który Chrono Mock umie uruchomić.</strong> Chrono Mock
-    przyjmuje plik <code>.exe</code>, a {{next_release}} także skrypt: <code>.bat</code>,
+    przyjmuje plik <code>.exe</code>, a także skrypt: <code>.bat</code>,
     <code>.cmd</code> albo <code>.ps1</code>. Aplikacje UWP ze Sklepu nie są obsługiwane. Programy desktopowe
     ze Sklepu Microsoft (MSIX) można testować z wiersza poleceń, eksperymentalnie.
     <code>chrono run</code> z <a href="/pl/dokumentacja-cli/#run-dry-run"><code>--dry-run</code></a>
@@ -67,7 +67,7 @@
 
 <h2 id="zamyka-sie">Program od razu się zamknął</h2>
 <p>
-  Okno mówi <em>Did not take effect - the application vanished</em>, raport <em>the target
+  Okno mówi <em>Nie zadziałało - aplikacja zniknęła</em>, raport <em>the target
   vanished right after injection</em>, a polecenie kończy się kodem 12. Wiersz pod spodem mówi,
   co z poniższych najpewniej się stało:
 </p>
@@ -95,8 +95,8 @@
 
 <h2 id="odmowa">Sesja odmówiła</h2>
 <p>
-  Okno mówi <em>Refused - the fake clock did not take effect, so the session ended the
-  application</em>. Werdykt raportu to <strong>DID NOT TAKE EFFECT</strong>, a polecenie kończy
+  Okno mówi <em>Odmowa - fałszywy zegar nie zadziałał, więc sesja zakończyła
+  aplikację</em>. Werdykt raportu to <strong>DID NOT TAKE EFFECT</strong>, a polecenie kończy
   się kodem 11. Zaraz po starcie sesja stwierdziła, że to, co program czytał, nie przyszło z
   zegara sesji, i zamknęła go, bo test na prawdziwej dacie niczego nie dowodzi.
 </p>
@@ -104,8 +104,8 @@
   <li>Listy pod werdyktem mówią, co czytał zamiast tego: kanały, których sesja nie objęła, i
     procesy, które działały na prawdziwym zegarze. Punkty niżej podają zwykłe przyczyny.</li>
   <li>Żeby program mimo to działał dalej, zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#mimo-to"><strong>Start even if the fake
-    clock turns out not to work</strong></a> albo dodaj
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#mimo-to"><strong>Uruchom nawet wtedy, gdy
+    okaże się, że fałszywy zegar nie działa</strong></a> albo dodaj
     <a href="/pl/dokumentacja-cli/#run-force"><code>--force</code></a>. Werdykt i kod wyjścia
     zostają te same, a sesja jest oznaczona jako niewiarygodna.</li>
 </ul>
@@ -121,7 +121,7 @@
     (<code>inheritance.children_uncovered</code>, <code>inheritance.child_not_injected</code>).
     Raport podaje ich nazwy. Najczęściej mają drugą bitowość: 64-bitowy pomocnik programu
     32-bitowego albo odwrotnie.</li>
-  <li>{{next_release}} <strong>Windows uruchomił dla niego inny program</strong>
+  <li><strong>Windows uruchomił dla niego inny program</strong>
     (<code>session.started_outside</code>): przez powłokę systemu, jako administrator, jako
     zaplanowane zadanie albo przez WMI. Taki program nie wychodzi z testowanego programu, więc
     sesja nie może za nim pójść. Raport podaje jego nazwę. Żeby go przetestować, uruchom go w
@@ -143,14 +143,14 @@
 <h2 id="strony">Strony WWW w programie pokazują prawdziwą datę</h2>
 <ul>
   <li><strong>Program z wbudowanym silnikiem WWW</strong> (WebView2, Qt WebEngine).
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#strony"><strong>Reach the web pages inside
-    the application</strong></a> jest włączone od początku i przenosi jego strony na zegar sesji.
-    Odznaczone, albo z <code>--no-embedded</code>, zostawia je na prawdziwej dacie. Gdy raport
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#strony"><strong>Sięgnij do stron WWW
+    wewnątrz aplikacji</strong></a> to opcja włączona od początku, która przenosi jego strony na zegar
+    sesji. Odznaczona, albo z <code>--no-embedded</code>, zostawia je na prawdziwej dacie. Gdy raport
     mówi, że sesja nie dotarła do silnika (<code>embedded.webview2_not_reached</code>,
     <code>embedded.engine_unreachable</code>, <code>embedded.discovery_unavailable</code>), jego
     strony działały na prawdziwym zegarze. Jak sesja do nich dociera, wyjaśnia strona
     <a href="/pl/webview2-qt-webengine/">WebView2 i Qt WebEngine</a>.</li>
-  <li>{{next_release}} <strong>Kopia programu była już otwarta</strong>
+  <li><strong>Kopia programu była już otwarta</strong>
     (<code>embedded.engine_already_running</code>). WebView2 ma jedną przeglądarkę dla wszystkich
     kopii programu, a ta, która działała przed sesją, nie jest na jej zegarze. Zamknij wszystkie
     kopie, odczekaj kilka sekund i zacznij sesję jeszcze raz.</li>
@@ -159,8 +159,8 @@
   <li><strong>Program na silniku Gecko Mozilli, np. Firefox</strong>
     (<code>session.gecko_pages_sandboxed</code>). Swoje strony uruchamia w
     procesach wewnątrz piaskownicy Gecko, do której sesja nie wchodzi. Zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#gecko"><strong>Switch off the Gecko
-    sandbox</strong></a> albo dodaj <code>--no-gecko-sandbox</code>. Program działa wtedy bez tej
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#gecko"><strong>Wyłącz piaskownicę
+    Gecko</strong></a> albo dodaj <code>--no-gecko-sandbox</code>. Program działa wtedy bez tej
     ochrony, dopóki się nie zamknie, więc otwieraj w nim tylko strony, którym ufasz.</li>
   <li><strong>Program Electron</strong> (<code>chromium.main_process_uncovered</code>). Jego okna
     działają na zegarze sesji, ale proces główny, czyli część w Node.js poza oknami, czyta
@@ -178,8 +178,8 @@
   <li><strong>Strony programu z WebView2</strong> (<code>embedded.elevated_host</code>). WebView2
     pomija wtedy ustawienie, przez które sesja dociera do jego stron. Uruchom Chrono Mock bez praw
     administratora albo zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#strony-administratora"><strong>Reach the web
-    pages of an application that runs as administrator</strong></a>
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#strony-administratora"><strong>Dotrzyj do
+    stron w aplikacji uruchomionej jako administrator</strong></a>
     (<code>--elevated-embedded</code>). Ta opcja zapisuje na czas sesji jedną wartość w rejestrze
     komputera i usuwa ją na końcu. Dopóki program działa, każdy program na tym komputerze może
     dotrzeć do jego stron.</li>
@@ -188,7 +188,7 @@
     administrator uruchamia się jeszcze raz bez tych praw, tam, gdzie sesja za nim nie idzie, więc
     działa na prawdziwym zegarze. Chrono Mock mówi o tym przed startem sesji. Uruchom Chrono Mock
     bez praw administratora. Gdy program musi działać jako administrator, dodaj
-    <code>--no-deelevate</code> do pola <strong>Arguments</strong> w sekcji Speed and options albo
+    <code>--no-deelevate</code> do pola <strong>Argumenty</strong> w sekcji Tempo i opcje albo
     do <code>--args</code>: zostanie wtedy w sesji, jako administrator, więc otwieraj w nim tylko
     strony, którym ufasz.</li>
 </ul>
@@ -201,7 +201,7 @@
     w trakcie sesji, gdy test tego wymaga: profil ze wszystkim, co w nim jest, znika z końcem
     sesji.</li>
   <li><strong>Sesja z <code>--user-data-dir</code> albo <code>--remote-debugging-port</code> w
-    polu Arguments lub w <code>--args</code> nie rusza</strong>, bo sesja ustawia oba sama. Usuń
+    polu Argumenty lub w <code>--args</code> nie rusza</strong>, bo sesja ustawia oba sama. Usuń
     je.</li>
   <li>Dopóki sesja trwa, każdy inny program na tym komputerze może przez ten port sterować
     programem.</li>
@@ -211,21 +211,21 @@
 <ul>
   <li><strong>Zegar biegnie szybciej, ale minutniki i odliczania nie.</strong> Za tempem idą tylko
     data i godzina, chyba że zaznaczysz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#minutniki"><strong>Also speed up timers and
-    countdowns inside the application</strong></a> (<code>--scale-duration</code>). Czekanie na
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#minutniki"><strong>Przyspiesz też liczniki i
+    odliczanie wewnątrz aplikacji</strong></a> (<code>--scale-duration</code>). Czekanie na
     coś innego, np. na plik albo inny program, trwa tyle, co naprawdę.</li>
-  <li>{{next_release}} <strong>Minutniki programu w .NET, Pythonie, Javie albo Node.js dalej nie idą
+  <li><strong>Minutniki programu w .NET, Pythonie, Javie albo Node.js dalej nie idą
     za tempem</strong> (<code>wait.object_waits_not_scaled</code>). Wiele z nich to czekania na coś z
     limitem czasu, które trwają tyle, co naprawdę, chyba że zaznaczysz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#limity-czasu"><strong>Also speed up waits with a
-    time limit</strong></a> (<code>--scale-waits</code>). W Node.js, a także dla części minutników w
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#limity-czasu"><strong>Przyspiesz też czekanie z
+    limitem czasu</strong></a> (<code>--scale-waits</code>). W Node.js, a także dla części minutników w
     Pythonie i Javie, zaznacz jeszcze
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
-    measure elapsed time</strong></a> (<code>--scale-qpc</code>). Z samą pierwszą z tych dwóch opcji
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Przyspiesz też liczniki
+    mierzące upływ czasu</strong></a> (<code>--scale-qpc</code>). Z samą pierwszą z tych dwóch opcji
     minutniki w Node.js się spóźniają.</li>
-  <li>{{next_release}} <strong>Program za wcześnie z czegoś rezygnuje</strong>
-    (<code>wait.time_limits_scaled</code>). Z zaznaczonym <strong>Also speed up waits with a time
-    limit</strong> limit 30 sekund to przy ×60 pół sekundy, a serwer albo dysk odpowiada w tym samym
+  <li><strong>Program za wcześnie z czegoś rezygnuje</strong>
+    (<code>wait.time_limits_scaled</code>). Z zaznaczonym <strong>Przyspiesz też czekanie z limitem
+    czasu</strong> limit 30 sekund to przy ×60 pół sekundy, a serwer albo dysk odpowiada w tym samym
     czasie co zawsze. Błąd o przekroczonym czasie może wtedy pochodzić z sesji, a nie z programu.
     Powtórz test przy mniejszym tempie albo bez tej opcji.</li>
   <li><strong>Stoper w programie nie przyspiesza</strong>
@@ -233,8 +233,8 @@
     <code>runtime.java_nanotime_qpc</code>). <code>Stopwatch</code> w .NET,
     <code>time.monotonic</code> w Pythonie 3.13+ i <code>System.nanoTime</code> w Javie czytają
     precyzyjny licznik, który zostaje prawdziwy, chyba że zaznaczysz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
-    measure elapsed time</strong></a> (<code>--scale-qpc</code>). Animacja i wideo mierzone tym
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Przyspiesz też liczniki
+    mierzące upływ czasu</strong></a> (<code>--scale-qpc</code>). Animacja i wideo mierzone tym
     licznikiem mogą wtedy wyglądać źle.</li>
   <li><strong>Przy dużym tempie krótkie minutniki zostają w tyle</strong>
     (<code>timer.interval_floored</code>, <code>wait.timeout_collapsed</code>). Przy
@@ -245,28 +245,28 @@
   <li><strong>Zminimalizowane okno zwalnia</strong>
     (<code>chromium.background_timers_slowed</code>). Chromium uruchamia minutniki ukrytego okna
     mniej więcej raz na sekundę. Zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#ukryte-okna"><strong>Keep timers at speed in
-    hidden windows</strong></a> (<code>--keep-background-timers</code>).</li>
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#ukryte-okna"><strong>Utrzymuj tempo timerów w
+    ukrytych oknach</strong></a> (<code>--keep-background-timers</code>).</li>
   <li><strong>Przy dużym tempie zapytanie sieciowe się nie udaje</strong>
     (<code>wait.network_timeouts_scaled</code>). Biblioteka sieciowa, która mierzy swój limit
     czasu licznikiem czasu od startu Windows, np. WinHTTP, idzie za tempem sesji, więc serwer wolniejszy
     niż ten limit podzielony przez tempo kończy zapytanie błędem. Do tej części testu wybierz
     mniejsze tempo albo zostaw minutniki i odliczania w prawdziwym tempie.</li>
-  <li>{{next_release}} <strong>Część minutników została przy starym tempie, gdy je
+  <li><strong>Część minutników została przy starym tempie, gdy je
     zmieniłeś</strong> (<code>timer.left_behind</code>). Już odmierzały czas, a Windows pozwala
     zmienić taki minutnik tylko wątkowi, który go nastawił. Uruchom sesję od razu w docelowym
     tempie. W wersjach do 0.6.1 nowego tempa nie przejmował żaden minutnik, który już
     działał.</li>
-  <li>{{next_release}} <strong>Data w programie na Node.js albo Deno nie nadąża</strong>
+  <li><strong>Data w programie na Node.js albo Deno nie nadąża</strong>
     (<code>runtime.javascript_date_qpc</code>). Taki program czyta zegar systemowy raz na minutę, a
     czas pomiędzy odlicza sam, więc jego data biegnie zwykłym tempem i raz na minutę przeskakuje do
     przodu, a skok naprzód może do niego dotrzeć dopiero po minucie. Zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
-    measure elapsed time</strong></a> (<code>--scale-qpc</code>), a data pójdzie za tempem.</li>
-  <li>{{next_release}} <strong>Gra na Unity w ogóle nie przyspiesza</strong>
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Przyspiesz też liczniki
+    mierzące upływ czasu</strong></a> (<code>--scale-qpc</code>), a data pójdzie za tempem.</li>
+  <li><strong>Gra na Unity w ogóle nie przyspiesza</strong>
     (<code>runtime.unity_frame_time_qpc</code>). Zaznacz
-    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Also speed up timers that
-    measure elapsed time</strong></a> (<code>--scale-qpc</code>): Unity posuwa grę według
+    <a href="/pl/dokumentacja/uruchamianie-aplikacji/#uplyw"><strong>Przyspiesz też liczniki
+    mierzące upływ czasu</strong></a> (<code>--scale-qpc</code>): Unity posuwa grę według
     precyzyjnego licznika, który bez tej opcji zostaje prawdziwy. W wersjach do 0.6.1 gra rysująca
     przez Direct3D i czekająca na odświeżenie ekranu mogła zostać przy własnym tempie nawet z tą
     opcją.</li>
@@ -294,7 +294,7 @@
 <h2 id="po-sesji">Po sesji</h2>
 <ul>
   <li><strong>Program dalej działa</strong> (<code>session.left_running</code>).
-    <strong>Stop session</strong> go nie zamyka. Wrócił na prawdziwą datę i godzinę, a jego
+    <strong>Zatrzymaj sesję</strong> go nie zamyka. Wrócił na prawdziwą datę i godzinę, a jego
     liczniki biegną dalej od miejsca, w którym zostawiła je sesja. Uruchom go od nowa, żeby
     działał czysto na prawdziwym zegarze.</li>
   <li><strong>Strona w programie dalej pokazuje datę sesji</strong>
@@ -331,9 +331,9 @@
   <li>to, czy używasz okna, czy wiersza poleceń, czy program jest 32-bitowy, czy 64-bitowy, i na
     czym jest zbudowany, np. .NET, Java albo Electron. Nazwy programu podawać nie musisz,</li>
   <li>polecenie albo kroki i kod wyjścia,</li>
-  <li>raport: <strong>Copy summary</strong> w oknie albo plik, który zapisuje
+  <li>raport: <strong>Kopiuj podsumowanie</strong> w oknie albo plik, który zapisuje
     <a href="/pl/dokumentacja-cli/#run-report"><code>--report</code></a>. Gdy okno pokazuje
-    <strong>Copy diagnostics</strong>, dołącz też to, co kopiuje.</li>
+    <strong>Kopiuj diagnostykę</strong>, dołącz też to, co kopiuje.</li>
 </ul>
 <p>
   Przeczytaj raport, zanim go wkleisz. Zawiera pełną ścieżkę do programu, w której na większości

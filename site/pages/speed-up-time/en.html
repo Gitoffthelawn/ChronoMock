@@ -76,7 +76,7 @@
           where Python 3.13+ <code>monotonic</code>, .NET <code>Stopwatch</code> and Java
           <code>nanoTime</code> read elapsed time, and what a Unity game moves by. It is off by
           default because scaling it destabilised rendering in testing.</li>
-        <li><code>--scale-waits</code> {{next_release}} shortens object waits too, together with
+        <li><code>--scale-waits</code> shortens object waits too, together with
           <code>--scale-duration</code>. Many timers of .NET, Python and Java are such waits, and
           the timers of Node.js are waits measured by the high-resolution counter, so they need all
           three. It is off by default because a wait for a server or a disk has a limit as well, and
@@ -93,7 +93,7 @@
 <span class="c"># A Python or .NET app measuring elapsed time on the high-resolution counter</span>
 <span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc
 
-<span class="c"># The same app when its timers are waits with a time limit (in the next release)</span>
+<span class="c"># The same app when its timers are waits with a time limit</span>
 <span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc --scale-waits
 
 <span class="c"># A Unity game: the engine itself stops at about x20 at 60 frames a second</span>
@@ -125,7 +125,7 @@
         <li><strong>It does not touch the system clock.</strong> That is the point, not a
           limitation - but it means anything reading the time from a server, a database or
           another machine is unaffected, and the audit will tell you when that happens.</li>
-        <li><strong>It does not reach every wait that is already running.</strong> {{next_release}}
+        <li><strong>It does not reach every wait that is already running.</strong>
           When you change the speed, the timers and sleeps of the application are set again for the
           time they have left, and at a jump so is a timer set for a date. A wait for something other
           than time, such as a file or another thread, keeps its real length unless you add

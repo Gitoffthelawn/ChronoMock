@@ -42,22 +42,22 @@
   <li><strong>Another Chrono Mock session is already running</strong>
     (<code>session.already_active</code>). One session runs at a time, so end the other one first,
     in the other window or the other <code>chrono run</code>.</li>
-  <li>{{next_release}} <strong>Windows does not allow the PowerShell script to run</strong>
+  <li><strong>Windows does not allow the PowerShell script to run</strong>
     (<code>target.script_blocked</code>): the execution policy of this computer stops it, with or
     without Chrono Mock. If you trust the script, tick
     <a href="/docs/run-an-app/#script-blocked"><strong>Start this script even if Windows blocks
     it</strong></a> or add <a href="/cli-reference/#run-allow-script"><code>--allow-script</code></a>.
     When your organisation sets that policy (<code>target.script_blocked_by_group_policy</code>), only
     whoever manages the computer can change it.</li>
-  <li>{{next_release}} <strong>PowerShell 7 was not found</strong>
+  <li><strong>PowerShell 7 was not found</strong>
     (<code>target.powershell_missing</code>): the script asks for it, or you chose it. Install
     PowerShell 7, or run the script in Windows PowerShell 5.1.</li>
-  <li>{{next_release}} <strong>The PowerShell script is longer than 64 MB</strong>
+  <li><strong>The PowerShell script is longer than 64 MB</strong>
     (<code>target.script_too_long</code>). Chrono Mock does not read all of such a script, so it
     cannot tell which PowerShell it needs. Choose one yourself, in the window or with
     <a href="/cli-reference/#run-powershell"><code>--powershell</code></a>.</li>
   <li><strong>The file is not a program Chrono Mock can start.</strong> It takes a
-    <code>.exe</code>, and {{next_release}} a script: <code>.bat</code>, <code>.cmd</code> or
+    <code>.exe</code>, and a script: <code>.bat</code>, <code>.cmd</code> or
     <code>.ps1</code>. UWP apps from the Store are not supported. Desktop applications from the
     Microsoft Store (MSIX) can be tested from the command line, as an experiment.
     <code>chrono run</code> with <a href="/cli-reference/#run-dry-run"><code>--dry-run</code></a>
@@ -120,7 +120,7 @@
     (<code>inheritance.children_uncovered</code>, <code>inheritance.child_not_injected</code>).
     The report names them. Most often they are of the other bitness: a 64-bit helper of a 32-bit
     application, or the other way round.</li>
-  <li>{{next_release}} <strong>Windows started a program for it</strong>
+  <li><strong>Windows started a program for it</strong>
     (<code>session.started_outside</code>): through the desktop shell, as administrator, as a
     scheduled task or through WMI. Such a program does not come out of the application, so the
     session cannot follow it. The report names it. To test that program, start it with Chrono Mock
@@ -149,7 +149,7 @@
     <code>embedded.engine_unreachable</code>, <code>embedded.discovery_unavailable</code>), its
     pages ran on the real clock. <a href="/webview2-qt-webengine/">WebView2 and Qt WebEngine</a>
     explains how the pages are reached.</li>
-  <li>{{next_release}} <strong>A copy of the application was already open</strong>
+  <li><strong>A copy of the application was already open</strong>
     (<code>embedded.engine_already_running</code>). WebView2 runs one browser for all copies of an
     application, and the one that was there before the session is not on its clock. Close every
     copy, wait a few seconds, and start the session again.</li>
@@ -213,7 +213,7 @@
     <a href="/docs/run-an-app/#timers"><strong>Also speed up timers and countdowns inside the
     application</strong></a> (<code>--scale-duration</code>). A wait for something else to happen,
     such as a file or another program, keeps its real length.</li>
-  <li>{{next_release}} <strong>Timers of a .NET, Python, Java or Node.js application still do not
+  <li><strong>Timers of a .NET, Python, Java or Node.js application still do not
     follow the speed</strong> (<code>wait.object_waits_not_scaled</code>). Many of them are waits for
     something with a time limit, which keep their real length unless you tick
     <a href="/docs/run-an-app/#time-limits"><strong>Also speed up waits with a time
@@ -221,7 +221,7 @@
     Java, tick <a href="/docs/run-an-app/#elapsed"><strong>Also speed up timers that measure elapsed
     time</strong></a> (<code>--scale-qpc</code>) as well. With only the first of the two, timers in
     Node.js come late.</li>
-  <li>{{next_release}} <strong>The application gives up on something too early</strong>
+  <li><strong>The application gives up on something too early</strong>
     (<code>wait.time_limits_scaled</code>). With <strong>Also speed up waits with a time
     limit</strong> ticked, a limit of 30 seconds is half a second at ×60, and a server or a disk
     takes as long as it always did. An error about a timeout may then come from the session and not
@@ -247,17 +247,17 @@
     the time since Windows started, such as WinHTTP, follows the session speed, so a server slower
     than that timeout divided by the speed makes the request fail. Use a lower speed for that part
     of the test, or leave timers and countdowns at real speed.</li>
-  <li>{{next_release}} <strong>Some timers kept their old speed after you changed it</strong>
+  <li><strong>Some timers kept their old speed after you changed it</strong>
     (<code>timer.left_behind</code>). They were already running, and Windows lets only the thread that
     set such a timer change it. Start the session at the speed you want. In versions up to 0.6.1 no
     timer that was already running took a new speed.</li>
-  <li>{{next_release}} <strong>The date in a Node.js or Deno program does not keep up</strong>
+  <li><strong>The date in a Node.js or Deno program does not keep up</strong>
     (<code>runtime.javascript_date_qpc</code>). Such a program reads the system clock once a minute and
     counts the time in between by itself, so its date moves at the normal pace and leaps ahead once a
     minute, and a jump ahead can take up to a minute to reach it. Tick
     <a href="/docs/run-an-app/#elapsed"><strong>Also speed up timers that measure elapsed
     time</strong></a> (<code>--scale-qpc</code>), and its date follows the speed.</li>
-  <li>{{next_release}} <strong>A Unity game does not speed up at all</strong>
+  <li><strong>A Unity game does not speed up at all</strong>
     (<code>runtime.unity_frame_time_qpc</code>). Tick
     <a href="/docs/run-an-app/#elapsed"><strong>Also speed up timers that measure elapsed
     time</strong></a> (<code>--scale-qpc</code>): Unity moves the game on by a precise counter that

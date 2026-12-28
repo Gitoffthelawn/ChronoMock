@@ -298,7 +298,7 @@
   // Session status. Meaning is carried by this label, never by colour alone.
   "status.idle": "Nie uruchomiono",
   "status.connecting": "Uruchamianie sesji",
-  "status.running": "Działa",
+  "status.running": "Sesja trwa",
   "status.ended": "Sesja zakończona",
   "status.did_not_take_effect": "Nie zadziałało - aplikacja zniknęła",
   "status.core_stopped": "Chrono Mock nieoczekiwanie się zatrzymał - aplikacja wróciła do realnego zegara",

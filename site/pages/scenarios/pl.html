@@ -11,16 +11,15 @@
 <h2 id="uzycie">Jak użyć scenariusza</h2>
 <p>
   Scenariusz to policzona za ciebie data i godzina, z jednym zdaniem o tym, co sprawdza. Wybór
-  scenariusza wpisuje datę i nic więcej: sesja nigdy nie startuje sama. Okno mówi po angielsku,
-  więc jego karty, pola i przyciski nazywamy tu tak, jak je widać.
+  scenariusza wpisuje datę i nic więcej: sesja nigdy nie startuje sama.
 </p>
 <ul>
-  <li>Karta <strong>Run an app</strong> pokazuje w sekcji <strong>Scenarios</strong> te, które
-    nie potrzebują od ciebie żadnej wartości. Wybór wpisuje datę w pole
-    <strong>Starts at</strong>.</li>
-  <li>Karta <strong>Calculator</strong> pokazuje w sekcji <strong>Scenarios</strong> te, które umie
-    policzyć, z polem na każdą wartość, o którą scenariusz pyta. <strong>Use this date</strong>
-    przenosi wynik do karty Run an app.</li>
+  <li>Karta <strong>Uruchom aplikację</strong> pokazuje w sekcji <strong>Scenariusze</strong> te,
+    które nie potrzebują od ciebie żadnej wartości. Wybór wpisuje datę w pole
+    <strong>Start od</strong>.</li>
+  <li>Karta <strong>Kalkulator</strong> pokazuje w sekcji <strong>Scenariusze</strong> te, które
+    umie policzyć, z polem na każdą wartość, o którą scenariusz pyta. <strong>Użyj tej
+    daty</strong> przenosi wynik do karty Uruchom aplikację.</li>
   <li>W wierszu poleceń <code>--preset</code> bierze nazwę do wpisania, a każda wartość to jedno
     <code>--param</code>.</li>
 </ul>
@@ -89,8 +88,8 @@ Chrono Mock - date calculator
   result:  2027-03-16T08:00:00
 <span class="c">  ...</span></pre>
 <p>
-  Okno i wiersz poleceń mówią po angielsku, więc pokazują angielską nazwę i opis. Polskie są w
-  pliku obok nich.
+  Wiersz poleceń zawsze mówi po angielsku, więc pokazuje angielską nazwę i opis. Okno po polsku
+  bierze z pliku polskie.
 </p>
 
 <h3>Co jest w pliku</h3>

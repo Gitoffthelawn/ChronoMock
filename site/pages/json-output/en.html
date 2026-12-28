@@ -26,8 +26,6 @@
   <li><strong>Fields and kinds of line are added from version to version.</strong> A program that
     reads this output should pass over what it does not know. Every change to a field is named in
     the <a href="{{repo}}/blob/main/CHANGELOG.md">changelog</a>.</li>
-  <li><strong>A field marked <em>In the next release</em></strong> is not in the latest release
-    yet and comes with the next one.</li>
   <li><strong>The <a href="/docs/packages/">packages</a> for Python, Node and Rust give the same
     documents</strong>, without a folder: their presets and calendars are built in,
     so <code>dir</code> is null. A request they refuse is the document
@@ -349,18 +347,18 @@
   otherwise.</td></tr>
 <tr><td><code>target.args</code></td><td>The arguments, from <code>--args</code>.</td></tr>
 <tr><td><code>target.cwd</code></td><td>The folder from <code>--cwd</code>, or null.</td></tr>
-<tr><td><code>target.script</code></td><td>{{next_release}} For a PowerShell script
+<tr><td><code>target.script</code></td><td>For a PowerShell script
   (<code>.ps1</code>), how it would be started. Null for anything else, a batch script
   included.</td></tr>
-<tr><td><code>target.script.powershell</code></td><td>{{next_release}} <code>5</code> for Windows
+<tr><td><code>target.script.powershell</code></td><td><code>5</code> for Windows
   PowerShell 5.1, <code>7</code> for PowerShell 7.</td></tr>
-<tr><td><code>target.script.asked</code></td><td>{{next_release}} The version from
+<tr><td><code>target.script.asked</code></td><td>The version from
   <code>--powershell</code>, or <code>auto</code> without it.</td></tr>
-<tr><td><code>target.script.allow_script</code></td><td>{{next_release}} Whether
+<tr><td><code>target.script.allow_script</code></td><td>Whether
   <code>--allow-script</code> was given.</td></tr>
-<tr><td><code>target.script.program</code></td><td>{{next_release}} The full path of that PowerShell,
+<tr><td><code>target.script.program</code></td><td>The full path of that PowerShell,
   or null when this computer does not have it.</td></tr>
-<tr><td><code>target.script.refusal</code></td><td>{{next_release}} Why the session would not start
+<tr><td><code>target.script.refusal</code></td><td>Why the session would not start
   the script, as the key a real run ends with, such as <code>target.script_blocked</code>. Null when
   it would start.</td></tr>
 <tr><td><code>mechanism</code></td><td><code>native</code>, or <code>chromium-cdp</code> for a
@@ -384,7 +382,7 @@
 <tr><td><code>time.scale_duration</code></td><td>Whether <code>--scale-duration</code> was
   given.</td></tr>
 <tr><td><code>time.scale_qpc</code></td><td>Whether <code>--scale-qpc</code> was given.</td></tr>
-<tr><td><code>time.scale_waits</code></td><td>{{next_release}} Whether <code>--scale-waits</code>
+<tr><td><code>time.scale_waits</code></td><td>Whether <code>--scale-waits</code>
   was given.</td></tr>
 <tr><td><code>origin.kind</code></td><td>Where the date comes from: <code>at</code>,
   <code>preset</code>, or <code>now</code> when neither was given.</td></tr>
@@ -428,7 +426,7 @@
   list of clocks cut short:
 </p>
 <pre class="term"><span class="p">chrono</span> run C:\apps\test.exe --at 2038-01-19T03:14:07 --zone +00:00 --ticks 2 --json
-{"type":"ready","v":1,"protocol":1,"core_version":"0.6.1","bitness":"x64","capabilities":[]}
+{"type":"ready","v":1,"protocol":1,"core_version":"0.7.0","bitness":"x64","capabilities":[]}
 {"type":"coverage","v":1,"pid":71984,"kind":"process","covered":[{"channel":"GetSystemTimeAsFileTime","calls":1},...],"observed":[...],"uncovered":[],"unobserved":[],"installed_late":[],"warning_keys":[]}
 {"type":"verdict","v":1,"id":1,"verdict":"works","refuse_start":false,"reason_key":"coverage.time_channels_covered"}
 {"type":"state","v":1,"fake":{"wall":"2038-01-19T03:14:08","zone_bias_min":0},"real":{"wall":"2026-11-24T13:51:09","zone_bias_min":0},"multiplier":1,"elapsed_fake_ms":1563,"elapsed_real_ms":1563}

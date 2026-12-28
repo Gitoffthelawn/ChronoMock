@@ -74,7 +74,7 @@
           tam <code>monotonic</code> w Pythonie 3.13+, <code>Stopwatch</code> w .NET i
           <code>nanoTime</code> w Javie czytają czas trwania i według niego posuwa się gra na
           Unity. Domyślnie wyłączone, bo skalowanie go destabilizowało renderowanie w testach.</li>
-        <li><code>--scale-waits</code> {{next_release}} razem z <code>--scale-duration</code> skraca
+        <li><code>--scale-waits</code> razem z <code>--scale-duration</code> skraca
           też czekania na obiekty. Takimi czekaniami jest wiele timerów w .NET, Pythonie i Javie, a
           timery w Node.js to czekania mierzone licznikiem wysokiej rozdzielczości, więc potrzebują
           wszystkich trzech opcji. Domyślnie wyłączone, bo czekanie na serwer albo dysk też ma limit,
@@ -92,7 +92,7 @@
 <span class="c"># Aplikacja Pythona albo .NET mierząca czas licznikiem wysokiej rozdzielczości</span>
 <span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc
 
-<span class="c"># Ta sama aplikacja, gdy jej timery to czekania z limitem czasu (w następnym wydaniu)</span>
+<span class="c"># Ta sama aplikacja, gdy jej timery to czekania z limitem czasu</span>
 <span class="p">chrono</span> run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-qpc --scale-waits
 
 <span class="c"># Gra na Unity: sam silnik zatrzymuje się przy około x20 przy 60 klatkach na sekundę</span>
@@ -125,7 +125,7 @@
         <li><strong>Nie rusza zegara systemowego.</strong> To jest sens, a nie ograniczenie -
           ale oznacza, że cokolwiek czyta czas z serwera, z bazy danych albo z innej maszyny,
           pozostaje nietknięte, a audyt powie ci, kiedy tak się dzieje.</li>
-        <li><strong>Nie dosięga każdego czekania, które już trwa.</strong> {{next_release}}
+        <li><strong>Nie dosięga każdego czekania, które już trwa.</strong>
           Gdy zmieniasz tempo, minutniki i uśpienia aplikacji są nastawiane od nowa na czas, który
           im został, a przy skoku także minutnik nastawiony na datę. Czekanie na coś innego niż
           czas, np. na plik albo inny wątek, trwa tyle, co naprawdę, chyba że dodasz
