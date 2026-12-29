@@ -38,6 +38,9 @@ pub struct FlagGroup {
 pub struct CliCommand {
     pub name: String,
     pub synopsis: String,
+    /// Not in the latest release yet, as for a [`Flag`].
+    #[serde(default)]
+    pub unreleased: bool,
     pub groups: Vec<FlagGroup>,
     #[serde(flatten)]
     pub text: BTreeMap<String, String>,
@@ -173,7 +176,13 @@ fn options_table(
     Ok(h)
 }
 
-fn commands_table(data: &CliData, lang: &str, words: &Words, resolve: &dyn Fn(&str) -> Result<String>) -> Result<String> {
+fn commands_table(
+    data: &CliData,
+    lang: &str,
+    words: &Words,
+    badge: &str,
+    resolve: &dyn Fn(&str) -> Result<String>,
+) -> Result<String> {
     let mut h = format!(
         "<div class=\"wrap\"><table>\n<thead><tr><th>{}</th><th>{}</th></tr></thead>\n<tbody>\n",
         esc(&words.command),
@@ -181,9 +190,10 @@ fn commands_table(data: &CliData, lang: &str, words: &Words, resolve: &dyn Fn(&s
     );
     for command in &data.commands {
         let what = format!("command '{}'", command.name);
+        let mark = if command.unreleased { badge } else { "" };
         let body = inline(&resolve(text_in(&command.text, lang, &what)?)?, &what)?;
         h.push_str(&format!(
-            "<tr id=\"command-{}\"><td><code>{}</code></td><td>{body}</td></tr>\n",
+            "<tr id=\"command-{}\"><td><code>{}</code>{mark}</td><td>{body}</td></tr>\n",
             command.name,
             esc(&command.synopsis)
         ));
@@ -223,7 +233,7 @@ pub fn tokens(
     let Some(words) = data.words.get(lang) else {
         return Ok(t);
     };
-    t.insert("cli_commands".into(), commands_table(data, lang, words, resolve)?);
+    t.insert("cli_commands".into(), commands_table(data, lang, words, badge, resolve)?);
     for command in &data.commands {
         if !command.groups.is_empty() {
             t.insert(
@@ -280,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unreleased_option_carries_the_mark_and_a_released_one_does_not() {
+    fn an_unreleased_option_or_command_carries_the_mark_and_a_released_one_does_not() {
         let resolve = |s: &str| Ok(s.to_string());
         let t = tokens(&data(true), "en", "<MARK>", &resolve).expect("tokens");
         let options = &t["cli_options_run"];
@@ -289,6 +299,9 @@ mod tests {
         released.commands[0].groups[0].flags[0].unreleased = false;
         let t = tokens(&released, "en", "<MARK>", &resolve).expect("tokens");
         assert!(!t["cli_options_run"].contains("<MARK>"));
-        assert!(t.contains_key("cli_commands") && t.contains_key("exit_codes_run"));
+        assert!(!t["cli_commands"].contains("<MARK>") && t.contains_key("exit_codes_run"));
+        released.commands[0].unreleased = true;
+        let t = tokens(&released, "en", "<MARK>", &resolve).expect("tokens");
+        assert!(t["cli_commands"].contains("<code>s</code><MARK></td>"), "{}", t["cli_commands"]);
     }
 }

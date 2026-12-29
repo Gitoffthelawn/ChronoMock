@@ -196,7 +196,7 @@ public class BinaryImportsTests
         ),
         (
             "chrono.exe", "advapi32.dll",
-            "Eleven calls, and nothing else, in two groups. READING: RegGetValueW is a registry question for the " +
+            "The calls named here, and nothing else, in four groups. READING: RegGetValueW is a registry question for the " +
             "embedded-engine channel (docs/09 section 12.10): whether a WebView2 AdditionalBrowserArguments " +
             "policy value for the target is there, because the session's environment variable hides it for " +
             "the session and the tester is told so. OpenProcessToken and GetTokenInformation are one read-only " +
@@ -207,19 +207,32 @@ public class BinaryImportsTests
             "RegCreateKeyExW, RegSetValueExW, RegDeleteValueW and RegDeleteKeyW put one WebView2 value under " +
             "HKLM for an application that runs as administrator and take it away again (RegDeleteKeyW only for " +
             "a key the session created and only when RegQueryInfoKeyW says it is empty), and RegOpenKeyExW, " +
-            "RegEnumValueW and RegCloseKey find the values a session that ended abruptly left behind. The " +
+            "RegEnumValueW and RegCloseKey find the values a session that ended abruptly left behind. " +
+            "SERVICES (ADR-40), all in crates/mech/src/services/scm.rs: OpenSCManagerW, OpenServiceW, " +
+            "EnumServicesStatusExW, EnumDependentServicesW, QueryServiceConfigW, QueryServiceConfig2W, " +
+            "QueryServiceStatusEx and CloseServiceHandle read what is installed and which running services " +
+            "keep one from stopping, and ControlService with StartServiceW stop and start " +
+            "the services a person agreed to. Nothing here creates, deletes or reconfigures a service. " +
+            "ACCOUNTS (ADR-40), in crates/mech/src/access.rs and services/library.rs: GetLengthSid, " +
+            "GetSecurityInfo, SetEntriesInAclW and SetSecurityInfo let the account of a program that joins " +
+            "reach the session's own objects, LookupPrivilegeValueW and AdjustTokenPrivileges switch on the " +
+            "right to open another account's process and off again, and " +
+            "ConvertStringSecurityDescriptorToSecurityDescriptorW gives the folder of the services' copy of " +
+            "the hook rights that only administrators may write with. IsWellKnownSid tells such a folder an " +
+            "earlier session left from one somebody else made under its name, which is not removed. The " +
             "standard library stopped importing this module when it moved its random seed to " +
-            "bcryptprimitives, so it arrives here for these calls. Measured 2026-10-01 with dumpbin: eleven " +
-            "imports by name, on both bitnesses"
+            "bcryptprimitives, so it arrives here for these calls. Measured 2026-12-29 with dumpbin, on both bitnesses"
         ),
         (
             "chrono.exe", "user32.dll",
-            "EnumWindows, IsWindowVisible and GetWindowThreadProcessId, and nothing else. One read-only " +
-            "question about the session's own processes (ADR-4): whether any of them shows a visible window, " +
-            "because a program that closes without ever showing one while a copy of it runs outside the " +
-            "session most likely handed its work to that copy. The core walks the top-level windows and " +
-            "asks who owns each - it creates no window, draws nothing and sends no message. Measured " +
-            "2026-11-11 with dumpbin: three imports by name, on both bitnesses"
+            "Six calls that read about windows, and nothing else. EnumWindows, IsWindowVisible and " +
+            "GetWindowThreadProcessId answer one question about the session's own processes (ADR-4): whether " +
+            "any of them shows a visible window, because a program that closes without ever showing one while " +
+            "a copy of it runs outside the session most likely handed its work to that copy. The list of " +
+            "programs a session can join (ADR-40) walks the same windows and adds GetWindow, to leave out the " +
+            "ones another window owns, and GetWindowTextW, the title a person knows the program by. " +
+            "GetShellWindow says which process is the shell of Windows, which never joins. The core creates no " +
+            "window, draws nothing and sends no message. Measured 2026-12-29 with dumpbin, on both bitnesses"
         ),
         (
             "chrono.exe", "shell32.dll",
@@ -328,9 +341,9 @@ public class BinaryImportsTests
     }
 
     /// <summary>
-    /// The same pin for the module the registry and token calls live in: the three read-only questions
-    /// and the eight calls of the one value a session may write, and a twelfth function arriving under the
-    /// same entry would be a different grant than the one written down.
+    /// The same pin for the module the registry, the tokens, the access lists and the services live in. One
+    /// more function arriving under the same entry would be a different grant than the one written down -
+    /// CreateServiceW or ChangeServiceConfigW above all, which this program promises never to call.
     /// </summary>
     [Fact]
     public void The_advapi32_module_is_imported_for_exactly_the_calls_the_register_allows()
@@ -341,17 +354,22 @@ public class BinaryImportsTests
             var entry = Assert.Single(table.Entries, e => SameModule(e.Name, "advapi32.dll"));
             Assert.Equal(
                 [
-                    "GetTokenInformation", "OpenProcessToken", "RegCloseKey", "RegCreateKeyExW", "RegDeleteKeyW",
-                    "RegDeleteValueW", "RegEnumValueW", "RegGetValueW", "RegOpenKeyExW", "RegQueryInfoKeyW",
-                    "RegSetValueExW",
+                    "AdjustTokenPrivileges", "CloseServiceHandle", "ControlService",
+                    "ConvertStringSecurityDescriptorToSecurityDescriptorW", "EnumDependentServicesW",
+                    "EnumServicesStatusExW", "GetLengthSid", "GetSecurityInfo", "GetTokenInformation",
+                    "IsWellKnownSid", "LookupPrivilegeValueW", "OpenProcessToken",
+                    "OpenSCManagerW", "OpenServiceW", "QueryServiceConfig2W", "QueryServiceConfigW",
+                    "QueryServiceStatusEx", "RegCloseKey", "RegCreateKeyExW", "RegDeleteKeyW", "RegDeleteValueW",
+                    "RegEnumValueW", "RegGetValueW", "RegOpenKeyExW", "RegQueryInfoKeyW", "RegSetValueExW",
+                    "SetEntriesInAclW", "SetSecurityInfo", "StartServiceW",
                 ],
                 entry.Functions.Order(StringComparer.Ordinal));
         }
     }
 
     /// <summary>
-    /// The same pin for the window question of the hand-off check (ADR-4): three calls that read which
-    /// process owns which visible top-level window. A call that draws, sends a message or hooks input
+    /// The same pin for the questions about windows, of the hand-off check (ADR-4) and of the list of programs
+    /// a session can join (ADR-40): six calls that read. A call that draws, sends a message or hooks input
     /// arriving under the same entry would be a different grant than the one written down.
     /// </summary>
     [Fact]
@@ -362,7 +380,10 @@ public class BinaryImportsTests
             var table = PeImportTable.Read(RepoPaths.ReleaseBinary(RepoPaths.RepoRoot(), triple, "chrono.exe"));
             var entry = Assert.Single(table.Entries, e => SameModule(e.Name, "user32.dll"));
             Assert.Equal(
-                ["EnumWindows", "GetWindowThreadProcessId", "IsWindowVisible"],
+                [
+                    "EnumWindows", "GetShellWindow", "GetWindow", "GetWindowTextW", "GetWindowThreadProcessId",
+                    "IsWindowVisible",
+                ],
                 entry.Functions.Order(StringComparer.Ordinal));
         }
     }

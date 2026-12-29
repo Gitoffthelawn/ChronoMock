@@ -28,6 +28,7 @@ use crate::flags::{read_flag, thread_has_tls};
 use crate::load::{bitness_differs, ChildPark, load_into_parked, process_created, process_machine, Release};
 use crate::originals::{O_CPA, O_CPIW, O_CPW, O_NTCUP, STATUS_UNSUCCESSFUL};
 use crate::starts::StartUnderWay;
+use crate::token;
 use crate::watch::session_over;
 
 /// Whether a child the parent tried to inject ran on the real clock, from what the parent can see once
@@ -306,9 +307,9 @@ pub(crate) unsafe extern "system" fn h_cpa(
 // it only as a direct NtCreateUserProcess. This detour catches those. A call that already went through
 // h_cpw or h_cpa finds SPAWNING raised and passes through, so a child is inherited once.
 //
-// A call with a user token (CreateProcessAsUserW and the like) is left as it was: observed, counted by
-// h_ntcup and named as uncovered. That is how a sandbox broker starts its restricted children, and
-// injecting into a process under a restricted token is its own question, not part of this change.
+// A call with a user token (CreateProcessAsUserW and the like) is followed when the token is this account on
+// the same footing, the way a server starts its workers, and left as it was when it is a sandbox's
+// (`token::follows`): observed, counted by h_ntcup and named as uncovered.
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe extern "system" fn h_cpiw(
     token: HANDLE,
@@ -333,7 +334,7 @@ pub(crate) unsafe extern "system" fn h_cpiw(
     // process is created, which is as long as the call reads it.
     let mut browser = webview2_line(app, cmd);
     let cmd = browser.as_mut().map_or(cmd, |browser| browser.line(cmd));
-    let passed_on = session_over() || spawning() || !token.0.is_null() || pi.is_null();
+    let passed_on = session_over() || spawning() || pi.is_null() || !token::follows(token, flags);
     let _start = (!passed_on).then(StartUnderWay::begin);
     let r = if passed_on {
         o(token, app, cmd, pa, ta, inherit, flags, env, cwd, si, pi, new_token)
@@ -352,8 +353,8 @@ pub(crate) unsafe extern "system" fn h_cpiw(
 
 // --- Direct process creation (ADR-3, observed) ---------------------------------
 // NtCreateUserProcess is the funnel under CreateProcessInternalW, so a hooked CreateProcessW/A reaches
-// it. We count only one that no CreateProcess detour started - since R4/11 that is a spawn with a user
-// token (h_cpiw leaves those alone) or NtCreateUserProcess called straight - because the CreateProcess
+// it. We count only one that no CreateProcess detour started - a spawn under a sandbox's token (h_cpiw
+// leaves those alone) or NtCreateUserProcess called straight - because the CreateProcess
 // detours already inherit the session into their child. SPAWNING is a thread-local
 // flag those detours raise around their original call (which funnels here on the same thread) - when it
 // is set, this detour just forwards, uncounted. A direct call finds it clear, counts, and warns - we

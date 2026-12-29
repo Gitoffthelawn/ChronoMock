@@ -226,6 +226,10 @@ pub(crate) fn print_license(argv: &[String]) -> i32 {
 /// refusal (`Stream`).
 pub(crate) fn print_usage(to: Stream) {
     say!(to, "usage: chrono run <target> [--at <local-moment>] [--preset <id>] [--param id=value]... [--zone <+HH:MM>] [--mode <flow|frozen|xN>] [--scale-duration] [--scale-qpc] [--scale-waits] [--ticks N] [--timeout <s>] [--set-after T:M] [--jump-after T:moment] [--args \"...\"] [--cwd <dir>] [--report <path> [--report-args]] [--force] [--no-embedded] [--elevated-embedded] [--keep-background-timers] [--no-gecko-sandbox] [--powershell <5|7>] [--allow-script] [--dry-run] [--json [--commands]]");
+    say!(to, "usage: chrono run --attach <process number or name.exe> [the same options, without <target>, --args, --cwd and the others about starting a program]");
+    say!(to, "       --attach puts a program that is already running on the session clock instead of starting one, and leaves it running, on the real clock again, when the session ends. What the program read or began before that stays as it was, so the verdict is at most PARTIAL. A program that runs as administrator or under another account needs Chrono Mock to run as administrator too");
+    say!(to, "usage: chrono run [<target>] --service <name> [--service <name>]... [--restart-services] [the same options]");
+    say!(to, "       --service puts a Windows service on the session clock, beside the target or without one, for a server and its database for example. Name each service of yours that has to see the date. It is stopped and started again on the session clock, and once more on the real clock when the session ends, and running services that need it go in with it. You are shown the list and asked first, unless --restart-services agrees to it. Needs a terminal opened as administrator. Without a target the session lasts until Ctrl+C. chrono services lists the names");
     say!(to, "       --dry-run prints what the session would be and starts nothing - the resolved moment and zone, what a preset filled its parameters with, and which mechanism the target would take");
     say!(to, "       without --at (or --preset) the session clock starts at the real current time, so `--mode xN` alone just runs the target faster");
     say!(to, "       --scale-qpc also scales the high-resolution counter, which is where Python 3.13+ monotonic, .NET Stopwatch and Java nanoTime read elapsed time, and where a Unity game reads how far to move in each frame");
@@ -245,6 +249,8 @@ pub(crate) fn print_usage(to: Stream) {
     print_calc_usage(to);
     print_presets_usage(to);
     print_calendars_usage(to);
+    print_services_usage(to);
+    print_running_usage(to);
     say!(to, "usage: chrono version  (also --version, -V)   the build, which core it is, and the protocol it speaks");
     say!(to, "usage: chrono license [--components]   (also --license)   the licence, the warranty disclaimer, and every bundled component with its version");
 }
@@ -309,6 +315,8 @@ pub(crate) fn print_help_for(command: &str) -> i32 {
         "calc" => print_calc_usage(Stream::Out),
         "presets" => print_presets_usage(Stream::Out),
         "calendars" => print_calendars_usage(Stream::Out),
+        "services" => print_services_usage(Stream::Out),
+        "running" => print_running_usage(Stream::Out),
         _ => print_usage(Stream::Out),
     }
     0
@@ -324,6 +332,18 @@ pub(crate) fn print_calendars_usage(to: Stream) {
     say!(to, "usage: chrono calendars [--dir <folder>] [--json]   every calendar --calendar can count in, and every file it would refuse, with the reason");
     say!(to, "       without --dir it reads the folder --calendar looks in (<exe>/calendars, else ./calendars)");
     say!(to, "       --json emits machine output (chronomock.calendars/1)");
+}
+
+pub(crate) fn print_services_usage(to: Stream) {
+    say!(to, "usage: chrono services [part of a name] [--json]   the Windows services of this computer that chrono run --service can take, whether they run, and why one cannot go in");
+    say!(to, "       without a name the services of Windows itself are left out, because they stay on the real clock");
+    say!(to, "       --json emits machine output (chronomock.services/1)");
+}
+
+pub(crate) fn print_running_usage(to: Stream) {
+    say!(to, "usage: chrono running [part of a name] [--json]   the programs running on this computer that chrono run --attach can put on the session clock, with their process numbers, and why one cannot join");
+    say!(to, "       without a name the programs of Windows itself are left out. A name is looked for in the titles of windows too");
+    say!(to, "       --json emits machine output (chronomock.running/1)");
 }
 
 pub(crate) fn print_calc_usage(to: Stream) {
@@ -359,6 +379,15 @@ impl Bitness {
     /// This executable's.
     pub(crate) fn this() -> Self {
         if cfg!(target_pointer_width = "64") { Self::X64 } else { Self::X86 }
+    }
+
+    /// The bitness of a core for programs of this machine, or `None` for one neither core is built for.
+    pub(crate) fn of_machine(machine: u16) -> Option<Self> {
+        match machine {
+            crate::pe::MACHINE_I386 => Some(Self::X86),
+            crate::pe::MACHINE_AMD64 => Some(Self::X64),
+            _ => None,
+        }
     }
 
     pub(crate) fn other(self) -> Self {

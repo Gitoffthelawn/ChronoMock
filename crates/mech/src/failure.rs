@@ -17,10 +17,35 @@ pub enum PrepareError {
     /// Another session's core (this pid) is already running - single-session limit (fixed section
     /// name). The caller refuses rather than sharing one control block between two sessions.
     SessionActive(u32),
+    /// The running program a session was to be put on cannot be, or not by this core (ADR-40). Nothing was
+    /// done to it.
+    Attach(AttachRefusal),
     /// The target runs at a different bitness than this core, so `CreateRemoteThread` +
     /// `LoadLibraryW` cannot reach it - a known impossibility, declared before the attempt rather
     /// than after (R2-S1). Carries the two machine labels, target first.
     BitnessMismatch(&'static str, &'static str),
+}
+
+/// Why a running program cannot be put on the session's clock. Nothing was done to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachRefusal {
+    /// It has ended.
+    Gone,
+    /// It has ended, and its number belongs to another program now.
+    Replaced,
+    /// This account may not reach it: it runs as administrator or under another account, and the core does
+    /// not run as administrator.
+    NotAllowed,
+    /// Windows protects it from every other program, as it does with antivirus programs and its own core.
+    Protected,
+    /// It is Chrono Mock.
+    Ours,
+    /// It is a part of Windows that everything else depends on.
+    PartOfWindows,
+    /// Windows keeps it in a container of its own, where it cannot see the session.
+    Packaged,
+    /// An earlier session was in it, and what that one left cannot be used again.
+    InAnEarlierSession,
 }
 
 /// A Win32 failure as a sentence a person can act on: what was being done, why it failed when we can

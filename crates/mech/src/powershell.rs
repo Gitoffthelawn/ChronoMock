@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use crate::batch::user_path;
 use crate::folders::system_folder;
 use crate::environment::EnvChange;
-use crate::launch::{quote_arg, quote_path};
+use crate::quoting::{quote_arg, quote_path};
 
 /// The variable both versions find their modules through.
 const MODULE_PATH: &str = "PSModulePath";

@@ -191,12 +191,17 @@ public sealed class SessionRequestsTests
         ];
         string[] whereItCameFrom = // the moment and the zone themselves are read
             ["origin.at", "origin.kind", "origin.parameters", "origin.preset", "time.zone_from_flag"];
+        string[] whatTheWindowCannotChooseYet = // a running program and Windows services
+        [
+            "services", "services.agreed", "services.asked", "services.left_out", "services.refusal.detail",
+            "services.refusal.goes_in_with", "services.refusal.key", "services.restarted", "target.running_pid",
+        ];
 
         var written = FakePlanner.Written();
         var read = written.Select(plan => JsonSerializer.Serialize(RunPlanClient.Parse(plan)));
 
         Assert.Equal(
-            whatItComesTo.Concat(whereItCameFrom).Order(StringComparer.Ordinal),
+            whatItComesTo.Concat(whereItCameFrom).Concat(whatTheWindowCannotChooseYet).Order(StringComparer.Ordinal),
             written.SelectMany(FieldsOf).Except(read.SelectMany(FieldsOf)).Order(StringComparer.Ordinal));
 
         static IEnumerable<string> FieldsOf(string plan)

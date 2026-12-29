@@ -261,12 +261,16 @@ fn read_some_by(stream: &mut TcpStream, buf: &mut Vec<u8>, deadline: Instant) ->
 /// the property needed here is "cannot add a line", not "round-trips exactly".
 pub(crate) fn sanitise_target_text(text: &str) -> String {
     const MAX_CHARS: usize = 200;
-    let mut out = String::with_capacity(text.len().min(MAX_CHARS * 2));
-    for (seen, c) in text.chars().enumerate() {
-        if seen == MAX_CHARS {
-            out.push_str(" (truncated)");
-            break;
-        }
+    match text.char_indices().nth(MAX_CHARS) {
+        Some((end, _)) => format!("{} (truncated)", escape_target_text(&text[..end])),
+        None => escape_target_text(text),
+    }
+}
+
+/// The same without the limit, for what is of use only whole: the path of a file, a list of names.
+pub(crate) fn escape_target_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
         match c {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),

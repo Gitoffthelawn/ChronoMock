@@ -21,6 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono_mech::services::{self, Member, Why};
 use chrono_proto::{PowerShellChoice, TargetSpec, TimeModeKind, TimeSpec};
 
 use super::args::{target_spec_for, RunArgs};
@@ -71,6 +72,8 @@ enum TargetPath {
     Missing,
     /// A bare name on the Chromium path, which resolves it through PATH itself.
     Unchecked,
+    /// There is no target: the session is of Windows services alone (ADR-40).
+    ServicesAlone,
 }
 
 impl TargetPath {
@@ -81,6 +84,7 @@ impl TargetPath {
             TargetPath::NotAProgram(_) => "not_a_program",
             TargetPath::Missing => "missing",
             TargetPath::Unchecked => "unchecked",
+            TargetPath::ServicesAlone => "none",
         }
     }
 }
@@ -161,6 +165,9 @@ struct Plan<'a> {
     refusal: Option<Refusal>,
     /// The core that would run the session, chosen as the run chooses it.
     core: CoreChoice,
+    /// The services the session would restart, or the exit code and the words of a run that would not
+    /// start for them. `None` without `--service`.
+    services: PlannedServices,
     /// The warning keys the core would emit for this target and these flags, from the same detector.
     warning_keys: Vec<String>,
     /// The zone the session would actually run in, whether or not `--zone` named it.
@@ -202,7 +209,7 @@ impl<'a> Plan<'a> {
     /// could start is asked of the file the core would start, so a starter whose newest version holds a
     /// file Windows will not start is planned as the failed launch the run would be.
     fn new(ra: &'a RunArgs, spec: &'a TimeSpec, origin: &'a TimeOrigin, zone_bias_min: i32) -> Plan<'a> {
-        let program = crate::squirrel::program_behind(Path::new(&ra.target));
+        let program = if ra.running.is_none() { crate::squirrel::program_behind(Path::new(&ra.target)) } else { None };
         let runs = started(&ra.target, program.as_deref());
         let chromium = cdp::is_chromium_target(runs);
         // An executable that cannot be located has no other core beside it, and the run itself stops
@@ -210,14 +217,21 @@ impl<'a> Plan<'a> {
         let own_exe = crate::own_path::own_exe().unwrap_or_default();
         let launch = TargetSpec { path: runs.to_string(), ..target_spec_for(ra) };
         let script = crate::powershell::host(&launch);
+        let core = match ra.running {
+            Some(running) => super::core_choice::choose_for_running(&own_exe, running.pid),
+            None => super::core_choice::choose(&own_exe, &crate::powershell::image_of(&launch, script.as_ref()), chromium),
+        };
+        let (core, services) = planned_services(ra, &own_exe, core, chromium);
+        let alone = runs.is_empty();
         Plan {
             ra,
             spec,
             origin,
-            target: inspect_target(runs, chromium),
-            warning_keys: plan_warnings(ra, spec, Path::new(runs), program.is_some(), chromium),
+            target: if alone { TargetPath::ServicesAlone } else { inspect_target(runs, chromium) },
+            warning_keys: if alone { Vec::new() } else { plan_warnings(ra, spec, Path::new(runs), program.is_some(), chromium) },
             refusal: crate::powershell::refusal(&launch),
-            core: super::core_choice::choose(&own_exe, &crate::powershell::image_of(&launch, script.as_ref()), chromium),
+            core,
+            services,
             script,
             program,
             chromium,
@@ -231,9 +245,22 @@ impl<'a> Plan<'a> {
     }
 }
 
+type PlannedServices = Option<Result<services::Plan, super::services::Refused>>;
+
+/// The services the run would restart, with the core that would lead it.
+fn planned_services(ra: &RunArgs, own_exe: &Path, core: CoreChoice, chromium: bool) -> (CoreChoice, PlannedServices) {
+    if ra.services.is_empty() {
+        return (core, None);
+    }
+    match super::services::work_out(ra, own_exe, core.clone(), chromium) {
+        Ok(worked) => (worked.core, Some(Ok(worked.plan))),
+        Err(why) => (core, Some(Err(why))),
+    }
+}
+
 /// Print the plan and start nothing. Exit 0, except for a path that definitely leads to no file, to a
-/// file Windows will not start, or to a script its launch would refuse, which exits 2 - the code a real
-/// run gives for the same fact (docs/08 section 8).
+/// file Windows will not start, to a script its launch would refuse, or for services that cannot be in one
+/// session, which exits 2 - the code a real run gives for the same fact (docs/08 section 8).
 pub(super) fn dry_run(ra: &RunArgs, spec: &TimeSpec, origin: &TimeOrigin, now_bias: i32) -> i32 {
     let plan = Plan::new(ra, spec, origin, ra.zone_bias_min.unwrap_or(now_bias));
 
@@ -243,6 +270,18 @@ pub(super) fn dry_run(ra: &RunArgs, spec: &TimeSpec, origin: &TimeOrigin, now_bi
         out!("{}", render_plan(&plan));
     }
 
+    if let Some(Err(refused)) = &plan.services {
+        diag!("chrono: a real run would not start (exit {}) - {}", refused.code, refused.said);
+        return refused.code;
+    }
+    if ra.running.is_some() {
+        // The file is that of a program that runs, so nothing about starting it is asked.
+        if plan.chromium {
+            diag!("chrono: a real run would refuse this program (exit 2) - {}", crate::describe::describe_error(crate::attached::KEY_CHROMIUM));
+            return 2;
+        }
+        return 0;
+    }
     if plan.target == TargetPath::Missing {
         // On stderr, where the rest of the driver's diagnostics go, so the plan on stdout stays one
         // clean document even when the run it describes could not happen.
@@ -284,15 +323,39 @@ fn note(value: &str) -> String {
     format!("  {:<LABEL$}{value}\n", "")
 }
 
+/// What the plan says about a program that is running already.
+fn running_block(p: &Plan, pid: u32) -> String {
+    let mut out = line("target", &p.ra.target);
+    out.push_str(&note(&format!("running already, as process {pid} - the session would join it and start nothing")));
+    out.push_str(&note("what it read or began before that stays on the real clock, so the verdict is at most PARTIAL"));
+    out.push_str(&line(
+        "mechanism",
+        &if p.chromium {
+            "none - a browser or an Electron application has to be started by the session".to_string()
+        } else {
+            format!("native injection into the running process, from the {} core", p.core.bitness.label())
+        },
+    ));
+    out
+}
+
 /// What the plan says about the target itself.
 fn target_block(p: &Plan) -> String {
+    if let Some(running) = p.ra.running {
+        return running_block(p, running.pid);
+    }
     let mut out = String::new();
+    if p.target == TargetPath::ServicesAlone {
+        out.push_str(&line("target", "none - the session is of Windows services alone"));
+        out.push_str(&line("mechanism", &format!("native injection into each service as it starts, from the {} core", p.core.bitness.label())));
+        return out;
+    }
     // A starter is named as given, and what follows is said of the program the session would start in its
     // place, which is the file `p.target` looked at.
     let named = match (&p.program, &p.target) {
         (Some(_), _) => shown(Path::new(&p.ra.target)),
         (None, TargetPath::Found(path) | TargetPath::NotAProgram(path)) => path.display().to_string(),
-        (None, TargetPath::Missing | TargetPath::Unchecked) => p.ra.target.clone(),
+        (None, TargetPath::Missing | TargetPath::Unchecked | TargetPath::ServicesAlone) => p.ra.target.clone(),
     };
     out.push_str(&line("target", &named));
     if let Some(program) = &p.program {
@@ -301,7 +364,7 @@ fn target_block(p: &Plan) -> String {
         out.push_str(&note("in the starter's place, as the program the session runs"));
     }
     match &p.target {
-        TargetPath::Found(_) => {}
+        TargetPath::Found(_) | TargetPath::ServicesAlone => {}
         TargetPath::NotAProgram(_) => {
             out.push_str(&note("not a program Windows can start - its header is missing, cut short or a library's, and it is not a batch or PowerShell script"));
         }
@@ -438,6 +501,16 @@ fn origin_block(origin: &TimeOrigin) -> String {
     }
 }
 
+/// What the plan says about the Windows services of the session, in the words of the question a run asks.
+fn services_block(p: &Plan) -> String {
+    let Some(Ok(plan)) = &p.services else { return String::new() };
+    let lines = super::services::restart_lines(plan);
+    let agreed = if p.ra.restart_services { "--restart-services: a run would not ask before that" } else { "a run would ask before that" };
+    let mut said = lines.iter().map(String::as_str).chain([agreed]);
+    let first = said.next().map_or_else(String::new, |first| line("services", first));
+    said.fold(first, |out, next| out + &note(next))
+}
+
 /// What the plan says about the shape of the session: how it would end, and what would happen along
 /// the way.
 fn session_block(p: &Plan) -> String {
@@ -463,6 +536,7 @@ fn session_block(p: &Plan) -> String {
             }
             // The target and whatever it started on the session clock (ADR-16): a launcher that ends
             // at once does not end the session.
+            0 if p.target == TargetPath::ServicesAlone => "runs until Ctrl+C, or until none of the services has run for a while".to_string(),
             0 => "runs until the target, and whatever it started on the session clock, has exited".to_string(),
             n => format!("ends after {n} state heartbeats, about {n} real seconds"),
         },
@@ -529,6 +603,7 @@ fn elevated_value_name(p: &Plan) -> Option<String> {
 fn render_plan(p: &Plan) -> String {
     let mut out = String::from("chrono run - dry run. Nothing was started and nothing was written.\n\n");
     out.push_str(&target_block(p));
+    out.push_str(&services_block(p));
     out.push_str(&time_block(p));
     out.push_str(&session_block(p));
 
@@ -570,6 +645,8 @@ struct PlanJson<'a> {
     /// Chromium target, a script, a file whose bitness cannot be read. The core asks the started
     /// process again, so this is what the choice was made by, not a measurement of the run.
     target_bitness: Option<&'static str>,
+    /// The Windows services the session would restart, or null without `--service`.
+    services: Option<ServicesJson<'a>>,
     time: TimeJson<'a>,
     origin: OriginJson<'a>,
     session: SessionJson<'a>,
@@ -581,6 +658,8 @@ struct PlanJson<'a> {
 #[derive(serde::Serialize)]
 struct TargetJson<'a> {
     path: &'a str,
+    /// The process `--attach` came to, or null for a program the session would start.
+    running_pid: Option<u32>,
     /// The absolute path of the file the session would start, when there is one to point at: the program
     /// behind a Squirrel starter, else the target.
     resolved: Option<String>,
@@ -593,6 +672,88 @@ struct TargetJson<'a> {
     cwd: Option<&'a str>,
     /// How a PowerShell script would be started, or null for any other target.
     script: Option<ScriptJson>,
+}
+
+#[derive(serde::Serialize)]
+struct ServicesJson<'a> {
+    /// The names `--service` gave, as they were given.
+    asked: &'a [String],
+    /// Whether `--restart-services` was given. A run asks without it.
+    agreed: bool,
+    /// Every service that would be restarted, in the order they would start in. Empty when a run would
+    /// not start.
+    restarted: Vec<RestartedJson<'a>>,
+    /// What they need and nobody named, so it stays on the real clock.
+    left_out: Vec<LeftOutJson<'a>>,
+    /// Why the services make no session, or null when they do.
+    refusal: Option<ServicesRefusalJson<'a>>,
+}
+
+#[derive(serde::Serialize)]
+struct LeftOutJson<'a> {
+    name: &'a str,
+    title: &'a str,
+    /// The restarted service that needs it.
+    needed_by: &'a str,
+}
+
+#[derive(serde::Serialize)]
+struct ServicesRefusalJson<'a> {
+    key: &'a str,
+    /// The service it is about, or what Windows said.
+    detail: Option<&'a str>,
+    /// The service it goes in with, when nobody named the one it is about.
+    goes_in_with: Option<&'a str>,
+}
+
+#[derive(serde::Serialize)]
+struct RestartedJson<'a> {
+    name: &'a str,
+    title: &'a str,
+    /// The other restarted service it is there for, or null for one that was named: it runs and needs that
+    /// one, so it cannot stay up without it.
+    needs: Option<&'a str>,
+    /// The same the other way round: that one needs it, so Windows would start it.
+    needed_by: Option<&'a str>,
+    was_running: bool,
+    /// Whether it would run after the session.
+    runs_after: bool,
+}
+
+fn restarted_json(member: &Member) -> RestartedJson<'_> {
+    let (needs, needed_by) = match &member.why {
+        Why::Chosen => (None, None),
+        Why::Needs(other) => (Some(other.as_str()), None),
+        Why::NeededBy(other) => (None, Some(other.as_str())),
+    };
+    RestartedJson {
+        name: &member.name,
+        title: &member.title,
+        needs,
+        needed_by,
+        was_running: member.was_running,
+        runs_after: member.runs_after,
+    }
+}
+
+fn services_json<'a>(ra: &'a RunArgs, planned: &'a PlannedServices) -> Option<ServicesJson<'a>> {
+    let planned = planned.as_ref()?;
+    let plan = planned.as_ref().ok();
+    Some(ServicesJson {
+        asked: &ra.services,
+        agreed: ra.restart_services,
+        restarted: plan.into_iter().flat_map(services::Plan::starting).map(restarted_json).collect(),
+        left_out: plan
+            .into_iter()
+            .flat_map(|plan| plan.left_out())
+            .map(|left| LeftOutJson { name: &left.name, title: &left.title, needed_by: &left.needed_by })
+            .collect(),
+        refusal: planned.as_ref().err().map(|refused| ServicesRefusalJson {
+            key: refused.key,
+            detail: refused.detail.as_deref(),
+            goes_in_with: refused.goes_in_with.as_deref(),
+        }),
+    })
 }
 
 #[derive(serde::Serialize)]
@@ -700,6 +861,7 @@ fn render_json(p: &Plan) -> String {
         started: false,
         target: TargetJson {
             path: &p.ra.target,
+            running_pid: p.ra.running.map(|running| running.pid),
             resolved: match &p.target {
                 TargetPath::Found(path) | TargetPath::NotAProgram(path) => Some(path.display().to_string()),
                 _ => None,
@@ -719,6 +881,7 @@ fn render_json(p: &Plan) -> String {
         mechanism: if p.chromium { "chromium-cdp" } else { "native" },
         core_bitness: p.core.bitness.label(),
         target_bitness: p.core.target.map(Bitness::label),
+        services: services_json(p.ra, &p.services),
         time: TimeJson {
             moment: p.spec.moment.local.as_deref(),
             zone_bias_min: p.zone_bias_min,
@@ -1171,5 +1334,40 @@ mod tests {
         assert_eq!(warns(&[&path, "--at", "2030-01-01T00:00:00"]), elevated, "elevated: {elevated}");
         assert!(!warns(&[&path, "--at", "2030-01-01T00:00:00", "--args", "page.html --no-deelevate"]), "the arguments keep the rights");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The window builds its question from this alone, so it holds why each service is there, whose restart
+    /// cuts off whom, and what stays out. Services that make no session leave the lists empty and say why.
+    #[test]
+    fn the_services_of_a_plan_say_why_each_one_is_there() {
+        use chrono_mech::services::{Installed, Service, State};
+        let service = |name: &str, needs: &[&str], state: State| Service {
+            name: name.into(),
+            title: format!("The {name}"),
+            needs: needs.iter().map(|need| need.to_string()).collect(),
+            any_of: Vec::new(),
+            state,
+            machine: None,
+            program: None,
+            barred: None,
+        };
+        let installed = Installed::new([
+            service("base", &[], State::Running),
+            service("db", &["base"], State::Running),
+            service("server", &["db"], State::Running),
+        ]);
+        plan_for(&["app.exe", "--at", "2030-01-01T00:00:00"], |plan| {
+            let planned = services::Plan::for_services(&installed, &["db".into()], None).ok().map(Ok);
+            let json = serde_json::to_value(services_json(plan.ra, &planned)).expect("valid JSON");
+            assert_eq!(
+                json["restarted"],
+                serde_json::json!([
+                    { "name": "db", "title": "The db", "needs": null, "needed_by": null, "was_running": true, "runs_after": true },
+                    { "name": "server", "title": "The server", "needs": "db", "needed_by": null, "was_running": true, "runs_after": true },
+                ])
+            );
+            assert_eq!(json["left_out"], serde_json::json!([{ "name": "base", "title": "The base", "needed_by": "db" }]));
+            assert!(json["refusal"].is_null(), "{json}");
+        });
     }
 }

@@ -5,25 +5,23 @@ use std::path::Path;
 use std::time::Instant;
 
 use chrono_core::{Coverage, SessionSpec};
-use chrono_ctl::frame_stats::FrameStatsSite;
+use chrono_ctl::names::Reach;
 use chrono_ctl::{cov_at, exit_began_in_window, find_pid_slot, qpc_span_ms, read_exit_began, read_installed, Cov};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_SUSPENDED};
 
-use crate::block::{take_block, write_session, Reclaimed};
-use crate::change_events::ChangeEvents;
+use crate::block::Reclaimed;
 use crate::clocks::{qpc_frequency, qpc_now};
 use crate::coverage::{gather_coverage, Scaled};
 use crate::engine::EngineAsk;
 use crate::failure::PrepareError;
-use crate::frame_stats::frame_stats_site;
-use crate::identity::image_path_of;
+use crate::identity::{image_path_of, UncoveredChild};
 use crate::inject::inject;
 use crate::launch::{create_in_job, launch_line, to_wide, JobOrWhy, Target};
-use crate::lock::take_session_lock;
 use crate::machine::bitness_mismatch;
-use crate::session::{Session, SessionStart};
-use crate::{held, zone_name};
+use crate::held;
+use crate::session::{Root, Session};
+use crate::shared_clock::SharedClock;
 
 /// The outcome of `prepare`: the parent's audit coverage plus the live session.
 pub struct Prepared {
@@ -43,11 +41,14 @@ pub struct Prepared {
     /// What went wrong with the job the target was started in (R4-S1), for the caller to say. `None`
     /// on every ordinary launch.
     pub start_job_note: Option<String>,
+    /// The processes a program put on the clock while it was running had started before, which are not on
+    /// it (ADR-40). Empty for a program the session started.
+    pub running_before: Vec<UncoveredChild>,
 }
 
 /// Window after resume within which a target exit is read as a single-instance vanish
 /// (ADR-4). Reuses the coverage sample window, so a healthy target pays no extra wait.
-const GUARD_MS: u32 = 300;
+pub(crate) const GUARD_MS: u32 = 300;
 
 /// How long the core waits, after the guard window, for a target whose hook marked the start of its exit
 /// inside the window (ADR-4, `Cov.exit_began_qpc`). A display driver's process-exit callback held exiting
@@ -58,29 +59,32 @@ const EXIT_GRACE_MS: u32 = 3_000;
 /// Prepare and start a session on `target` using `spec`, injecting `hook_dll`. `engine` is what the session
 /// asks of a WebView2 browser the target or anything it starts brings up (ADR-33).
 pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll: &Path) -> Result<Prepared, PrepareError> {
-    // The session gate, not the plain conversion: a zone the hook's local channels cannot carry, or an
-    // instant outside the clock's range, is refused here as well as by the caller (R4-S7, R4-S9). The
-    // zone comes back from the same check, so there is no default left to fall back on.
-    let (a_fake, tz_bias) = chrono_core::session_instant(&spec.moment).map_err(PrepareError::Moment)?;
-    let zone = zone_name::SessionZoneName::choose(tz_bias, a_fake);
-    let dll_wide = to_wide(&hook_dll.to_string_lossy());
     // Before the lock and the control block, so a target that cannot be given its command line leaves
     // nothing behind to undo.
-    let (app, cmdline) = launch_line(target).map_err(PrepareError::Launch)?;
-    // Asked for by a session that scales the counter, and by no other: it loads the graphics libraries.
-    let frame_stats = if spec.scale_qpc { frame_stats_site() } else { FrameStatsSite::default() };
+    let line = launch_line(target).map_err(PrepareError::Launch)?;
+    let clock = SharedClock::start(spec, spec.mode.rate(), Reach::User, engine)?;
+    launch_on(clock, spec, (target, line), &to_wide(&hook_dll.to_string_lossy()))
+}
 
+/// The same on a clock that services are on already, which runs at the speed of the real one until here.
+pub fn prepare_on(clock: SharedClock, spec: &SessionSpec, target: &Target, hook_dll: &Path) -> Result<Prepared, PrepareError> {
+    let line = launch_line(target).map_err(PrepareError::Launch)?;
+    clock.reach_speed_of(spec)?;
+    launch_on(clock, spec, (target, line), &to_wide(&hook_dll.to_string_lossy()))
+}
+
+/// Start the target on a clock that is there already, with the hook in it before its program runs. `line` is
+/// what [`launch_line`] made of it, and `dll_wide` the path of the hook, ended by a zero.
+fn launch_on(
+    clock: SharedClock,
+    spec: &SessionSpec,
+    (target, (app, cmdline)): (&Target, (Vec<u16>, Vec<u16>)),
+    dll_wide: &[u16],
+) -> Result<Prepared, PrepareError> {
+    let ctl = clock.ctl();
+    // SAFETY: the block is the clock's, mapped for as long as it lives, and every handle below is the
+    // target's own, open until `held` or the session closes it.
     unsafe {
-        // The session lock, before anything shared is touched. Everything below - the decision to
-        // reclaim, the zeroing, the anchor writes - happens under it, so no second core can observe
-        // a half-initialized session and mistake it for an orphan.
-        let lock = take_session_lock()?;
-
-        let (control, reclaimed) = take_block()?;
-        let ctl = control.ctl();
-        let changes = ChangeEvents::make();
-        let started = write_session(ctl, spec, a_fake, tz_bias, &zone, engine, frame_stats);
-
         // Launch SUSPENDED so the hook lands before the entry point (the target's own main thread still
         // starts the process first, with its imports' start-up code, R4-N20, ADR-25), and in a job that ends the
         // target with this core until it runs (R4-S1). A core that died while the target was still
@@ -103,7 +107,7 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
         // ended on the way out (H-2): letting it go on - the old "let it die naturally" - would run an
         // unhooked process to completion reading REAL time, a silent orphan the caller never asked to run,
         // and hand back a "session" that substituted nothing. The view goes too (M-2).
-        let parking = inject(suspended.process(), suspended.thread(), &dll_wide, (ctl, suspended.pid()))?;
+        let parking = inject(suspended.process(), suspended.thread(), dll_wide, (ctl, suspended.pid()))?;
 
         // Find the parent's OWN coverage slot (it published its pid in DllMain, before the release, so
         // this is deterministic). If the hook could not claim a slot (best-effort failure in the target),
@@ -140,21 +144,11 @@ pub fn prepare(spec: &SessionSpec, target: &Target, engine: EngineAsk, hook_dll:
         // open - only the thread handle is released here. Session::end releases the rest - the
         // target's own mapped view keeps the control section alive regardless.
         let _ = CloseHandle(pi.hThread);
-        let session = Session::begin(SessionStart {
-            pid: parent_pid,
-            parent_slot,
-            control,
-            hprocess: pi.hProcess,
-            start_real: started.real,
-            sleep_bias0: started.sleep_bias,
-            tz_bias,
-            zone,
-            scaled: Scaled::by(spec),
-            root_image,
-            changes,
-            lock,
-        });
-        Ok(Prepared { coverage, session, vanished_lived_ms, reclaimed, start_job_note })
+        let reclaimed = clock.reclaimed();
+        let root =
+            Root { pid: parent_pid, slot: parent_slot, process: pi.hProcess, image: root_image, joined: None, of_services: false };
+        let session = Session::begin(clock, root);
+        Ok(Prepared { coverage, session, vanished_lived_ms, reclaimed, start_job_note, running_before: Vec::new() })
     }
 }
 

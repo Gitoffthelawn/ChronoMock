@@ -4,21 +4,22 @@
 //! application has already set does: Windows holds it as a real delay, and somebody in the process has to
 //! work that delay out again. The hook waits for these events and does it.
 
-use chrono_ctl::{change_count, change_event, Ctl, CHANGE_EVENTS, CHANGE_EVENT_NAMES_W};
+use chrono_ctl::names::Reach;
+use chrono_ctl::{change_count, change_event, Ctl, CHANGE_EVENTS};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, SetEvent};
 
-/// The events a session announces its changes on, taken in turn (`CHANGE_EVENT_NAMES_W`). Empty when they
+/// The events a session announces its changes on, taken in turn (`SessionNames::changes`). Empty when they
 /// could not all be made: the hook then looks at the block once a second instead of being woken.
 pub(crate) struct ChangeEvents(Vec<HANDLE>);
 
 impl ChangeEvents {
     /// Make the events, or take over the ones an application of an earlier session still holds open, and put
     /// all of them down. Called with the session lock held, before a process of this session can wait on one.
-    pub(crate) fn make() -> ChangeEvents {
+    pub(crate) fn make(reach: Reach) -> ChangeEvents {
         let mut events = ChangeEvents(Vec::with_capacity(CHANGE_EVENTS));
-        for name in &CHANGE_EVENT_NAMES_W {
+        for name in reach.names().changes {
             // SAFETY: a NUL-terminated name that lives for ever, and a handle this value closes.
             let made = unsafe { CreateEventW(None, true, false, PCWSTR(name.as_ptr())) };
             match made {
@@ -32,6 +33,11 @@ impl ChangeEvents {
             }
         }
         events
+    }
+
+    /// The events, for their access lists.
+    pub(crate) fn handles(&self) -> &[HANDLE] {
+        &self.0
     }
 
     /// Make the change `write` writes to the block, and announce it.

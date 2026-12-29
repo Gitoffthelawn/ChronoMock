@@ -152,6 +152,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "launching the core process the driver speaks the protocol to",
     ),
     (
+        "crates/cli/src/service_guard.rs",
+        "spawn",
+        "starts this program itself a second time, as the process that puts the Windows services of a session \
+         back when the core is gone (ADR-40). They speak through a pipe, and it asks the service manager of \
+         this machine and nothing else",
+    ),
+    (
         "crates/cli/tests/cdp_conformance.rs",
         "spawn",
         "the conformance test runs the built binary. Test files are scanned rather than excluded, \
@@ -175,6 +182,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the time shim's execution tests (R5-A10) run Node on a scenario file the test wrote, a JS scope \
          whose clocks and timers the scenario drives itself. The scenario opens nothing and reaches \
          nothing past this machine",
+    ),
+    (
+        "crates/cli/tests/services.rs",
+        "spawn",
+        "runs the built binary where it refuses a Windows service, lists the ones there are, or is the process \
+         that puts them back and has no plan to follow. It asks the service manager of this machine and \
+         reaches nothing past it",
     ),
     (
         "crates/cli/tests/dry_run.rs",
@@ -344,6 +358,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          file. Neither reaches past this machine",
     ),
     (
+        "crates/cli/tests/attach.rs",
+        "spawn",
+        "runs this test binary's own ignored probe, which reads its clocks and writes a scratch file, and the \
+         built binary twice to join it while it runs, and twice more for a program that is not there. None \
+         reaches past this machine",
+    ),
+    (
         "crates/cli/tests/network_observer.rs",
         "spawn",
         "runs this test binary's own ignored probe twice, once alone as the control and once under a \
@@ -399,7 +420,7 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "crates/cli/tests/process_start.rs",
         "spawn",
         "runs this test binary's own ignored probe under a session through the built binary, and the probe \
-         starts itself twice more as its children, once held suspended and resumed. Each copy only reads \
+         starts itself three times more as its children, twice held suspended and resumed. Each copy only reads \
          the clock and which thread started its process, and ends with a code. Nothing reaches past this \
          machine",
     ),

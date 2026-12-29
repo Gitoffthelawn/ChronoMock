@@ -1,5 +1,7 @@
-//! One session at a time: the lock a core holds for as long as its session lives, and who holds it now.
+//! One session at a time: the lock a core holds for as long as its session lives, and who holds it now. And
+//! the same for the process that puts the services of a session back.
 
+use chrono_ctl::names::{Reach, SERVICE_GUARD_LOCK};
 use chrono_ctl::{Ctl, ctl_size, header_is_ours, read_core_pid};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::System::Memory::{
@@ -26,17 +28,44 @@ impl Drop for SessionLock {
     }
 }
 
+/// Take the lock of that name, or `None` when somebody has it. `name` ends in a zero.
+fn take(name: &[u16]) -> Result<Option<SessionLock>, String> {
+    // SAFETY: the name ends in a zero and outlives the call, and the handle is owned from the next line on.
+    unsafe {
+        let made = CreateMutexW(None, false, windows::core::PCWSTR(name.as_ptr())).map_err(|e| win32_detail("CreateMutexW", &e))?;
+        let lock = SessionLock(made);
+        let ours = lock_is_ours(WaitForSingleObject(made, 0));
+        Ok(if ours { Some(lock) } else { None })
+    }
+}
+
+/// The right to put the services of a session back, held by the process that does for as long as it runs.
+///
+/// A core that was ended in the middle of a session leaves its services to that process, which can take
+/// minutes. A session that began meanwhile would find services stopped that are about to be started, take that
+/// for the way they were, and leave them stopped at its end.
+pub struct ServiceGuardLock {
+    _lock: SessionLock,
+}
+
+impl ServiceGuardLock {
+    /// Take it, or `None` when the process of an earlier session still has it.
+    pub fn take() -> Result<Option<ServiceGuardLock>, String> {
+        Ok(take(SERVICE_GUARD_LOCK)?.map(|lock| ServiceGuardLock { _lock: lock }))
+    }
+}
+
 /// The pid of the core running the session named in the control block, or 0 when there is none to
 /// read (no section yet, or a core that has not published its pid). Used only to name the other
 /// session in a refusal message - the refusal itself comes from the lock, never from this value.
 ///
 /// # Safety
 /// Maps and unmaps the control section - safe to call with no session running.
-unsafe fn read_active_core_pid() -> u32 { unsafe {
+unsafe fn read_active_core_pid(reach: Reach) -> u32 { unsafe {
     // Read access only. This function reads a single u32 and has never written anything, so asking
     // for write was a right we could not use - and the block it opens belongs to a session that is
     // still running.
-    let Ok(hmap) = OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(chrono_ctl::CTL_SECTION_NAME_W.as_ptr()))
+    let Ok(hmap) = OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(reach.names().block.as_ptr()))
     else {
         return 0;
     };
@@ -65,15 +94,9 @@ unsafe fn read_active_core_pid() -> u32 { unsafe {
 ///
 /// # Safety
 /// Calls the Win32 synchronization APIs.
-pub(crate) unsafe fn take_session_lock() -> Result<SessionLock, PrepareError> { unsafe {
-    let h = CreateMutexW(None, false, windows::core::PCWSTR(chrono_ctl::CTL_LOCK_NAME_W.as_ptr()))
-        .map_err(|e| PrepareError::Control(win32_detail("CreateMutexW", &e)))?;
-    let lock = SessionLock(h);
-    if lock_is_ours(WaitForSingleObject(h, 0)) {
-        Ok(lock)
-    } else {
-        Err(PrepareError::SessionActive(read_active_core_pid()))
-    }
+pub(crate) unsafe fn take_session_lock(reach: Reach) -> Result<SessionLock, PrepareError> { unsafe {
+    let lock = take(reach.names().lock).map_err(PrepareError::Control)?;
+    lock.ok_or_else(|| PrepareError::SessionActive(read_active_core_pid(reach)))
 }}
 
 /// Whether a zero-timeout wait on the session mutex left US holding it. `WAIT_OBJECT_0` is the
@@ -89,6 +112,22 @@ fn lock_is_ours(state: windows::Win32::Foundation::WAIT_EVENT) -> bool {
 mod tests {
     use super::*;
     use windows::Win32::Foundation::WAIT_TIMEOUT;
+
+    /// One process at a time puts services back, and the next can as soon as it is done, or gone. Another
+    /// thread stands in for another process: the lock belongs to the thread that took it.
+    #[test]
+    fn a_lock_somebody_has_is_not_taken_and_is_free_again_after_them() {
+        let name: Vec<u16> = format!("Local\\ChronoMock.test.{}\0", std::process::id()).encode_utf16().collect();
+        let free_elsewhere = || {
+            let name = name.clone();
+            std::thread::spawn(move || take(&name).expect("a name of the test's own").is_some()).join().expect("the other thread ends")
+        };
+        let held = take(&name).expect("a name of the test's own").expect("nobody has it");
+        assert!(!free_elsewhere(), "it was taken twice");
+        drop(held);
+        assert!(free_elsewhere(), "it was not let go");
+        assert!(free_elsewhere(), "the look itself kept it");
+    }
 
     /// S-3 regression. The session lock decides orphan-versus-live, and an abandoned mutex (the
     /// owner died, kill -9 included) must read as OURS - the old design inferred this from a

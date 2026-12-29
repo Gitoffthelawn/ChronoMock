@@ -62,6 +62,11 @@ pub(crate) fn documents_folder() -> Option<PathBuf> {
     known_folder(&FOLDERID_Documents)
 }
 
+/// The folder programs keep what all users of the computer share.
+pub(crate) fn program_data_folder() -> Option<PathBuf> {
+    known_folder(&FOLDERID_ProgramData)
+}
+
 /// Whether `folder` is one that nobody owns: the desktop, the downloads, Program Files itself and the
 /// like. An application that lies right in one of them has no folder of its own.
 pub(crate) fn is_shared(folder: &Path) -> bool {

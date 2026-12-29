@@ -12,6 +12,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::case::fold_case;
+use crate::identity::process_created_at;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_NO_MORE_FILES};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -36,29 +38,12 @@ pub fn descendants_of(root: u32) -> Result<Vec<(u32, u32)>, String> {
     let entries = process_entries()?;
     let edges: Vec<(u32, u32)> = entries.iter().map(|e| (e.pid, e.parent)).collect();
     let parents: HashMap<u32, u32> = edges.iter().copied().collect();
-    let root_created = created_of(root);
-    Ok(descendants(root, &edges, |pid| not_older_than(created_of(pid), root_created))
+    let root_created = process_created_at(root);
+    Ok(descendants(root, &edges, |pid| not_older_than(process_created_at(pid), root_created))
         .into_iter()
         .filter(|&pid| pid != root)
         .map(|pid| (pid, parents.get(&pid).copied().unwrap_or(root)))
         .collect())
-}
-
-/// When a process was created, or `None` when it cannot be asked (it has gone, or does not allow the
-/// question).
-fn created_of(pid: u32) -> Option<u64> {
-    // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
-    unsafe {
-        let handle = windows::Win32::System::Threading::OpenProcess(
-            windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION,
-            false,
-            pid,
-        )
-        .ok()?;
-        let created = crate::identity::process_created(handle);
-        let _ = CloseHandle(handle);
-        created
-    }
 }
 
 /// Whether a child can be a descendant of a root given when each was created. Unknown on either side
@@ -68,6 +53,55 @@ fn not_older_than(child: Option<u64>, root: Option<u64>) -> bool {
         (Some(child), Some(root)) => child >= root,
         _ => true,
     }
+}
+
+/// The programs running under the file name `name`, given with or without its `.exe` and compared as Windows
+/// compares names. One that another of them started is left out: a program that runs in several processes is
+/// one program, and what a session is put on is the process the others came from.
+pub fn programs_named(name: &str) -> Result<Vec<u32>, String> {
+    Ok(named_among(&process_entries()?, name, std::process::id(), process_created_at))
+}
+
+/// [`programs_named`] over a list, without `me`. A parent created after its child is a stranger that was
+/// handed the pid the parent had, so the child counts for itself. Pure over its inputs, so it is tested on a
+/// made-up list.
+fn named_among(entries: &[ProcessEntry], name: &str, me: u32, created: impl Fn(u32) -> Option<u64>) -> Vec<u32> {
+    let wanted = fold_case(name);
+    // Only where it was left out: `server.exe` does not mean `server.exe.exe`.
+    let with_exe = if wanted.ends_with(".EXE") { wanted.clone() } else { format!("{wanted}.EXE") };
+    let named: Vec<ProcessEntry> = entries
+        .iter()
+        .filter(|e| e.pid != me)
+        .filter(|e| {
+            let image = fold_case(&e.image);
+            image == wanted || image == with_exe
+        })
+        .cloned()
+        .collect();
+    let mut first: Vec<u32> = first_among(&named, created).map(|e| e.pid).collect();
+    first.sort_unstable();
+    first
+}
+
+/// The processes no other one of their own name started: of a program that runs in several, the one the others
+/// came from.
+pub(crate) fn first_of_their_name(entries: &[ProcessEntry]) -> impl Iterator<Item = &ProcessEntry> {
+    first_among(entries, process_created_at)
+}
+
+/// [`first_of_their_name`] with the creation times handed in, so it is tested on a made-up list.
+fn first_among(entries: &[ProcessEntry], created: impl Fn(u32) -> Option<u64>) -> impl Iterator<Item = &ProcessEntry> {
+    let images: HashMap<u32, String> = entries.iter().map(|e| (e.pid, fold_case(&e.image))).collect();
+    entries.iter().filter(move |e| {
+        let same_name = e.parent != e.pid && images.get(&e.parent).is_some_and(|parent| *parent == images[&e.pid]);
+        !same_name || !not_older_than(created(e.pid), created(e.parent))
+    })
+}
+
+/// The file name of the program running under `pid`, or `None` when nothing does. The system's list has it
+/// for every process, also for one that may not be opened.
+pub fn program_name(pid: u32) -> Result<Option<String>, String> {
+    Ok(process_entries()?.into_iter().find(|e| e.pid == pid).map(|e| e.image))
 }
 
 /// One process as the snapshot lists it: its pid, the pid of the process that started it, and the
@@ -174,6 +208,32 @@ pub(crate) mod tests {
             }
             found
         })
+    }
+
+    /// A program is found by its file name however it is written, once for all the processes it runs in, and
+    /// a child whose parent's pid has gone to a younger stranger of the same name is a program of its own.
+    #[test]
+    fn a_program_is_found_by_name_once_however_many_processes_it_runs_in() {
+        let entry = |pid, parent, image: &str| ProcessEntry { pid, parent, image: image.into() };
+        let entries = [
+            entry(10, 1, "Server.exe"),
+            entry(11, 10, "server.exe"),
+            entry(12, 11, "SERVER.EXE"),
+            entry(20, 1, "server.exe"),
+            entry(30, 1, "server.exe.exe"),
+            entry(40, 1, "servers.exe"),
+            entry(50, 1, "server"),
+        ];
+        let by_pid = |pid: u32| Some(u64::from(pid));
+        for name in ["server.exe", "SERVER", "Server.Exe"] {
+            let expected: &[u32] = if name.contains('.') { &[10, 20] } else { &[10, 20, 50] };
+            assert_eq!(named_among(&entries, name, 0, by_pid), expected, "{name}");
+        }
+        assert_eq!(named_among(&entries, "server.exe.exe", 0, by_pid), [30]);
+        assert_eq!(named_among(&entries, "server.exe", 20, by_pid), [10], "this process is not one to join");
+        assert_eq!(named_among(&entries, "", 0, by_pid), [0u32; 0]);
+        let stranger_at_10 = |pid: u32| Some(if pid == 10 { 99 } else { u64::from(pid) });
+        assert_eq!(named_among(&entries, "server.exe", 0, stranger_at_10), [10, 11, 20]);
     }
 
     #[test]

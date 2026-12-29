@@ -334,7 +334,7 @@ fn a_path_that_leads_to_no_file_exits_two_without_starting_anything() {
 /// Relative to the crate, where cargo runs its tests, so the folder reads the same on every machine.
 const RECORDED_PLANS: &str = "tests/data/run-plans.json";
 
-/// Two plans with every part a window reads, exactly as recorded beside the tests. The window's own tests read
+/// Plans with every part a window reads, exactly as recorded beside the tests. The window's own tests read
 /// that file as what the engine answers, so this is one end of a bridge: a change to the plan turns this red,
 /// and a change to what the window makes of it turns that red. A deliberate change is recorded with
 /// `CHRONO_BLESS=1` and read as a diff. The targets are not there, because one that is would bring its machine
@@ -350,7 +350,8 @@ fn a_plan_gives_its_recorded_answer() {
         "--keep-background-timers", "--no-gecko-sandbox", "--powershell", "5", "--allow-script", "--ticks", "3",
         "--timeout", "90",
     ];
-    let plans: Vec<serde_json::Value> = [&app[..], &script[..]].map(recordable_plan).into();
+    let services = ["--service", "no service here has this name", "--at", "2038-01-19T03:14:07", "--zone", "+02:00"];
+    let plans: Vec<serde_json::Value> = [&app[..], &script[..], &services[..]].map(recordable_plan).into();
     let got = serde_json::to_string_pretty(&plans).expect("the plans serialise") + "\n";
     if std::env::var_os("CHRONO_BLESS").is_some() {
         std::fs::write(RECORDED_PLANS, &got).expect("the recorded plans are writable");

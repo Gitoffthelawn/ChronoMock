@@ -11,12 +11,16 @@
 //! today. `IsWow64Process2` reports what the loader actually decided, and stays exact on an ARM64 host
 //! where an emulated x64 process would fool the older `IsWow64Process`.
 
+use std::os::windows::io::AsRawHandle;
+
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::SystemInformation::{
     IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64, IMAGE_FILE_MACHINE_I386,
     IMAGE_FILE_MACHINE_UNKNOWN,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
+use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2, PROCESS_QUERY_LIMITED_INFORMATION};
+
+use crate::access::open_process;
 
 /// A machine constant as a label for the report. Unknown values are shown as their raw value rather
 /// than guessed at - we never name a machine we do not recognise.
@@ -46,6 +50,16 @@ pub fn native_machine() -> Option<u16> {
     // SAFETY: the pseudo-handle of this process needs no closing and carries every right.
     let (_, native) = unsafe { wow64_machines(GetCurrentProcess()) }?;
     Some(native.0)
+}
+
+/// The machine the running process `pid` runs as, which a program that joins a session is given its core by.
+/// `None` when it has ended or may not be asked.
+pub fn machine_of(pid: u32) -> Option<u16> {
+    // SAFETY: the handle lives through the question.
+    unsafe {
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        process_machine(HANDLE(process.as_raw_handle()))
+    }
 }
 
 /// What `IsWow64Process2` says of `hproc`: the machine it is emulated as (`IMAGE_FILE_MACHINE_UNKNOWN`

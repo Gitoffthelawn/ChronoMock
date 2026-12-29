@@ -6,11 +6,42 @@
 //! snapshot for a process wins, counts are never summed across processes, warnings are one union)
 //! was reachable only through a live run.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use chrono_proto::Event;
 
 use crate::report::{CutShort, ProcessCoverage, SessionReport, UnitId};
+
+/// What came of the Windows services, a line each. A service that keeps failing in a session of days has news
+/// every minute, so of a long list the beginning and the end are kept, with the number of lines between them.
+#[derive(Default)]
+struct ServiceLines {
+    first: Vec<String>,
+    latest: VecDeque<String>,
+    left_out: u64,
+}
+
+impl ServiceLines {
+    /// How many lines are kept of the beginning, and how many of the end.
+    const KEPT: usize = 100;
+
+    fn push(&mut self, line: String) {
+        if self.first.len() < Self::KEPT {
+            self.first.push(line);
+            return;
+        }
+        self.latest.push_back(line);
+        if self.latest.len() > Self::KEPT {
+            self.latest.pop_front();
+            self.left_out += 1;
+        }
+    }
+
+    fn into_lines(self) -> Vec<String> {
+        let between = (self.left_out > 0).then(|| format!("{} more lines about services came here and are left out", self.left_out));
+        self.first.into_iter().chain(between).chain(self.latest).collect()
+    }
+}
 
 /// The session's evidence as it arrives, one field per thing the report states. Nothing here is
 /// derived twice, so the report cannot claim more than the core actually said (untouchable rule 4).
@@ -39,6 +70,8 @@ pub(super) struct Collector {
     // The copies outside the session the target most likely handed its work to, from `session_verdict`
     // (ADR-4, 2026-11-11).
     copies_outside: Vec<chrono_proto::FollowedProcess>,
+    // What came of the Windows services of the session, in the order it came (ADR-40).
+    services: ServiceLines,
     // How long the machine slept during the session, from `session_verdict` (R5-P1).
     host_slept_ms: u64,
     // What the browser of a Chromium session calls itself, from `session_verdict` (R5-D44).
@@ -116,6 +149,11 @@ impl Collector {
             }
             Event::Error { key, origin, .. } => {
                 self.errors.push((key, origin));
+            }
+            event @ Event::Service { .. } => {
+                if let Some(line) = super::services::news_line(&event) {
+                    self.services.push(line);
+                }
             }
             Event::Coverage {
                 pid,
@@ -264,6 +302,7 @@ impl Collector {
             engines: self.engines,
             followed: self.followed,
             copies_outside: self.copies_outside,
+            services: self.services.into_lines(),
             refused: self.refused,
             refusal_incomplete: self.refusal_incomplete,
             cdp,
@@ -275,6 +314,26 @@ impl Collector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A long session keeps the beginning and the end of what came of its services, and says how much it left
+    /// out. A short one is told whole.
+    #[test]
+    fn a_long_list_of_service_news_keeps_both_ends_and_says_what_it_left_out() {
+        let lines_of = |count: usize| {
+            let mut lines = ServiceLines::default();
+            (0..count).for_each(|at| lines.push(at.to_string()));
+            lines.into_lines()
+        };
+        let whole = 2 * ServiceLines::KEPT;
+        for count in [0, 1, ServiceLines::KEPT, whole] {
+            assert_eq!(lines_of(count), (0..count).map(|at| at.to_string()).collect::<Vec<_>>());
+        }
+        let long = lines_of(whole + 1_000);
+        assert_eq!(long.len(), whole + 1);
+        assert_eq!((long[0].as_str(), long[ServiceLines::KEPT - 1].as_str()), ("0", "99"));
+        assert!(long[ServiceLines::KEPT].starts_with("1000 more lines"), "{}", long[ServiceLines::KEPT]);
+        assert_eq!(long.last().map(String::as_str), Some("1199"));
+    }
     use chrono_proto::CoveredChannel;
 
     fn coverage(pid: u32, calls: u64, warning_keys: Vec<String>) -> Event {

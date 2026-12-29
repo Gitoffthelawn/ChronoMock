@@ -28,12 +28,17 @@ use real_session::one_real_session_at_a_time;
 
 use windows::core::{s, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Security::{
+    CreateRestrictedToken, CreateWellKnownSid, WinBuiltinAdministratorsSid, DISABLE_MAX_PRIVILEGE, PSID,
+    SID_AND_ATTRIBUTES, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY,
+};
 use windows::Win32::System::Diagnostics::Debug::WriteProcessMemory;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Memory::{VirtualAllocEx, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
 use windows::Win32::System::Threading::{
-    CreateProcessW, CreateRemoteThread, GetExitCodeProcess, ResumeThread, TerminateProcess, WaitForSingleObject,
-    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTUPINFOW,
+    CreateProcessAsUserW, CreateProcessW, CreateRemoteThread, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken,
+    ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
+    PROCESS_INFORMATION, STARTUPINFOW,
 };
 
 use start_thread::{own_start, STARTED_BY_ANOTHER_THREAD, STARTED_BY_ITS_OWN_THREAD};
@@ -42,7 +47,7 @@ use start_thread::{own_start, STARTED_BY_ANOTHER_THREAD, STARTED_BY_ITS_OWN_THRE
 const PROBE_ON: &str = "CHRONO_PROCESS_START_PROBE";
 
 /// The modes. `plain` is the canary's probe, with no session, which takes the clock as it is. `self` and
-/// `family` run under a session, and `family` starts two copies of itself in `self`.
+/// `family` run under a session, and `family` starts three copies of itself in `self`.
 const PLAIN: &str = "plain";
 const SELF: &str = "self";
 const FAMILY: &str = "family";
@@ -58,9 +63,10 @@ const CLOCK_NOT_THE_SESSIONS: u32 = 5;
 const MOMENT_SECS: u64 = 3_376_684_800;
 
 /// Reads the clock, and ends with what it saw of its own start, then, under a session, with whether the
-/// clock was the session's. In `family` it then starts two copies of itself - one as a program would, one
-/// suspended and resumed a moment later, as a caller that prepares its child does - and ends with the
-/// first answer that is not 0, a child's raised by 10 and 20.
+/// clock was the session's. In `family` it then starts three copies of itself - one as a program would, one
+/// suspended and resumed a moment later, as a caller that prepares its child does, and one the same way with
+/// fewer rights, as a database server starts its workers - and ends with the first answer that is not 0, a
+/// child's raised by 10, 20 and 30.
 #[test]
 #[ignore = "the target of the session tests in this file, not a test on its own"]
 fn probe_reports_the_thread_that_started_it() {
@@ -92,11 +98,37 @@ fn probe_reports_the_thread_that_started_it() {
     if plain != STARTED_BY_ITS_OWN_THREAD {
         std::process::exit((10 + plain) as i32);
     }
-    let held = run_held(&me, SELF, Duration::from_millis(300));
+    let held = run_held(&me, SELF, None, Duration::from_millis(300));
     if held != STARTED_BY_ITS_OWN_THREAD {
         std::process::exit((20 + held) as i32);
     }
+    let worker = run_held(&me, SELF, Some(fewer_rights()), Duration::from_millis(300));
+    if worker != STARTED_BY_ITS_OWN_THREAD {
+        std::process::exit((30 + worker) as i32);
+    }
     std::process::exit(0);
+}
+
+/// This process's own token without its administrators and its rights. The caller closes it.
+fn fewer_rights() -> HANDLE {
+    let mut own = HANDLE::default();
+    let mut fewer = HANDLE::default();
+    // Room for the longest identifier, aligned as one needs.
+    let mut administrators = [0u32; 17];
+    let sid = PSID(administrators.as_mut_ptr().cast());
+    let mut size = size_of_val(&administrators) as u32;
+    // SAFETY: the pseudo-handle of this process, an identifier that outlives the calls, and a handle this
+    // function opened and closes once.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY, &mut own)
+            .expect("the token of this process");
+        CreateWellKnownSid(WinBuiltinAdministratorsSid, None, Some(sid), &mut size).expect("the administrators");
+        let refusing = [SID_AND_ATTRIBUTES { Sid: sid, Attributes: 0 }];
+        CreateRestrictedToken(own, DISABLE_MAX_PRIVILEGE, Some(&refusing), None, None, &mut fewer)
+            .expect("a token with fewer rights");
+        let _ = CloseHandle(own);
+    }
+    fewer
 }
 
 /// This binary's environment with the probe's mode added, as `CreateProcessW` takes it: sorted by name
@@ -121,8 +153,8 @@ fn environment_with_probe(mode: &str) -> Vec<u16> {
     block
 }
 
-/// The probe in `exe`, created suspended in `mode`, and its main thread.
-fn start_probe_suspended(exe: &Path, mode: &str) -> PROCESS_INFORMATION {
+/// The probe in `exe`, created suspended in `mode`, under `token` when there is one, and its main thread.
+fn start_probe_suspended(exe: &Path, mode: &str, token: Option<HANDLE>) -> PROCESS_INFORMATION {
     let mut line: Vec<u16> = format!("\"{}\" --ignored --exact {PROBE} --test-threads 1", exe.display())
         .encode_utf16()
         .chain([0])
@@ -131,20 +163,15 @@ fn start_probe_suspended(exe: &Path, mode: &str) -> PROCESS_INFORMATION {
     let env = environment_with_probe(mode);
     let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
     let mut info = PROCESS_INFORMATION::default();
+    let (app, line) = (PCWSTR(app.as_ptr()), Some(PWSTR(line.as_mut_ptr())));
+    let flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT;
+    let env = Some(env.as_ptr().cast());
     // SAFETY: every buffer is this function's own, alive through the call and terminated as the call needs.
     unsafe {
-        CreateProcessW(
-            PCWSTR(app.as_ptr()),
-            Some(PWSTR(line.as_mut_ptr())),
-            None,
-            None,
-            false,
-            CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-            Some(env.as_ptr().cast()),
-            None,
-            &startup,
-            &mut info,
-        )
+        match token {
+            None => CreateProcessW(app, line, None, None, false, flags, env, None, &startup, &mut info),
+            Some(_) => CreateProcessAsUserW(token, app, line, None, None, false, flags, env, None, &startup, &mut info),
+        }
         .expect("the probe starts suspended");
     }
     info
@@ -168,10 +195,10 @@ fn finish(info: PROCESS_INFORMATION) -> u32 {
     }
 }
 
-/// The probe started suspended in `mode`, resumed after `held` - a caller that prepares its child before it
-/// runs - and its answer.
-fn run_held(exe: &Path, mode: &str, held: Duration) -> u32 {
-    let info = start_probe_suspended(exe, mode);
+/// The probe started suspended in `mode`, under `token` when there is one, resumed after `held` - a caller that
+/// prepares its child before it runs - and its answer.
+fn run_held(exe: &Path, mode: &str, token: Option<HANDLE>, held: Duration) -> u32 {
+    let info = start_probe_suspended(exe, mode, token);
     std::thread::sleep(held);
     // SAFETY: the main thread of the process just created.
     assert_ne!(unsafe { ResumeThread(info.hThread) }, u32::MAX, "the probe's main thread resumes");
@@ -181,7 +208,7 @@ fn run_held(exe: &Path, mode: &str, held: Duration) -> u32 {
 /// The probe started the way the hook used to be loaded: suspended, then a remote thread running
 /// `LoadLibraryW` of a library that is there already, then resumed.
 fn run_started_by_a_remote_thread(exe: &Path) -> u32 {
-    let info = start_probe_suspended(exe, PLAIN);
+    let info = start_probe_suspended(exe, PLAIN, None);
     let path: Vec<u16> = "kernel32.dll".encode_utf16().chain([0]).collect();
     // SAFETY: the process was created suspended above and is of this binary's bitness, so the address of
     // `LoadLibraryW` here is its address there. Every handle is closed once.
@@ -212,7 +239,7 @@ fn run_started_by_a_remote_thread(exe: &Path) -> u32 {
 fn the_probe_tells_a_process_started_by_a_remote_thread() {
     let me = std::env::current_exe().expect("the test binary knows its own path");
     assert_eq!(
-        run_held(&me, PLAIN, Duration::ZERO),
+        run_held(&me, PLAIN, None, Duration::ZERO),
         STARTED_BY_ITS_OWN_THREAD,
         "a plain start reads as a foreign one, or the probe did not see its start (4)"
     );
@@ -257,19 +284,20 @@ fn the_target_is_started_by_its_own_main_thread() {
     );
 }
 
-/// A program the target starts is started by its own main thread too - one started as a program does it,
-/// and one its caller asked for suspended and resumed itself - and both still join the session.
+/// A program the target starts is started by its own main thread too - one started as a program does it, one
+/// its caller asked for suspended and resumed itself, and one it gave fewer rights - and all of them join the
+/// session.
 #[test]
 fn the_programs_the_target_starts_are_started_by_their_own_main_threads() {
     let _session = one_real_session_at_a_time();
     let (stdout, stderr) = session_on_probe(FAMILY);
     let context = format!("stdout:\n{stdout}\nstderr:\n{stderr}");
     assert!(stdout.contains("verdict:  WORKS"), "the probe did not run under the session. {context}");
-    assert!(!stdout.contains("inheritance.child"), "a child ran outside the session. {context}");
+    assert!(!stdout.contains("inheritance."), "a child ran outside the session. {context}");
     assert!(
         stdout.contains("the target closed itself with code 0\n"),
         "a code of 10 plus the answer of the child the target started as a program does, 20 plus the answer \
-         of the child it held and resumed: 3 another thread started that child, 5 it read another clock than \
-         the session's. {context}"
+         of the child it held and resumed, 30 plus the answer of the child it gave fewer rights: 3 another \
+         thread started that child, 5 it read another clock than the session's. {context}"
     );
 }

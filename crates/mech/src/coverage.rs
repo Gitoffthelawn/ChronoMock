@@ -2,7 +2,8 @@
 
 use chrono_core::{ChannelCoverage, Coverage, SessionSpec};
 use chrono_ctl::{
-    calls_capped, read_calls, read_calls_without_storage, read_engine_already_running, read_failed_channels, read_late_installed,
+    calls_capped, read_calls, read_calls_without_storage, read_engine_already_running, read_failed_channels, read_joined_as,
+    read_late_installed,
     read_timers_at_floor, read_uninjected_children, read_waits_at_floor, read_zone_not_read_again, ChannelCategory, ChannelDef, Cov,
     CHANNELS, CH_GTC, CH_GTC64, DEADLINE_CHANNELS, IDX_TIMEGETTIME, MAX_COV_PIDS, SUBSYSTEM_CONSOLE,
 };
@@ -136,6 +137,7 @@ pub(crate) unsafe fn gather_coverage(cov: *const Cov, installed: u64, scaled: Sc
     // a channel the report does not list.
     let late = read_late_installed(cov) & installed;
     out.installed_late = CHANNELS.iter().filter(|ch| late & ch.bit != 0).map(|ch| ch.name.to_string()).collect();
+    out.joined_running = read_joined_as(cov).running;
     out.warning_keys = warning_keys(cov, installed, scaled, &called, late != 0);
     out
 }}
@@ -155,6 +157,7 @@ unsafe fn warning_keys(
 ) -> Vec<String> { unsafe {
     let connected = called.contains(&ChannelCategory::SourceObserved);
     let waited = called.contains(&ChannelCategory::ObjectWait);
+    let joined = read_joined_as(cov);
     let warnings = [
         // An object wait ran with its real timeout (class B), or with one kept on the session's clock because
         // the session asked for it (ADR-37) - and then an answer that comes in its normal time can be late.
@@ -200,6 +203,10 @@ unsafe fn warning_keys(
         // real targets. Warned even when the counter is zero, and that is the point: calls made before the
         // hook landed were never counted, so an idle channel cannot be told from one that was busy then.
         (any_late, "coverage.channel_installed_late"),
+        // It was running before it joined (ADR-40): what it read or began on the real clock is still there. A
+        // service got there while Windows started it, and what its tester can do about that is another thing.
+        (joined.running && !joined.service, "attach.joined_running"),
+        (joined.running && joined.service, "service.joined_late"),
     ];
     warnings.into_iter().filter(|(on, _)| *on).map(|(_, key)| key.to_string()).collect()
 }}
@@ -213,14 +220,16 @@ pub(crate) fn uncovered_from_attempts(attempts: u32) -> u32 {
 
 /// Whether a family is console programs only, from the number of slot claims made and what each claimed
 /// slot says: `None` for a slot whose pid was never published, otherwise the subsystem its hook recorded.
+/// The claims of Windows services are among those made, and `services` says how many. Their slots are not
+/// here, because a service hands its work to nobody.
 /// Every doubt answers no, which keeps the hand-off suspicion: no claim at all (the launched process never
 /// signed in), a claim past the registry's capacity (a process with nowhere to say what it was), a slot
 /// never published (a hook that failed, or one still inside `DllMain`), and a slot with no subsystem
 /// recorded. Pure, so each of those is tested without a session.
-pub(crate) fn only_console(claims: u32, slots: &[Option<u32>]) -> bool {
-    claims != 0
+pub(crate) fn only_console(claims: u32, services: usize, slots: &[Option<u32>]) -> bool {
+    !slots.is_empty()
         && uncovered_from_attempts(claims) == 0
-        && slots.len() == claims as usize
+        && slots.len() + services == claims as usize
         && slots.iter().all(|s| *s == Some(SUBSYSTEM_CONSOLE))
 }
 
@@ -333,16 +342,20 @@ mod tests {
     fn only_a_family_of_known_console_programs_is_not_a_suspected_hand_off() {
         const CONSOLE: Option<u32> = Some(chrono_ctl::SUBSYSTEM_CONSOLE);
         const WINDOWED: Option<u32> = Some(chrono_ctl::SUBSYSTEM_WINDOWS);
-        assert!(only_console(1, &[CONSOLE]));
-        assert!(only_console(3, &[CONSOLE, CONSOLE, CONSOLE]));
-        assert!(!only_console(1, &[WINDOWED]), "the second instance of a windowed application");
-        assert!(!only_console(2, &[CONSOLE, WINDOWED]), "a console starter of a windowed application");
-        assert!(!only_console(2, &[CONSOLE, None]), "a member whose hook never published");
-        assert!(!only_console(1, &[Some(0)]), "a member that could not read its own headers");
-        assert!(!only_console(0, &[]), "a launched process that never signed in");
+        assert!(only_console(1, 0, &[CONSOLE]));
+        assert!(only_console(3, 0, &[CONSOLE, CONSOLE, CONSOLE]));
+        assert!(!only_console(1, 0, &[WINDOWED]), "the second instance of a windowed application");
+        assert!(!only_console(2, 0, &[CONSOLE, WINDOWED]), "a console starter of a windowed application");
+        assert!(!only_console(2, 0, &[CONSOLE, None]), "a member whose hook never published");
+        assert!(!only_console(1, 0, &[Some(0)]), "a member that could not read its own headers");
+        assert!(!only_console(0, 0, &[]), "a launched process that never signed in");
+        assert!(only_console(3, 2, &[CONSOLE]), "a console program beside two services");
+        assert!(!only_console(3, 2, &[WINDOWED]), "a windowed program beside two services");
+        assert!(!only_console(2, 2, &[]), "a launched process that never signed in beside two services");
         let full = vec![CONSOLE; MAX_COV_PIDS];
-        assert!(only_console(MAX_COV_PIDS as u32, &full), "the last slot is still a slot");
-        assert!(!only_console(MAX_COV_PIDS as u32 + 1, &full), "a process with nowhere to say what it was");
+        assert!(only_console(MAX_COV_PIDS as u32, 0, &full), "the last slot is still a slot");
+        assert!(!only_console(MAX_COV_PIDS as u32 + 1, 0, &full), "a process with nowhere to say what it was");
+        assert!(!only_console(MAX_COV_PIDS as u32 + 1, 1, &full), "the same, with a service among them");
     }
 
     /// R2-S3. The QPC channel rides its OWN opt-in. Off, it is not a gap - leaving QPC real is the

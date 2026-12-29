@@ -153,7 +153,8 @@ impl SessionLedger {
         let launched_ended = ended_before(session, chrono_mech::Session::is_alive, |session| {
             self.take_ring_children(session.poll_uncovered_children());
         });
-        if self.followed.is_none() && launched_ended {
+        // Services alone have no launcher among them that could end and leave the rest running.
+        if self.followed.is_none() && launched_ended && !session.is_of_services() {
             self.followed = Some(session.living_family());
         }
     }

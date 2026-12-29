@@ -9,6 +9,7 @@
       "preset": null
     },
     "schema": "chronomock.plan/1",
+    "services": null,
     "session": {
       "commands": false,
       "elevated_embedded": false,
@@ -33,6 +34,7 @@
       "path": "C:\\nowhere\\app.exe",
       "program": null,
       "resolved": null,
+      "running_pid": null,
       "script": null,
       "state": "missing"
     },
@@ -59,6 +61,7 @@
       "preset": null
     },
     "schema": "chronomock.plan/1",
+    "services": null,
     "session": {
       "commands": false,
       "elevated_embedded": false,
@@ -80,6 +83,7 @@
       "path": "C:\\nowhere\\script.ps1",
       "program": null,
       "resolved": null,
+      "running_pid": null,
       "script": {
         "allow_script": true,
         "asked": "5",
@@ -104,5 +108,66 @@
       "qpc.scaled_render_may_distort",
       "session.gecko_sandbox_off"
     ]
+  },
+  {
+    "core_bitness": "x64",
+    "mechanism": "native",
+    "origin": {
+      "at": "2038-01-19T03:14:07",
+      "kind": "at",
+      "parameters": [],
+      "preset": null
+    },
+    "schema": "chronomock.plan/1",
+    "services": {
+      "agreed": false,
+      "asked": [
+        "no service here has this name"
+      ],
+      "left_out": [],
+      "refusal": {
+        "detail": "no service here has this name",
+        "goes_in_with": null,
+        "key": "service.not_found"
+      },
+      "restarted": []
+    },
+    "session": {
+      "commands": false,
+      "elevated_embedded": false,
+      "elevated_embedded_value": null,
+      "embedded": true,
+      "force": false,
+      "gecko_sandbox": true,
+      "jump_after": null,
+      "keep_background_timers": false,
+      "report": null,
+      "set_after": null,
+      "ticks": 0,
+      "timeout_secs": null
+    },
+    "started": false,
+    "target": {
+      "args": [],
+      "cwd": null,
+      "path": "",
+      "program": null,
+      "resolved": null,
+      "running_pid": null,
+      "script": null,
+      "state": "none"
+    },
+    "target_bitness": null,
+    "time": {
+      "mode": "flow",
+      "moment": "2038-01-19T03:14:07",
+      "multiplier": null,
+      "scale_duration": false,
+      "scale_qpc": false,
+      "scale_waits": false,
+      "zone_bias_min": -120,
+      "zone_from_flag": true
+    },
+    "warnings": []
   }
 ]

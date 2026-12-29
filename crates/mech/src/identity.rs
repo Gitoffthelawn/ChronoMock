@@ -2,6 +2,7 @@
 //! still runs.
 
 use std::ffi::c_void;
+use std::os::windows::io::AsRawHandle;
 
 use chrono_ctl::command_line::{read_command_line, PROCESS_COMMAND_LINE_INFORMATION};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, FILETIME, HANDLE, WAIT_TIMEOUT};
@@ -13,6 +14,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PCWSTR, PWSTR, s};
 
+use crate::access::open_process;
 use crate::launch::to_wide;
 
 /// A process this session's family spawned and the hook did not follow into: it ran on the real
@@ -45,13 +47,11 @@ pub fn name_unhooked(pid: u32, parent_pid: u32) -> UncoveredChild {
 /// instant: a child found alive for its name is asked for its command line in the same breath.
 pub(crate) fn describe_process(pid: u32) -> (Option<String>, Option<String>) {
     unsafe {
-        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+        let Ok(process) = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION) else {
             return (None, None);
         };
-        let image = image_name_of(h);
-        let command_line = command_line_of(h);
-        let _ = CloseHandle(h);
-        (image, command_line)
+        let h = HANDLE(process.as_raw_handle());
+        (image_name_of(h), command_line_of(h))
     }
 }
 
@@ -105,7 +105,7 @@ pub(crate) type NtQueryInformationProcessFn =
 ///
 /// # Safety
 /// `h` must be an open process handle with at least limited query access.
-unsafe fn command_line_of(h: HANDLE) -> Option<String> { unsafe {
+pub(crate) unsafe fn command_line_of(h: HANDLE) -> Option<String> { unsafe {
     let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
     let entry = GetProcAddress(ntdll, s!("NtQueryInformationProcess"))?;
     let query: NtQueryInformationProcessFn = std::mem::transmute(entry);
@@ -142,7 +142,7 @@ pub fn process_parent(pid: u32) -> Option<u32> {
 
 /// # Safety
 /// `h` must be an open process handle with at least limited query access.
-unsafe fn parent_of(h: HANDLE) -> Option<u32> { unsafe {
+pub(crate) unsafe fn parent_of(h: HANDLE) -> Option<u32> { unsafe {
     let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
     let entry = GetProcAddress(ntdll, s!("NtQueryInformationProcess"))?;
     let query: NtQueryInformationProcessFn = std::mem::transmute(entry);
@@ -199,6 +199,16 @@ pub(crate) unsafe fn process_created(handle: HANDLE) -> Option<u64> { unsafe {
     GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user).ok()?;
     Some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
 }}
+
+/// When the process `pid` was created, which with the pid names it for good. `None` when it has ended or may
+/// not be asked.
+pub fn process_created_at(pid: u32) -> Option<u64> {
+    // SAFETY: the handle is this function's own and lives through the question.
+    unsafe {
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        process_created(HANDLE(process.as_raw_handle()))
+    }
+}
 
 #[cfg(test)]
 pub(crate) mod tests {

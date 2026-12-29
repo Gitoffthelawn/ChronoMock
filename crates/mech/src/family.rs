@@ -19,12 +19,12 @@
 //! (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`), which the session then ended under.
 
 use std::collections::HashSet;
+use std::os::windows::io::IntoRawHandle;
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HANDLE, WAIT_TIMEOUT};
-use windows::Win32::System::Threading::{
-    OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-};
+use windows::Win32::System::Threading::{WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE};
 
+use crate::access::open_process;
 use crate::identity::process_created;
 use crate::tree::{process_entries, ProcessEntry};
 
@@ -248,10 +248,11 @@ fn unopened(code: windows::core::HRESULT) -> Unopened {
 /// # Safety
 /// A plain open by pid. The caller owns the handle it gets back.
 unsafe fn open_member(pid: u32, created: u64) -> Result<(HANDLE, Identity), Unopened> { unsafe {
-    if let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+    let opened = |rights| open_process(pid, rights).map(|member| HANDLE(member.into_raw_handle()));
+    if let Ok(handle) = opened(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION) {
         return Ok((handle, identity(created, process_created(handle))));
     }
-    match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+    match opened(PROCESS_SYNCHRONIZE) {
         Ok(handle) => Ok((handle, Identity::Unknown)),
         Err(e) => Err(unopened(e.code())),
     }

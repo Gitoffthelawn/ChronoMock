@@ -46,7 +46,7 @@ use tracked_files::{tracked_files, TRACKED_TREES};
 /// The directories at the root that are in no checkout: the maintainer's material and tools outside
 /// git (`.gitignore`), build output, and the state of git and of editors.
 const OUTSIDE_GIT: &[&str] =
-    &[".git", ".claude", ".vs", ".vscode", ".idea", "docs", "tools", "target", "dist", "build", "node_modules"];
+    &[".git", ".claude", ".vs", ".vscode", ".idea", "docs", "tools", "target", "dist", "build", "node_modules", "TestResults"];
 
 /// Every directory at the root is a tree the scans read or one no checkout has. A committed tree
 /// missing from `TRACKED_TREES` is read by no scan here, and nothing else would say so: `npm/` arrived
@@ -218,7 +218,9 @@ fn hook_code() -> String {
 const HOOK_MAY_ALLOCATE: &[(&str, &str)] = &[
     ("DllMain", "the loader's call that runs the install, before a detour is live"),
     ("install", "installs every detour at DllMain, before one of them is live"),
-    ("map_block", "maps the session's block as the first step of the install"),
+    ("find_session", "looks for the session to join as the first step of the install"),
+    ("join_words", "puts the reasons `find_session` found none for into one line"),
+    ("map_block", "maps the session's block for `find_session`"),
     ("make_plumbing_hook", "creates a detour that is no channel during the install"),
     ("make_hook", "creates one detour during the install"),
     ("make_kernelbase_copy_hook", "creates the detour on kernelbase's copy during the install"),
@@ -828,7 +830,7 @@ fn pub_definitions(rel_path: &str, text: &str) -> Vec<Definition> {
             continue;
         }
         // 🔴 `const` is a MODIFIER only in `const fn`. Treating it as one unconditionally made the
-        // scan skip every `pub const NAME` in the workspace - including `CTL_SECTION_NAME`, the one
+        // scan skip every `pub const NAME` in the workspace - including the name of the block, the one
         // finding the prototype had already produced. A scan that silently drops a whole kind of
         // definition is the failure this file's canaries exist to catch, and this one slipped past
         // them because the count stayed plausible.
@@ -2492,6 +2494,7 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
         "`session_instant` and `moment_to_filetime_utc` read `local` through the civil-date parser and the \
          bias through the zone band, so a text that is no date and a bias past the band are refused",
     ),
+    ("core", "TimeMode", "`rate` hands back the number it holds, and every clock that multiplies by it saturates"),
     (
         "ctl",
         "DurAnchor",
@@ -2531,8 +2534,15 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
     ),
     ("ctl", "Cov", "one process's slot in the control block, read the way `Ctl` is"),
     ("ctl", "EngineAsk", "two flags, each asked for or not: `to_write` answers all four values"),
+    ("ctl", "JoinsAs", "two facts about a process that joins, each true or not: every pair is written and read back"),
     ("ctl", "PendingLoad", "an entry of the control block's table of loads, read the way `Ctl` is"),
     ("ctl", "FullAnchor", "the eight values `write_anchor_full` stores into the control block, read back the way `Ctl` is"),
+    (
+        "mech",
+        "Running",
+        "a process id and a creation time that `attach` asks the system about: an id nothing runs under and a \
+         time that is another process's are refusals of their own",
+    ),
     (
         "mech",
         "ScriptStart",
@@ -2564,6 +2574,20 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
          type keeps private",
     ),
     ("mech", "Session", "its one open field is the process id, reported the way `PlainChild` reports it"),
+    (
+        "mech",
+        "Service",
+        "a service as Windows describes it, where a need can name one that is not there or go round in a circle: \
+         `Plan::for_services` answers both with a refusal, and the property `a_plan_keeps_its_promises_for_any_services` \
+         draws them",
+    ),
+    (
+        "mech",
+        "Member",
+        "a name asked of the service manager, which refuses one it does not have, a title only shown, and two \
+         flags: `Plan::of_members` keeps the order it is given and indexes nothing by it",
+    ),
+    ("mech", "Why", "the name of another service or none, only carried into what is said about the plan"),
     (
         "mech",
         "SevenSettings",

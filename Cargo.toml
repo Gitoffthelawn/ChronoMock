@@ -35,6 +35,9 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
+    # The access list of the control block, its events and the core, which let in the account of a program that
+    # was running before the session (ADR-40, crates/mech/src/access.rs). The hook never calls it.
+    "Win32_Security_Authorization",
     "Win32_System_JobObjects",
     "Win32_System_Memory",
     "Win32_System_LibraryLoader",
@@ -76,6 +79,9 @@ windows = { version = "0.101", features = [
     # the hook uses neither.
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
+    # The service manager: which services are installed, and stopping and starting the ones a tester agreed to
+    # restart on a session's clock (ADR-40, crates/mech/src/services). The hook never calls it.
+    "Win32_System_Services",
 ] }
 chronomock = { path = "crates/dates" }
 chrono-core = { path = "crates/core" }

@@ -1533,8 +1533,8 @@
     "edits": [
       {
         "file": "crates/cli/src/cdp_clock.rs",
-        "from": "            TimeMode::Multiplier(m) => m,\n        };\n        let bias",
-        "to": "            TimeMode::Multiplier(m) => m.max(1),\n        };\n        let bias"
+        "from": "start_time_mode(time)?.rate();",
+        "to": "start_time_mode(time)?.rate().max(1);"
       }
     ],
     "runner": "rust",
@@ -2218,8 +2218,8 @@
     "edits": [
       {
         "file": "crates/hook/src/install.rs",
-        "from": "    if let Some(why) = join_refusal(&look).or(late) {",
-        "to": "    if let Some(why) = None.or(late) {"
+        "from": "let refusal = join_refusal(&look).or(late_refusal(gate));",
+        "to": "let refusal = None.or(late_refusal(gate));"
       },
       {
         "file": "crates/hook/src/watch.rs",
@@ -2296,8 +2296,8 @@
     "name": "r4-6 e end marked",
     "edits": [
       {
-        "file": "crates/mech/src/session.rs",
-        "from": "            mark_ended(self.ctl_addr as *mut Ctl);\n",
+        "file": "crates/mech/src/shared_clock.rs",
+        "from": "        unsafe { mark_ended(self.ctl()) };\n",
         "to": ""
       }
     ],
@@ -2832,7 +2832,7 @@
     "edits": [
       {
         "file": "crates/cli/src/report.rs",
-        "from": "    out.push_str(&render_refusal(r.refused.as_deref(), r.refusal_incomplete));\n",
+        "from": "    out.push_str(&render_refusal(r.refused.as_deref(), r.refusal_incomplete, joined_running(r)));\n",
         "to": ""
       }
     ],
@@ -3684,8 +3684,8 @@
     "edits": [
       {
         "file": "crates/cli/src/core.rs",
-        "from": "                emit(&policy.ended_before_running());\n                return verdict.exit_code();",
-        "to": "                emit(&ended_clean());\n                return verdict.exit_code();"
+        "from": "        emit(&with_residue(policy.ended_before_running(), not_back));\n        return verdict.exit_code();",
+        "to": "        emit(&with_residue(ended_clean(), not_back));\n        return verdict.exit_code();"
       }
     ],
     "runner": "rust",
@@ -3864,8 +3864,8 @@
     "edits": [
       {
         "file": "gui/ChronoMock.Protocol.Tests/BinaryImportsTests.cs",
-        "from": "\"GetTokenInformation\", \"OpenProcessToken\", \"RegCloseKey\", \"RegCreateKeyExW\", \"RegDeleteKeyW\",",
-        "to": "\"GetTokenInformation\", \"OpenProcessToken\", \"RegCloseKey\", \"RegCreateKeyExW\","
+        "from": "\"QueryServiceStatusEx\", \"RegCloseKey\", \"RegCreateKeyExW\", \"RegDeleteKeyW\",",
+        "to": "\"QueryServiceStatusEx\", \"RegCloseKey\", \"RegCreateKeyExW\","
       }
     ],
     "runner": "cs",
@@ -4749,7 +4749,7 @@
     "name": "r5-w3 a clock behind the segment start takes fake time away",
     "edits": [
       {
-        "file": "crates/mech/src/session.rs",
+        "file": "crates/mech/src/shared_clock.rs",
         "from": "    let segment = now_real.saturating_sub(segment_real0).max(0).saturating_mul(m.max(0));",
         "to": "    let segment = now_real.saturating_sub(segment_real0).saturating_mul(m.max(0));"
       }
@@ -4759,7 +4759,7 @@
     "target": [
       "--lib"
     ],
-    "test": "session::tests::the_fake_elapsed_time_saturates_and_never_goes_negative",
+    "test": "shared_clock::tests::the_fake_elapsed_time_saturates_and_never_goes_negative",
     "match": "exact",
     "build": "",
     "notHere": ""
@@ -5546,7 +5546,7 @@
     "name": "prop-k2 P9 an argument with a space reaches the program as one argument",
     "edits": [
       {
-        "file": "crates/mech/src/launch.rs",
+        "file": "crates/mech/src/quoting.rs",
         "from": "            .any(|c| c == ' ' || c == '\\t' || c == '\\n' || c == '\\x0b' || c == '\"');",
         "to": "            .any(|c| c == '\\t' || c == '\\n' || c == '\\x0b' || c == '\"');"
       }
@@ -6159,8 +6159,8 @@
     "edits": [
       {
         "file": "crates/mech/src/session.rs",
-        "from": "        only_console(claims, &slots)\n    }",
-        "to": "        only_console(claims, &slots) || true\n    }"
+        "from": "        only_console(claims, services.len(), &slots)\n    }",
+        "to": "        only_console(claims, services.len(), &slots) || true\n    }"
       }
     ],
     "runner": "rust",

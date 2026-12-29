@@ -25,6 +25,8 @@
   <li><strong>Z wersji na wersję dochodzą pola i rodzaje wierszy.</strong> Program, który czyta to
     wyjście, powinien pomijać to, czego nie zna. Każdą zmianę pola wymienia
     <a href="{{repo}}/blob/main/CHANGELOG.md">changelog</a>.</li>
+  <li><strong>Pola oznaczonego <em>W następnym wydaniu</em></strong> nie ma jeszcze w najnowszym
+    wydaniu, pojawi się w kolejnym.</li>
   <li><strong><a href="/pl/dokumentacja/paczki/">Paczki</a> dla Pythona, Node i Rusta dają te same
     dokumenty</strong>, bez folderu: ich scenariusze i kalendarze są wbudowane, więc
     <code>dir</code> to null. Żądanie, którego odmawiają, to dokument <code>chronomock.error/1</code>,
@@ -306,6 +308,58 @@
 </tbody>
 </table></div>
 
+<h2 id="services"><code>chrono services --json</code></h2>
+<p>
+  {{next_release}} Schemat <code>chronomock.services/1</code>. Usługi Windows tego komputera, które
+  przyjmuje <code>--service</code>. Usług należących do systemu na liście nie ma, chyba że szukasz po
+  części nazwy.
+</p>
+<div class="wrap"><table class="fields" data-schema="chronomock.services/1">
+<thead><tr><th>Pole</th><th>Co zawiera</th></tr></thead>
+<tbody>
+<tr><td><code>schema</code></td><td><code>chronomock.services/1</code>.</td></tr>
+<tr><td><code>services[].name</code></td><td>Nazwa, pod którą zna usługę Windows. To ją przyjmuje
+  <code>--service</code>.</td></tr>
+<tr><td><code>services[].title</code></td><td>Nazwa, którą widać w systemowym oknie
+  Usługi.</td></tr>
+<tr><td><code>services[].state</code></td><td><code>running</code> (działa), <code>stopped</code>
+  (zatrzymana), <code>paused</code> (wstrzymana) albo <code>changing</code>, gdy właśnie rusza lub się
+  zatrzymuje.</td></tr>
+<tr><td><code>services[].program</code></td><td>Pełna ścieżka programu, który uruchamia, albo null, gdy
+  Windows jej nie podaje.</td></tr>
+<tr><td><code>services[].needs</code></td><td>Nazwy usług, bez których nie może działać.</td></tr>
+<tr><td><code>services[].refusal_key</code></td><td>Dlaczego nie może być w sesji, jako klucz, np.
+  <code>service.protected</code>. Null, gdy może.</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="running"><code>chrono running --json</code></h2>
+<p>
+  {{next_release}} Schemat <code>chronomock.running/1</code>. Działające na tym komputerze programy,
+  które <code>--attach</code> może przestawić na zegar sesji, najpierw te z oknem.
+</p>
+<div class="wrap"><table class="fields" data-schema="chronomock.running/1">
+<thead><tr><th>Pole</th><th>Co zawiera</th></tr></thead>
+<tbody>
+<tr><td><code>schema</code></td><td><code>chronomock.running/1</code>.</td></tr>
+<tr><td><code>programs[].pid</code></td><td>Numer procesu. Przyjmuje go
+  <code>--attach</code>.</td></tr>
+<tr><td><code>programs[].created</code></td><td>Kiedy proces powstał, tak jak liczy to Windows, zapisane
+  cyframi. Windows nadaje numer zakończonego procesu nowemu, a to pole pozwala je odróżnić. Null, gdy
+  Windows tego nie podaje.</td></tr>
+<tr><td><code>programs[].started</code></td><td>To samo jako data i godzina na zegarze tego komputera
+  albo null.</td></tr>
+<tr><td><code>programs[].name</code></td><td>Nazwa pliku programu.</td></tr>
+<tr><td><code>programs[].window</code></td><td>Tytuł okna albo null, gdy program go nie ma.</td></tr>
+<tr><td><code>programs[].path</code></td><td>Pełna ścieżka pliku albo null, gdy Windows jej nie
+  podaje.</td></tr>
+<tr><td><code>programs[].bitness</code></td><td><code>x64</code>, <code>x86</code> albo null, gdy
+  Windows tego nie podaje.</td></tr>
+<tr><td><code>programs[].refusal_key</code></td><td>Dlaczego nie może dołączyć do sesji, jako klucz, np.
+  <code>attach.protected</code>. Null, gdy może.</td></tr>
+</tbody>
+</table></div>
+
 <h2 id="dry-run"><code>chrono run --dry-run --json</code></h2>
 <p>
   Schemat <code>chronomock.plan/1</code>. Jaka byłaby sesja, ustalone bez uruchamiania czegokolwiek:
@@ -342,6 +396,8 @@
 <tr><td><code>target.state</code></td><td><code>found</code>; <code>not_a_program</code>, czyli
   plik, którego Windows nie uruchomi; <code>missing</code>; albo <code>unchecked</code>, czyli
   sama nazwa, którą tryb Chromium szuka w <code>PATH</code> sam.</td></tr>
+<tr><td><code>target.running_pid</code></td><td>{{next_release}} Proces, który <code>--attach</code>
+  przestawiłby na zegar sesji. Null, gdy sesja uruchomiłaby program sama.</td></tr>
 <tr><td><code>target.program</code></td><td>Dla programu startowego, który
   instalator kładzie obok <code>Update.exe</code>: program, który sesja uruchomiłaby w jego
   miejsce. W innych przypadkach null.</td></tr>
@@ -370,6 +426,29 @@
   którą według swojego pliku program startuje, albo <code>null</code>, gdy plik tego nie mówi, jak
   przy skrypcie wsadowym, programie na Chromium albo Electronie i programie dla ARM64. Gdy różni się
   od <code>core_bitness</code>, obok nie ma kopii tej bitowości i sesja by nie ruszyła.</td></tr>
+<tr><td><code>services</code></td><td>{{next_release}} Co sesja zrobiłaby z usługami Windows. Bez
+  <code>--service</code> to null i pól poniżej nie ma. Dla samych usług, bez programu,
+  <code>target.state</code> to <code>none</code>.</td></tr>
+<tr><td><code>services.asked</code></td><td>{{next_release}} Nazwy podane w
+  <code>--service</code>.</td></tr>
+<tr><td><code>services.agreed</code></td><td>{{next_release}} Czy podano
+  <code>--restart-services</code>.</td></tr>
+<tr><td><code>services.restarted</code></td><td>{{next_release}} Wszystkie usługi, które sesja
+  uruchomiłaby ponownie, w kolejności startu: <code>name</code> i <code>title</code>,
+  <code>was_running</code> i <code>runs_after</code>, czyli czy działa teraz i czy działałaby po sesji,
+  oraz dlaczego jest tu usługa, której nie podano: <code>needs</code> to usługa z tej listy, której ona
+  potrzebuje, a <code>needed_by</code> to ta, która potrzebuje jej.</td></tr>
+<tr><td><code>services.left_out</code></td><td>{{next_release}} Usługi, których potrzebuje któraś z
+  uruchamianych ponownie, a których nikt nie podał, więc zostałyby na prawdziwym zegarze:
+  <code>name</code>, <code>title</code> i <code>needed_by</code>.</td></tr>
+<tr><td><code>services.refusal</code></td><td>{{next_release}} Null, gdy usługi można uruchomić
+  ponownie.</td></tr>
+<tr><td><code>services.refusal.key</code></td><td>{{next_release}} Dlaczego nie można, np.
+  <code>service.not_found</code>.</td></tr>
+<tr><td><code>services.refusal.detail</code></td><td>{{next_release}} Usługa, o którą chodzi, albo
+  odpowiedź Windows.</td></tr>
+<tr><td><code>services.refusal.goes_in_with</code></td><td>{{next_release}} Gdy tej usługi nikt nie
+  podał: ta, z którą zostałaby uruchomiona ponownie. W innym wypadku null.</td></tr>
 <tr><td><code>time.moment</code></td><td>Data i godzina, od których ruszyłaby sesja.</td></tr>
 <tr><td><code>time.zone_bias_min</code></td><td>Strefa sesji.</td></tr>
 <tr><td><code>time.zone_from_flag</code></td><td><code>true</code>, gdy podało ją
@@ -454,6 +533,17 @@
 <tr data-event="state"><td><code>state</code></td><td>Mniej więcej co sekundę: zegar sesji i
   prawdziwy obok siebie.</td><td class="keys"><code>fake</code>, <code>real</code>,
   <code>multiplier</code>, <code>elapsed_fake_ms</code>, <code>elapsed_real_ms</code></td></tr>
+<tr data-event="service"><td><code>service</code></td><td>{{next_release}} Co się dzieje z usługą
+  Windows należącą do sesji. Mówi to <code>news</code>: <code>stopping</code>, <code>starting</code> i
+  <code>starting_again</code>, gdy usługa się zatrzymuje, rusza na zegarze sesji i rusza znów na
+  prawdziwym, a <code>waited_ms</code> podaje, jak długo to trwa. W trakcie sesji <code>on_clock</code>
+  (jest na zegarze sesji), <code>stopped</code> (zatrzymała się), <code>off_clock</code> (ktoś uruchomił ją
+  ponownie, na prawdziwym zegarze) albo <code>failed</code> (nie weszła do sesji). Po sesji
+  <code>not_stopped</code> albo <code>not_started</code> (nie udało się jej zatrzymać albo uruchomić).
+  <code>late_ms</code> to czas, przez który jej proces działał na prawdziwym zegarze, zanim
+  dołączył.</td><td class="keys"><code>name</code>,
+  <code>title</code>, <code>news</code>, <code>pid</code>, <code>late_ms</code>,
+  <code>waited_ms</code>, <code>reason_key</code>, <code>detail</code></td></tr>
 <tr data-event="host_slept"><td><code>host_slept</code></td><td>Komputer spał w trakcie sesji. Przez
   ten czas zegar sesji stał.</td><td class="keys"><code>slept_ms</code>,
   <code>total_slept_ms</code></td></tr>

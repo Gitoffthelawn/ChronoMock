@@ -212,8 +212,17 @@ pub(crate) fn ended_after_launch(residue: Vec<String>) -> Event {
 }
 
 /// Build a `state` event from the session's current clocks.
+/// `ended` with more that the session left on the machine: the services it could not put back (ADR-40).
+pub(crate) fn with_residue(mut ended: Event, more: Vec<String>) -> Event {
+    if let Event::Ended { clean, residue_keys, .. } = &mut ended {
+        *clean &= more.is_empty();
+        residue_keys.extend(more);
+    }
+    ended
+}
+
 pub(crate) fn state_event(session: &chrono_mech::Session) -> Event {
-    state_event_from(&session.state())
+    state_event_from(&session.clock().state())
 }
 
 /// The wire `state` for a state already sampled - so a caller that needs to LOOK at the sample

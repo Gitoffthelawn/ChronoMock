@@ -81,6 +81,35 @@ pub struct TargetSpec {
     /// `console: new`, and ignored for a target that is not a script.
     #[serde(default)]
     pub keep_window: bool,
+    /// Put a program that is running already on the session's clock, in place of starting one (ADR-40). The
+    /// core then takes `path` from the process itself, and `args`, `cwd` and everything about how a program
+    /// is started are ignored. A client from before this field existed starts its target, as it always did.
+    #[serde(default)]
+    pub running: Option<RunningTarget>,
+}
+
+/// The Windows services a session takes in (ADR-40). They are stopped, started again on the session's clock
+/// before the target, and at the end stopped and started again on the real one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServicesSpec {
+    /// The services the tester chose, by name, in the order they are to start in where they do not say
+    /// themselves which needs which.
+    pub chosen: Vec<String>,
+    /// Every service that will be restarted, by name, as the tester was told and agreed to: the chosen ones
+    /// and those that need them. The core works the list out again and refuses when it comes to another one.
+    pub agreed: Vec<String>,
+}
+
+/// A program that is running already (see [`TargetSpec::running`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunningTarget {
+    pub pid: u32,
+    /// When it was created, as `GetProcessTimes` says (a FILETIME). Windows hands the pid of a process that
+    /// ended to another one, and with this the core tells them apart and refuses the other
+    /// (`attach.replaced`). Absent takes whatever runs under the pid. A client whose numbers are doubles
+    /// cannot carry one exactly and leaves it out.
+    #[serde(default)]
+    pub created: Option<u64>,
 }
 
 /// Which PowerShell runs a script (see [`TargetSpec::powershell`]).
@@ -295,6 +324,11 @@ pub enum Command {
         /// client that omits it gets the refusal, which is the safe direction.
         #[serde(default)]
         force: bool,
+        /// Windows services to put on the clock beside the target (ADR-40). With a `target.path` that is
+        /// empty and nothing in `target.running`, the session is of these services alone. The core has to
+        /// run as administrator. A client from before this field existed asks for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        services: Option<ServicesSpec>,
     },
     /// Ask for an immediate `state` snapshot.
     Query {
@@ -475,6 +509,32 @@ pub enum Event {
         slept_ms: u64,
         total_slept_ms: u64,
     },
+    /// What becomes of a Windows service of the session (ADR-40): each step before it is taken, again every
+    /// few seconds while it lasts, and what came of it. Taking services in comes before the opening
+    /// `coverage`, and giving them back after `session_verdict`. Spontaneous, no id. Additive: a client that
+    /// does not know the type ignores the line.
+    Service {
+        v: u32,
+        /// The name Windows knows the service by, and the one people see in the list of services.
+        name: String,
+        title: String,
+        news: ServiceNews,
+        /// The process it runs in, with `on_clock`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pid: Option<u32>,
+        /// How long that process had run on the real clock before it joined, when it did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        late_ms: Option<u64>,
+        /// How long the step has taken so far.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        waited_ms: Option<u64>,
+        /// Why, as a key, with what is not as it should be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason_key: Option<String>,
+        /// What goes with the reason: the words or the code of Windows, or the name of another service.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
     Ended {
         v: u32,
         clean: bool,
@@ -498,6 +558,30 @@ pub enum Event {
         key: String,
         origin: String,
     },
+}
+
+/// What an [`Event::Service`] tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceNews {
+    /// It is being stopped.
+    Stopping,
+    /// It is being started on the session's clock.
+    Starting,
+    /// It is being started again on the real clock.
+    StartingAgain,
+    /// It runs on the session's clock, in the process named beside this.
+    OnClock,
+    /// It stopped while the session ran.
+    Stopped,
+    /// It was started again while the session ran, and is on the real clock.
+    OffClock,
+    /// It is why no session came of the services.
+    Failed,
+    /// After the session: it could not be stopped, so it runs on with what the session left in it.
+    NotStopped,
+    /// After the session: it ran before, and could not be started again.
+    NotStarted,
 }
 
 impl Event {
@@ -582,6 +666,7 @@ mod tests {
                 powershell: PowerShellChoice::Seven,
                 allow_script: true,
                 keep_window: true,
+                running: Some(RunningTarget { pid: 4321, created: Some(134_000_000_000_000_001) }),
             },
             time: TimeSpec {
                 moment: MomentSpec {
@@ -597,15 +682,19 @@ mod tests {
                 scale_waits: true,
             },
             force: false,
+            services: Some(ServicesSpec { chosen: vec!["db".into()], agreed: vec!["db".into(), "server".into()] }),
         };
         let line = serde_json::to_string(&cmd).unwrap();
         assert!(line.contains(r#""type":"start""#));
         let back = parse_command(&line).unwrap();
         match back {
-            Command::Start { id, time, target, .. } => {
+            Command::Start { id, time, target, services, .. } => {
                 assert_eq!(id, 1);
+                let services = services.expect("the services survive the wire");
+                assert_eq!((services.chosen.len(), services.agreed.last().map(String::as_str)), (1, Some("server")));
                 assert_eq!(time.multiplier, Some(60));
                 assert!(time.scale_waits && time.scale_duration && !time.scale_qpc);
+                assert_eq!(target.running, Some(RunningTarget { pid: 4321, created: Some(134_000_000_000_000_001) }));
                 assert_eq!(target.console, TargetConsole::New);
                 assert!(target.elevated_embedded, "the option has to survive the wire");
                 assert_eq!(target.powershell, PowerShellChoice::Seven);
@@ -1176,6 +1265,35 @@ mod tests {
             )
         }
 
+        fn service() -> impl Strategy<Value = Event> {
+            let news = proptest::sample::select(vec![
+                ServiceNews::Stopping,
+                ServiceNews::Starting,
+                ServiceNews::StartingAgain,
+                ServiceNews::OnClock,
+                ServiceNews::Stopped,
+                ServiceNews::OffClock,
+                ServiceNews::Failed,
+                ServiceNews::NotStopped,
+                ServiceNews::NotStarted,
+
+            ]);
+            let numbers = (option::of(edge_u32()), option::of(edge_u64()), option::of(edge_u64()));
+            (edge_u32(), text(), text(), news, numbers, option::of(text()), option::of(text())).prop_map(
+                |(v, name, title, news, (pid, late_ms, waited_ms), reason_key, detail)| Event::Service {
+                    v,
+                    name,
+                    title,
+                    news,
+                    pid,
+                    late_ms,
+                    waited_ms,
+                    reason_key,
+                    detail,
+                },
+            )
+        }
+
         /// Every event the core writes, each of its optional and defaulted fields both present and
         /// absent, its numbers at their edges and its text with what a one-line framing must survive.
         fn event() -> impl Strategy<Value = Event> {
@@ -1200,6 +1318,7 @@ mod tests {
             let error = (edge_u32(), option::of(edge_u64()), edge_i32(), text(), text())
                 .prop_map(|(v, id, code, key, origin)| Event::Error { v, id, code, key, origin });
             prop_oneof![
+                service().boxed(),
                 ready.boxed(),
                 coverage().boxed(),
                 verdict().boxed(),

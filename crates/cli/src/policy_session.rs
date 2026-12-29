@@ -334,6 +334,7 @@ mod tests {
             powershell: Default::default(),
             allow_script: false,
             keep_window: false,
+            running: None,
         }
     }
 
