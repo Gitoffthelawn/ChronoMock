@@ -1,0 +1,89 @@
+<ui:FluentWindow x:Class="ChronoMock.App.Views.ChoiceDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:app="clr-namespace:ChronoMock.App"
+                 xmlns:controls="clr-namespace:ChronoMock.App.Controls"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 mc:Ignorable="d"
+                 d:DataContext="{d:DesignInstance app:ChoiceListViewModel}"
+                 Title="{Binding TitleKey, Converter={StaticResource KeyToText}}"
+                 Width="{StaticResource ShortcutWidth}"
+                 SizeToContent="Height"
+                 MinHeight="0"
+                 MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height, Mode=OneTime}"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False"
+                 WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None">
+  <!--
+    Choosing from a list the engine reads (ADR-40): the Windows services of this computer, where several can
+    be ticked, and the programs that run now, where one is chosen. One window for both, because they differ in
+    their words alone.
+
+    What cannot be chosen stays on the list, dimmed and with its reason, at the end. What is chosen is also
+    named under the list, because a search hides rows without taking their ticks off.
+
+    The list keeps one height whatever it holds, so the buttons do not move while somebody searches.
+
+    The background sits on the content root, never on the ui:FluentWindow (BackgroundGuardTests).
+  -->
+  <ui:FluentWindow.Resources>
+    <ResourceDictionary>
+      <!-- The parts library, merged locally for the reason SetupPhaseView gives. -->
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Themes/Parts.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </ui:FluentWindow.Resources>
+
+  <Grid Background="{DynamicResource BrushBgBase}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ui:TitleBar Grid.Row="0" ShowMaximize="False" ShowMinimize="False"
+                 Title="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}" />
+
+    <StackPanel Grid.Row="1" Margin="{StaticResource ScrollFormInset}">
+      <TextBlock Style="{StaticResource PartNote}" Text="{Binding IntroKey, Converter={StaticResource KeyToText}}" />
+      <controls:SearchBox x:Name="Search" Margin="{StaticResource StackGapLg}"
+                          Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
+                          Placeholder="{Binding SearchKey, Converter={StaticResource KeyToText}}"
+                          ClearHint="{DynamicResource scenario.clear_filter}"
+                          SubmitCommand="{Binding ChooseFirst}"
+                          IsEnabled="{Binding Status.ShowsList}" />
+      <Grid Margin="{StaticResource StackGapSm}">
+        <controls:TextNamedListBox x:Name="Choices" ItemsSource="{Binding Visible}"
+                                   Style="{StaticResource PartChoiceList}"
+                                   AutomationProperties.Name="{Binding TitleKey, Converter={StaticResource KeyToText}}" />
+        <!-- In the well, where the list was, for the reason the scenario list gives. -->
+        <TextBlock x:Name="NoMatches" Style="{StaticResource PartNote}" Margin="{StaticResource SpaceMd}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Text="{Binding NoMatchesKey, Converter={StaticResource KeyToText}}"
+                   Visibility="{Binding HasNoMatches, Converter={StaticResource BoolToVis}}" />
+        <controls:CatalogueStatusView DataContext="{Binding Status}"
+                                      Margin="{StaticResource SpaceMd}" VerticalAlignment="Center" />
+      </Grid>
+      <TextBlock x:Name="ChosenLine" Style="{StaticResource PartLabel}" Margin="{StaticResource StackGapLg}" TextWrapping="Wrap">
+        <Run Text="{DynamicResource choice.chosen}" /><Run Text=" " /><Run Text="{Binding Chosen, Mode=OneWay}" />
+      </TextBlock>
+    </StackPanel>
+
+    <Border Grid.Row="2" Style="{StaticResource PartFooter}">
+      <DockPanel LastChildFill="False">
+        <Button x:Name="CancelButton" DockPanel.Dock="Right" Click="OnCancelClick" IsCancel="True"
+                Content="{DynamicResource dialog.cancel}"
+                MinWidth="{StaticResource DialogButtonMinWidth}" />
+        <Button x:Name="TakeButton" DockPanel.Dock="Right" Style="{StaticResource PartPrimaryAction}"
+                Click="OnTakeClick" IsDefault="True" IsEnabled="{Binding CanTake}"
+                Content="{Binding TakeKey, Converter={StaticResource KeyToText}}"
+                Margin="{StaticResource InlineControlGap}" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</ui:FluentWindow>

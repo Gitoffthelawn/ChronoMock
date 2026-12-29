@@ -72,7 +72,8 @@ public sealed class ShortcutViewModel : ObservableObject
         SetupViewModel setup, IRunPlanner planner, ShortcutPlace? place = null, Func<string, string>? translate = null)
     {
         ArgumentNullException.ThrowIfNull(setup);
-        _setup = setup.Current;
+        StartsAnew = setup.IsJoining;
+        _setup = setup.Current with { Joined = null };
         _scenario = setup.SelectedScenario;
         _planner = planner;
         _place = place ?? ShortcutPlace.Here();
@@ -92,8 +93,13 @@ public sealed class ShortcutViewModel : ObservableObject
         _name = SuggestedName();
     }
 
-    /// <summary>The application the shortcut starts, by its file name.</summary>
-    public string TargetName => Path.GetFileName(_setup.TargetPath);
+    /// <summary>What the shortcut's session is about: the application by its file name, and the Windows services
+    /// beside it.</summary>
+    public string TargetName => _setup.Subject;
+
+    /// <summary>Whether the form would join a program that runs. A shortcut has no way to find that one again, so
+    /// it starts the program anew and the dialog says so.</summary>
+    public bool StartsAnew { get; }
 
     /// <summary>The speed the session runs at, by its translation key.</summary>
     public string SpeedKey => _setup.Mode.LabelKey;
@@ -411,17 +417,25 @@ public sealed class ShortcutViewModel : ObservableObject
         RaisePropertyChanged(nameof(CanClose));
     }
 
-    /// <summary>The application's own icon, so the shortcut is known by it. A script has none, and gets this
-    /// program's.</summary>
-    private string IconFile() => ScriptTarget.IsScript(_setup.TargetPath) ? _place.Program : _setup.TargetPath;
+    /// <summary>The application's own icon, so the shortcut is known by it. A script has none and neither has a
+    /// session of services alone, so they get this program's.</summary>
+    private string IconFile()
+        => _setup.TargetPath.Length == 0 || ScriptTarget.IsScript(_setup.TargetPath) ? _place.Program : _setup.TargetPath;
 
     /// <summary>The line Explorer shows over the shortcut.</summary>
-    private string Description() => TextFormat.Translate(_translate, "shortcut.description", TargetName, When());
+    private string Description() => TextFormat.Translate(_translate, "shortcut.description", InShort(TargetName), When());
+
+    /// <summary>A name of a session with many services in it, cut where a reader has seen enough and a file name
+    /// still has room.</summary>
+    private static string InShort(string subject) => subject.Length > LongestSubject ? subject[..LongestSubject] : subject;
+
+    private const int LongestSubject = 80;
 
     /// <summary>A name that says what starts and when, in characters a file name may hold.</summary>
     private string SuggestedName()
     {
-        var name = $"{Path.GetFileNameWithoutExtension(_setup.TargetPath)} - {When().Replace(':', '-')}";
+        var starts = _setup.TargetPath.Length > 0 ? Path.GetFileNameWithoutExtension(_setup.TargetPath) : InShort(TargetName);
+        var name = $"{starts} - {When().Replace(':', '-')}";
         return string.Join('-', name.Split(Path.GetInvalidFileNameChars()));
     }
 

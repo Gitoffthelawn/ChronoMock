@@ -40,8 +40,9 @@ internal static class SessionReport
 
         sb.Append(translate("report.title")).Append('\n');
         // The target the session RAN ON, not the one now in the form - see SessionSetup.
-        sb.Append("  ").Append(translate("report.target")).Append(": ")
-          .Append(Path.GetFileName(setup.TargetPath)).Append('\n');
+        // Left out for a session of Windows services alone, whose services are the next line.
+        AppendValue(sb, translate, "report.target", Path.GetFileName(setup.TargetPath));
+        AppendValue(sb, translate, "report.services", string.Join(", ", setup.Services.Select(service => service.FullName)));
         // Under the target, where the CLI report names it (R5-D44): a page behaves by its engine, so the
         // version is part of the evidence.
         AppendValue(sb, translate, "report.browser", r.Browser);
@@ -129,6 +130,11 @@ internal static class SessionReport
         // The copies the application most likely passed its work to, where the CLI report puts them (ADR-4).
         AppendList(sb, translate, "report.copies_outside", r.CopiesOutsideRows, translateItems: false);
 
+        // What came of the services, where the CLI report puts it: before the channels.
+        AppendList(
+            sb, translate, "report.service_news",
+            [.. r.ServiceNews.Select(news => ServiceNewsViewModel.NewsLine(news, translate))], translateItems: false);
+
         // Channel names are raw API identifiers (not translated) - warnings are keys the core raised.
         AppendList(sb, translate, "coverage.covered", r.Covered.Select(ch => FormatReadRow(ch, translate)).ToList(), translateItems: false);
         AppendList(sb, translate, "coverage.observed", r.Observed.Select(ch => FormatReadRow(ch, translate)).ToList(), translateItems: false);
@@ -200,7 +206,13 @@ internal static class SessionReport
         }
 
         var target = setup.TargetPath;
-        sb.Append("  target:    ").Append(target.Length > 0 ? target : "(none)").Append('\n');
+        sb.Append("  target:    ").Append(target.Length > 0 ? target : "(none)")
+          .Append(setup.Joined is { } joined ? $" (running, pid {joined.Pid})" : string.Empty).Append('\n');
+        if (setup.Services.Count > 0)
+        {
+            sb.Append("  services:  ").AppendJoin(", ", setup.Services.Select(service => service.Name)).Append('\n');
+        }
+
         sb.Append("  requested: ").Append(setup.Moment)
           .Append(" (zone ").Append(setup.Zone.Label).Append(", mode ").Append(modeToken).Append(")\n");
         AppendFault(sb, r.Fault);
@@ -294,6 +306,8 @@ internal static class SessionReport
         Force = setup.Force,
         Embedded = setup.ReachEmbedded,
         ElevatedEmbedded = setup.ReachElevated,
+        Services = setup.Services,
+        Joined = setup.Joined is not null,
         Verdict = r.RecordedVerdict(),
         EndedAtUtc = utcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
     };

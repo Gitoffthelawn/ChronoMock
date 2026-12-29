@@ -153,7 +153,7 @@ public class RustConstantMirrorTests
     public void The_options_the_window_gives_a_value_are_the_ones_the_engine_does()
     {
         var args = ReadRustSource("crates", "cli", "src", "run", "args.rs");
-        var taken = Regex.Matches(args, @"flag_value\(argv, i, ""(--[a-z-]+)""").Select(m => m.Groups[1].Value).Append("--args");
+        var taken = Regex.Matches(args, @"flag_value\(argv, \*?i, ""(--[a-z-]+)""").Select(m => m.Groups[1].Value).Append("--args");
 
         Assert.Equal(taken.Order(StringComparer.Ordinal), LaunchRequest.OptionsWithValue.Order(StringComparer.Ordinal));
     }

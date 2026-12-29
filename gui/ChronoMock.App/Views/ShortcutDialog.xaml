@@ -71,6 +71,9 @@
             </HeaderedContentControl>
             <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
                        Text="{DynamicResource shortcut.what_note}" />
+            <TextBlock x:Name="AnewNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource shortcut.anew_note}"
+                       Visibility="{Binding StartsAnew, Converter={StaticResource BoolToVis}}" />
             <TextBlock x:Name="ArgumentsNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
                        Text="{DynamicResource shortcut.arguments_note}"
                        Visibility="{Binding HoldsArguments, Converter={StaticResource BoolToVis}}" />

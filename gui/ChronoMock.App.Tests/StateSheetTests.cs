@@ -135,6 +135,11 @@ public class StateSheetTests
 
             total += RenderSetup("setup-configured", PhaseStates.SetupConfigured()).Count;
 
+            // ADR-40: Windows services beside the application, a program that runs already, and services alone.
+            total += Shows(RenderSetup("setup-services", ServiceStates.SetupWithServices()), "services.note");
+            total += Shows(RenderSetup("setup-joining", ServiceStates.SetupJoining()), "setup.services_need_admin");
+            total += Shows(RenderSetup("setup-services-alone", ServiceStates.SetupServicesAlone(), "SpeedSection"), "setup.no_start_note");
+
             // The one default whose absence the header names, and the option that greys out with it.
             total += Shows(RenderSetup("setup-no-timers-folded", PhaseStates.SetupWithoutTimers()), "setup.chip_no_duration");
             total += RenderSetup("setup-no-timers", PhaseStates.SetupWithoutTimers(), "SpeedSection").Count;
@@ -185,6 +190,8 @@ public class StateSheetTests
                 SessionStates.RunningWithCoverageWarnings(),
                 "AuditSection").Count;
             total += RenderSession("session-error", SessionStates.InFlightError()).Count;
+            total += RenderSession("session-services", ServiceStates.SessionRestartingServices()).Count;
+            total += RenderSession("session-services-back", ServiceStates.SessionGivingServicesBack()).Count;
             total += RenderSession("session-ended", SessionStates.Ended()).Count;
             // A session over before any report: no controls, and a sentence saying the report will not come.
             total += RenderSession("session-vanished", SessionStates.TargetVanished()).Count;
@@ -272,6 +279,7 @@ public class StateSheetTests
             var followed = RenderResult("result-followed", PhaseStates.ResultWorksAfterHandOff(), "AuditSection");
             Shows(followed, "result.followed");
             total += Shows(followed, "session.followed_family");
+            total += Shows(RenderResult("result-services", ServiceStates.ResultWithServices()), "result.service_news");
             total += RenderResult("result-not-started", PhaseStates.ResultNotStarted()).Count;
             total += Shows(RenderResult("result-loader-failed", PhaseStates.ResultLoaderFailed()), "target.loader_bad_image");
             total += Shows(RenderResult("result-cut-short", PhaseStates.ResultCutShort()), "result.cut_short");

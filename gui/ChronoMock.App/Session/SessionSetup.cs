@@ -38,6 +38,19 @@ internal sealed record SessionSetup(
     bool ReachElevated,
     ScriptStart Script)
 {
+    /// <summary>The program that joins the session instead of being started by it, or null (ADR-40).</summary>
+    internal JoinedProgram? Joined { get; init; }
+
+    /// <summary>The Windows services that go on the session's clock. Without a target the session is of them
+    /// alone, and <see cref="TargetPath"/> is empty.</summary>
+    internal IReadOnlyList<ChosenService> Services { get; init; } = [];
+
+    /// <summary>What was agreed to be restarted for them, once somebody was asked.</summary>
+    internal AgreedRestart? Agreed { get; init; }
+
+    /// <summary>What the session is about in a few words: the program, the services, or both.</summary>
+    internal string Subject => SessionSubject.Of(TargetPath, Services);
+
     /// <summary>The wire time for this setup. The moment is the local time in the session zone (rule 2,
     /// chrono-mock 9.5) - the core turns it into UTC and validates it (docs/08 section 5).</summary>
     internal TimeSpec Time() => new()
@@ -54,7 +67,14 @@ internal sealed record SessionSetup(
     /// it exist, which blocks for as long as a share that has gone takes to fail, so the caller builds it off
     /// the UI thread (R4-N48). The arguments are split by <see cref="TargetArguments"/>, the CLI's own rule.
     /// </summary>
-    internal SessionPlan Plan() => SessionPlan.Build(
-        TargetPath, Time(), Force, TargetArguments.Split(TargetArgs), WorkingFolder, ReachEmbedded, ReachElevated,
-        KeepBackgroundTimers, GeckoSandboxOff, Script);
+    internal SessionPlan Plan() => Services.Count == 0
+        ? TargetPlan()
+        : (TargetPath.Length == 0 ? SessionPlan.OfServicesAlone(Time(), Force) : TargetPlan())
+            .With(Services, Agreed ?? AgreedRestart.Nothing);
+
+    private SessionPlan TargetPlan() => Joined is { } program
+        ? SessionPlan.Joining(program, Time(), Force, ReachEmbedded, KeepBackgroundTimers)
+        : SessionPlan.Build(
+            TargetPath, Time(), Force, TargetArguments.Split(TargetArgs), WorkingFolder, ReachEmbedded, ReachElevated,
+            KeepBackgroundTimers, GeckoSandboxOff, Script);
 }

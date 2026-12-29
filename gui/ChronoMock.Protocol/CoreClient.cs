@@ -44,6 +44,7 @@ public sealed class CoreClient : ICoreConnection
             FullMode = BoundedChannelFullMode.Wait,
         });
     private readonly CoreDiagnostics _log = new();
+    private readonly EndPatience _patience = new(TimeProvider.System);
     private readonly Lock _stdinLock = new();
     private readonly Task _readLoop;
     private readonly Task _stderrDrain;
@@ -195,6 +196,7 @@ public sealed class CoreClient : ICoreConnection
 
                 if (evt is not null)
                 {
+                    _patience.Heard(evt);
                     await _events.Writer.WriteAsync(evt).ConfigureAwait(false);
                     if (evt is EndedEvent)
                     {
@@ -318,6 +320,7 @@ public sealed class CoreClient : ICoreConnection
                 // Graceful: end the session, then close stdin so the core sees EOF and shuts down.
                 // SendLine, not Send: the disposed latch is already set above, and the public guard would
                 // reject our own shutdown command (R2-K1).
+                _patience.Asked();
                 try
                 {
                     SendLine(new EndCommand { Id = 0 });
@@ -339,12 +342,7 @@ public sealed class CoreClient : ICoreConnection
                 // Give the core a moment to end cleanly, then take down just the core (not the target
                 // tree). The hook self-detaches when the core dies (slice 10), so the target reverts
                 // to real time on its own - we never kill the application under test.
-                using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                try
-                {
-                    await _process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
+                if (!await EndsByItselfAsync().ConfigureAwait(false))
                 {
                     // Did not end within the grace period: take down just the core, never the target tree.
                     // A kill that is refused is said in the diagnostics rather than thrown: every caller
@@ -407,6 +405,27 @@ public sealed class CoreClient : ICoreConnection
         _process.Dispose();
     }
 
+    /// <summary>Wait for the core for as long as it is given (<see cref="EndPatience"/>), which grows while it
+    /// goes on reporting what it does to the services. False when it has had its time.</summary>
+    private async Task<bool> EndsByItselfAsync()
+    {
+        while (_patience.Left() is var left && left > TimeSpan.Zero)
+        {
+            using var grace = new CancellationTokenSource(left);
+            try
+            {
+                await _process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                // It may have said something meanwhile, and then there is more time left.
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The core's exit code, once dispose has seen the process exit, or null. It tells a crash from a
     /// kill in a diagnostics block, which the stream alone cannot: a core that died sent nothing about it
     /// (R4-S27).</summary>
@@ -415,6 +434,11 @@ public sealed class CoreClient : ICoreConnection
     /// <summary>How many diagnostic lines were dropped to stay under the cap, so a caller can say the
     /// block is a tail rather than the whole of it. Zero means nothing was lost.</summary>
     public int DiagnosticsDropped => _log.Dropped;
+
+    /// <summary>How long a core that says nothing is taken for one that works. It speaks every second while a
+    /// session runs and every three while a service stops or starts, so silence this long is a core that
+    /// hangs.</summary>
+    public static readonly TimeSpan QuietLimit = TimeSpan.FromSeconds(15);
 
     /// <summary>How long dispose waits to join a background reader before giving up on it. The read loop
     /// can be parked on a pipe something else still holds, so this is a bound on OUR shutdown, not on the

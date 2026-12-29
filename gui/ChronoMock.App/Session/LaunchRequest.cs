@@ -27,8 +27,8 @@ internal sealed record LaunchRequest(bool Background, bool KeepScriptWindow, IRe
     /// to the engine's own: with one missing here, its value would be taken for the application.</summary>
     internal static readonly string[] OptionsWithValue =
     [
-        Arguments, "--at", "--cwd", "--jump-after", "--mode", "--param", "--powershell", "--preset", "--report",
-        "--set-after", "--ticks", "--timeout", "--zone",
+        Arguments, "--at", "--attach", "--cwd", "--jump-after", "--mode", "--param", "--powershell", "--preset",
+        "--report", "--service", "--set-after", "--ticks", "--timeout", "--zone",
     ];
 
     /// <summary>The first word this window does not take, or null. It is refused rather than left out: a

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
+using ChronoMock.App.Localization;
 using ChronoMock.Protocol;
 
 namespace ChronoMock.App;
@@ -20,6 +21,7 @@ public sealed class SetupViewModel : ObservableObject
     // Whether the WINDOW runs as administrator, told once by whoever builds the view model.
     private readonly bool _canReachElevated;
     private string? _targetPath;
+    private JoinedProgram? _joined;
     private RecentTarget? _selectedTarget;
     private string _targetNoteKey = string.Empty;
     private string _targetArgs = string.Empty;
@@ -59,6 +61,14 @@ public sealed class SetupViewModel : ObservableObject
         _isIdle = isIdle;
         _canReachElevated = canReachElevated;
         ScenarioPicker = scenarios ?? new ScenarioPicker();
+        Services = new ServiceChoice(canReachElevated);
+        Services.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ServiceChoice.HasAny))
+            {
+                RaiseSubjectChanged();
+            }
+        };
 
         // 🔴 UTC, changed 2026-09-12, and UTC+02:00 before that. The old default was one market's summer
         // time and read on a first run as somebody's local clock without saying whose - while the list it
@@ -130,14 +140,16 @@ public sealed class SetupViewModel : ObservableObject
     /// <summary>Whether no session is running - the target and the options may change only then.</summary>
     internal bool IsIdle => _isIdle();
 
-    /// <summary>The setup the form holds right now - what Start takes as the session's setup.</summary>
+    /// <summary>The setup the form holds right now - what Start takes as the session's setup. What says how a
+    /// program is started is left out when none is (<see cref="StartsProgram"/>), so neither the record nor the
+    /// report claims arguments nobody was given.</summary>
     internal SessionSetup Current => new(
         _targetPath ?? string.Empty,
         Moment.Canonical,
         SelectedZone,
         SelectedMode,
-        _targetArgs,
-        _workingFolder,
+        StartsProgram ? _targetArgs : string.Empty,
+        StartsProgram ? _workingFolder : string.Empty,
         _scaleDuration,
         _scaleQpc,
         _scaleWaits,
@@ -146,14 +158,19 @@ public sealed class SetupViewModel : ObservableObject
         _forceStart,
         _reachEmbedded,
         WantsElevatedEmbedded,
-        Script.Start);
+        StartsProgram ? Script.Start : ScriptStart.None)
+    {
+        Joined = _joined,
+        Services = Services.Chosen,
+    };
 
-    /// <summary>True when a session may be started: nothing is running, a target is chosen, the moment is
-    /// valid, and it is not standing in for a chosen scenario that gave no date (R4-Z2) - the field then
+    /// <summary>True when a session may be started: nothing is running, a target or a service is chosen and this
+    /// window can restart the services, the moment is valid, and it is not standing in for a chosen scenario that gave no date (R4-Z2) - the field then
     /// still holds the date from before the choice, and starting with it would start a session the tester
     /// did not choose. Nor while a Start already gave up waiting for the newest date to be computed - it
     /// comes back the moment that date lands or the field is typed in.</summary>
-    public bool CanStart => IsIdle && HasTarget && Moment.IsValid && !HasScenarioError && !_momentPending;
+    public bool CanStart => IsIdle && HasSubject && !Services.IsOutOfReach && Moment.IsValid
+        && !HasScenarioError && !_momentPending;
 
     /// <summary>
     /// Why Start is refusing, as a translation key, or empty when it is not refusing.
@@ -171,7 +188,8 @@ public sealed class SetupViewModel : ObservableObject
     /// </remarks>
     public string StartRefusalKey =>
         !IsIdle ? "setup.already_running"
-        : !HasTarget ? "setup.needs_target"
+        : !HasSubject ? "setup.needs_target"
+        : Services.IsOutOfReach ? "setup.services_need_admin"
         : !Moment.IsValid ? "setup.needs_moment"
         : HasScenarioError ? "setup.scenario_failed"
         : _momentPending ? "setup.moment_pending"
@@ -196,10 +214,56 @@ public sealed class SetupViewModel : ObservableObject
                 RaisePropertyChanged(nameof(TargetName));
                 RaisePropertyChanged(nameof(HasTarget));
                 RaisePropertyChanged(nameof(ShowsDropHint));
-                RaiseStartChanged();
+                RaiseSubjectChanged();
             }
         }
     }
+
+    /// <summary>The Windows services that go on the session's clock beside the target, or without one
+    /// (ADR-40).</summary>
+    public ServiceChoice Services { get; }
+
+    /// <summary>Whether there is anything a session could be about.</summary>
+    private bool HasSubject => HasTarget || Services.HasAny;
+
+    /// <summary>The program that runs already and would join the session, or null when the target is one the
+    /// session starts. Choosing any other target, the same file included, ends it.</summary>
+    public JoinedProgram? Joined
+    {
+        get => _joined;
+        private set
+        {
+            if (Set(ref _joined, value))
+            {
+                RaisePropertyChanged(nameof(IsJoining));
+                RaisePropertyChanged(nameof(JoinsLine));
+                RaiseSubjectChanged();
+            }
+        }
+    }
+
+    public bool IsJoining => _joined is not null;
+
+    /// <summary>What joining means, with the number of the process: two copies of one program look the same by
+    /// everything else.</summary>
+    public string JoinsLine => _joined is { } program
+        ? TextFormat.Translate(TranslationKeyConverter.Resolve, "setup.joins", program.Pid)
+        : string.Empty;
+
+    /// <summary>Whether the session starts a program - what decides if there is anybody to hand arguments, a
+    /// folder or a way of starting to. A form with nothing chosen yet still offers them.</summary>
+    public bool StartsProgram => !IsJoining && (HasTarget || !Services.HasAny);
+
+    /// <summary>The other side of <see cref="StartsProgram"/>, for the line that says why the options of a start
+    /// are grey.</summary>
+    public bool StartsNoProgram => !StartsProgram;
+
+    /// <summary>Whether the options of a start can be changed now.</summary>
+    public bool StartOptionsEnabled => IsIdle && StartsProgram;
+
+    /// <summary>Whether the target can be taken off the form: only while services are chosen, because without
+    /// them a form with no target can start nothing.</summary>
+    public bool CanLeaveTarget => HasTarget && Services.HasAny;
 
     /// <summary>The chosen target's file name for display, empty when none is chosen.</summary>
     public string TargetName => _targetPath is null ? string.Empty : Path.GetFileName(_targetPath);
@@ -271,7 +335,7 @@ public sealed class SetupViewModel : ObservableObject
     /// text: an argument list is as long as somebody makes it, and a summary that grew with it would push
     /// the rate and the option chips off the right-hand side.
     /// </remarks>
-    public bool HasTargetArgs => _targetArgs.Length > 0;
+    public bool HasTargetArgs => StartsProgram && _targetArgs.Length > 0;
 
     /// <summary>Working folder for the target (chrono-mock 7.1 pt 1). Empty means "do not ask for one", and
     /// the target then inherits ours - the behaviour every session had before this field existed. The wire
@@ -285,7 +349,7 @@ public sealed class SetupViewModel : ObservableObject
 
     /// <summary>Whether a working folder was named. See <see cref="HasTargetArgs"/> for why it is a chip
     /// in the folded header rather than the path itself - a path is even longer than an argument list.</summary>
-    public bool HasWorkingFolder => _workingFolder.Length > 0;
+    public bool HasWorkingFolder => StartsProgram && _workingFolder.Length > 0;
 
     /// <summary>The editable moment (a date and optional time in the session zone, rule 2). The shared
     /// MomentInput control binds to it, and MomentParse composes it culture-invariantly (locale-safe).</summary>
@@ -471,7 +535,7 @@ public sealed class SetupViewModel : ObservableObject
 
     /// <summary>Whether the option can be changed now: idle, an elevated window, and the channel it rides
     /// on still on.</summary>
-    public bool ElevatedEmbeddedEnabled => IsIdle && _canReachElevated && _reachEmbedded;
+    public bool ElevatedEmbeddedEnabled => StartOptionsEnabled && _canReachElevated && _reachEmbedded;
 
     /// <summary>Reach the web pages of an application that runs as administrator: the session writes one
     /// WebView2 value to the machine registry for its duration and removes it at the end (docs/09 section
@@ -616,7 +680,35 @@ public sealed class SetupViewModel : ObservableObject
     /// <summary>Choose the target executable to run (from the picker, the recent list, or the dev default).
     /// A file that has to be checked or read first - a drop, a shortcut - comes through
     /// <see cref="TargetIntake"/>.</summary>
-    public void SetTarget(string path) => TargetPath = path;
+    public void SetTarget(string path)
+    {
+        TargetNoteKey = string.Empty; // what it says is about the choice before, also when the file is the same
+        Joined = null;
+        TargetPath = path;
+    }
+
+    /// <summary>Take a program that runs already: the session joins it instead of starting one (ADR-40).</summary>
+    internal void Join(JoinedProgram program)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        SetTarget(program.Path);
+        Joined = program;
+    }
+
+    /// <summary>Start the program anew instead of joining the one that runs. <paramref name="noteKey"/> says why
+    /// when nobody asked for it.</summary>
+    internal void StartInstead(string noteKey = "")
+    {
+        Joined = null;
+        TargetNoteKey = noteKey;
+    }
+
+    /// <summary>Take the target off the form, for a session of the chosen services alone.</summary>
+    internal void LeaveTarget()
+    {
+        StartInstead();
+        TargetPath = null;
+    }
 
     /// <summary>Take the program a shortcut starts, with the arguments and working folder it starts it with
     /// (R5-D80), and say so - the two fields stand in a folded section, and filling them where nobody can see
@@ -654,7 +746,21 @@ public sealed class SetupViewModel : ObservableObject
     /// </remarks>
     internal string Load(SessionRecord record)
     {
-        SetTarget(record.TargetPath);
+        if (record.TargetPath.Length > 0)
+        {
+            SetTarget(record.TargetPath);
+        }
+        else
+        {
+            LeaveTarget();
+        }
+
+        Services.Take(record.Services);
+        if (record.Joined)
+        {
+            StartInstead("setup.was_joined");
+        }
+
         TakeMoment(record.MomentLocal, record.TzBiasMin);
         TargetArgs = record.TargetArgs;
         WorkingFolder = record.WorkingFolder;
@@ -725,6 +831,7 @@ public sealed class SetupViewModel : ObservableObject
     internal void IdleChanged()
     {
         RaiseStartChanged();
+        RaisePropertyChanged(nameof(StartOptionsEnabled));
         RaisePropertyChanged(nameof(ElevatedEmbeddedEnabled));
         RaisePropertyChanged(nameof(ScaleWaitsEnabled));
     }
@@ -798,6 +905,27 @@ public sealed class SetupViewModel : ObservableObject
     {
         _momentPending = pending;
         RaisePropertyChanged(nameof(HasContract));
+        RaiseStartChanged();
+    }
+
+    /// <summary>What the session is about changed: the target, the joined program or whether there are
+    /// services.</summary>
+    private void RaiseSubjectChanged()
+    {
+        // Options of a start go off with it: a box left ticked and greyed would claim what Start does not do.
+        if (!StartsProgram)
+        {
+            GeckoSandboxOff = false;
+            ReachElevatedEmbedded = false;
+        }
+
+        RaisePropertyChanged(nameof(StartsProgram));
+        RaisePropertyChanged(nameof(StartsNoProgram));
+        RaisePropertyChanged(nameof(StartOptionsEnabled));
+        RaisePropertyChanged(nameof(CanLeaveTarget));
+        RaisePropertyChanged(nameof(HasTargetArgs));
+        RaisePropertyChanged(nameof(HasWorkingFolder));
+        RaisePropertyChanged(nameof(ElevatedEmbeddedEnabled));
         RaiseStartChanged();
     }
 

@@ -51,11 +51,28 @@ internal sealed class WindowShellInteraction : IShellInteraction
 
     public bool CopyToClipboard(string text) => ClipboardText.TrySet(text);
 
-    public bool Confirm(string headingKey, string messageKey, string affirmativeKey)
-        => MessageDialog.Ask(_window, Text(headingKey), Text(messageKey), Text(affirmativeKey));
+    public bool Confirm(string headingKey, string messageKey, string affirmativeKey, string detail = "")
+    {
+        // A window that waits minimized hides what it owns, so a session asked for by a shortcut would wait for
+        // an answer to a question nobody can see. It goes back down only when the answer lets the session go on.
+        var waitedMinimized = _window.BringUp();
+        var agreed = MessageDialog.Ask(
+            _window, Text(headingKey), new Refusal(messageKey, detail).Text(Text), Text(affirmativeKey));
+        if (agreed && waitedMinimized)
+        {
+            _window.WindowState = WindowState.Minimized;
+        }
+
+        return agreed;
+    }
 
     public void Tell(string headingKey, string messageKey, string detail = "")
-        => MessageDialog.Tell(_window, Text(headingKey), new Refusal(messageKey, detail).Text(Text));
+    {
+        _window.BringUp();
+        MessageDialog.Tell(_window, Text(headingKey), new Refusal(messageKey, detail).Text(Text));
+    }
+
+    public bool Choose(ChoiceListViewModel model) => ChoiceDialog.Choose(_window, model);
 
     public void MakeShortcut(ShortcutViewModel model) => Views.ShortcutDialog.Show(_window, model);
 

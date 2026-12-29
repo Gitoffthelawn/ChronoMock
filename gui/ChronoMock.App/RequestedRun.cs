@@ -33,7 +33,7 @@ internal sealed class RequestedRun(Window window, SessionViewModel session, IShe
     {
         if (await session.Commands.Requests.FillAsync(request) is { } refusal)
         {
-            BringUp();
+            window.BringUp();
             shell.Tell(DroppedTarget.TitleFor(refusal.Key), refusal.Key, refusal.Detail);
             return;
         }
@@ -52,12 +52,12 @@ internal sealed class RequestedRun(Window window, SessionViewModel session, IShe
         }
         else
         {
-            BringUp();
+            window.BringUp();
         }
     }
 
     /// <summary>
-    /// Minimized from the first moment. Opened later - from the taskbar or by <see cref="BringUp"/> - the window
+    /// Minimized from the first moment. Opened later - from the taskbar or by <see cref="WindowInSight"/> - the window
     /// takes the state it would have opened in, which Windows does not know: it never saw it.
     /// </summary>
     private void StartMinimized()
@@ -76,15 +76,5 @@ internal sealed class RequestedRun(Window window, SessionViewModel session, IShe
             window.StateChanged -= Opened;
             window.WindowState = asItWouldOpen;
         }
-    }
-
-    private void BringUp()
-    {
-        if (window.WindowState == WindowState.Minimized)
-        {
-            window.WindowState = WindowState.Normal;
-        }
-
-        window.Activate();
     }
 }

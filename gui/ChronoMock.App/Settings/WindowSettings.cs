@@ -98,6 +98,7 @@ internal sealed class WindowSettings
         () =>
         {
             session.Setup.Reword();
+            session.ServiceNews.Reword();
             calculator.Reword();
         });
 }

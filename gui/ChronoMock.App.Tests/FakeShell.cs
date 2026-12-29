@@ -16,17 +16,43 @@ internal sealed class FakeShell : IShellInteraction
     public string? Detail;
     public ShortcutViewModel? Shortcut;
 
+    /// <summary>What the question was about, under its message.</summary>
+    public string? Question;
+
+    /// <summary>What the tester does in a list that was opened: choose in it and say whether to take that.</summary>
+    public Func<ChoiceListViewModel, bool> Choosing = _ => false;
+
     public string? PickExecutable() => Executable;
     public string? PickFolder(string? initialDirectory) => Folder;
     public bool CopyToClipboard(string text) { Copied = text; return ClipboardOk; }
-    public bool Confirm(string headingKey, string messageKey, string affirmativeKey)
+    public bool Confirm(string headingKey, string messageKey, string affirmativeKey, string detail = "")
     {
         WasAsked = true;
+        Question = detail;
         return ConfirmResult;
     }
     public void Tell(string headingKey, string messageKey, string detail = "") => (Told, Detail) = (messageKey, detail);
+    public bool Choose(ChoiceListViewModel model) => Choosing(model);
     public void MakeShortcut(ShortcutViewModel model) => Shortcut = model;
     public string Text(string key) => key;
+}
+
+/// <summary>A computer with the services and the running programs the test puts on it.</summary>
+internal sealed class FakeMachine : IMachineCatalogue
+{
+    public IReadOnlyList<CatalogueService> Services { get; init; } = [];
+
+    public IReadOnlyList<RunningProgram> Programs { get; init; } = [];
+
+    public CalcException? Failure { get; init; }
+
+    public Task<ServiceCatalogue> ServicesAsync(CancellationToken ct = default) => Failure is { } why
+        ? Task.FromException<ServiceCatalogue>(why)
+        : Task.FromResult(new ServiceCatalogue(ServiceCatalogue.SupportedSchema, Services));
+
+    public Task<RunningCatalogue> RunningAsync(CancellationToken ct = default) => Failure is { } why
+        ? Task.FromException<RunningCatalogue>(why)
+        : Task.FromResult(new RunningCatalogue(RunningCatalogue.SupportedSchema, Programs));
 }
 
 /// <summary>An engine that plans whatever the test answers, and keeps the words it was asked about.</summary>
@@ -39,6 +65,9 @@ internal sealed class FakePlanner(Func<IReadOnlyList<string>, RunPlan> answer) :
 
     /// <summary>The plan of a PowerShell script with the other half of the options, and a limit no window has.</summary>
     internal static RunPlan Script => Recorded(1);
+
+    /// <summary>The plan of Windows services alone, of which one is not installed.</summary>
+    internal static RunPlan Services => Recorded(2);
 
     /// <summary>The words of every question so far.</summary>
     internal List<IReadOnlyList<string>> Asked { get; } = [];
@@ -62,7 +91,7 @@ internal sealed class FakePlanner(Func<IReadOnlyList<string>, RunPlan> answer) :
         }
     }
 
-    /// <summary>Both recorded plans as the engine wrote them.</summary>
+    /// <summary>The recorded plans as the engine wrote them.</summary>
     internal static IReadOnlyList<string> Written()
     {
         var path = Path.Combine(TestPaths.RepoRoot(), "crates", "cli", "tests", "data", "run-plans.json");

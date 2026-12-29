@@ -50,6 +50,7 @@ public sealed class SessionCommands
     private readonly AsyncRelayCommand _refreshRecentTargets;
     private readonly AsyncRelayCommand _makeShortcut;
     private readonly List<Gate> _gates = [];
+    private readonly ServiceConsent _consent;
     private IShellInteraction? _shell;
 
     internal SessionCommands(SessionViewModel session)
@@ -57,6 +58,8 @@ public sealed class SessionCommands
         DiagnosticsCopy = SummaryCopy.Sibling();
         Targets = new TargetIntake(session.Setup, session.BeginNewSession);
         Requests = new SessionRequests(session.Setup, () => session.Planner, session.BeginNewSession);
+        Subject = new SubjectCommands(session.Setup, () => session.Machine, () => session.IsIdle);
+        _consent = session.Consent;
 
         // One reading of each gate, shared by the command that asks it and the watch that tells the command
         // when its answer changed - so the two can never disagree about what the gate is.
@@ -187,6 +190,8 @@ public sealed class SessionCommands
         Watch(hasDiagnostics, _copyDiagnostics.RaiseCanExecuteChanged);
         Watch(hasHistory, _clearHistory.RaiseCanExecuteChanged);
 
+        Watch(idle, Subject.RaiseCanExecuteChanged);
+
         // Every part whose state a gate reads. The audit has no action, so it is not one of them.
         foreach (var part in (ObservableObject[])[session, session.Setup, session.Result, session.History, session.JumpMoment])
         {
@@ -196,7 +201,16 @@ public sealed class SessionCommands
 
     /// <summary>Give the commands a window to open pickers and dialogs against. Called once by the window that
     /// hosts the phases, before it is shown - the view model never sees this (rule 16).</summary>
-    public void AttachShell(IShellInteraction shell) => _shell = shell;
+    public void AttachShell(IShellInteraction shell)
+    {
+        _shell = shell;
+        _consent.AttachShell(shell);
+        Subject.AttachShell(shell);
+    }
+
+    /// <summary>What the session is about beside a program to start: one that runs already, and Windows
+    /// services.</summary>
+    public SubjectCommands Subject { get; }
 
     /// <summary>Start the session (Start), or do nothing while one is already starting (async, no double run).</summary>
     public ICommand Start => _start;

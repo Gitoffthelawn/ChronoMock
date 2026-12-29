@@ -118,6 +118,11 @@ internal sealed class SessionRequests
             return Refuse("launch.needs_admin", string.Empty);
         }
 
+        if (_setup.Services.IsOutOfReach)
+        {
+            return Refuse("launch.services_need_admin", string.Empty);
+        }
+
         _setup.SayOfTarget("setup.from_session_shortcut"); // that the whole form was filled, so only when it was
         return null;
     }
@@ -157,8 +162,15 @@ internal sealed class SessionRequests
             PowerShell = plan.Target.Script?.Asked ?? TargetSpec.PowerShellAuto,
             AllowScript = plan.Target.Script?.AllowScript ?? false,
             KeepWindow = keepScriptWindow,
+            Services = [.. (plan.Services?.Asked ?? []).Select(asked => Chosen(asked, plan.Services!.Restarted))],
         };
     }
+
+    /// <summary>A service the words name, as Windows writes it. One that makes no session is not in the plan's
+    /// list: it is taken as it was asked for, and Start says what is wrong with it.</summary>
+    private static ChosenService Chosen(string asked, IReadOnlyList<RestartedService> restarted)
+        => restarted.FirstOrDefault(service => ChosenService.SameName(service.Name, asked) || ChosenService.SameName(service.Title, asked))
+            is { } known ? new ChosenService(known.Name, known.Title) : new ChosenService(asked, string.Empty);
 
     private static long? Rate(PlannedTime time) => time.Mode switch
     {
@@ -177,5 +189,8 @@ internal sealed class SessionRequests
         (plan.Session.JumpAfter is not null, "--jump-after"),
         (plan.Session.Commands, "--commands"),
         (plan.Session.Report is not null, "--report"),
+        // A process number means nothing the next time, and the window asks about the services every time.
+        (plan.Target.RunningPid is not null, "--attach"),
+        (plan.Services is { Agreed: true }, "--restart-services"),
     }.Where(option => option.Asked).Select(option => option.Flag));
 }
