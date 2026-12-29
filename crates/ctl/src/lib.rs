@@ -44,74 +44,18 @@ pub mod command_line;
 pub mod engine;
 pub mod frame_stats;
 pub mod inject;
+pub mod names;
 #[cfg(test)]
 mod search;
 pub mod zone_name;
 use std::sync::atomic::{fence, AtomicI64, AtomicU32, AtomicUsize, Ordering};
 
-/// Named shared section for a session's control memory (per interactive session).
-///
-/// 🔴 This is the ONE source of the name, and until 2026-09-06 it was not: the constant sat here
-/// reading like a contract while the real name was a `w!` literal repeated in FOUR places across
-/// `chrono-hook` and `chrono-mech`, so changing it changed nothing. The dead-code guard in
-/// `crates/cli/tests/hygiene.rs` found it by noticing that nothing read it.
-pub const CTL_SECTION_NAME: &str = "Local\\ChronoCtl";
-
-/// The same name as a NUL-terminated UTF-16 string, which is what the Win32 object APIs take.
-///
-/// `w!` cannot serve here - it is a macro over a string LITERAL and cannot be handed a constant -
-/// and `chrono-ctl` deliberately has no dependencies at all (the layer guard enforces that), so
-/// the `windows` crate's `PCWSTR` cannot appear in this crate either. A `static` rather than a
-/// `const` on purpose: a `const` is inlined at every use, so taking a pointer to one hands the
-/// API a pointer into a temporary.
-pub static CTL_SECTION_NAME_W: [u16; 16] = ascii_utf16_z(CTL_SECTION_NAME);
-
-/// Cross-process lock guarding the creation of the section above.
-pub const CTL_LOCK_NAME: &str = concat!("Local", "\\", "ChronoCtl.lock");
-
-/// The lock name as NUL-terminated UTF-16.
-pub static CTL_LOCK_NAME_W: [u16; 21] = ascii_utf16_z(CTL_LOCK_NAME);
-
-/// The events that say the session changed speed or jumped, as NUL-terminated UTF-16 names (ADR-36).
-///
-/// Every process of the session waits on them, and Windows has no event that wakes every waiter and is
-/// ready again by itself. So there are a few, taken in turn: change number `n` is announced on event
-/// `n % CHANGE_EVENTS`, which stands set until the turn comes back to it. A process that has seen change `n`
-/// waits for the event of `n + 1`, so one that was busy when it was set finds it set later. A wake-up is
-/// missed only by a process that `CHANGE_EVENTS` changes pass between its look and its wait, which is why
-/// nobody waits on these events for ever: the hook looks at the count again after a while.
-pub static CHANGE_EVENT_NAMES_W: [[u16; 24]; CHANGE_EVENTS] = [
-    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change0")),
-    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change1")),
-    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change2")),
-    ascii_utf16_z(concat!("Local", "\\", "ChronoCtl.change3")),
-];
-
-/// How many events announce a change in turn ([`CHANGE_EVENT_NAMES_W`]).
+/// How many events announce a change in turn ([`names::SessionNames::changes`]).
 pub const CHANGE_EVENTS: usize = 4;
 
 /// The event change number `change` is announced on.
 pub fn change_event(change: u32) -> usize {
     change as usize % CHANGE_EVENTS
-}
-
-/// ASCII string to a NUL-terminated UTF-16 array, at compile time.
-///
-/// ASCII only, and it refuses anything else: these are fixed object names this crate owns, not
-/// user input. `N` must be the length plus one for the terminator, and a mismatch is a COMPILE
-/// error rather than a truncated object name - which would silently open a different section and
-/// hand the target a clock nobody is driving.
-const fn ascii_utf16_z<const N: usize>(s: &str) -> [u16; N] {
-    let bytes = s.as_bytes();
-    assert!(bytes.len() + 1 == N, "N must be the string length plus the NUL terminator");
-    let mut out = [0u16; N];
-    let mut i = 0;
-    while i < bytes.len() {
-        assert!(bytes[i] < 128, "ascii_utf16_z takes ASCII only");
-        out[i] = bytes[i] as u16;
-        i += 1;
-    }
-    out
 }
 
 /// The last fake instant the wall channels will report: the final whole second Windows can still turn
@@ -851,7 +795,11 @@ pub const CTL_MAGIC: u64 = 0x4348_524F_4E4F_4354; // "CHRONOCT"
 /// 20: channels for `SetCoalescableTimer` and the two waits on a completion port, which widen every slot,
 /// `absolute_dues` in `Cov` became `timers_left_behind` in the same place (ADR-36), and `Ctl` gained
 /// `scale_waits` and `jumps` after every other field (ADR-37 and ADR-36, 2026-12-24).
-pub const CTL_LAYOUT_VERSION: u32 = 20;
+///
+/// 21: a pending load says how its process joins (`JoinsAs`), which widens every entry of the table, and `Cov`
+/// gained `joined_as` after every other field (ADR-40). An old hook would take a service for a program of the
+/// session, and the session would never end for it.
+pub const CTL_LAYOUT_VERSION: u32 = 21;
 
 /// How many uncovered children one process's `Cov` can name. Past this the counter still grows, so
 /// the audit says "and N more" rather than losing the number. Sized for what a Chromium browser
@@ -859,7 +807,7 @@ pub const CTL_LAYOUT_VERSION: u32 = 20;
 /// isolation) at 4 bytes a pid - 128 bytes per slot, 512 KiB across the registry.
 pub const UNCOVERED_CHILDREN_MAX: usize = 32;
 
-/// Session-wide control block in `Local\ChronoCtl`. `#[repr(C)]` so both processes
+/// Session-wide control block, under the name its reach gives it ([`names`]). `#[repr(C)]` so both processes
 /// agree on the layout. Coverage lives here too, one `Cov` per registry slot, so a
 /// process's evidence outlives the process (S-9) while staying attributed to it alone.
 #[repr(C)]
@@ -991,7 +939,7 @@ const LOAD_JOINED: u32 = 3;
 const LOAD_ABANDONED: u32 = 4;
 
 /// One load of the hook into a child, named by the child's pid and creation time: the pid alone comes
-/// back with another process once the child is gone. `#[repr(C)]`, 16 bytes, so the table keeps the
+/// back with another process once the child is gone. `#[repr(C)]`, 24 bytes, so the table keeps the
 /// 8-byte alignment of the block.
 #[repr(C)]
 pub struct PendingLoad {
@@ -1000,6 +948,40 @@ pub struct PendingLoad {
     pub pid: u32,
     /// The FILETIME `GetProcessTimes` reports for the child.
     pub created: u64,
+    /// How the process joins, as [`JoinsAs::to_bits`] writes it.
+    pub joins_as: u64,
+}
+
+/// What the process that loads the hook knows about the one it loads it into, and that one could not tell by
+/// itself (ADR-40). It goes through the gate of the load, and the hook keeps it in its slot for the core.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct JoinsAs {
+    /// The program was running before the hook came: it has read the real clock, and nothing holds it before
+    /// its entry point.
+    pub running: bool,
+    /// The process is a Windows service of the session, or was started by one. A service does not end by
+    /// itself, so it does not keep a session going whose program has ended.
+    pub service: bool,
+}
+
+impl JoinsAs {
+    const RUNNING: u64 = 1;
+    const SERVICE: u64 = 2;
+
+    /// The two answers as one number, for the block.
+    pub fn to_bits(self) -> u64 {
+        (if self.running { Self::RUNNING } else { 0 }) | (if self.service { Self::SERVICE } else { 0 })
+    }
+
+    /// The answers a number in the block holds. Bits this build does not know are left out.
+    pub fn from_bits(bits: u64) -> JoinsAs {
+        JoinsAs { running: bits & Self::RUNNING != 0, service: bits & Self::SERVICE != 0 }
+    }
+
+    /// How a child of this process joins: before its program runs, and as a service's when its parent is one.
+    pub fn for_a_child(self) -> JoinsAs {
+        JoinsAs { running: false, ..self }
+    }
 }
 
 /// One process's coverage, living in the `Ctl` slot that process reserved. `#[repr(C)]` - written
@@ -1141,6 +1123,10 @@ pub struct Cov {
     /// 1 once this process started a WebView2 browser with a session's switches written on its line
     /// (ADR-33). The browser keeps them for as long as it runs, also past the end of the session.
     pub engine_given_switches: u32,
+    /// How this process joined, as [`JoinsAs::to_bits`] writes it (ADR-40): written by its hook from the gate
+    /// it passed, before it publishes its pid. 0, a program of the session from before its entry point, also
+    /// for a load that had no gate. Appended after every other field, so no offset inside a slot moves.
+    pub joined_as: u64,
 }
 
 impl Cov {
@@ -1164,6 +1150,7 @@ impl Cov {
         zone_not_read_again: 0,
         engine_already_running: 0,
         engine_given_switches: 0,
+        joined_as: 0,
     };
 }
 
@@ -1706,6 +1693,22 @@ pub fn shift_ticks_by_bias(ticks: i64, bias_min: i32, add: bool) -> Option<i64> 
 /// QUIT does, which is never. Below zero only for an offset no session writes, held at 0 there.
 pub fn tick_from_quit(dur_tick_offset: i64, fake_quit: i64) -> u64 {
     dur_tick_offset.saturating_add(fake_quit.div_euclid(10_000)).max(0) as u64
+}
+
+/// The offset a session starts its tick count with (see `Ctl::dur_tick_offset`), from the precise QUIT it
+/// starts at, how long the machine has slept (both 100 ns) and the real `GetTickCount64`.
+///
+/// Windows moves its tick count forward up to 28 ms at a time, and between the steps the count stands behind
+/// the interrupt time it is made of, never ahead of it - as `timeGetTime` does (`plag`, 2026-12-29, both
+/// bitnesses). A program that joins a session while it runs has been reading that count, so the session's
+/// starts at the interrupt time itself, above anything the program can have read. Starting at the count as it
+/// stood made the program see time go back by up to 12 ms (`pjoin`), which untouchable rule 3 forbids. The
+/// count itself is taken where it is the higher of the two.
+pub fn tick_offset_at_start(quit: i64, slept: i64, real_tick: u64) -> i64 {
+    let whole_ms = quit.div_euclid(10_000);
+    let interrupt_time = slept.div_euclid(10_000).saturating_add(i64::from(slept.rem_euclid(10_000) != 0));
+    let real_tick = i64::try_from(real_tick).unwrap_or(i64::MAX);
+    interrupt_time.max(real_tick.saturating_sub(whole_ms))
 }
 
 /// The fake `GetTickCount64` at real QUIT `real_now`, from the duration anchor - `dur_quit_at` in
@@ -2352,12 +2355,13 @@ unsafe fn load_state<'a>(entry: *mut PendingLoad) -> &'a AtomicU32 { unsafe {
 }}
 
 /// Open the gate for one load of the hook into the child `pid` created at `created` (parent side), before
-/// the remote thread that loads it starts. The index of the entry, or `None` when the child cannot be
-/// named (a pid or a time of 0) or every entry is taken - the load then goes ahead without a gate.
+/// the remote thread that loads it starts, and say how it joins. The index of the entry, or `None` when the
+/// child cannot be named (a pid or a time of 0) or every entry is taken - the load then goes ahead without a
+/// gate.
 ///
 /// # Safety
 /// `p` must point to a live, correctly aligned `Ctl`.
-pub unsafe fn open_load_gate(p: *mut Ctl, pid: u32, created: u64) -> Option<usize> { unsafe {
+pub unsafe fn open_load_gate(p: *mut Ctl, pid: u32, created: u64, joins_as: JoinsAs) -> Option<usize> { unsafe {
     if pid == 0 || created == 0 {
         return None;
     }
@@ -2367,6 +2371,7 @@ pub unsafe fn open_load_gate(p: *mut Ctl, pid: u32, created: u64) -> Option<usiz
         if state.compare_exchange(LOAD_FREE, LOAD_CLAIMED, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
             write_volatile(addr_of_mut!((*entry).pid), pid);
             write_volatile(addr_of_mut!((*entry).created), created);
+            write_volatile(addr_of_mut!((*entry).joins_as), joins_as.to_bits());
             // Pairs with the acquire in `pass_load_gate`: a hook that sees the entry pending sees its name.
             state.store(LOAD_PENDING, Ordering::Release);
             return Some(i);
@@ -2378,8 +2383,8 @@ pub unsafe fn open_load_gate(p: *mut Ctl, pid: u32, created: u64) -> Option<usiz
 /// What a child's hook found at its gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadGate {
-    /// Its parent was waiting for this load, and still is: install.
-    Joined,
+    /// Its parent was waiting for this load, and still is: install, and join the way it says.
+    Joined(JoinsAs),
     /// Its parent stopped waiting and let the program run on the real clock: refuse, before anything.
     Refused,
     /// No gate names this process - the core's own target, or a parent that found the table full.
@@ -2408,7 +2413,7 @@ pub unsafe fn pass_load_gate(p: *mut Ctl, pid: u32, created: u64) -> LoadGate { 
         }
         if seen == LOAD_PENDING {
             match state.compare_exchange(LOAD_PENDING, LOAD_JOINED, Ordering::SeqCst, Ordering::SeqCst) {
-                Ok(_) => return LoadGate::Joined,
+                Ok(_) => return LoadGate::Joined(JoinsAs::from_bits(read_volatile(addr_of!((*entry).joins_as)))),
                 // The parent abandoned it between the two looks.
                 Err(LOAD_ABANDONED) => {}
                 Err(_) => continue,
@@ -2751,6 +2756,22 @@ pub unsafe fn read_engine_given_switches(p: *const Cov) -> bool { unsafe {
     read_volatile(addr_of!((*p).engine_given_switches)) != 0
 }}
 
+/// Record how this process joined the session (hook side, before the pid is published, ADR-40).
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Cov`.
+pub unsafe fn set_joined_as(p: *mut Cov, joined: JoinsAs) { unsafe {
+    write_volatile(addr_of_mut!((*p).joined_as), joined.to_bits());
+}}
+
+/// How the process of this slot joined the session.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Cov`.
+pub unsafe fn read_joined_as(p: *const Cov) -> JoinsAs { unsafe {
+    JoinsAs::from_bits(read_volatile(addr_of!((*p).joined_as)))
+}}
+
 /// The shortest real wait a scaled timeout is allowed to become.
 ///
 /// 🔴 One millisecond, and the difference between it and zero is the whole reason it exists. Integer
@@ -2987,28 +3008,6 @@ pub fn timer_period_hit_floor(period_ms: i64, m: i64) -> bool {
 #[cfg(test)]
 mod tests {
 
-    /// The UTF-16 forms must be exactly the names, terminator included. `ascii_utf16_z` checks the
-    /// LENGTH at compile time, which catches an off-by-one in `N`, and this checks the CONTENT -
-    /// a wrong name would open a different kernel object and hand the target a clock nobody drives,
-    /// which no other test in this workspace would notice.
-    #[test]
-    fn the_utf16_object_names_match_the_strings_they_come_from() {
-        let change = |n: usize| format!("{CTL_SECTION_NAME}.change{n}");
-        let changes: Vec<String> = (0..CHANGE_EVENTS).map(change).collect();
-        let events = changes.iter().zip(&CHANGE_EVENT_NAMES_W).map(|(text, wide)| (text.as_str(), &wide[..]));
-        for (text, wide) in [
-            (CTL_SECTION_NAME, &CTL_SECTION_NAME_W[..]),
-            (CTL_LOCK_NAME, &CTL_LOCK_NAME_W[..]),
-        ]
-        .into_iter()
-        .chain(events)
-        {
-            let expected: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-            assert_eq!(wide, expected.as_slice(), "wide form of {text:?} drifted");
-            assert_eq!(*wide.last().expect("non-empty"), 0, "not NUL-terminated");
-        }
-    }
-
     use super::*;
 
     /// Zeroed like a section the OS just handed us, header included: a helper that stamped the magic
@@ -3099,7 +3098,8 @@ mod tests {
             "Cov.engine_given_switches moved"
         );
         assert_eq!(size_of::<Cov>() % 8, 0, "a slot would misalign the next one");
-        assert_eq!(size_of::<PendingLoad>(), 16, "a pending load is two words and a time");
+        assert_eq!(offset_of!(Cov, joined_as), offset_of!(Cov, engine_given_switches) + 4, "Cov.joined_as moved");
+        assert_eq!(size_of::<PendingLoad>(), 24, "a pending load is two words, a time and how it joins");
         // The zone's two fields fill the header up to the first anchor, which a hook of either bitness
         // reads with one load (version 16 named the four bytes alignment had left there).
         assert_eq!(offset_of!(Ctl, zone_name), offset_of!(Ctl, tz_bias) + 4, "zone_name moved away from tz_bias");
@@ -3161,6 +3161,27 @@ mod tests {
         assert_eq!(qpc_span_ms(i64::MIN, i64::MAX, 1), u64::MAX, "past u64 is held at its top");
     }
 
+    /// How a program the session starts joins it, and every child of one.
+    const AS_USUAL: JoinsAs = JoinsAs { running: false, service: false };
+
+    /// What a gate says about its process reaches that process's hook, and a child of a service is a
+    /// service's too, but never one that was running before its hook came.
+    #[test]
+    fn a_gate_tells_the_hook_how_its_process_joins() {
+        let mut block = zeroed_ctl();
+        let p = &raw mut *block;
+        for (pid, running, service) in [(1, false, false), (2, true, false), (3, false, true), (4, true, true)] {
+            let joins_as = JoinsAs { running, service };
+            // SAFETY: a block of the test's own.
+            unsafe {
+                let gate = open_load_gate(p, pid, 10, joins_as).expect("a gate");
+                assert_eq!(pass_load_gate(p, pid, 10), LoadGate::Joined(joins_as));
+                close_load_gate(p, gate);
+            }
+            assert_eq!(joins_as.for_a_child(), JoinsAs { running: false, service });
+        }
+    }
+
     /// The gate's protocol, one step at a time: a pending load joins once, an abandoned one is refused
     /// once and freed by the refusal, the parent cannot abandon a load that joined, and a closed gate
     /// names nobody.
@@ -3170,22 +3191,22 @@ mod tests {
         let p = &mut *ctl as *mut Ctl;
         unsafe {
             assert_eq!(pass_load_gate(p, 7, 70), LoadGate::NotPending, "no gate opened yet");
-            let joined = open_load_gate(p, 7, 70).expect("a gate for the first child");
+            let joined = open_load_gate(p, 7, 70, AS_USUAL).expect("a gate for the first child");
             assert_eq!(pass_load_gate(p, 7, 71), LoadGate::NotPending, "another process under the same pid");
             assert_eq!(pass_load_gate(p, 8, 70), LoadGate::NotPending, "another pid");
-            assert_eq!(pass_load_gate(p, 7, 70), LoadGate::Joined);
+            assert_eq!(pass_load_gate(p, 7, 70), LoadGate::Joined(AS_USUAL));
             assert!(!abandon_load_gate(p, joined), "a load whose hook joined cannot be abandoned");
             close_load_gate(p, joined);
             assert_eq!(pass_load_gate(p, 7, 70), LoadGate::NotPending, "a closed gate names nobody");
 
-            let late = open_load_gate(p, 9, 90).expect("a gate for the second child");
+            let late = open_load_gate(p, 9, 90, AS_USUAL).expect("a gate for the second child");
             assert!(abandon_load_gate(p, late), "a pending load can be abandoned");
             assert!(!abandon_load_gate(p, late), "and only once");
             assert_eq!(pass_load_gate(p, 9, 90), LoadGate::Refused, "the late hook refuses");
             assert_eq!(pass_load_gate(p, 9, 90), LoadGate::NotPending, "the refusal freed the entry");
 
-            assert_eq!(open_load_gate(p, 0, 90), None, "a child without a pid is not named");
-            assert_eq!(open_load_gate(p, 9, 0), None, "nor one without a creation time");
+            assert_eq!(open_load_gate(p, 0, 90, AS_USUAL), None, "a child without a pid is not named");
+            assert_eq!(open_load_gate(p, 9, 0, AS_USUAL), None, "nor one without a creation time");
             assert_eq!(pass_load_gate(p, 0, 0), LoadGate::NotPending);
             assert!(!abandon_load_gate(p, PENDING_LOADS_MAX), "an index past the table is no gate");
         }
@@ -3199,15 +3220,15 @@ mod tests {
         let p = &mut *ctl as *mut Ctl;
         unsafe {
             let gates: Vec<usize> = (1..=PENDING_LOADS_MAX as u32)
-                .map(|pid| open_load_gate(p, pid, u64::from(pid) * 10).expect("a free entry"))
+                .map(|pid| open_load_gate(p, pid, u64::from(pid) * 10, AS_USUAL).expect("a free entry"))
                 .collect();
-            assert_eq!(open_load_gate(p, 9_999, 1), None, "every entry is taken");
+            assert_eq!(open_load_gate(p, 9_999, 1, AS_USUAL), None, "every entry is taken");
             close_load_gate(p, gates[3]);
-            assert_eq!(open_load_gate(p, 9_999, 1), Some(gates[3]), "a closed entry is taken again");
+            assert_eq!(open_load_gate(p, 9_999, 1, AS_USUAL), Some(gates[3]), "a closed entry is taken again");
             assert!(abandon_load_gate(p, gates[5]));
-            assert_eq!(open_load_gate(p, 9_998, 1), None, "an abandoned entry waits for its hook");
+            assert_eq!(open_load_gate(p, 9_998, 1, AS_USUAL), None, "an abandoned entry waits for its hook");
             assert_eq!(pass_load_gate(p, 6, 60), LoadGate::Refused);
-            assert_eq!(open_load_gate(p, 9_998, 1), Some(gates[5]), "and is taken again once refused");
+            assert_eq!(open_load_gate(p, 9_998, 1, AS_USUAL), Some(gates[5]), "and is taken again once refused");
         }
     }
 
@@ -3357,6 +3378,32 @@ mod tests {
         };
         unsafe { write_anchor_full(&mut *ctl, &start) };
         ctl
+    }
+
+    proptest::proptest! {
+        /// A program that joins a session has read the real tick count until then, whose value is a whole
+        /// millisecond of the interrupt time at most. The session's count answers no less from its first
+        /// reading on, and no more than a millisecond above.
+        #[test]
+        fn a_program_that_joins_never_sees_its_tick_count_go_back(
+            start in 0i64..1 << 50, slept in 0i64..1 << 50, behind in 0u64..=28, later in 0i64..1 << 30,
+        ) {
+            let real_most = |quit: i64| ((quit + slept) / 10_000) as u64;
+            let offset = tick_offset_at_start(start, slept, real_most(start).saturating_sub(behind));
+            let now = start + later;
+            let fake = tick_from_quit(offset, now);
+            proptest::prop_assert!(fake >= real_most(now), "{} after {}", fake, real_most(now));
+            proptest::prop_assert!(fake <= real_most(now) + 1);
+        }
+
+        /// A machine whose tick count did run ahead of its interrupt time: the session's starts at the count.
+        #[test]
+        fn a_tick_count_ahead_of_the_interrupt_time_is_where_the_session_starts(
+            start in 0i64..1 << 50, slept in 0i64..1 << 50, ahead in 2u64..1 << 40,
+        ) {
+            let real = ((start + slept) / 10_000) as u64 + ahead;
+            proptest::prop_assert_eq!(tick_from_quit(tick_offset_at_start(start, slept, real), start), real);
+        }
     }
 
     #[test]

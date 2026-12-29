@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono_ctl::{bump_calls, Cov, Ctl, read_core_pid};
+use chrono_ctl::{bump_calls, Cov, Ctl, JoinsAs, read_core_pid};
 
 pub(crate) static CTL_PTR: OnceLock<usize> = OnceLock::new();
 pub(crate) static COV_PTR: OnceLock<usize> = OnceLock::new();
@@ -14,11 +14,18 @@ pub(crate) static COV_SLOT: OnceLock<usize> = OnceLock::new();
 /// The pid of the core that owned the control block when this process joined its session. Kept so
 /// every anchor read can confirm the block is still that session's (R2-S6, `still_ours`).
 pub(crate) static CORE_PID: OnceLock<u32> = OnceLock::new();
+/// How this process joined its session, from the gate its hook passed (ADR-40). Unset until it has joined.
+pub(crate) static JOINED_AS: OnceLock<JoinsAs> = OnceLock::new();
 /// Raised by the watcher when the core vanishes, so that every detour goes back to real time.
 pub(crate) static DETACHED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn ctl_ptr() -> Option<*mut Ctl> {
     CTL_PTR.get().map(|a| *a as *mut Ctl)
+}
+
+/// How this process joined its session: before its program ran, unless the gate said otherwise.
+pub(crate) fn joined_as() -> JoinsAs {
+    JOINED_AS.get().copied().unwrap_or_default()
 }
 
 fn cov_ptr() -> Option<*mut Cov> {

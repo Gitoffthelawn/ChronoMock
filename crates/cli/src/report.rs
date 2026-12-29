@@ -136,6 +136,8 @@ pub(crate) struct SessionReport {
     /// The copies outside the session the target most likely handed its work to, from
     /// `session_verdict.copies_outside` (ADR-4, 2026-11-11). Empty for every other session.
     pub(crate) copies_outside: Vec<chrono_proto::FollowedProcess>,
+    /// What came of the Windows services of the session, a line each (ADR-40).
+    pub(crate) services: Vec<String>,
     /// Set when the opening verdict refused the session and the core ended the application, with the
     /// processes of it that could not be ended, from `verdict.left_running` (R4-S5). `None` for every
     /// session that was not refused.
@@ -232,6 +234,12 @@ fn render_followed(followed: &[chrono_proto::FollowedProcess]) -> String {
     out
 }
 
+/// What came of the services of the session, or nothing for a session without them.
+fn render_services(services: &[String]) -> String {
+    let lines = services.iter().map(|line| format!("            - {line}\n"));
+    if services.is_empty() { String::new() } else { std::iter::once("  services:\n".to_string()).chain(lines).collect() }
+}
+
 /// The copies outside the session the target most likely handed its work to (ADR-4, 2026-11-11), or
 /// nothing. They are why the verdict is not `works`, and the line under the verdict says so in its reason.
 fn render_copies(copies: &[chrono_proto::FollowedProcess]) -> String {
@@ -255,14 +263,22 @@ fn push_processes(out: &mut String, processes: &[chrono_proto::FollowedProcess])
     }
 }
 
+/// Whether the application was running before the session, which then never ends it (ADR-40).
+fn joined_running(r: &SessionReport) -> bool {
+    r.warnings.iter().any(|key| key == "attach.joined_running")
+}
+
 /// What a refusal did to the application, or nothing when the session was not refused (R4-S5). The
 /// verdict above it says the substitution did not take effect, and this is what followed from that:
 /// the application was ended, except the processes named here, which could not be. The report used to
 /// say nothing of it, so a reader could not tell a refused run from one that went on.
-fn render_refusal(refused: Option<&[chrono_proto::FollowedProcess]>, incomplete: bool) -> String {
+fn render_refusal(refused: Option<&[chrono_proto::FollowedProcess]>, incomplete: bool, joined: bool) -> String {
     let Some(left) = refused else {
         return String::new();
     };
+    if joined {
+        return "  refused:  the substitution did not take effect, so the session let the application go - it runs on, on the REAL clock\n".into();
+    }
     let mut out = String::from("  refused:  the substitution did not take effect, so the session ended the application\n");
     if incomplete {
         out.push_str("            not every process the application started could be looked for - some may still run on the REAL clock\n");
@@ -476,7 +492,7 @@ pub(crate) fn render_report(r: &SessionReport) -> String {
         out.push_str("  verdict:  <no verdict emitted>\n");
     }
     // Right under the verdict it follows from.
-    out.push_str(&render_refusal(r.refused.as_deref(), r.refusal_incomplete));
+    out.push_str(&render_refusal(r.refused.as_deref(), r.refusal_incomplete, joined_running(r)));
 
     // Errors the headline did not consume: a session that DID start and then had a command rejected
     // (an out-of-range set_multiplier, which by design does not end the session). Those used to be
@@ -516,6 +532,7 @@ pub(crate) fn render_report(r: &SessionReport) -> String {
     }
     out.push_str(&render_followed(&r.followed));
     out.push_str(&render_copies(&r.copies_outside));
+    out.push_str(&render_services(&r.services));
 
     out.push_str(&render_counted_channels(r));
 
@@ -594,6 +611,7 @@ pub(crate) mod tests {
             engines: vec![],
             followed: vec![],
             copies_outside: vec![],
+            services: vec![],
             refused: None,
             refusal_incomplete: false,
             uncovered: vec![],

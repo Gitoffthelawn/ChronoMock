@@ -2,7 +2,8 @@
 
 use chrono_core::{ChannelCoverage, Coverage, SessionSpec};
 use chrono_ctl::{
-    calls_capped, read_calls, read_calls_without_storage, read_engine_already_running, read_failed_channels, read_late_installed,
+    calls_capped, read_calls, read_calls_without_storage, read_engine_already_running, read_failed_channels, read_joined_as,
+    read_late_installed,
     read_timers_at_floor, read_uninjected_children, read_waits_at_floor, read_zone_not_read_again, ChannelCategory, ChannelDef, Cov,
     CHANNELS, CH_GTC, CH_GTC64, DEADLINE_CHANNELS, IDX_TIMEGETTIME, MAX_COV_PIDS, SUBSYSTEM_CONSOLE,
 };
@@ -136,6 +137,7 @@ pub(crate) unsafe fn gather_coverage(cov: *const Cov, installed: u64, scaled: Sc
     // a channel the report does not list.
     let late = read_late_installed(cov) & installed;
     out.installed_late = CHANNELS.iter().filter(|ch| late & ch.bit != 0).map(|ch| ch.name.to_string()).collect();
+    out.joined_running = read_joined_as(cov).running;
     out.warning_keys = warning_keys(cov, installed, scaled, &called, late != 0);
     out
 }}
@@ -200,6 +202,8 @@ unsafe fn warning_keys(
         // real targets. Warned even when the counter is zero, and that is the point: calls made before the
         // hook landed were never counted, so an idle channel cannot be told from one that was busy then.
         (any_late, "coverage.channel_installed_late"),
+        // It was running before the session (ADR-40): what it read or began on the real clock is still there.
+        (read_joined_as(cov).running, "attach.joined_running"),
     ];
     warnings.into_iter().filter(|(on, _)| *on).map(|(_, key)| key.to_string()).collect()
 }}

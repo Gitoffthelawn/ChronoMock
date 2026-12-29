@@ -8,3 +8,4 @@
 {"type":"host_slept","v":1,"slept_ms":3600000,"total_slept_ms":7200000}
 {"type":"ended","v":1,"clean":true,"residue_keys":["cdp.profile_left"],"target_exit_code":3,"elapsed_real_ms":2000,"elapsed_fake_ms":120000,"fake_end_wall":"2038-01-19T03:16:07"}
 {"type":"error","v":1,"id":12,"code":2,"key":"time.bad_multiplier","origin":"core"}
+{"type":"service","v":1,"name":"server","title":"The server","news":"off_clock","pid":4700,"late_ms":12,"waited_ms":3000,"reason_key":"service.ended","detail":"1067"}

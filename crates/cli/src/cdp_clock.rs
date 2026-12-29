@@ -6,7 +6,6 @@
 
 use std::cell::Cell;
 
-use chrono_core::TimeMode;
 use chrono_proto::{Clock, Event, TimeSpec, PROTOCOL_VERSION};
 
 use crate::cdp::{self, ScheduledRate};
@@ -251,11 +250,7 @@ impl CdpClock {
     pub(crate) fn from_time_spec(time: &TimeSpec, real_now_ms: i64) -> Result<Self, &'static str> {
         // flow = x1 (a plain wall offset), xN accelerates, frozen = x0 (the wall is held - the shim keeps
         // timers real via TS = M || 1). A multiplier of 0 is freeze, as it is natively and in flight.
-        let mult = match start_time_mode(time)? {
-            TimeMode::Flow => 1,
-            TimeMode::Frozen => 0,
-            TimeMode::Multiplier(m) => m,
-        };
+        let mult = start_time_mode(time)?.rate();
         let bias = time
             .moment
             .tz_bias_min

@@ -29,15 +29,14 @@ impl ControlView {
         ControlView { hmap, view }
     }
 
+    /// The mapping, for its access list.
+    pub(crate) fn mapping(&self) -> HANDLE {
+        self.hmap
+    }
+
     /// The block, as the view maps it.
     pub(crate) fn ctl(&self) -> *mut Ctl {
         self.view.Value as *mut Ctl
-    }
-
-    /// Hand the view's address and the mapping to the session, which releases them when it ends.
-    pub(crate) fn into_session(self) -> (usize, HANDLE) {
-        let held = ManuallyDrop::new(self);
-        (held.view.Value as usize, held.hmap)
     }
 }
 
@@ -223,12 +222,12 @@ mod tests {
     /// How many views the test drops, at most, before one of them gets a new view in its place.
     const PLACE_TRIES: usize = 16;
 
-    /// A view dropped on a way out is unmapped, and one handed to the session stays. Before the question
-    /// about the dropped one, a new view is made at its address, the way a test running beside this one
-    /// can make one, so the question meets that case in every run and not only when CI happens on it. A
-    /// test beside this one can take the address first, and then the try is repeated with a new view.
+    /// A dropped view is unmapped. Before the question about it, a new view is made at its address, the way
+    /// a test running beside this one can make one, so the question meets that case in every run and not only
+    /// when CI happens on it. A test beside this one can take the address first, and then the try is repeated
+    /// with a new view.
     #[test]
-    fn a_view_is_unmapped_unless_the_session_takes_it() {
+    fn a_dropped_view_is_unmapped() {
         let marker = marker();
         let replaced = (0..PLACE_TRIES).any(|_| {
             let (dropped, address) = marked_view(marker);
@@ -239,14 +238,5 @@ mod tests {
             in_its_place.is_some()
         });
         assert!(replaced, "no try in {PLACE_TRIES} put a new view in a dropped one's place");
-
-        let (kept, _) = marked_view(marker);
-        let (address, hmap) = kept.into_session();
-        assert!(holds(address as *const std::ffi::c_void, marker), "the guard unmapped a view it handed over");
-        // SAFETY: the test owns both now, as the session would.
-        unsafe {
-            let _ = UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS { Value: address as *mut std::ffi::c_void });
-            let _ = CloseHandle(hmap);
-        }
     }
 }

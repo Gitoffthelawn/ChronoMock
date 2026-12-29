@@ -160,6 +160,34 @@ public sealed record HostSleptEvent : ChronoEvent
     [JsonPropertyName("total_slept_ms")] public long TotalSleptMs { get; init; }
 }
 
+/// <summary>
+/// A step the core takes with a Windows service of the session, or what came of one (ADR-40, mirrors
+/// <c>chrono_proto::Event::Service</c>). Stopping and starting a service can take minutes, and a step that
+/// lasts is told again every few seconds, so a client knows the core is at work.
+/// </summary>
+public sealed record ServiceEvent : ChronoEvent
+{
+    /// <summary>The name Windows knows the service by.</summary>
+    [JsonPropertyName("name")] public required string Name { get; init; }
+
+    /// <summary>The name people see in the list of services.</summary>
+    [JsonPropertyName("title")] public required string Title { get; init; }
+
+    /// <summary>What it tells, one of the snake_case words of <c>chrono_proto::ServiceNews</c>.</summary>
+    [JsonPropertyName("news")] public required string News { get; init; }
+    [JsonPropertyName("pid")] public uint? Pid { get; init; }
+
+    /// <summary>How long its process ran on the real clock before it joined, when it did.</summary>
+    [JsonPropertyName("late_ms")] public long? LateMs { get; init; }
+
+    /// <summary>How long the step has taken so far.</summary>
+    [JsonPropertyName("waited_ms")] public long? WaitedMs { get; init; }
+    [JsonPropertyName("reason_key")] public string? ReasonKey { get; init; }
+
+    /// <summary>What goes with the reason: words or a code of Windows, or the name of another service.</summary>
+    [JsonPropertyName("detail")] public string? Detail { get; init; }
+}
+
 public sealed record EndedEvent : ChronoEvent
 {
     [JsonPropertyName("clean")] public bool Clean { get; init; }
@@ -218,6 +246,7 @@ public static class EventParser
             "ended" => Deserialize<EndedEvent>(line),
             "error" => Deserialize<ErrorEvent>(line),
             "host_slept" => Deserialize<HostSleptEvent>(line),
+            "service" => Deserialize<ServiceEvent>(line),
             _ => null,
         };
     }

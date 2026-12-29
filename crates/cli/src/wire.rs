@@ -139,6 +139,46 @@ where
     spawn_command_reader_with(reader, emit)
 }
 
+/// The commands of a session's client. Before the session runs only one of them can be acted on - the end -
+/// and the rest wait here for their turn.
+pub(crate) struct Commands {
+    read: mpsc::Receiver<Command>,
+    waiting: std::collections::VecDeque<Command>,
+}
+
+impl Commands {
+    /// Start reading them.
+    pub(crate) fn of<R: BufRead + Send + 'static>(reader: R) -> Commands {
+        Commands { read: spawn_command_reader(reader), waiting: std::collections::VecDeque::new() }
+    }
+
+    /// The next one, waited for at most `limit`. A client that asked for the end with Ctrl+C is taken for
+    /// one that is gone.
+    pub(crate) fn next(&mut self, limit: std::time::Duration) -> Result<Command, mpsc::RecvTimeoutError> {
+        if crate::interrupt::asked() {
+            return Err(mpsc::RecvTimeoutError::Disconnected);
+        }
+        match self.waiting.pop_front() {
+            Some(command) => Ok(command),
+            None => self.read.recv_timeout(limit),
+        }
+    }
+
+    /// Whether the client has asked for the end already, or is gone.
+    pub(crate) fn end_asked(&mut self) -> bool {
+        if crate::interrupt::asked() {
+            return true;
+        }
+        loop {
+            match self.read.try_recv() {
+                Ok(command) => self.waiting.push_back(command),
+                Err(mpsc::TryRecvError::Disconnected) => return true,
+                Err(mpsc::TryRecvError::Empty) => return self.waiting.iter().any(|command| matches!(command, Command::End { .. })),
+            }
+        }
+    }
+}
+
 /// [`spawn_command_reader`] with the event sink handed in.
 ///
 /// The sink exists for one reason: `emit` writes to the process's stdout, and a test cannot read that
@@ -353,7 +393,9 @@ mod tests {
     mod properties {
         use super::*;
         use crate::search::edge_u64;
-        use chrono_proto::{MomentKind, MomentSpec, PowerShellChoice, QueryWhat, TargetConsole, TargetSpec, TimeModeKind, TimeSpec};
+        use chrono_proto::{
+            MomentKind, MomentSpec, PowerShellChoice, QueryWhat, RunningTarget, ServicesSpec, TargetConsole, TargetSpec, TimeModeKind, TimeSpec,
+        };
         use proptest::collection::vec;
         use proptest::option;
         use proptest::sample::select;
@@ -475,17 +517,31 @@ mod tests {
                     powershell,
                     allow_script,
                     keep_window,
+                    running: None,
                 },
             );
+            let running = option::of((any::<u32>(), option::of(any::<u64>())))
+                .prop_map(|running| running.map(|(pid, created)| RunningTarget { pid, created }));
+            let target = (target, running).prop_map(|(target, running)| TargetSpec { running, ..target });
             let time = (moment.clone(), mode, option::of(any::<i64>()), any::<[bool; 3]>()).prop_map(
                 |(moment, mode, multiplier, [scale_duration, scale_qpc, scale_waits])| {
                     TimeSpec { moment, mode, multiplier, scale_duration, scale_qpc, scale_waits }
                 },
             );
             let id = edge_u64;
+            let names = || proptest::collection::vec(text(), 0..3);
+            let services = option::of((names(), names())).prop_map(|services| {
+                services.map(|(chosen, agreed)| ServicesSpec { chosen, agreed })
+            });
             prop_oneof![
-                (id(), target, time, any::<bool>())
-                    .prop_map(|(id, target, time, force)| Command::Start { v: PROTOCOL_VERSION, id, target, time, force }),
+                (id(), target, time, any::<bool>(), services).prop_map(|(id, target, time, force, services)| Command::Start {
+                    v: PROTOCOL_VERSION,
+                    id,
+                    target,
+                    time,
+                    force,
+                    services,
+                }),
                 (id(), what).prop_map(|(id, what)| Command::Query { v: PROTOCOL_VERSION, id, what }),
                 (id(), any::<i64>()).prop_map(|(id, multiplier)| Command::SetMultiplier { v: PROTOCOL_VERSION, id, multiplier }),
                 (id(), moment).prop_map(|(id, to)| Command::Jump { v: PROTOCOL_VERSION, id, to }),

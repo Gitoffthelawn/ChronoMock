@@ -20,13 +20,13 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::log;
-use crate::block::{CORE_PID, ctl_ptr, DETACHED, still_ours};
+use crate::block::{CORE_PID, ctl_ptr, DETACHED, joined_as, still_ours};
 use crate::change::Changes;
 use crate::clock::{real_quit, session_clocks};
 use crate::duration::release_duration_axes;
 use crate::follow::{let_timers_go, settle_windows};
 use crate::late::{late_pending, late_scan};
-use crate::notify::{after_let_go, after_let_go_thread};
+use crate::notify::{tell_running_program, tell_running_program_thread};
 use crate::threads::{main_thread_id, program_left, trust_thread_flags, Left, ThreadEnd, Threads};
 use crate::waits::{pause, wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
 
@@ -119,6 +119,11 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     let main_thread = MAIN_THREAD.get().map(|&m| HANDLE(m as *mut c_void));
     let mut program = Program { threads: Threads::new(main_thread), ended: None };
     let mut changes = Changes::since_joining();
+    if joined_as().running {
+        // The program has been on the real clock until now, and a date it showed or a zone its C runtime read
+        // is the real one (ADR-40).
+        tell_running_program();
+    }
     if let Some(handle) = core_handle() {
         let mut tries: u32 = 0;
         let mut said = false;
@@ -170,7 +175,7 @@ unsafe extern "system" fn watcher_proc(_p: *mut c_void) -> u32 { unsafe {
     // The program goes back to the real clock, its C runtimes to this machine's zone, which they read again
     // now that the zone channel answers with it, and its windows hear that the time changed. This thread is
     // the hook's own and holds no lock.
-    after_let_go();
+    tell_running_program();
     // The process's code if the program's threads ended while the core went, and this one is the last.
     program.code()
 }}
@@ -321,8 +326,11 @@ fn core_exit_code(handle: HANDLE) -> Option<u32> {
     unsafe { GetExitCodeProcess(handle, &mut code) }.ok().map(|()| code)
 }
 
-/// Spawn the watcher once, lazily - NOT from DllMain, to stay clear of the loader lock.
-fn ensure_watcher() {
+/// Spawn the watcher once, lazily - NOT from DllMain, to stay clear of the loader lock. The exception is a
+/// program that was running before the hook came (`install`): it may sit in one wait and read no clock for
+/// hours, and somebody has to tell it about its new date. The new thread starts once the loader lock is
+/// free, and nothing under the lock waits for it.
+pub(crate) fn ensure_watcher() {
     // Relaxed load first, and it is the hot path that pays for it. `detached()` calls this on nearly
     // every detour - every clock read, every scaled wait, every timer arm, though not the waits that are
     // only counted (`enter_object_wait`) - and `compare_exchange` emits a LOCKED
@@ -362,7 +370,7 @@ fn start_watcher() {
             // The C runtimes read this machine's zone again and the windows hear the time changed as well,
             // on a thread of their own: this is a detour's path, where the runtime's locks have no place.
             if let Ok(h) =
-                unsafe { CreateThread(None, 0, Some(after_let_go_thread), None, THREAD_CREATION_FLAGS(0), None) }
+                unsafe { CreateThread(None, 0, Some(tell_running_program_thread), None, THREAD_CREATION_FLAGS(0), None) }
             {
                 let _ = unsafe { CloseHandle(h) };
             }

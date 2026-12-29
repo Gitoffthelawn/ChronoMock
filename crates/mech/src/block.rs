@@ -3,11 +3,13 @@
 
 use std::ffi::c_void;
 
-use chrono_core::{SessionSpec, TimeMode};
+use chrono_core::SessionSpec;
 use chrono_ctl::frame_stats::FrameStatsSite;
+use chrono_ctl::names::Reach;
 use chrono_ctl::{
-    ctl_size, read_ended, write_anchor_full, write_core_created, write_core_pid, write_engine_ask, write_frame_stats, write_header,
-    write_scale_dur, write_scale_qpc, write_scale_waits, write_tz_bias, write_zone_name, Ctl, FullAnchor, CTL_LAYOUT_VERSION, CTL_MAGIC,
+    ctl_size, read_ended, tick_offset_at_start, write_anchor_full, write_core_created, write_core_pid, write_engine_ask,
+    write_frame_stats, write_header, write_scale_dur, write_scale_qpc, write_scale_waits, write_tz_bias, write_zone_name, Ctl,
+    FullAnchor, CTL_LAYOUT_VERSION, CTL_MAGIC,
 };
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, INVALID_HANDLE_VALUE};
 use windows::Win32::System::Memory::{
@@ -77,7 +79,7 @@ fn mapped_size(view: *const c_void) -> usize {
 /// # Safety
 /// The caller holds the session lock. Everything written here is written under it, so no second core can
 /// see a half-made session and take it for an orphan.
-pub(crate) unsafe fn take_block() -> Result<(ControlView, Reclaimed), PrepareError> { unsafe {
+pub(crate) unsafe fn take_block(reach: Reach) -> Result<(ControlView, Reclaimed), PrepareError> { unsafe {
     // CreateFileMapping zero-initializes the section.
     let hmap = CreateFileMappingW(
         INVALID_HANDLE_VALUE,
@@ -85,7 +87,7 @@ pub(crate) unsafe fn take_block() -> Result<(ControlView, Reclaimed), PrepareErr
         PAGE_READWRITE,
         0,
         ctl_size() as u32,
-        windows::core::PCWSTR(chrono_ctl::CTL_SECTION_NAME_W.as_ptr()),
+        windows::core::PCWSTR(reach.names().block.as_ptr()),
     )
     .map_err(|e| PrepareError::Control(win32_detail("CreateFileMappingW", &e)))?;
     // The section name is fixed, so it may survive a prior session. GetLastError right after the
@@ -157,7 +159,7 @@ pub(crate) struct StartClocks {
     pub(crate) sleep_bias: i64,
 }
 
-/// Write the session into its block: the anchors of its axes, its speed, its zone, its opt-ins, and last the
+/// Write the session into its block: the anchors of its axes, its speed (`rate`), its zone, its opt-ins, and last the
 /// pair that names its core, which is what lets a hook join.
 ///
 /// # Safety
@@ -165,33 +167,27 @@ pub(crate) struct StartClocks {
 pub(crate) unsafe fn write_session(
     ctl: *mut Ctl,
     spec: &SessionSpec,
-    a_fake: i64,
-    tz_bias: i32,
-    zone: &SessionZoneName,
+    rate: i64,
+    (a_fake, tz_bias, zone): (i64, i32, &SessionZoneName),
     engine: EngineAsk,
     frame_stats: FrameStatsSite,
 ) -> StartClocks { unsafe {
-    let multiplier = match spec.mode {
-        TimeMode::Flow => 1,
-        TimeMode::Frozen => 0, // M = 0 holds the wall clock at a_fake
-        TimeMode::Multiplier(m) => m,
-    };
     let start_real = quitp_now();
     let sleep_bias0 = sleep_bias_now();
     // Initialize the duration anchor from the REAL clock (the core is not hooked, so GetTickCount64 and
     // QUIT are genuine). The fake-QUIT base and the real base both start at `start_real`, and the tick
-    // count is that QUIT in milliseconds plus an offset chosen so it starts at the real GetTickCount64
-    // (R4/10a, F4) - a target's tick count starts near the real uptime. The axis is re-anchored on
-    // every set_multiplier so it never rewinds (H-1). Written in the wall anchor's seqlock. The QPC
-    // axis (ADR-2 reversal, opt-in) starts fake == real at the current QPC, so elapsed begins at 0.
-    let dur_tick_offset = (GetTickCount64() as i64).saturating_sub(start_real.div_euclid(10_000));
+    // count is that QUIT in milliseconds plus an offset (R4/10a, F4) that starts it where the real one is
+    // at most (`tick_offset_at_start`). The axis is re-anchored on every set_multiplier so it never rewinds
+    // (H-1). Written in the wall anchor's seqlock. The QPC axis (ADR-2 reversal, opt-in) starts fake == real
+    // at the current QPC, so elapsed begins at 0.
+    let dur_tick_offset = tick_offset_at_start(start_real, sleep_bias0, GetTickCount64());
     let start_qpc = qpc_now();
     write_anchor_full(
         ctl,
         &FullAnchor {
             a_fake,
             a_real: start_real,
-            multiplier,
+            multiplier: rate,
             dur_tick_offset,
             dur_quit_c0: start_real,
             dur_q0: start_real,

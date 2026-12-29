@@ -4,16 +4,17 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
+use chrono_ctl::names::Reach;
 use chrono_ctl::{
     Cov, cov_at_mut, Ctl, header_is_ours, IDX_CONNECT, IDX_FTLFT, IDX_GDTZI, IDX_GLT, IDX_GQCS, IDX_GQCSEX, IDX_GST, IDX_GSTAFT,
     IDX_GSTPAFT, IDX_GTC, IDX_GTC64, IDX_GTZI, IDX_GTZIFY, IDX_LFTFT, IDX_MWFMO, IDX_MWFMOEX, IDX_NTCUP,
     IDX_NTDELAY, IDX_NTQSI, IDX_NTQST, IDX_QIT, IDX_QITP, IDX_QPC, IDX_QUIT, IDX_QUITP, IDX_SCVCS,
     IDX_SCVSRW, IDX_SETCTIMER, IDX_SETTIMER, IDX_SLEEP, IDX_SLEEPEX, IDX_SOAW, IDX_STSL, IDX_STSLEX, IDX_SWT, IDX_SWTEX,
     IDX_TIMEGETTIME, IDX_TIMESETEVENT, IDX_TLTST, IDX_TLTSTEX, IDX_TPTIMER, IDX_TPTIMEREX, IDX_WFMO,
-    IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME, image_subsystem, late_channels_wanted, LoadGate,
+    IDX_WFMOEX, IDX_WFSO, IDX_WFSOEX, IDX_WOA, IDX_WSAWFME, image_subsystem, JoinsAs, late_channels_wanted, LoadGate,
     pass_load_gate, publish_pid, read_core_created, read_core_pid, read_ended, read_scale_dur,
     read_scale_qpc, read_tz_bias, read_zone_name, reserve_cov_slot, set_channels_installed, set_created,
-    set_failed_channels, set_subsystem,
+    set_failed_channels, set_joined_as, set_subsystem,
 };
 use minhook::MinHook;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE};
@@ -22,7 +23,7 @@ use windows::Win32::System::LibraryLoader::{
     GetModuleHandleExA, GetModuleHandleW, GetProcAddress,
 };
 use windows::Win32::System::Memory::{
-    FILE_MAP_ALL_ACCESS, MapViewOfFile, MEM_COMMIT, MEMORY_BASIC_INFORMATION, MEMORY_MAPPED_VIEW_ADDRESS,
+    FILE_MAP_READ, FILE_MAP_WRITE, MapViewOfFile, MEM_COMMIT, MEMORY_BASIC_INFORMATION, MEMORY_MAPPED_VIEW_ADDRESS,
     OpenFileMappingW, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY, PAGE_GUARD,
     PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY, UnmapViewOfFile, VirtualQuery,
 };
@@ -33,7 +34,7 @@ use windows::Win32::System::Threading::{
 use windows::core::{PCSTR, PCWSTR, s};
 
 use crate::log;
-use crate::block::{COV_PTR, COV_SLOT, CTL_PTR};
+use crate::block::{COV_PTR, COV_SLOT, CTL_PTR, JOINED_AS, joined_as};
 use crate::change::hear_changes;
 use crate::children::{h_cpa, h_cpiw, h_cpw, h_ntcup};
 use crate::clock::{read_session_clocks, SCALE_DUR};
@@ -65,7 +66,7 @@ use crate::waits::{
     h_wfsoex, h_woa, h_wsawfme, WAIT_TIMEOUT_CODE,
 };
 use crate::wall::{h_glt, h_gst, h_gstaft, h_gstpaft, h_ntqsi, h_ntqst};
-use crate::watch::remember_core_and_main_thread;
+use crate::watch::{ensure_watcher, remember_core_and_main_thread};
 use crate::zone::{
     h_ftlft, h_gdtzi, h_gtzi, h_gtzify, h_lftft, h_stsl, h_stslex, h_tltst, h_tltstex, SESSION_ZONE,
 };
@@ -406,20 +407,75 @@ impl Block {
     }}
 }
 
-/// Map the control block of the session, and take it only when it is one this build wrote.
+/// The session this process is to join.
+struct Found {
+    block: Block,
+    reach: Reach,
+    look: CoreLook,
+    /// The core, opened for the watcher.
+    core: Option<HANDLE>,
+    /// How this process joins, from the gate its load passed.
+    joins_as: JoinsAs,
+}
+
+/// Find the live session this process belongs to, under each of the names a session can stand under, or say
+/// why there is none. The names are tried in turn because the first can still hold the block of a session
+/// that has ended, kept there by a program it left running.
+///
+/// The gate of the load is passed whatever the session's answer, and before it: a pending one is joined and
+/// goes back to the parent when the load returns, refused or not, and one the parent abandoned is freed as
+/// this hook refuses - a refusal for its session included, since nothing else would ever free it.
+///
+/// # Safety
+/// Called from `install` only, before a detour exists in this process.
+unsafe fn find_session(pid: u32, own_created: u64) -> Result<Found, InstallError> { unsafe {
+    let mut why = String::new();
+    for reach in Reach::ALL {
+        let block = match map_block(reach) {
+            Ok(block) => block,
+            Err(said) => {
+                why = join_words(&why, &said);
+                continue;
+            }
+        };
+        let (look, core) = look_at_core(block.ctl());
+        let gate = pass_load_gate(block.ctl(), pid, own_created);
+        match join_refusal(&look).or(late_refusal(gate)) {
+            None => {
+                let joins_as = if let LoadGate::Joined(joins_as) = gate { joins_as } else { JoinsAs::default() };
+                return Ok(Found { block, reach, look, core, joins_as });
+            }
+            Some(said) => {
+                block.give_back(core);
+                why = join_words(&why, said);
+            }
+        }
+    }
+    Err(InstallError::Refused(why))
+}}
+
+/// Two reasons as one line of the log, either of which may be empty.
+fn join_words(first: &str, second: &str) -> String {
+    if first.is_empty() { second.into() } else { format!("{first} - {second}") }
+}
+
+/// Map the control block of a session of this reach, and take it only when it is one this build wrote. The
+/// error is a line for the log.
+///
+/// Read and write is all the block is opened for. The account of a service is granted no more (ADR-40).
 ///
 /// # Safety
 /// Called from `install` only.
-unsafe fn map_block() -> Result<Block, InstallError> { unsafe {
-    let mapping = OpenFileMappingW(FILE_MAP_ALL_ACCESS.0, false, PCWSTR(chrono_ctl::CTL_SECTION_NAME_W.as_ptr()))
-        .map_err(|e| InstallError::Refused(format!("OpenFileMappingW: {e:?}")))?;
-    let view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, chrono_ctl::ctl_size());
+unsafe fn map_block(reach: Reach) -> Result<Block, String> { unsafe {
+    let mapping = OpenFileMappingW((FILE_MAP_READ | FILE_MAP_WRITE).0, false, PCWSTR(reach.names().block.as_ptr()))
+        .map_err(|e| format!("OpenFileMappingW: {e:?}"))?;
+    let view = MapViewOfFile(mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, chrono_ctl::ctl_size());
     if view.Value.is_null() {
         // Close the mapping we opened a line ago. Once the view is mapped the handle is deliberately
         // kept for the process's life (the view outlives it either way), but on this path there is no
         // view - the handle would just sit there for as long as the target runs.
         let _ = CloseHandle(mapping);
-        return Err(InstallError::Refused("MapViewOfFile returned null".into()));
+        return Err("MapViewOfFile returned null".into());
     }
     let block = Block { mapping, view };
     // Before ANY field is read as a time. The section name is fixed and creatable by any process in
@@ -430,7 +486,7 @@ unsafe fn map_block() -> Result<Block, InstallError> { unsafe {
     // silently running on a stranger's anchor while the report calls the session covered.
     if !header_is_ours(block.ctl()) {
         block.give_back(None);
-        return Err(InstallError::Refused("session control block is not this build's".into()));
+        return Err("session control block is not this build's".into());
     }
     Ok(block)
 }}
@@ -500,6 +556,8 @@ unsafe fn take_cov_slot(ctl: *mut Ctl, own_created: u64) -> Option<(usize, *mut 
     // Whether this is a windowed or a console program, which lets the core tell a hand-off from a
     // console tool that simply ended (ADR-4, 2026-10-27).
     set_subsystem(cov, own_subsystem());
+    // How it came in, which tells the core whether the session lasts for it (ADR-40).
+    set_joined_as(cov, joined_as());
     let _ = COV_PTR.set(cov as usize);
     let _ = COV_SLOT.set(slot);
     Some((slot, cov))
@@ -604,32 +662,25 @@ unsafe fn leave_the_rest_to_the_watcher(ctl: *const Ctl, pending: u64) { unsafe 
 
 /// Install and enable every channel's detour, wiring this process to the shared anchor.
 ///
-/// INVARIANT (P6, docs/06 ADR-3, ADR-25): injection assumes the target's program has not run - the
-/// parent is created `CREATE_SUSPENDED`, and children are forced `CREATE_SUSPENDED` in `h_cpw`/`h_cpa`.
-/// Its main thread starts the process and parks before the entry point, and only then is the hook
-/// loaded. This runs from `DLL_PROCESS_ATTACH` under the loader lock, and `MinHook::enable_all_hooks`
-/// suspends/resumes threads - safe ONLY while no application thread runs code of the program. Not quite
-/// "no code of the target has run" (R4-N20): the start-up code of its static imports and its TLS
-/// callbacks ran during the start, on the real clock. The threads here are the main thread, blocked in
-/// the park's wait inside an asynchronous call (its address the return after the system call, past any
-/// prologue a detour patches, and holding no lock), and a thread one of the start-up routines started.
-/// Do NOT add a path that injects into an already-running, multi-threaded process without moving
-/// hook-enabling off the loader lock (the watcher thread is created OUTSIDE DllMain, in `ensure_watcher`,
-/// for exactly this reason).
+/// An ordinary target's program has not run here (P6, docs/06 ADR-3, ADR-25): the parent is created
+/// `CREATE_SUSPENDED`, and children are forced `CREATE_SUSPENDED` in `h_cpw`/`h_cpa`. Its main thread starts
+/// the process and parks before the entry point, and only then is the hook loaded. Not quite "no code of the
+/// target has run" (R4-N20): the start-up code of its static imports and its TLS callbacks ran during the
+/// start, on the real clock.
+///
+/// A program that was running before (`JoinsAs::running`, ADR-40) has threads anywhere in its own code. This
+/// runs from `DLL_PROCESS_ATTACH` under the loader lock, and `MinHook::enable_all_hooks` suspends every other
+/// thread while it writes, which holds together for two reasons, both read in MinHook's `hook.c`. A thread
+/// stopped inside the bytes a detour replaces is moved to the same instruction in the trampoline. And from the
+/// first thread stopped to the last one let go it makes system calls alone, `NtProtectVirtualMemory` and the
+/// thread calls, so no lock a stopped thread holds is waited for: its list of threads is allocated before, on a
+/// heap of its own, and the loader lock is this thread's. So nothing that takes a lock may be added there.
+/// The watcher is made here for such a program (`ensure_watcher`).
 pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
-    let block = map_block()?;
-    let ctl = block.ctl();
-    let (look, core) = look_at_core(ctl);
-    // The gate is passed whatever the session's answer, and before it: a pending one is joined and goes
-    // back to the parent when the load returns, refused or not, and one the parent abandoned is freed as
-    // this hook refuses - a refusal for its session included, since nothing else would ever free it.
     let pid = GetCurrentProcessId();
     let own_created = process_created(GetCurrentProcess()).unwrap_or(0);
-    let late = late_refusal(ctl, pid, own_created);
-    if let Some(why) = join_refusal(&look).or(late) {
-        block.give_back(core);
-        return Err(InstallError::Refused(why.into()));
-    }
+    let Found { block, reach, look, core, joins_as } = find_session(pid, own_created)?;
+    let ctl = block.ctl();
     // MinHook's own state, made here where a failure can still be a refusal (R4-N1). The wrapper crate
     // makes this call itself inside its first `create_hook`, and answers every failure but "already
     // initialized" with a panic, which cannot unwind out of `DllMain` and ends the application instead.
@@ -642,6 +693,7 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     // Past the last refusal, so a refused library still unloads (R4-N2).
     pin_self();
     let _ = CTL_PTR.set(ctl as usize);
+    let _ = JOINED_AS.set(joins_as);
     let _ = SESSION_ZONE.set((read_tz_bias(ctl), read_zone_name(ctl)));
     // The session we joined, and what the watcher waits on, before any detour can start the watcher.
     let main = remember_core_and_main_thread(look.pid, core);
@@ -670,7 +722,7 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
 
     read_session_clocks(ctl);
     // What a change of the session's clock is heard and followed with (ADR-36), before a detour can set a timer.
-    hear_changes(ctl);
+    hear_changes(ctl, reach);
     find_questions(ntdll);
     find_wait(ntdll);
 
@@ -699,8 +751,12 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
         set_channels_installed(c, pending);
         set_failed_channels(c, HOOK_FAILED.load(Ordering::Relaxed));
     }
-    // A C runtime that read the zone while the program's libraries started reads it again (ADR-27).
-    refresh_c_runtime_zones(cov, main);
+    // A C runtime that read the zone while the program's libraries started reads it again (ADR-27), on the
+    // main thread, which is on its way out of the park. A running program's main thread may never take the
+    // call, so its watcher makes it.
+    if !joins_as.running {
+        refresh_c_runtime_zones(cov, main);
+    }
 
     leave_the_rest_to_the_watcher(ctl, pending);
 
@@ -710,6 +766,9 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
     if let Some((slot, _)) = slot {
         publish_pid(ctl, slot, pid);
     }
+    if joins_as.running {
+        ensure_watcher();
+    }
     Ok(())
 }}
 
@@ -717,13 +776,10 @@ pub(crate) unsafe fn install() -> Result<(), InstallError> { unsafe {
 /// for this load and let its program run, and counts it as running on the real clock - so the hook
 /// refuses before anything changes rather than hook a program halfway through its run
 /// (`chrono_ctl::pass_load_gate`, which frees the gate as it refuses).
-///
-/// # Safety
-/// `ctl` must point to the live block `install` mapped and checked as this build's.
-unsafe fn late_refusal(ctl: *mut Ctl, pid: u32, created: u64) -> Option<&'static str> { unsafe {
-    (pass_load_gate(ctl, pid, created) == LoadGate::Refused)
+fn late_refusal(gate: LoadGate) -> Option<&'static str> {
+    (gate == LoadGate::Refused)
         .then_some("the process that started this one stopped waiting for this load and let its program run")
-}}
+}
 
 #[cfg(test)]
 mod tests {

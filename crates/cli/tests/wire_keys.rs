@@ -158,10 +158,13 @@ fn quoted_runs(line: &str) -> Vec<&str> {
 /// must have an arm in one of them, or the report prints it raw. `describe_chromium_warning` holds the
 /// `chromium.*` keys `describe_warning` hands it (R4/16), and `describe_session_warning` the `session.*`
 /// ones (R5-D3), `describe_runtime_warning` the `runtime.*` ones (ADR-32), and `describe_wait_warning` the
-/// `wait.*` and `timer.*` ones (ADR-37), all split for the length ceiling.
-const GLOSSING_FUNCTIONS: [&str; 9] = [
+/// `wait.*` and `timer.*` ones (ADR-37), and `describe_attach_refusal` the `attach.*` errors (ADR-40), all
+/// split for the length ceiling.
+const GLOSSING_FUNCTIONS: [&str; 11] = [
     "describe_reason",
     "describe_error",
+    "describe_attach_refusal",
+    "describe_service",
     "describe_warning",
     "describe_chromium_warning",
     "describe_session_warning",

@@ -16,9 +16,11 @@ use crate::embedded::{is_renderer_role, is_web_engine_subprocess, role_from_comm
 use crate::embedded_bridge::{EmbeddedBridge, LeftBehind, KEY_WEB_ENGINE_UNCOVERED, Outcome, reconcile_engine_warnings};
 use crate::events::{
     emit, emit_coverage, KEY_HOST_SLEPT, named_process, reported_sleep_ms, sleep_to_announce, SLEPT_REPORTED_MS,
+    with_residue,
 };
 use crate::ledger::SessionLedger;
 use crate::policy_session::{KEY_LEFT, PolicySession};
+use crate::services::SessionServices;
 
 /// How many times this whole family read a clock the session actually substituted.
 ///
@@ -184,8 +186,12 @@ const KEY_JUMP_BEFORE_ZONE_NAME: &str = "session.jump_before_zone_name";
 /// Whether any process of the family the hook reached is still running as the session ends - the
 /// application the tester is left with. A recycled pid reads as alive, which errs toward saying so
 /// once too often, never toward keeping quiet about a process left behind.
+///
+/// A Windows service of the session is not one of them: it is stopped before the session is over, and runs
+/// afterwards as a new process on the real clock (ADR-40).
 fn family_left_running(session: &chrono_mech::Session, family_pids: &HashSet<u32>) -> bool {
-    session.is_alive() || family_pids.iter().any(|&pid| chrono_mech::process_is_alive(pid))
+    let left = |&pid: &u32| chrono_mech::process_is_alive(pid) && !session.is_service_process(pid);
+    (session.is_alive() && !session.is_of_services()) || family_pids.iter().any(left)
 }
 
 /// How many processes ran uncovered that nobody reported through the hook's own ring or could name: the
@@ -230,6 +236,8 @@ struct EndFacts<'a> {
     /// What the pages inside the application have to say for themselves.
     page_warnings: Vec<String>,
     target_crashed: bool,
+    /// What there is to say of the services of the session.
+    service_keys: Vec<String>,
     /// What became of the value the session wrote to the registry.
     policy_keys: Vec<String>,
     hand_off_key: Option<&'static str>,
@@ -248,6 +256,7 @@ fn session_warnings(facts: EndFacts) -> Vec<String> {
     if facts.target_crashed {
         warnings.push(KEY_SESSION_TARGET_CRASHED.to_string());
     }
+    warnings.extend(facts.service_keys);
     warnings.extend(native_session_warnings(
         facts.uncovered_processes,
         facts.clock_clamped,
@@ -317,6 +326,7 @@ pub(crate) fn close_session(
     mut ledger: SessionLedger,
     mut bridge: EmbeddedBridge,
     mut policy: PolicySession,
+    mut services: SessionServices,
     target_exit: Option<i32>,
 ) -> i32 {
     // Final fold so a child that joined since the last heartbeat still counts in the family, and the last
@@ -347,7 +357,7 @@ pub(crate) fn close_session(
     // One deadline for everything the pages are still asked at the end - the release and the last
     // counts - because a GUI gives the core two seconds after `end` (ADR-20).
     let end_by = Instant::now() + END_WAIT;
-    let origin = shim_origin_from_state(&session.state(), bridge.scale_duration());
+    let origin = shim_origin_from_state(&session.clock().state(), bridge.scale_duration());
     if left_running {
         bridge.release_pages(origin, end_by);
     }
@@ -367,6 +377,7 @@ pub(crate) fn close_session(
         LeftBehind::default()
     };
     let pages = bridge.finish(origin, end_by);
+    let pages_missed = pages.failed > 0 || pages.engine_missed();
     // The engine is let go of, so the registry value that let the session reach it goes too - before
     // the verdict, so the verdict can say how that went.
     let policy_keys = policy.finish();
@@ -406,6 +417,10 @@ pub(crate) fn close_session(
     }
     // The copy a single-instance application most likely handed its work to runs on the real clock, so
     // it counts like a process nobody reached (ADR-4, 2026-11-11).
+    // A service that was started again and could not be joined ran on the real clock.
+    if services.went_off_clock() {
+        family = family.combine(Verdict::Fails);
+    }
     let (copies, hand_off_key) = hand_off_findings(copies_outside, copy_search_failed);
     let handed_to_copy = !copies.is_empty();
     if handed_to_copy {
@@ -413,7 +428,7 @@ pub(crate) fn close_session(
     }
     // Capture the session clocks before ending so `ended` can state the duration and the fake wall
     // clock reached - reliably, even for a session too short to have emitted a heartbeat.
-    let final_state = session.state();
+    let final_state = session.clock().state();
     // A wake-up after the last heartbeat is announced here, before the verdict that sums it up.
     if let Some(slept) = sleep_to_announce(slept_announced_ms, final_state.host_slept_ms) {
         emit(&Event::HostSlept {
@@ -428,19 +443,20 @@ pub(crate) fn close_session(
     // (R2-S9). It rides the session verdict, which is the one event that speaks for the whole family.
     let uncovered_processes = session.uncovered_process_count();
     let unwatchable_members = session.unwatchable_member_count();
-    let jumped_before_zone_name = session.jumped_before_zone_name();
+    let jumped_before_zone_name = session.clock().jumped_before_zone_name();
     // Before the rate goes back to 1 below: a timer that cannot follow that is not the session's to report.
     let timers_left_behind = session.timers_left_behind_total();
 
     let final_coverage = emit_final_coverage(&session, &pages, &page_rows);
+    let covered_since_joined = !pages_missed && all_covered_since_joined(&final_coverage);
     // Rate 1 before the core leaves, after everything `ended` reports has been read. Each process of
     // the family freezes its duration axes when its hook sees the core gone (`release_duration_axes`),
     // and at rate 1 every one of them freezes on the same line whenever its watcher happens to wake -
     // at the session rate they would disagree by the rate times the gap between two wake-ups.
     if left_running {
-        session.set_multiplier(1);
+        session.clock().set_multiplier(1);
     }
-    session.end();
+    let service_keys = services.warnings();
     let warning_keys = session_warnings(EndFacts {
         uncovered_processes,
         unwatchable_members,
@@ -459,6 +475,7 @@ pub(crate) fn close_session(
         engines: &pages.engines,
         page_warnings: pages.session_warnings(left_behind),
         target_crashed: target_exit.is_some_and(crate::exit_status::ended_by_crash),
+        service_keys,
         policy_keys,
         hand_off_key,
         followed_family: !followed.is_empty(),
@@ -467,7 +484,7 @@ pub(crate) fn close_session(
     emit(&Event::SessionVerdict {
         v: PROTOCOL_VERSION,
         verdict: family.wire().into(),
-        reason_key: session_reason_key(family, any_uncovered_children, handed_to_copy).into(),
+        reason_key: session_reason_key(family, any_uncovered_children, handed_to_copy, covered_since_joined).into(),
         process_count: 1 + family_pids.len() as u32,
         warning_keys,
         uncovered_children: uncovered_children_on_wire(&uncovered_children),
@@ -480,7 +497,11 @@ pub(crate) fn close_session(
         // A native session drives no browser of its own - the engines it reached say what they are.
         browser: None,
     });
-    emit(&Event::Ended {
+    // After the verdict, because it can take minutes, and before the clock is let go of: a service is
+    // stopped on the clock it has been reading.
+    let not_back = services.give_back(Some(session.clock()));
+    session.end();
+    let ended = Event::Ended {
         v: PROTOCOL_VERSION,
         clean: true,
         residue_keys: vec![],
@@ -488,7 +509,8 @@ pub(crate) fn close_session(
         elapsed_real_ms: final_state.elapsed_real_ms,
         elapsed_fake_ms: final_state.elapsed_fake_ms,
         fake_end_wall: Some(filetime_utc_to_wall(final_state.fake_ft, final_state.tz_bias)),
-    });
+    };
+    emit(&with_residue(ended, not_back));
     family.exit_code()
 }
 
@@ -526,7 +548,15 @@ fn hand_off_findings(copies: Vec<RunningCopy>, search_failed: bool) -> (Vec<Foll
 ///
 /// A hand-off to a copy outside the session comes first (ADR-4, 2026-11-11): it is why the session may
 /// have tested nothing at all, which no other reason says.
-pub(crate) fn session_reason_key(v: Verdict, uncovered_children: bool, handed_to_copy: bool) -> &'static str {
+///
+/// `covered_since_joined` says that nothing kept the family from `works` but a program that was running
+/// before the session ([`all_covered_since_joined`]).
+pub(crate) fn session_reason_key(
+    v: Verdict,
+    uncovered_children: bool,
+    handed_to_copy: bool,
+    covered_since_joined: bool,
+) -> &'static str {
     if handed_to_copy {
         return KEY_FAMILY_HANDED_TO_COPY;
     }
@@ -534,10 +564,17 @@ pub(crate) fn session_reason_key(v: Verdict, uncovered_children: bool, handed_to
         (Verdict::Works | Verdict::Partial, true) => "session.family_partial_children",
         (Verdict::Fails | Verdict::Undetermined, true) => "session.family_uncovered_children",
         (Verdict::Works, false) => "session.family_covered",
+        (Verdict::Partial, false) if covered_since_joined => crate::attached::KEY_COVERED_SINCE_JOINED,
         (Verdict::Partial, false) => "session.family_partial",
         (Verdict::Fails, false) => "session.family_uncovered",
         (Verdict::Undetermined, false) => "session.family_undetermined",
     }
+}
+
+/// Whether every process of the family read the session's clock for all it asked since it was on it, and one
+/// of them was running before that (ADR-40).
+fn all_covered_since_joined(coverage: &[(u32, Coverage)]) -> bool {
+    coverage.iter().any(|(_, cov)| cov.covered_since_joined()) && coverage.iter().all(|(_, cov)| cov.uncovered.is_empty())
 }
 
 /// The session-level warnings that uncovered children raise, each said only when it happened and
@@ -849,6 +886,7 @@ mod tests {
             engines: &[],
             page_warnings: Vec::new(),
             target_crashed: false,
+            service_keys: Vec::new(),
             policy_keys: Vec::new(),
             hand_off_key: None,
             followed_family: false,
@@ -880,6 +918,7 @@ mod tests {
             engines: &[],
             page_warnings: vec!["page.said".to_string()],
             target_crashed: true,
+            service_keys: vec!["service.said".to_string()],
             policy_keys: vec![policy_key.to_string()],
             hand_off_key: Some(KEY_HANDED_TO_COPY),
             followed_family: true,
@@ -887,6 +926,7 @@ mod tests {
         };
         let said = [
             KEY_SESSION_TARGET_CRASHED,
+            "service.said",
             "coverage.session_clock_never_read",
             "coverage.pid_registry_full",
             "time.fake_clock_clamped",
@@ -984,9 +1024,11 @@ mod tests {
     /// unreachable otherwise: a family with such a child is partial or fails, never works.
     #[test]
     fn the_family_reason_names_the_uncovered_children() {
-        assert_eq!(session_reason_key(Verdict::Works, false, false), "session.family_covered");
-        assert_eq!(session_reason_key(Verdict::Partial, true, false), "session.family_partial_children");
-        assert_eq!(session_reason_key(Verdict::Fails, true, false), "session.family_uncovered_children");
+        assert_eq!(session_reason_key(Verdict::Works, false, false, false), "session.family_covered");
+        assert_eq!(session_reason_key(Verdict::Partial, true, false, true), "session.family_partial_children");
+        assert_eq!(session_reason_key(Verdict::Fails, true, false, false), "session.family_uncovered_children");
+        assert_eq!(session_reason_key(Verdict::Partial, false, false, false), "session.family_partial");
+        assert_eq!(session_reason_key(Verdict::Partial, false, false, true), crate::attached::KEY_COVERED_SINCE_JOINED);
         assert_eq!(Verdict::Works.combine(Verdict::Fails), Verdict::Partial);
         assert_eq!(Verdict::Undetermined.combine(Verdict::Fails), Verdict::Fails);
     }
@@ -1010,7 +1052,7 @@ mod tests {
     fn a_hand_off_to_a_copy_is_the_reason_before_every_other() {
         for verdict in [Verdict::Partial, Verdict::Fails] {
             for children in [false, true] {
-                assert_eq!(session_reason_key(verdict, children, true), "session.family_handed_to_copy");
+                assert_eq!(session_reason_key(verdict, children, true, true), "session.family_handed_to_copy");
             }
         }
     }

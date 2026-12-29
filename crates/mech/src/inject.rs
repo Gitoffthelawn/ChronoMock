@@ -22,6 +22,45 @@ use crate::failure::{win32_detail, win32_reason, PrepareError};
 use crate::identity::process_created;
 use crate::machine::{machine_label, pe_machine, process_machine};
 
+/// Why the hook is not in a process it was loaded into, or not safely, before it is put in words: what there
+/// is to say differs between a program held before its first instruction and one that was running already.
+#[derive(Debug)]
+pub(crate) enum NotLoaded {
+    /// A step of the load failed, or the library would not stay. The whole sentence.
+    Failed(String),
+    /// The process ended during the load, with this exit code, or with one nobody could read.
+    Ended(Option<u32>),
+    /// The load did not end within the time it was given, and the process did not sign in.
+    TimedOut,
+    /// The process signed in, and the thread that loaded the hook did not end within that time.
+    EndStuck,
+}
+
+impl NotLoaded {
+    /// The refusal of a target this core started and holds before its entry point, whose load was given
+    /// `limit_ms`.
+    fn of_a_held_target(self, limit_ms: u32) -> PrepareError {
+        match self {
+            NotLoaded::Failed(why) => PrepareError::Inject(why),
+            NotLoaded::Ended(Some(code)) => PrepareError::EndedLoading(code),
+            NotLoaded::Ended(None) => PrepareError::Inject(
+                "the target ended while Windows was loading it, and its exit code could not be read".into(),
+            ),
+            NotLoaded::TimedOut => PrepareError::Inject(format!(
+                "the hook did not load within the {limit_ms} ms left of the {INJECT_TIMEOUT_MS} ms allowed for \
+                 starting the target and loading the hook - the target's loading is stuck (a library's start-up \
+                 code waiting, or a loader lock)"
+            )),
+            NotLoaded::EndStuck => PrepareError::Inject(format!(
+                "the hook loaded and joined the session, but the thread that loaded it did not end within the \
+                 {limit_ms} ms left of the {INJECT_TIMEOUT_MS} ms allowed for starting the target and loading the \
+                 hook, so the target was closed before it ran its own code - code the target runs whenever a \
+                 thread ends, in one of its libraries or in the program itself, is waiting or holding a lock"
+            )),
+        }
+    }
+}
+
 /// Let the target's main thread start the process and park before its entry point, then inject the hook
 /// (ADR-25), with Windows's error window off while the target starts and loads, and back the way the
 /// target inherited it before its entry point (R4-S6, `loader::QuietLoader`). On `Ok` the target waits
@@ -51,7 +90,7 @@ pub(crate) unsafe fn inject(
              so the hook was not loaded - a library's start-up code is slow, or waiting"
         )));
     };
-    load_hook(hproc, dll_wide, limit_ms, session)?;
+    load_hook(hproc, dll_wide, limit_ms, session).map_err(|why| why.of_a_held_target(limit_ms))?;
     if let Some(quiet) = quiet {
         quiet.end().map_err(PrepareError::Inject)?;
     }
@@ -88,26 +127,36 @@ unsafe fn start_and_park(hproc: HANDLE, hthread: HANDLE) -> Result<park::Parking
     }
 }}
 
-/// Manual LoadLibrary injection: write the DLL path into the target, whose main thread has started the
-/// process and is parked before its entry point (ADR-25), and run `LoadLibraryW` there on a remote
-/// thread, waiting for it at most `limit_ms` - what the target's start left of the injection's budget.
-/// Returns `Err` on any failure, INCLUDING a `LoadLibraryW` that returned NULL in the target - the caller
-/// then terminates the still-parked target rather than let an unhooked process run reading real time
-/// (H-2) - and a target that ended before the hook got its turn (R4-S6). A remote thread that did not
-/// end in time is an `Err` too, also when the target signed in to the session (`session`, the block and
-/// the target's pid) and only the thread's end is stuck: whatever holds it may hold the loader lock, and
-/// the program would stop at the first thing it loads or the first thread it starts or ends.
-unsafe fn load_hook(hproc: HANDLE, dll_wide: &[u16], limit_ms: u32, session: (*const Ctl, u32)) -> Result<(), PrepareError> { unsafe {
+/// Manual LoadLibrary injection: write the DLL path into the process and run `LoadLibraryW` there on a
+/// remote thread, waiting for it at most `limit_ms`. The process is a target parked before its entry point
+/// (ADR-25), or a program that was running already (ADR-40). Returns `Err` on any failure, INCLUDING a
+/// `LoadLibraryW` that returned NULL there - the caller of a parked target then ends it rather than let an
+/// unhooked process run reading real time (H-2) - and a process that ended before the hook got its turn
+/// (R4-S6). A remote thread that did not end in time is an `Err` too, also when the process signed in to
+/// the session (`session`, the block and its pid) and only the thread's end is stuck: whatever holds it may
+/// hold the loader lock, and the program would stop at the first thing it loads or the first thread it
+/// starts or ends.
+///
+/// # Safety
+/// `hproc` must be open with the rights a remote thread and its memory need, to a process of this one's
+/// bitness, `dll_wide` a path ended by a zero, and `session` the live block this core wrote and the pid of
+/// that process.
+pub(crate) unsafe fn load_hook(
+    hproc: HANDLE,
+    dll_wide: &[u16],
+    limit_ms: u32,
+    session: (*const Ctl, u32),
+) -> Result<(), NotLoaded> { unsafe {
     let bytes = dll_wide.len() * 2;
     let remote = VirtualAllocEx(hproc, None, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if remote.is_null() {
-        return Err(PrepareError::Inject(win32_detail("VirtualAllocEx", &windows::core::Error::from_thread())));
+        return Err(NotLoaded::Failed(win32_detail("VirtualAllocEx", &windows::core::Error::from_thread())));
     }
     // Free the remote page on EVERY failure below, not just the write error (L-6). The target is still
     // alive here (the caller terminates it on `Err`), so an un-freed page would leak in its address space.
-    let fail = |msg: String| -> PrepareError {
+    let fail = |msg: String| -> NotLoaded {
         let _ = VirtualFreeEx(hproc, remote, 0, MEM_RELEASE);
-        PrepareError::Inject(msg)
+        NotLoaded::Failed(msg)
     };
     if let Err(e) = WriteProcessMemory(hproc, remote, dll_wide.as_ptr() as *const c_void, bytes, None) {
         return Err(fail(win32_detail("WriteProcessMemory", &e)));
@@ -166,28 +215,17 @@ unsafe fn load_hook(hproc: HANDLE, dll_wide: &[u16], limit_ms: u32, session: (*c
         // control block it could not confirm as this live session's, and unloaded itself. The target
         // keeps the loader's reason to itself, so the two this side can establish are asked here, on
         // this path only (R5-D3): a file the core cannot open, and a file built for another machine.
-        loader::Outcome::LibraryNotLoaded => Err(PrepareError::Inject(match hook_library_problem(dll_wide) {
+        loader::Outcome::LibraryNotLoaded => Err(NotLoaded::Failed(match hook_library_problem(dll_wide) {
             Some(problem) => format!("LoadLibraryW returned NULL in the target - {problem}"),
             None => "LoadLibraryW returned NULL in the target (the hook DLL failed to load, or would not join a \
                      session it could not confirm)"
                 .into(),
         })),
-        loader::Outcome::TargetEnded(code) => Err(PrepareError::EndedLoading(code)),
-        loader::Outcome::TargetEndedUnread => Err(PrepareError::Inject(
-            "the target ended while Windows was loading it, and its exit code could not be read".into(),
-        )),
-        loader::Outcome::TimedOut => Err(PrepareError::Inject(format!(
-            "the hook did not load within the {limit_ms} ms left of the {INJECT_TIMEOUT_MS} ms allowed for \
-             starting the target and loading the hook - the target's loading is stuck (a library's start-up \
-             code waiting, or a loader lock)"
-        ))),
-        loader::Outcome::ThreadEndStuck => Err(PrepareError::Inject(format!(
-            "the hook loaded and joined the session, but the thread that loaded it did not end within the \
-             {limit_ms} ms left of the {INJECT_TIMEOUT_MS} ms allowed for starting the target and loading the \
-             hook, so the target was closed before it ran its own code - code the target runs whenever a \
-             thread ends, in one of its libraries or in the program itself, is waiting or holding a lock"
-        ))),
-        loader::Outcome::WaitFailed => Err(PrepareError::Inject(win32_detail(
+        loader::Outcome::TargetEnded(code) => Err(NotLoaded::Ended(Some(code))),
+        loader::Outcome::TargetEndedUnread => Err(NotLoaded::Ended(None)),
+        loader::Outcome::TimedOut => Err(NotLoaded::TimedOut),
+        loader::Outcome::ThreadEndStuck => Err(NotLoaded::EndStuck),
+        loader::Outcome::WaitFailed => Err(NotLoaded::Failed(win32_detail(
             "waiting for the remote LoadLibraryW thread",
             &windows::core::Error::from_hresult(wait_error.to_hresult()),
         ))),

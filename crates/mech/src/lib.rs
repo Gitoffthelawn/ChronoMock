@@ -7,11 +7,14 @@
 //! callbacks read the real clock. The README says so under its limits.
 //!
 //! The modules, by what they answer:
-//! - the session: `prepare`, `block` and `inject` start one, `session` is the live one, `change_events` tells
-//!   its processes that the clock changed, `lock` keeps it the only one, `coverage` reads what the hook
-//!   covered, `held` releases what a failed start leaves, `failure` words it
+//! - the session: `shared_clock` is its clock, in the block `block` makes, and `session` what lives on it.
+//!   `prepare` and `inject` start a program on the clock, `attach` puts a running one on it and `access` lets
+//!   its account in, `change_events` tells the processes that the clock changed, `lock` keeps the session the
+//!   only one, `coverage` reads what the hook covered, `held` releases what a failed start leaves, `failure`
+//!   words it
 //! - its processes: `launch` with `batch`, `powershell`, `environment`, `stdio` and `job` starts them,
 //!   `identity`, `tree` and `family` tell them apart, `handoff` and `ending` see to their end
+//! - Windows services: `services` works out which go into a session together and in what order
 //! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
 //!   `machine` tells its bitness
 //! - this machine: `clocks`, `host_zone` and `zone_name`, `listeners`, `process_facts`, `execution_policy`,
@@ -20,6 +23,8 @@
 //! The tool injects its OWN probes on the host - injecting into third-party or system processes stays on
 //! the VM or requires explicit consent.
 
+mod access;
+mod attach;
 mod batch;
 mod block;
 mod change_events;
@@ -51,12 +56,15 @@ mod prepare;
 mod process_facts;
 #[cfg(test)]
 mod search;
+pub mod services;
 mod session;
+mod shared_clock;
 mod stdio;
 mod tree;
 mod zone_name;
 
 pub use chrono_ctl::engine;
+pub use attach::{attach, attach_on, process_created_at, AttachRefusal, Running};
 pub use batch::{batch_launch_problem, is_batch_script};
 pub use block::Reclaimed;
 pub use clocks::{host_tz_bias_min, slept_since_boot, unbiased_interrupt_time};
@@ -70,19 +78,20 @@ pub use host_zone::{host_zone_name, host_zone_sample, ZoneSample};
 pub use identity::{name_unhooked, process_is_alive, process_parent, UncoveredChild};
 pub use launch::{launch_plain, PlainChild, Target};
 pub use listeners::{listening_sockets, Listener, ListenerTable, IPV4_ANY_ADDR, IPV4_LOOPBACK_ADDR};
-pub use machine::native_machine;
+pub use machine::{machine_of, native_machine};
 pub use outside::{ApplicationFolders, OutsideStarts, StartedOutside};
 pub use policy_value::{
     recover_stale, set_for_session, stale_value_present, PolicyRemoval, PolicySet, PolicyValue, Recovery,
 };
 pub use powershell::{is_powershell_script, powershell_program, PowerShell, ScriptStart};
-pub use prepare::{prepare, Prepared};
+pub use prepare::{prepare, prepare_on, Prepared};
 pub use process_facts::{
     process_elevated, process_has_any_module, process_has_module, process_image_name, process_image_path, ModuleProbe,
 };
-pub use session::{project_fake_ft, Session, SessionState};
+pub use session::Session;
+pub use shared_clock::{project_fake_ft, SessionState, SharedClock};
 pub use stdio::TargetStdio;
-pub use tree::{descendants_of, family_of};
+pub use tree::{descendants_of, family_of, program_name, programs_named};
 
 #[cfg(test)]
 mod tests {

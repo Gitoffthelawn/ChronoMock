@@ -5,7 +5,7 @@
 use std::io::BufRead;
 
 use chrono_core::{Moment, SessionSpec};
-use chrono_proto::{Command, parse_command, PROTOCOL_VERSION, TargetSpec, TimeSpec};
+use chrono_proto::{Command, parse_command, PROTOCOL_VERSION, ServicesSpec, TargetSpec, TimeSpec};
 
 use crate::embedded_bridge::Launch;
 use crate::events::{moment_error_key, start_time_mode};
@@ -32,6 +32,14 @@ pub(crate) struct Start {
     pub(crate) target: TargetSpec,
     pub(crate) time: TimeSpec,
     pub(crate) force: bool,
+    pub(crate) services: Option<ServicesSpec>,
+}
+
+impl Start {
+    /// Whether the session is of Windows services with no program beside them.
+    pub(crate) fn of_services_alone(&self) -> bool {
+        self.services.is_some() && self.target.path.is_empty() && self.target.running.is_none()
+    }
 }
 
 /// Why an opening `start` was refused.
@@ -67,7 +75,7 @@ pub(crate) fn read_start<R: BufRead>(reader: &mut R) -> Result<Start, StartRefus
         return Err(StartRefusal { key: "protocol.bad_command", id: None, needs_ended: false });
     };
     match cmd {
-        Command::Start { v, id, target, time, force } => {
+        Command::Start { v, id, target, time, force, services } => {
             // The version field is in every message BECAUSE the receiver is meant to check it. Nobody
             // did on this side, so it was a field the contract promised and the code ignored (R2-K3) -
             // a client speaking a version this core does not would have been served silently, with
@@ -95,23 +103,23 @@ pub(crate) fn read_start<R: BufRead>(reader: &mut R) -> Result<Start, StartRefus
                     needs_ended: true,
                 });
             }
-            Ok(Start { id, target, time, force })
+            Ok(Start { id, target, time, force, services: services.filter(|services| !services.chosen.is_empty()) })
         }
         _ => Err(StartRefusal { key: "protocol.expected_start", id: None, needs_ended: false }),
     }
 }
 
-/// The target the session starts: the program a Squirrel starter would start in its place, said on stderr
-/// with both paths and in the report by the key handed back, or the target as it came. Decided before the
-/// mechanism, so a starter of an Electron application takes the Chromium path its program takes, and a
-/// native program is started at its own bitness, not the starter's.
-pub(crate) fn past_starter(mut target: TargetSpec) -> (TargetSpec, Option<&'static str>) {
+/// Make the target the one the session starts: the program a Squirrel starter would start in its place, said
+/// on stderr with both paths and in the report by the key handed back, or the target as it came. Decided
+/// before the mechanism, so a starter of an Electron application takes the Chromium path its program takes,
+/// and a native program is started at its own bitness, not the starter's.
+pub(crate) fn past_starter(target: &mut TargetSpec) -> Option<&'static str> {
     let starter = target.path.clone();
-    if !crate::squirrel::skip_starter(&mut target) {
-        return (target, None);
+    if !crate::squirrel::skip_starter(target) {
+        return None;
     }
     diag!("chrono core: {starter} only starts the newest version of the application kept beside it, so the session starts {} in its place", target.path);
-    (target, Some(crate::squirrel::KEY_STARTER_SKIPPED))
+    Some(crate::squirrel::KEY_STARTER_SKIPPED)
 }
 
 /// The tester's environment set `TZ`, and the session did not hand that value on to the target, because
@@ -316,6 +324,10 @@ pub(crate) fn map_prepare_error(e: chrono_mech::PrepareError) -> (i32, &'static 
                 "the target runs as {target_bits} and this copy of chrono.exe is {core_bits} - a hook cannot cross bitness, so only the {target_bits} copy of chrono.exe can run this session"
             ),
         ),
+        P::Attach(why) => {
+            let (key, detail) = crate::attached::refusal(why);
+            (2, key, "mechanism", detail.to_string())
+        }
         // pid 0 = the other core holds the session lock but has not published its pid yet (it is
         // still starting). Naming "pid 0" would be a lie, so say what is actually known.
         //
@@ -547,6 +559,7 @@ mod tests {
                 powershell: Default::default(),
                 allow_script: false,
                 keep_window: false,
+                running: None,
             },
             time: TimeSpec {
                 moment: MomentSpec {
@@ -562,6 +575,7 @@ mod tests {
                 scale_waits: false,
             },
             force: false,
+            services: None,
         })
         .expect("a start command serializes")
             + "\n"
@@ -664,8 +678,9 @@ mod tests {
     /// session on the way.
     #[test]
     fn a_well_formed_start_carries_its_target_and_time_through() {
-        let Start { id, target, time, force } =
+        let Start { id, target, time, force, services } =
             read(&start_line(PROTOCOL_VERSION, None)).expect("a well-formed start is accepted");
+        assert!(services.is_none(), "a client that names no service gets no session of services");
         assert_eq!(id, 1);
         assert_eq!(target.path, "app.exe");
         assert_eq!(target.cwd, None);

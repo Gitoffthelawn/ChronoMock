@@ -10,6 +10,8 @@
 
 /// Reading the command line: `RunArgs` and every flag that fills it.
 mod args;
+/// `--attach`: finding the running program that is meant.
+mod attach;
 /// Gathering what the session said, event by event.
 mod collect;
 /// `--commands`: the session steered from standard input.
@@ -22,6 +24,9 @@ mod evidence_file;
 mod moment;
 /// `--dry-run`: describing the session instead of running it.
 mod plan;
+
+/// The Windows services of a run, worked out and agreed to.
+pub(crate) mod services;
 
 use std::io::{BufReader, IsTerminal, Write};
 use std::process::{Command as PCommand, Stdio};
@@ -116,11 +121,13 @@ fn evidence_params(ra: &RunArgs, launched: &Launched, spec: &TimeSpec, now_bias:
             // installer's starter (ADR-29), since that program is what the session tested. A script is
             // tested in one PowerShell and may well do something else in the other, so it is named too.
             target: match script_host {
+                _ if ra.running.is_some() || ra.target.is_empty() => target_line(ra),
                 Some(host) => format!("{} (run by {})", ra.target, host.name()),
                 None if launch.path == ra.target => ra.target.clone(),
                 None => format!("{} (an installer's starter - the session started {} in its place)", ra.target, launch.path),
             },
             folder: match (&ra.cwd, &launch.cwd) {
+                _ if ra.running.is_some() => STARTED_BEFORE.to_string(),
                 (Some(dir), _) => dir.clone(),
                 (None, Some(dir)) => format!("{dir} (the program's own folder, as the starter gives it)"),
                 // The target inherits this command's directory, so that is where it ran.
@@ -129,9 +136,22 @@ fn evidence_params(ra: &RunArgs, launched: &Launched, spec: &TimeSpec, now_bias:
                     Err(_) => "(inherited from this command, which could not name it)".to_string(),
                 },
             },
-            arguments: arguments_line(&ra.args, ra.report_args),
+            arguments: if ra.running.is_some() { STARTED_BEFORE.to_string() } else { arguments_line(&ra.args, ra.report_args) },
             flags: evidence_flags(ra),
         },
+    }
+}
+
+/// The folder and the arguments of a program that `--attach` put on the session, for the evidence file.
+const STARTED_BEFORE: &str = "(not known - the program was running before the session)";
+
+/// The target as the report and the evidence file name it: as it was given, and under `--attach` the file
+/// the running program came from, with its process number, because several can run from one file.
+fn target_line(ra: &RunArgs) -> String {
+    match ra.running {
+        Some(running) => format!("{} (process {}, running before the session)", ra.target, running.pid),
+        None if ra.target.is_empty() => "none, the session is of Windows services alone".to_string(),
+        None => ra.target.clone(),
     }
 }
 
@@ -158,6 +178,10 @@ fn core_build(stated: Option<(&str, &str)>, started: Bitness) -> String {
 /// than copied from the command line, so the target's arguments never ride along with them.
 fn evidence_flags(ra: &RunArgs) -> String {
     let mut out: Vec<String> = Vec::new();
+    if let Some(said) = &ra.attach {
+        out.push(format!("--attach {said}"));
+    }
+    out.extend(ra.services.iter().map(|said| format!("--service \"{said}\"")));
     if let Some(id) = &ra.preset {
         out.push(format!("--preset {id}"));
     }
@@ -196,8 +220,28 @@ fn evidence_flags(ra: &RunArgs) -> String {
     if out.is_empty() { "none".to_string() } else { out.join(" ") }
 }
 
+/// Start the core and hand it the session. What comes back is the core and its input, kept open for the
+/// commands of the session, or the exit code of a run that ends here.
+fn start_core(core: &core_choice::CoreChoice, start: &Command) -> Result<(std::process::Child, std::process::ChildStdin), i32> {
+    let spawned =
+        PCommand::new(&core.exe).arg("__core").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn();
+    let mut child = spawned.map_err(|e| {
+        diag!("chrono: cannot start core process: {e}");
+        3
+    })?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let line = serde_json::to_string(start).expect("serialize start") + "\n";
+    if stdin.write_all(line.as_bytes()).is_err() {
+        diag!("chrono: core closed its input before start");
+        let _ = child.wait();
+        return Err(3);
+    }
+    let _ = stdin.flush();
+    Ok((child, stdin))
+}
+
 pub(crate) fn driver_run(argv: &[String]) -> i32 {
-    let ra = match parse_run_args(argv) {
+    let mut ra = match parse_run_args(argv) {
         Ok(ra) => ra,
         Err(e) => {
             diag!("chrono: {e}");
@@ -205,6 +249,10 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
             return 1;
         }
     };
+    if let Err((code, why)) = attach::find_target(&mut ra) {
+        diag!("chrono: {why}");
+        return code;
+    }
     // A run whose evidence has nowhere to go is refused before it starts, not after the session has
     // run and cannot be run again (R5-B9, item 1).
     let report_problem = || ra.report.as_deref().and_then(|path| evidence_file::path_problem(path, &ra.target));
@@ -238,7 +286,6 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
         return plan::dry_run(&ra, &spec, &resolved.origin, now_bias);
     }
 
-
     // A Chromium/Electron target is auto-detected by `__core` itself (ADR-9): the core takes the CDP
     // mechanism there and speaks this same protocol, so this driver streams and renders it exactly
     // like a native session. The only CDP-specific thing left here is labelling the report's coverage
@@ -248,7 +295,9 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // (ADR-29), from the function the core calls, before the core starts it. Worked out after the session,
     // it could name a version the installer wrote meanwhile, or the starter once its version was removed.
     let mut launch = target_spec_for(&ra);
-    crate::squirrel::skip_starter(&mut launch);
+    if ra.running.is_none() {
+        crate::squirrel::skip_starter(&mut launch);
+    }
     let launched = Launched { script_host: crate::powershell::host(&launch), target: launch };
     let launch = &launched.target;
 
@@ -262,42 +311,31 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // A target of the other bitness runs on the core of that bitness when one ships beside this one, asked
     // of the program the core starts (docs/08 section 9).
     let chromium = cdp::is_chromium_target(&launch.path);
-    let core = core_choice::choose(&exe, &crate::powershell::image_of(launch, launched.script_host.as_ref()), chromium);
-
-    let started_utc = format!("{}Z", chronomock::filetime_utc_to_wall(now_filetime_utc(), 0));
-    let mut child = match PCommand::new(&core.exe)
-        .arg("__core")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            diag!("chrono: cannot start core process: {e}");
-            return 3;
+    let core = match ra.running {
+        Some(running) => core_choice::choose_for_running(&exe, running.pid),
+        None => core_choice::choose(&exe, &crate::powershell::image_of(launch, launched.script_host.as_ref()), chromium),
+    };
+    let (core, services) = match services::for_run(&ra, &exe, core, chromium) {
+        Ok(agreed) => agreed,
+        Err((code, why)) => {
+            diag!("chrono: {why}");
+            return code;
         }
     };
 
-    // Send `start` and keep stdin open so we can send `end` when we are done.
+    let started_utc = format!("{}Z", chronomock::filetime_utc_to_wall(now_filetime_utc(), 0));
     let start = Command::Start {
         v: PROTOCOL_VERSION,
         id: 1,
         target: target_spec_for(&ra),
         time: spec.clone(),
         force: ra.force,
+        services,
     };
-    let mut stdin = child.stdin.take().expect("piped stdin");
-    {
-        let mut line = serde_json::to_string(&start).expect("serialize start");
-        line.push('\n');
-        if stdin.write_all(line.as_bytes()).is_err() {
-            diag!("chrono: core closed its input before start");
-            let _ = child.wait();
-            return 3;
-        }
-        let _ = stdin.flush();
-    }
+    let (mut child, stdin) = match start_core(&core, &start) {
+        Ok(started) => started,
+        Err(code) => return code,
+    };
 
     // From here one writer has the core's input: the heartbeat flags, or under `--commands` the caller,
     // through a thread of its own so this loop never waits on a write to the core.
@@ -329,7 +367,7 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     let build = core_build(collected.core_said(), core.bitness);
 
     let report = collected.into_report(
-        ra.target.clone(),
+        target_line(&ra),
         // The core auto-detects a Chromium target and runs it over CDP - label the report's coverage
         // unit accordingly. Same pure functions, same path string the core sees, so the two never drift.
         chromium,
@@ -357,18 +395,22 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // Whether a caller reading this command's stderr to its end will wait for the target instead of
     // for this command (R4/5 review round): the target was given a copy of that stream, and nothing
     // waits for the end of a terminal.
-    let caller_waits_on_target = target_gets_our_stderr(
-        crate::pe::is_windowed_program(std::path::Path::new(&launch.path)),
-        chromium,
-    ) && !std::io::stderr().is_terminal();
+    let caller_waits_on_target = ra.running.is_none()
+        && target_gets_our_stderr(crate::pe::is_windowed_program(std::path::Path::new(&launch.path)), chromium)
+        && !std::io::stderr().is_terminal();
 
     // A session that timed out has no verdict to report, and must not borrow one: the core was
     // killed mid-flight, so its exit code says how it died, not what it found (untouchable rule 4).
+    let left = LeftBehind {
+        program: !ra.target.is_empty(),
+        holds_our_stderr: caller_waits_on_target,
+        services: !ra.services.is_empty(),
+    };
     if let Some(which) = timed_out {
-        return report_cut_short(which, ra.timeout_secs, caller_waits_on_target);
+        return report_cut_short(which, ra.timeout_secs, left);
     }
     if core_lost {
-        return report_core_lost(status.as_ref().ok().and_then(|s| s.code()), caller_waits_on_target);
+        return report_core_lost(status.as_ref().ok().and_then(|s| s.code()), left);
     }
     if caller_waits_on_target && ended_with_the_target_running(report.target_exit, &report.warnings) {
         diag!("{STDERR_HELD_BY_TARGET}");
@@ -570,6 +612,10 @@ fn stream_session(
             // revert them to real time (self-detach). With ticks > 0 the state arm above ends the session
             // after that many heartbeats. `ended` is the one event that stops the read.
             event => {
+                // It can take minutes, so a person sees it go on.
+                if let Some(line) = services::progress_line(&event).filter(|_| !ra.json) {
+                    diag!("{line}");
+                }
                 if streamed.collected.record(event) {
                     break;
                 }
@@ -738,12 +784,23 @@ impl Heartbeats {
     }
 }
 
+/// What a core that ended before its session left behind, as far as the driver knows.
+#[derive(Clone, Copy)]
+struct LeftBehind {
+    /// A program the session started or joined.
+    program: bool,
+    /// That program was given a copy of this command's standard error.
+    holds_our_stderr: bool,
+    /// Windows services, which the guard puts back (ADR-40).
+    services: bool,
+}
+
 /// What the driver says when it cut the run short, and the code it exits with.
 ///
 /// Lifted out of `driver_run` so the pinned complexity ceiling stays where it is (clippy.toml), which
 /// is the ceiling working rather than a nuisance.
-fn report_cut_short(which: DriverLimit, timeout_secs: Option<u64>, caller_waits_on_target: bool) -> i32 {
-    for line in cut_short_notice(which, timeout_secs, caller_waits_on_target) {
+fn report_cut_short(which: DriverLimit, timeout_secs: Option<u64>, left: LeftBehind) -> i32 {
+    for line in cut_short_notice(which, timeout_secs, left) {
         diag!("{line}");
     }
     6
@@ -751,7 +808,7 @@ fn report_cut_short(which: DriverLimit, timeout_secs: Option<u64>, caller_waits_
 
 /// The lines `report_cut_short` prints. Which limit ran out decides only the first - both mean the
 /// same thing, that there is no verdict to report.
-fn cut_short_notice(which: DriverLimit, timeout_secs: Option<u64>, caller_waits_on_target: bool) -> Vec<String> {
+fn cut_short_notice(which: DriverLimit, timeout_secs: Option<u64>, left: LeftBehind) -> Vec<String> {
     let mut lines = vec![match which {
         DriverLimit::Timeout => format!(
             "chrono: gave up after the --timeout of {}s - the core was stopped, so this run has no verdict",
@@ -761,7 +818,7 @@ fn cut_short_notice(which: DriverLimit, timeout_secs: Option<u64>, caller_waits_
             "chrono: the core sent no event for {DRIVER_IDLE_TIMEOUT_SECS}s and was stopped - this run has no verdict"
         ),
     }];
-    lines.extend(target_outlives_core_notice(caller_waits_on_target));
+    lines.extend(left_behind_notice(left));
     lines
 }
 
@@ -772,8 +829,8 @@ fn cut_short_notice(which: DriverLimit, timeout_secs: Option<u64>, caller_waits_
 /// whatever the killer chose: `taskkill /F` ends a process with 1, so a killed core made `chrono run`
 /// exit with the usage-error code and print nothing at all, measured - and a kill with 0 would have
 /// read as WORKS to any pipeline. docs/08 section 8 has said "killed from outside is 3" since R3-5.
-fn report_core_lost(core_code: Option<i32>, caller_waits_on_target: bool) -> i32 {
-    for line in core_lost_notice(core_code, caller_waits_on_target) {
+fn report_core_lost(core_code: Option<i32>, left: LeftBehind) -> i32 {
+    for line in core_lost_notice(core_code, left) {
         diag!("{line}");
     }
     3
@@ -781,17 +838,28 @@ fn report_core_lost(core_code: Option<i32>, caller_waits_on_target: bool) -> i32
 
 /// The lines `report_core_lost` prints. The core's own code is named, because it is what tells a
 /// crash from a kill, and it is the one fact about the core's end this side has.
-fn core_lost_notice(core_code: Option<i32>, caller_waits_on_target: bool) -> Vec<String> {
+fn core_lost_notice(core_code: Option<i32>, left: LeftBehind) -> Vec<String> {
     let code = core_code.map_or_else(|| "unknown".to_string(), crate::exit_status::exit_code_label);
     let mut lines = vec![format!(
         "chrono: the core stopped before it closed the session (exit code {code}), so this run proves nothing about the target"
     )];
-    lines.extend(target_outlives_core_notice(caller_waits_on_target));
+    lines.extend(left_behind_notice(left));
     lines
 }
 
-/// What the driver says about the application whenever the core ends before the session does, by the
-/// driver's hand or not.
+/// What the driver says about the application and the services whenever the core ends before the session does,
+/// by the driver's hand or not.
+fn left_behind_notice(left: LeftBehind) -> Vec<String> {
+    let mut lines = if left.program { target_outlives_core_notice(left.holds_our_stderr) } else { Vec::new() };
+    if left.services {
+        lines.push(
+            "chrono: the services of the session are being stopped and started again on the real clock in the background - this can take a few minutes, so check the ones you need in services.msc after that"
+                .to_string(),
+        );
+    }
+    lines
+}
+
 fn target_outlives_core_notice(caller_waits_on_target: bool) -> Vec<String> {
     // The target is NOT killed with the core, and that is the normal arrangement rather than an
     // oversight: a session ordinarily stays attached until the application exits, because detaching
@@ -1075,23 +1143,31 @@ mod tests {
     /// that a reader of that stream may wait for it (R4/5 review round).
     #[test]
     fn a_run_cut_short_says_a_reader_of_stderr_may_wait_for_the_target() {
-        let held = cut_short_notice(DriverLimit::Timeout, Some(5), true);
+        let held = cut_short_notice(DriverLimit::Timeout, Some(5), HELD);
         assert!(held[0].contains("--timeout of 5s"), "{held:?}");
         assert!(held[1].contains("may still be running, so close it yourself"), "{held:?}");
         assert!(held[2].starts_with("chrono: if it is, it still writes to this command's standard error"), "{held:?}");
         assert_eq!(held.len(), 3);
 
-        let not_held = cut_short_notice(DriverLimit::Idle, None, false);
+        let not_held = cut_short_notice(DriverLimit::Idle, None, NOT_HELD);
         assert!(not_held[0].contains("sent no event for"), "{not_held:?}");
         assert_eq!(not_held.len(), 2, "no word about stderr when the target was not given it: {not_held:?}");
+
+        // A session of services alone started no program that could still run, and says who puts them back.
+        let services = cut_short_notice(DriverLimit::Idle, None, LeftBehind { program: false, holds_our_stderr: false, services: true });
+        assert_eq!(services.len(), 2, "{services:?}");
+        assert!(services[1].contains("services.msc"), "{services:?}");
     }
+
+    const NOT_HELD: LeftBehind = LeftBehind { program: true, holds_our_stderr: false, services: false };
+    const HELD: LeftBehind = LeftBehind { holds_our_stderr: true, ..NOT_HELD };
 
     /// With the core gone the native half of the app reads the real date again (ADR-14, ADR-18, measured
     /// in R4/6 with the core killed), so the line about the app outliving the core must not claim the
     /// session clock for it - it did, and it was false.
     #[test]
     fn the_app_that_outlives_the_core_is_not_said_to_run_on_the_session_clock() {
-        for line in cut_short_notice(DriverLimit::Idle, None, true).iter().chain(core_lost_notice(Some(1), true).iter()) {
+        for line in cut_short_notice(DriverLimit::Idle, None, HELD).iter().chain(core_lost_notice(Some(1), HELD).iter()) {
             assert!(!line.contains("session clock"), "{line}");
         }
     }
@@ -1101,7 +1177,7 @@ mod tests {
     /// `tests/core_lost.rs` on a real session, where the core is ended with the code that was measured.
     #[test]
     fn a_core_that_stopped_before_it_closed_the_session_is_said_with_the_code_it_died_with() {
-        let killed = core_lost_notice(Some(1), false);
+        let killed = core_lost_notice(Some(1), NOT_HELD);
         assert_eq!(
             killed[0],
             "chrono: the core stopped before it closed the session (exit code 1), so this run proves nothing about the target"
@@ -1109,11 +1185,11 @@ mod tests {
         assert!(killed[1].contains("may still be running, so close it yourself"), "{killed:?}");
         assert_eq!(killed.len(), 2, "no word about stderr when the target was not given it: {killed:?}");
 
-        let crashed = core_lost_notice(Some(-1073741819), true);
+        let crashed = core_lost_notice(Some(-1073741819), HELD);
         assert!(crashed[0].contains("(exit code -1073741819 (0xC0000005))"), "{crashed:?}");
         assert_eq!(crashed.len(), 3, "{crashed:?}");
 
-        assert!(core_lost_notice(None, false)[0].contains("(exit code unknown)"));
+        assert!(core_lost_notice(None, NOT_HELD)[0].contains("(exit code unknown)"));
     }
 
     /// The code that becomes 3 is still said, so a panic, a crash and a kill stay apart (R5-D4, item 3).

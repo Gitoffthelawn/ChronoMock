@@ -39,6 +39,8 @@ pub(super) struct Collector {
     // The copies outside the session the target most likely handed its work to, from `session_verdict`
     // (ADR-4, 2026-11-11).
     copies_outside: Vec<chrono_proto::FollowedProcess>,
+    // What came of the Windows services of the session, a line each, in the order it came (ADR-40).
+    services: Vec<String>,
     // How long the machine slept during the session, from `session_verdict` (R5-P1).
     host_slept_ms: u64,
     // What the browser of a Chromium session calls itself, from `session_verdict` (R5-D44).
@@ -117,6 +119,7 @@ impl Collector {
             Event::Error { key, origin, .. } => {
                 self.errors.push((key, origin));
             }
+            event @ Event::Service { .. } => self.services.extend(super::services::news_line(&event)),
             Event::Coverage {
                 pid,
                 kind,
@@ -264,6 +267,7 @@ impl Collector {
             engines: self.engines,
             followed: self.followed,
             copies_outside: self.copies_outside,
+            services: self.services,
             refused: self.refused,
             refusal_incomplete: self.refusal_incomplete,
             cdp,

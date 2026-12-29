@@ -1,5 +1,6 @@
 //! One session at a time: the lock a core holds for as long as its session lives, and who holds it now.
 
+use chrono_ctl::names::Reach;
 use chrono_ctl::{Ctl, ctl_size, header_is_ours, read_core_pid};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::System::Memory::{
@@ -32,11 +33,11 @@ impl Drop for SessionLock {
 ///
 /// # Safety
 /// Maps and unmaps the control section - safe to call with no session running.
-unsafe fn read_active_core_pid() -> u32 { unsafe {
+unsafe fn read_active_core_pid(reach: Reach) -> u32 { unsafe {
     // Read access only. This function reads a single u32 and has never written anything, so asking
     // for write was a right we could not use - and the block it opens belongs to a session that is
     // still running.
-    let Ok(hmap) = OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(chrono_ctl::CTL_SECTION_NAME_W.as_ptr()))
+    let Ok(hmap) = OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(reach.names().block.as_ptr()))
     else {
         return 0;
     };
@@ -65,14 +66,14 @@ unsafe fn read_active_core_pid() -> u32 { unsafe {
 ///
 /// # Safety
 /// Calls the Win32 synchronization APIs.
-pub(crate) unsafe fn take_session_lock() -> Result<SessionLock, PrepareError> { unsafe {
-    let h = CreateMutexW(None, false, windows::core::PCWSTR(chrono_ctl::CTL_LOCK_NAME_W.as_ptr()))
+pub(crate) unsafe fn take_session_lock(reach: Reach) -> Result<SessionLock, PrepareError> { unsafe {
+    let h = CreateMutexW(None, false, windows::core::PCWSTR(reach.names().lock.as_ptr()))
         .map_err(|e| PrepareError::Control(win32_detail("CreateMutexW", &e)))?;
     let lock = SessionLock(h);
     if lock_is_ours(WaitForSingleObject(h, 0)) {
         Ok(lock)
     } else {
-        Err(PrepareError::SessionActive(read_active_core_pid()))
+        Err(PrepareError::SessionActive(read_active_core_pid(reach)))
     }
 }}
 

@@ -32,6 +32,9 @@ pub(crate) fn describe_reason(key: &str) -> &'static str {
         "session.family_undetermined" | "coverage.undetermined" => {
             "no process read a covered time channel"
         }
+        "attach.covered_since_joined" => {
+            "every time channel used since the application joined the session followed the session clock - what it had read or begun before that did not"
+        }
         "session.family_partial_children" => {
             "the session clock reached the processes listed as covered - the ones this app spawned without the hook ran on the real clock"
         }
@@ -101,6 +104,8 @@ pub(crate) fn describe_error(key: &str) -> &'static str {
             "the target runs at a different bitness than the copy of chrono.exe that started it - chrono runs a target from the copy of its own bitness, which ships beside it, so check that both copies are in place (extract the whole download again if one is missing), and if they are, the target runs at a different bitness than its file says"
         }
         "target.attach_failed" => "the target could not be attached to (Chromium/Electron, CDP)",
+        k if k.starts_with("attach.") => describe_attach_refusal(k),
+        k if k.starts_with("service.") => describe_service(k),
         "moment.invalid" => "the requested moment is not a valid date and time",
         // Both answer a start AND a jump, so neither says which of the two did not happen.
         "moment.out_of_range" => {
@@ -493,9 +498,13 @@ pub(crate) fn describe_warning(key: &str) -> String {
         "coverage.channel_installed_late" => {
             "the channels listed above as hooked only once their module loaded miss the calls made before that, so their counts are floors - and a scaled one made a single jump when it joined the session clock"
         }
+        "attach.joined_running" => {
+            "the application was already running when it joined the session: a date it had read and kept, its time zone if it had looked it up, and a wait or a timer it had begun stay as they were - start the application from Chrono Mock to cover it from its first moment"
+        }
         k if k.starts_with("wait.") || k.starts_with("timer.") => describe_wait_warning(k),
         k if k.starts_with("chromium.") => describe_chromium_warning(k),
         k if k.starts_with("runtime.") => describe_runtime_warning(k),
+        k if k.starts_with("service.") => describe_service(k),
         "qpc.scaled_render_may_distort" => {
             "QueryPerformanceCounter is being scaled (--scale-qpc), so a QPC-timed monotonic/elapsed clock accelerates - but a target that times its rendering or animation off QPC may look distorted"
         }
@@ -505,6 +514,104 @@ pub(crate) fn describe_warning(key: &str) -> String {
         key.to_string()
     } else {
         format!("{text} ({key})")
+    }
+}
+
+/// What became of a Windows service, or why it could not go into a session (ADR-40). Each stands after the
+/// name of the service in a list, and alone at the head of a report.
+pub(crate) fn describe_service(key: &str) -> &'static str {
+    match key {
+        "service.not_found" => "no service of this computer has that name",
+        "service.need_missing" => "a service it needs is not installed, so Windows would not start it again",
+        "service.circle" => "these services need each other in a circle, so there is no order to start them in",
+        "service.plan_changed" => {
+            "the services that would have to be restarted are not the ones you agreed to any more, so nothing was stopped - start again to see them"
+        }
+        "service.part_of_windows" => "the service is a part of Windows, and those stay on the real clock",
+        "service.shares_process" => {
+            "the service shares its process with others, and all of them would change their clock"
+        }
+        "service.protected" => "Windows protects the service from every other program, as it does with antivirus programs",
+        "service.disabled" => {
+            "the service is disabled, so Windows would not start it again - change its startup type in services.msc first"
+        }
+        "service.driver" => "it is a driver and not a program, so no session reaches it",
+        "service.cannot_stop" => "the service says that it cannot be stopped, and it has to start again to join a session",
+        "service.restricted" => {
+            "Windows lets the service write only to what is set up for it alone, so it could not use the session clock"
+        }
+        "service.unreadable" => "Windows does not say how the service is set up, so it was left alone",
+        "service.other_bitness" => {
+            "the program of the service is 32-bit and the rest of the session 64-bit, or the other way round - a session takes one kind"
+        }
+        "service.paused" => "the service is paused - resume it or stop it first",
+        "service.changing" => "the service is starting or stopping right now - wait a moment and try again",
+        "service.not_allowed" => {
+            "Windows does not let Chrono Mock stop and start the service - run Chrono Mock as administrator"
+        }
+        "service.gone" => "the service is not installed any more",
+        "service.still_needed" => {
+            "a service that needs this one was started meanwhile, so Windows did not stop it - try again"
+        }
+        "service.runs_already" => {
+            "something else started the service before the session could - try again"
+        }
+        "service.took_too_long" => "the service was not done in the time it was given",
+        "service.ended" => "the service ended with a code",
+        "service.called_off" => "you ended the session before all services were in it",
+        "service.failed" => "Windows could not do it",
+        "service.no_guard" => {
+            "the second process of Chrono Mock, which puts the services back if the session breaks off, could not be started - so nothing was stopped"
+        }
+        "service.no_library" => {
+            "the folder the services would load Chrono Mock's library from could not be made - so nothing was stopped"
+        }
+        "service.chromium" => {
+            "a browser or an application built on Electron cannot be in one session with Windows services - run the services without a target, or the application without --service"
+        }
+        "service.need_not_back" => "a service it needs could not be started again",
+        "service.stopped_meanwhile" => "somebody stopped the service during the session, so it was not started again",
+        "service.off_clock" => {
+            "a service was started again during the session and could not join it, so it ran on the REAL clock - the report names it under services"
+        }
+        "service.left_out" => {
+            "something your services need stayed on the real clock, because it was not named - what comes from it carries the real date"
+        }
+        "service.not_back" => {
+            "a Windows service is not the way it was before the session - the report names it under services, and services.msc can start it"
+        }
+        _ => "",
+    }
+}
+
+/// Why a running program could not be put on the session clock, and what to do about it. Nothing was done to
+/// the program in any of these cases.
+fn describe_attach_refusal(key: &str) -> &'static str {
+    match key {
+        "attach.gone" => "that program is not running any more, so there was nothing to join",
+        "attach.replaced" => {
+            "the program you chose has ended and another one now runs under its process number - it was left alone"
+        }
+        "attach.not_allowed" => {
+            "Windows does not let Chrono Mock into that program, because it runs as administrator or under another account - run Chrono Mock as administrator and try again"
+        }
+        "attach.protected" => {
+            "Windows protects that program from all others, as it does with antivirus programs, so no session can join it"
+        }
+        "attach.ours" => "that is Chrono Mock itself, or the program that started it - choose the application you are testing",
+        "attach.part_of_windows" => {
+            "that program is a part of Windows the whole computer depends on, so it is left alone - choose the application you are testing"
+        }
+        "attach.packaged" => {
+            "that is an application from the Microsoft Store, or another one Windows keeps in a container, and a session cannot be seen from there"
+        }
+        "attach.earlier_session" => {
+            "that program was in a session before and cannot join another one - close it, then start it again or let Chrono Mock start it"
+        }
+        "attach.chromium" => {
+            "that program is a browser or is built on Electron, and those follow a session only when Chrono Mock starts them - close it and give Chrono Mock its .exe file"
+        }
+        _ => "",
     }
 }
 
@@ -563,7 +670,7 @@ pub(crate) fn describe_residue(key: &str) -> String {
             "Chrono Mock could not confirm that the browser it started had closed - if a process of it is still running, end it in Task Manager"
         }
         "embedded.policy_value_left" => POLICY_VALUE_LEFT,
-        _ => "",
+        k => describe_service(k),
     };
     if text.is_empty() {
         key.to_string()

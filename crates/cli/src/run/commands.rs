@@ -37,7 +37,7 @@ pub(super) fn forward_from_stdin(core: std::process::ChildStdin) {
 /// What one line of the caller's input is.
 enum Line {
     /// A command, to hand on.
-    Command(chrono_proto::Command),
+    Command(Box<chrono_proto::Command>),
     /// Nothing but blanks: no command, and nothing to answer.
     Blank,
     /// Not a command: the key it is refused under, and the id the line names when it names one, so a
@@ -60,7 +60,7 @@ fn read_line(read: &LineRead, raw: &[u8]) -> Line {
         return Line::Blank;
     }
     match chrono_proto::parse_command(line) {
-        Ok(command) => Line::Command(command),
+        Ok(command) => Line::Command(Box::new(command)),
         Err(_) => Line::Refused(named_id(line), "protocol.bad_command_ignored"),
     }
 }

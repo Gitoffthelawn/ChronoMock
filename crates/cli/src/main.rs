@@ -9,8 +9,10 @@
 //!   * `chrono calc ...` - the date calculator ([`calc`]), the product's second half.
 //!   * `chrono presets` - the preset catalogue as both of those read it ([`preset_catalogue`]).
 //!   * `chrono calendars` - the calendar catalogue as the calculator reads it ([`calendar_catalogue`]).
+//!   * `chrono services` - the Windows services a session can take in ([`service_catalogue`]).
 //!   * `chrono __core` - the hidden core mode ([`core`]). Reads commands, drives the
 //!     mechanism layer, emits protocol events on stdout.
+//!   * `chrono __guard` - the hidden second process of a session with services ([`service_guard`]).
 //!   * `chrono __cdp-*` - hidden diagnostic probes for the Chromium path ([`cdp_probe`]).
 //!
 //! This file is the dispatcher and nothing else. Everything it names lives in a module
@@ -19,6 +21,7 @@
 //! neither of them anything of the mechanism.
 
 /// `chrono calc` - the date calculator.
+mod attached;
 mod calc;
 /// Reading a shipped calendar catalogue and validating it.
 mod calendar;
@@ -55,6 +58,8 @@ mod exit_status;
 mod fingerprint;
 /// Applications on Mozilla's Gecko engine and their sandbox (ADR-28).
 mod gecko;
+/// Ctrl+C in a session with Windows services.
+mod interrupt;
 mod ledger;
 /// Writing to the caller without ever crashing on a reader that left.
 mod output;
@@ -80,6 +85,14 @@ mod run;
 mod search;
 /// The commands a running session takes, answered once for the native and the Chromium session.
 mod session_commands;
+/// `chrono services` - the Windows services of this computer, and which a session can take.
+mod service_catalogue;
+/// `chrono __guard`: puts the services of a session back when the core is gone (ADR-40).
+mod service_guard;
+/// The keys for what stands in the way of a Windows service in a session.
+mod service_keys;
+/// The Windows services of a session, on the core's side (ADR-40).
+mod services;
 mod session_end;
 /// Applications installed by Squirrel.Windows, whose starter only starts the newest version.
 mod squirrel;
@@ -106,11 +119,15 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let code = match args.get(1).map(String::as_str) {
         Some("__core") => core_mode(),
-        Some(command @ ("run" | "calc" | "presets" | "calendars")) if asks_for_help(&args[2..]) => print_help_for(command),
+        Some("__guard") => service_guard::guard_mode(),
+        Some(command @ ("run" | "calc" | "presets" | "calendars" | "services")) if asks_for_help(&args[2..]) => {
+            print_help_for(command)
+        }
         Some("run") => driver_run(&args[2..]),
         Some("calc") => calc_run(&args[2..]),
         Some("presets") => preset_catalogue::presets_run(&args[2..]),
         Some("calendars") => calendar_catalogue::calendars_run(&args[2..]),
+        Some("services") => service_catalogue::services_run(&args[2..]),
         Some("__cdp-probe") => cdp_probe(&args[2..]),
         Some("__cdp-launch") => cdp_launch_probe(&args[2..]),
         Some("__cdp-shim") => cdp_shim_probe(&args[2..]),

@@ -22,7 +22,7 @@ use windows::Win32::System::Threading::{
 use windows::core::s;
 
 use crate::log;
-use crate::block::ctl_ptr;
+use crate::block::{ctl_ptr, joined_as};
 use crate::clock::{ft_to_i64, real_quit};
 use crate::originals::NtQueueApcFn;
 use crate::waits::{wait_any_raw, WAIT_OBJECT_0_CODE, wait_raw, WAIT_TIMEOUT_CODE};
@@ -64,7 +64,8 @@ unsafe fn inject_self(hproc: HANDLE, limit_ms: u32) -> remote_load::Outcome { un
 /// `hproc` must be a process handle with at least `PROCESS_QUERY_LIMITED_INFORMATION`.
 unsafe fn open_gate(hproc: HANDLE) -> Option<usize> { unsafe {
     let ctl = ctl_ptr()?;
-    let gate = process_created(hproc).and_then(|created| open_load_gate(ctl, GetProcessId(hproc), created));
+    let gate = process_created(hproc)
+        .and_then(|created| open_load_gate(ctl, GetProcessId(hproc), created, joined_as().for_a_child()));
     if gate.is_none() {
         log("[chrono_hook] no gate for this child's load - if the wait for it runs out, a load that ends later still hooks its program");
     }

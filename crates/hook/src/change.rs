@@ -9,7 +9,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use chrono_ctl::armed::Clocks;
-use chrono_ctl::{change_count, change_event, Ctl, read_changes, CHANGE_EVENTS, CHANGE_EVENT_NAMES_W};
+use chrono_ctl::names::Reach;
+use chrono_ctl::{change_count, change_event, Ctl, read_changes, CHANGE_EVENTS};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::{OpenEventW, SYNCHRONIZATION_SYNCHRONIZE};
@@ -29,16 +30,16 @@ static EVENTS: OnceLock<[usize; CHANGE_EVENTS]> = OnceLock::new();
 static JOINED_AT: AtomicU32 = AtomicU32::new(0);
 static JUMPS_AT_JOINING: AtomicU32 = AtomicU32::new(0);
 
-/// Open the events of the session this process has joined.
+/// Open the events of the session this process has joined, which stand beside its block (`reach`).
 ///
 /// # Safety
 /// Called from `install` only, with `ctl` the session's mapped block, before a detour is live.
-pub(crate) unsafe fn hear_changes(ctl: *const Ctl) { unsafe {
+pub(crate) unsafe fn hear_changes(ctl: *const Ctl, reach: Reach) { unsafe {
     let (change, jumps) = read_changes(ctl);
     JOINED_AT.store(change, Ordering::Relaxed);
     JUMPS_AT_JOINING.store(jumps, Ordering::Relaxed);
     let mut events = [0usize; CHANGE_EVENTS];
-    for (event, name) in events.iter_mut().zip(&CHANGE_EVENT_NAMES_W) {
+    for (event, name) in events.iter_mut().zip(reach.names().changes) {
         let Ok(handle) = OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(name.as_ptr())) else {
             log("[chrono_hook] could not open the events of the session - a change of its clock is seen within a second");
             return;
@@ -76,8 +77,8 @@ pub(crate) struct Changes {
 const UNHEARD_POLL_MS: u32 = 1_000;
 
 /// How long at most when it can. The events are few and taken in turn, so a process held up while the session
-/// changed four times finds the one it waits for put down again (`chrono_ctl::CHANGE_EVENT_NAMES_W`). Without a
-/// look of its own its timers would keep the old speed until the next change, which may never come.
+/// changed four times finds the one it waits for put down again (`chrono_ctl::names::SessionNames::changes`).
+/// Without a look of its own its timers would keep the old speed until the next change, which may never come.
 pub(crate) const LOOK_ANYWAY_MS: u32 = 10_000;
 
 impl Changes {

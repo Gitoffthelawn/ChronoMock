@@ -88,16 +88,17 @@ unsafe extern "system" fn read_zone_again(_: *mut c_void, _: *mut c_void, _: *mu
     }
 }}
 
-/// What the hook does once it has let the program go: the C runtimes read this machine's zone again
-/// (ADR-27), and the program's windows are told the time changed (ADR-30).
-pub(crate) unsafe fn after_let_go() { unsafe {
+/// The clock of a running program has changed under it: its C runtimes read the zone again (ADR-27), and
+/// its windows are told the time changed (ADR-30). Once the hook has let the program go, and once it has
+/// joined a program that was running already (ADR-40).
+pub(crate) unsafe fn tell_running_program() { unsafe {
     read_zone_again(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
     tell_windows_time_changed();
 }}
 
-/// `after_let_go` on a thread of its own, for a program let go on a detour's path (`start_watcher`).
-pub(crate) unsafe extern "system" fn after_let_go_thread(_: *mut c_void) -> u32 { unsafe {
-    after_let_go();
+/// `tell_running_program` on a thread of its own, for a program let go on a detour's path (`start_watcher`).
+pub(crate) unsafe extern "system" fn tell_running_program_thread(_: *mut c_void) -> u32 { unsafe {
+    tell_running_program();
     0
 }}
 

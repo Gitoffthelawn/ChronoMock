@@ -2,59 +2,33 @@
 //! covered, whether anything of the family still runs, and its end.
 
 use std::collections::HashSet;
-use std::ffi::c_void;
 
 use chrono_core::Coverage;
 use chrono_ctl::{
-    cov_at, Ctl, find_pid_slot, mark_ended, MAX_COV_PIDS, read_anchor, read_created, read_dur,
-    read_engine_given_switches, read_installed, read_pid, read_pid_count, read_subsystem, read_timers_left_behind,
-    read_uncovered_child, read_uncovered_children_count, rebase, SUBSYSTEM_CONSOLE, write_anchor,
+    cov_at, Ctl, find_pid_slot, MAX_COV_PIDS, read_created, read_engine_given_switches, read_installed, read_pid,
+    read_joined_as, read_pid_count, read_subsystem, read_timers_left_behind, read_uncovered_child, read_uncovered_children_count,
+    SUBSYSTEM_CONSOLE,
 };
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
-use windows::Win32::System::Memory::{MEMORY_MAPPED_VIEW_ADDRESS, UnmapViewOfFile};
 use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 
-use crate::{ending, family, handoff, tree, zone_name};
-use crate::change_events::ChangeEvents;
-use crate::clocks::{qpc_now, quitp_now, real_system_filetime, sleep_bias_now};
-use crate::coverage::{gather_coverage, only_console, Scaled, uncovered_from_attempts};
+use crate::{ending, family, handoff, tree};
+use crate::coverage::{gather_coverage, only_console, uncovered_from_attempts};
 use crate::ending::FamilyEnd;
 use crate::family::FamilyMember;
 use crate::handoff::RunningCopy;
-use crate::held::ControlView;
 use crate::identity::{describe_process, process_created, UncoveredChild};
-use crate::lock::SessionLock;
 use crate::outside::{ApplicationFolders, OutsideStarts};
+use crate::shared_clock::SharedClock;
 
 /// A live, running session. Keeps the control memory mapped and the target handle
 /// open so the core can read state (and later re-anchor) until the session ends.
 pub struct Session {
     pub pid: u32,
-    ctl_addr: usize,
-    hmap: HANDLE,
     hprocess: HANDLE,
-    /// The real (QUIT) anchor captured at session start, so real elapsed stays measured from the start
-    /// even after a later re-anchor. The fake side no longer has a matching field: it is integrated
-    /// below rather than read off the wall anchor, which is what a jump used to corrupt.
-    start_real: i64,
-    /// Fake time elapsed BEFORE the current rate segment, in 100 ns ticks, plus the real instant that
-    /// segment began. Together they make "how much fake time this session has run" an integral of the
-    /// rate over real time - which is what the phrase means, and what the CDP clock already computed.
-    /// Reading it off the wall anchor instead made a backward jump report NEGATIVE elapsed (the anchor
-    /// moves, the start does not), and that number goes into `ended`, the session report and the
-    /// exported evidence. A jump deliberately does not touch these: it moves the wall, it does not
-    /// unspend time already spent.
-    fake_elapsed_before: std::cell::Cell<i64>,
-    rate_segment_real0: std::cell::Cell<i64>,
-    /// The sleep bias when the session started (100 ns), so `state` can say how long the machine has
-    /// slept since (R5-P1).
-    sleep_bias0: i64,
-    tz_bias: i32,
-    /// The key name the zone is handed out under, and whether a jump has left the period it holds in
-    /// (ADR-26).
-    zone: zone_name::SessionZoneName,
-    /// What the session's options speed up besides the date, which says what channels its coverage expects.
-    scaled: Scaled,
+    /// The clock every process of the session reads, with the memory it stands in. Ends the session for its
+    /// processes when it is dropped, after the body of this type's own `Drop`.
+    clock: SharedClock,
     /// Which registry slots have already been reported, so `poll_new_coverage` emits each process
     /// exactly once. Indexed by SLOT, not by pid: Windows recycles pids, and two processes in one
     /// session can carry the same one - keyed by pid, the second would have been silently swallowed
@@ -72,112 +46,26 @@ pub struct Session {
     /// The full path of the launched process's executable, read before it was let go: once it has ended
     /// the system no longer says (ADR-4, 2026-11-11). `None` when it would not say even then.
     root_image: Option<String>,
-    /// What every jump and change of speed is announced on, so the processes of the session set their timers
-    /// again (ADR-36).
-    changes: ChangeEvents,
-    /// The session lock, held for as long as the session lives. Dropped last, so a second core
-    /// cannot start until this one has released the control block it was using.
-    _lock: SessionLock,
+    /// When that process joined, for one that was running before the session (ADR-40), in the units of a
+    /// process's creation time. `None` for one the session launched.
+    joined: Option<u64>,
+    /// Whether the session is of Windows services alone, and so lasts while they run. Beside a program they
+    /// do not keep it: they run for months, and it would never end by itself.
+    of_services: bool,
 }
 
-/// What `prepare` hands over once the target runs: everything a session cannot work out for itself.
-pub(crate) struct SessionStart {
+/// The process a session is named after: the one it launched, or the one it was attached to.
+pub(crate) struct Root {
     pub(crate) pid: u32,
-    /// The launched process's slot in the registry, or `None` when its hook could not claim one.
-    pub(crate) parent_slot: Option<usize>,
-    pub(crate) control: ControlView,
-    pub(crate) hprocess: HANDLE,
-    pub(crate) start_real: i64,
-    pub(crate) sleep_bias0: i64,
-    pub(crate) tz_bias: i32,
-    pub(crate) zone: zone_name::SessionZoneName,
-    pub(crate) scaled: Scaled,
-    pub(crate) root_image: Option<String>,
-    pub(crate) changes: ChangeEvents,
-    pub(crate) lock: SessionLock,
-}
-
-/// Both clocks at one instant, in raw UTC FILETIME ticks. The core formats them.
-pub struct SessionState {
-    pub fake_ft: i64,
-    pub real_ft: i64,
-    pub multiplier: i64,
-    pub tz_bias: i32,
-    pub elapsed_fake_ms: i64,
-    pub elapsed_real_ms: i64,
-    /// How long the machine has slept since the session started, in milliseconds (R5-P1, R5-D1). The
-    /// session clock stands still while the machine sleeps (ADR-5) - its real base is the unbiased
-    /// interrupt time, which leaves sleep out - so this is the time the session did not count, and the
-    /// core says so. Measured as the growth of the sleep bias (`chrono_ctl::sleep_bias`), which Windows
-    /// moves only when the machine wakes, so it is exact rather than a difference of two clocks.
-    pub host_slept_ms: i64,
-    /// Whether the duration axes are standing at the end of their range - see
-    /// [`SessionState::duration_at_range_end`]. Carried on the snapshot rather than recomputed by the
-    /// reader, because it depends on the same `now_real` the rest of this snapshot was taken at.
-    duration_saturated: bool,
-}
-
-/// The fake wall instant at `now_real`, from the anchor and the rate.
-///
-/// This is the SAME projection the hook computes inside the target (`chrono_hook::compute_fake`),
-/// clamp included, and it has to stay that way: this one is what the session REPORTS about itself,
-/// so a difference between them is the tool lying about its own clock. Wrapping here did exactly
-/// that at the end of the range - measured at 30828-09-01 under the maximum multiplier, the target
-/// held at the clamp while `state` announced the year -27627, a date no channel ever showed anyone,
-/// in the event the panel and the evidence export are built from (R2-X2).
-pub fn project_fake_ft(anchor_fake: i64, anchor_real: i64, now_real: i64, multiplier: i64) -> i64 {
-    chrono_ctl::fake_wall_at(anchor_fake, anchor_real, now_real, multiplier)
-}
-
-/// Fake ticks elapsed since the session started: what was banked in earlier rate segments (`before`),
-/// plus the current segment, which began at `segment_real0`, at the rate in force. Frozen (m = 0)
-/// contributes nothing, which is correct - a frozen clock spends no fake time.
-///
-/// Saturating, and never below the banked amount (R5-P17). It wrapped until R5: at the maximum multiplier
-/// the product passed the top of an i64 about 10.7 days in, and `state`, `ended` and the report announced a
-/// NEGATIVE fake elapsed time of some nine hundred million seconds. Standing at the top is still not a true
-/// number, which is why it never comes alone: the duration axis runs at a rate at least this one from a base
-/// at zero or above, so it reaches the top first and `time.duration_axis_clamped` says so
-/// (`chrono_ctl::dur_axis_at_range_end`).
-fn fake_elapsed_ticks(before: i64, segment_real0: i64, now_real: i64, m: i64) -> i64 {
-    let segment = now_real.saturating_sub(segment_real0).max(0).saturating_mul(m.max(0));
-    before.saturating_add(segment)
-}
-
-// The session range is stated twice: in `chrono-core`, which admits a moment and depends on nothing,
-// and in `chrono-ctl`, whose clamp the hook holds the clock to. This crate sees both, so it checks
-// them when it compiles - the gate that lets a moment in and the clamp that keeps it cannot drift
-// apart without the build failing (R4-S7, R4-S9).
-const _: () = {
-    assert!(
-        chrono_core::FAKE_WALL_MAX == chrono_ctl::FAKE_WALL_MAX,
-        "the last instant a session may start at must be the instant the hook clamps to"
-    );
-    assert!(
-        (chronomock::ZONE_BIAS_MAX_MIN as i64) * 60 * 10_000_000 <= chrono_ctl::MAX_ZONE_BIAS_TICKS,
-        "every zone the session accepts must fit the headroom the clamp leaves for the local-time channels"
-    );
-};
-
-impl SessionState {
-    /// Whether the fake wall clock is standing on the last instant this build can represent. The
-    /// session is then doing less than it promised - the clock has stopped while fake time is still
-    /// being counted - so the core says so rather than let the reader infer it from a still picture
-    /// (untouchable rule 6, R2-X2).
-    pub fn clock_at_range_end(&self) -> bool {
-        self.fake_ft >= chrono_ctl::FAKE_WALL_MAX
-    }
-
-    /// Whether the monotonic DURATION axes have reached the end of their range and are standing.
-    ///
-    /// The wall clock has had `clock_at_range_end` since R2-X2. The three duration axes - the ones
-    /// untouchable rule 3 is actually about - had nothing: they wrapped, which sent a clock the rule
-    /// says never rewinds backwards by centuries in a single step, invisibly. They saturate now, and
-    /// this is what makes the standing detectable, so the session can say it rather than let a reader
-    /// discover a frozen elapsed counter on their own (rule 6).
-    pub fn duration_at_range_end(&self) -> bool {
-        self.duration_saturated
-    }
+    /// Its slot in the registry, or `None` when its hook could not claim one.
+    pub(crate) slot: Option<usize>,
+    /// Its handle, which the session closes.
+    pub(crate) process: HANDLE,
+    pub(crate) image: Option<String>,
+    /// When it joined, for one that was running before the session.
+    pub(crate) joined: Option<u64>,
+    /// Whether it is a Windows service, and the session has no program beside its services.
+    pub(crate) of_services: bool,
 }
 
 /// The pids a parent's ring holds past what was already taken, and how far the taking got (R4-N18).
@@ -238,67 +126,47 @@ impl Session {
     /// The live session of a target that has just been let go. The launched process's slot is marked
     /// reported, since its coverage is handed back beside the session - without that the first child poll
     /// would emit it a second time.
-    pub(crate) fn begin(start: SessionStart) -> Session {
+    pub(crate) fn begin(clock: SharedClock, root: Root) -> Session {
         let mut reported_slots = vec![false; MAX_COV_PIDS];
-        if let Some(slot) = start.parent_slot {
+        if let Some(slot) = root.slot {
             reported_slots[slot] = true;
         }
-        let (ctl_addr, hmap) = start.control.into_session();
         Session {
-            pid: start.pid,
-            ctl_addr,
-            hmap,
-            hprocess: start.hprocess,
-            start_real: start.start_real,
-            fake_elapsed_before: std::cell::Cell::new(0),
-            rate_segment_real0: std::cell::Cell::new(start.start_real),
-            sleep_bias0: start.sleep_bias0,
-            tz_bias: start.tz_bias,
-            zone: start.zone,
-            scaled: start.scaled,
+            pid: root.pid,
+            hprocess: root.process,
+            clock,
             reported_slots,
             consumed_children: vec![0; MAX_COV_PIDS],
-            family: family::Family::new(MAX_COV_PIDS, start.parent_slot),
-            root_image: start.root_image,
-            changes: start.changes,
-            _lock: start.lock,
+            family: family::Family::new(MAX_COV_PIDS, root.slot),
+            root_image: root.image,
+            joined: root.joined,
+            of_services: root.of_services,
         }
+    }
+
+    /// Whether the process in `slot` is a Windows service of the session, or was started by one.
+    fn is_service(&self, slot: usize) -> bool {
+        // SAFETY: the block is this session's own, mapped until it ends, and every slot is inside its table.
+        unsafe { read_joined_as(cov_at(self.ctl(), slot)) }.service
+    }
+
+    /// Whether the session is of Windows services alone, with no program beside them.
+    pub fn is_of_services(&self) -> bool {
+        self.of_services
+    }
+
+    /// Whether `pid` is a Windows service of the session, or was started by one.
+    pub fn is_service_process(&self, pid: u32) -> bool {
+        (0..MAX_COV_PIDS).any(|slot| unsafe { read_pid(self.ctl(), slot) } == pid && self.is_service(slot))
+    }
+
+    /// The clock of this session: what it shows, how fast it runs, and the jumps.
+    pub fn clock(&self) -> &SharedClock {
+        &self.clock
     }
 
     fn ctl(&self) -> *const Ctl {
-        self.ctl_addr as *const Ctl
-    }
-
-    /// Read both clocks now. Fake = the anchor projected by the real elapsed time,
-    /// real = the actual system time (the core is not hooked, so this is genuine).
-    pub fn state(&self) -> SessionState {
-        let (a_fake, a_real, m) = unsafe { read_anchor(self.ctl()) };
-        let now_real = quitp_now();
-        let fake_ft = project_fake_ft(a_fake, a_real, now_real, m);
-        // Read from the SAME anchor snapshot and the same `now_real` as the projection above, so the
-        // flag describes the numbers beside it rather than a moment slightly later.
-        let dur = unsafe { read_dur(self.ctl()) };
-        SessionState {
-            fake_ft,
-            real_ft: real_system_filetime(),
-            multiplier: m,
-            tz_bias: self.tz_bias,
-            elapsed_fake_ms: self.fake_elapsed_ticks(now_real, m) / 10_000,
-            elapsed_real_ms: now_real.saturating_sub(self.start_real).max(0) / 10_000,
-            host_slept_ms: sleep_bias_now().saturating_sub(self.sleep_bias0).max(0) / 10_000,
-            duration_saturated: chrono_ctl::dur_axis_at_range_end(dur.quit_c0, dur.q0, dur.m, now_real),
-        }
-    }
-
-    /// Fake ticks elapsed since the session started - see [`fake_elapsed_ticks`].
-    fn fake_elapsed_ticks(&self, now_real: i64, m: i64) -> i64 {
-        fake_elapsed_ticks(self.fake_elapsed_before.get(), self.rate_segment_real0.get(), now_real, m)
-    }
-
-    /// End the current rate segment at `now_real`, banking its fake time.
-    fn close_rate_segment(&self, now_real: i64, m: i64) {
-        self.fake_elapsed_before.set(self.fake_elapsed_ticks(now_real, m));
-        self.rate_segment_real0.set(now_real);
+        self.clock.ctl()
     }
 
     /// Whether the target process is still running.
@@ -313,7 +181,7 @@ impl Session {
         // The creation time rides along with the pid (R4-N12), read after `read_pid` saw the pid.
         let published: Vec<family::SignedIn> = (0..MAX_COV_PIDS)
             .map(|slot| (slot, unsafe { read_pid(self.ctl(), slot) }))
-            .filter(|&(_, pid)| pid != 0)
+            .filter(|&(slot, pid)| pid != 0 && (self.of_services || !self.is_service(slot)))
             .map(|(slot, pid)| family::SignedIn {
                 slot,
                 pid,
@@ -346,6 +214,7 @@ impl Session {
     pub fn family_only_console(&self) -> bool {
         let claims = unsafe { read_pid_count(self.ctl()) };
         let slots: Vec<Option<u32>> = (0..(claims as usize).min(MAX_COV_PIDS))
+            .filter(|&slot| !self.is_service(slot))
             .map(|slot| {
                 let published = unsafe { read_pid(self.ctl(), slot) } != 0;
                 published.then(|| unsafe { read_subsystem(cov_at(self.ctl(), slot)) })
@@ -404,8 +273,9 @@ impl Session {
     /// A watch for programs of the application that Windows starts for it, with no hook in them
     /// ([`OutsideStarts`]).
     pub fn outside_starts(&self, folders: ApplicationFolders) -> OutsideStarts {
+        // From when the session has had a part in it: the program's whole life, or the part after it joined.
         // SAFETY: the session holds the target's handle for its whole life.
-        OutsideStarts::new(folders, unsafe { process_created(self.hprocess) })
+        OutsideStarts::new(folders, self.joined.or_else(|| unsafe { process_created(self.hprocess) }))
     }
 
     /// Look for such programs once. The processes under which one is looked for are as fresh as the last
@@ -430,89 +300,6 @@ impl Session {
         }
         let mut code: u32 = 0;
         unsafe { GetExitCodeProcess(self.hprocess, &mut code).is_ok().then_some(code as i32) }
-    }
-
-    fn ctl_mut(&self) -> *mut Ctl {
-        self.ctl_addr as *mut Ctl
-    }
-
-    /// Change the multiplier in flight, re-anchoring from the current clock so the
-    /// fake time is continuous across the change (ADR-5): the fake instant now becomes
-    /// the new fake anchor and the real clock now the new real anchor.
-    ///
-    /// The duration axes are re-anchored the SAME way, in the same seqlock transaction. Without it, a
-    /// smaller multiplier would retroactively rescale the whole `(real_now - dur_q0)` history and rewind
-    /// GetTickCount64/QUIT (H-1) - a violation of untouchable rule 3. `chrono_ctl::rebase` freezes each
-    /// axis where it stands under the OLD multiplier and re-bases it at `now`, so it continues from there
-    /// at the new speed without ever going backward. It reads `now` and the QPC inside its own write
-    /// (R4-S3, F3): read here, before the write opened, they left a reader of the old anchor room to take
-    /// a later clock and answer above where the axis then carried on. The wall anchor goes through the
-    /// same clamped projection the hook serves and `state` reports (R4-S7a).
-    pub fn set_multiplier(&self, m: i64) {
-        let ctl = self.ctl_mut();
-        // SAFETY: the block of this session, mapped until it ends, and one write.
-        let done = unsafe { self.changes.announce(ctl, || rebase(ctl, m, quitp_now, qpc_now)) };
-        // Bank the fake time spent at the OLD rate before the new one starts, so elapsed stays an
-        // integral over the whole session instead of being rescaled by whatever the latest rate is.
-        self.close_rate_segment(done.now, done.old_m);
-    }
-
-    /// Jump the wall clock to `to_ft` (UTC FILETIME), keeping the current multiplier.
-    /// The duration axis anchors separately in the hook, so it is not affected - a
-    /// backward jump never rewinds it (untouchable rule 3).
-    pub fn jump(&self, to_ft: i64) {
-        let now = quitp_now();
-        let (_, _, cur_m) = unsafe { read_anchor(self.ctl()) };
-        self.land(to_ft, now, cur_m);
-    }
-
-    /// Put the wall clock on `to_ft` at the real instant `now`, and tell the processes of the session.
-    fn land(&self, to_ft: i64, now: i64, m: i64) {
-        let ctl = self.ctl_mut();
-        // SAFETY: the block of this session, mapped until it ends, and one write.
-        unsafe { self.changes.announce(ctl, || write_anchor(ctl, to_ft, now, m)) };
-        self.zone.note_landing(to_ft);
-    }
-
-    /// The session zone bias in minutes (UTC = local + bias) - the zone a jump that names none is
-    /// read in, like every other moment of this session (untouchable rule 2).
-    pub fn tz_bias(&self) -> i32 {
-        self.tz_bias
-    }
-
-    /// Whether the runtimes built on ICU find no zone for this session (ADR-26): its offset is neither a
-    /// whole hour from -12:00 to +14:00, which ICU names from the bias, nor one a real Windows zone has kept
-    /// since before the session's start, whose key name the zone would borrow. Such a runtime then shows
-    /// the zone without a name, or shows UTC (measured 2026-11-12).
-    pub fn zone_unnamed_for_icu(&self) -> bool {
-        self.zone.unnamed_for_icu()
-    }
-
-    /// Whether a jump took the clock to before the period of the key name the zone borrowed (ADR-26). ICU
-    /// reads the zone of that name with its whole history, so a program built on it can show the offset
-    /// that zone had at the date jumped to: measured 2026-11-12 at +05:30 jumped to 1944, Node.js and Deno
-    /// showed India's war time, +06:30, and Bun kept +05:30.
-    pub fn jumped_before_zone_name(&self) -> bool {
-        self.zone.left_period()
-    }
-
-    /// Jump the wall clock by ONE shift step from its CURRENT fake value, keeping the
-    /// multiplier. Fixed-length units add a tick delta (sub-second precision preserved) -
-    /// calendar units (months/quarters/years) fold through the civil date in the session
-    /// zone. Computed under ONE anchor read so no real time leaks between reading the
-    /// current fake and re-anchoring - a calendar jump is as race-free as a fixed one
-    /// (ADR-5). Returns Err if the step is unsupported (business days) or overflows.
-    pub fn jump_step(
-        &self,
-        step: &chronomock::calc::Step,
-    ) -> Result<(), chronomock::calc::EvalError> {
-        let now = quitp_now();
-        let (a_fake, a_real, cur_m) = unsafe { read_anchor(self.ctl()) };
-        // From the clock the target actually reads, clamp included - see `set_multiplier` (R4-S7a).
-        let fake_now = project_fake_ft(a_fake, a_real, now, cur_m);
-        let target = chrono_core::step_target(fake_now, self.tz_bias, step)?;
-        self.land(target, now, cur_m);
-        Ok(())
     }
 
     /// How many timers of the whole family a jump or a change of speed did not reach so far (ADR-36), which
@@ -547,7 +334,7 @@ impl Session {
                 }
                 let cov = cov_at(self.ctl(), i);
                 let coverage =
-                    gather_coverage(cov, read_installed(cov), self.scaled);
+                    gather_coverage(cov, read_installed(cov), self.clock.scaled());
                 self.reported_slots[i] = true;
                 out.push((pid, coverage));
             }
@@ -649,7 +436,7 @@ impl Session {
                 let cov = cov_at(self.ctl(), i);
                 out.push((
                     pid,
-                    gather_coverage(cov, read_installed(cov), self.scaled),
+                    gather_coverage(cov, read_installed(cov), self.clock.scaled()),
                 ));
             }
         }
@@ -690,15 +477,25 @@ impl Session {
     /// moments used to run on. The registry and the ring are read here, while the block is mapped, and
     /// `ending` confirms every process by its creation time before ending it. What is still running
     /// afterwards is named in the answer, and a family that could be looked for only in part says why.
+    ///
+    /// A program that was running before the session is somebody's work and not this session's to end
+    /// (ADR-40), and neither is anything it started. It goes back to the real clock as the session ends, and
+    /// is named as still running. A Windows service is only ever stopped by asking Windows
+    /// ([`crate::services`]), so none is ended here.
     pub fn terminate_family(&self) -> FamilyEnd {
+        if self.joined.is_some() {
+            let root = FamilyMember { pid: self.pid, image: self.root_image.as_deref().map(|path| handoff::file_name(path).to_string()) };
+            let running = self.is_alive().then_some(root);
+            return FamilyEnd { left_running: running.into_iter().chain(self.family.living()).collect(), incomplete: None };
+        }
         let ctl = self.ctl();
         let slots: Vec<ending::Known> = (0..MAX_COV_PIDS)
             .map(|slot| (slot, unsafe { read_pid(ctl, slot) }))
-            .filter(|&(_, pid)| pid != 0)
+            .filter(|&(slot, pid)| pid != 0 && !self.is_service(slot))
             .map(|(slot, pid)| ending::Known { pid, born: unsafe { read_created(cov_at(ctl, slot)) } })
             .collect();
         let ring: Vec<u32> = (0..MAX_COV_PIDS)
-            .filter(|&slot| unsafe { read_pid(ctl, slot) } != 0)
+            .filter(|&slot| unsafe { read_pid(ctl, slot) } != 0 && !self.is_service(slot))
             .flat_map(|slot| {
                 let cov = unsafe { cov_at(ctl, slot) };
                 let named = unsafe { read_uncovered_children_count(cov) } as usize;
@@ -725,16 +522,8 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        // SAFETY: this session's own handle, closed once, here.
         unsafe {
-            // Every ordered way out of a session passes here, so this is where the block learns the
-            // session is over (R4-W2): a process of it that starts a child later does not hand that
-            // child a clock nobody drives, and the next core can say what it took over. A core that is
-            // killed never gets here, which the session's identity in the block covers instead.
-            mark_ended(self.ctl_addr as *mut Ctl);
-            let _ = UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS {
-                Value: self.ctl_addr as *mut c_void,
-            });
-            let _ = CloseHandle(self.hmap);
             let _ = CloseHandle(self.hprocess);
         }
     }
@@ -813,49 +602,5 @@ mod tests {
         let others = child_signed_in(&mut world);
         let registry_first = others || launcher_runs(&world);
         assert!(!registry_first, "this world does not reproduce the race the order is there for");
-    }
-
-    /// R2-X2. The projection the core reports has to be the one the target sees - the hook clamps at
-    /// the end of the range, so this must clamp there too. Before it did, a session at the edge showed
-    /// the tester a date fifty thousand years away from the one the app was reading.
-    #[test]
-    fn the_reported_clock_clamps_where_the_hook_clamps_and_never_wraps() {
-        let max = chrono_ctl::FAKE_WALL_MAX;
-
-        // Ordinary session: the anchor plus the elapsed real time times the rate, untouched.
-        assert_eq!(project_fake_ft(1_000, 100, 160, 60), 1_000 + 60 * 60);
-        // Frozen: the rate is zero, so the clock stands at the anchor.
-        assert_eq!(project_fake_ft(1_000, 100, 10_000_000, 0), 1_000);
-
-        // A rate big enough to run past the end of the range holds AT the edge - never a wrapped
-        // number, and above all never a NEGATIVE one, which is what a wrapping multiply produced.
-        let far = project_fake_ft(max - 10_000_000, 0, 1_000_000, chrono_core::MULTIPLIER_MAX);
-        assert_eq!(far, max);
-        assert!(far > 0, "a clock that wrapped past i64::MAX reads as a date before year one");
-
-        // Starting ON the edge stays on it rather than stepping off the end.
-        assert_eq!(project_fake_ft(max, 0, 10_000_000, 1), max);
-
-        // And the clamp leaves room for the largest zone bias, so the local-time channels can express
-        // the same instant without overflowing (R2-X7 - that overflow sent GetLocalTime back to the
-        // REAL clock while the UTC channels stayed fake).
-        assert!(i64::MAX - max >= chrono_ctl::MAX_ZONE_BIAS_TICKS);
-    }
-
-    /// R5-P17. The fake elapsed time stands at the top of its range instead of wrapping to a negative
-    /// number, and a reading behind the segment's start adds nothing.
-    #[test]
-    fn the_fake_elapsed_time_saturates_and_never_goes_negative() {
-        let m = chrono_core::MULTIPLIER_MAX;
-        // Eleven days of real time at the maximum multiplier: the product passes the top of an i64.
-        let eleven_days = 10_000_000i64 * 86_400 * 11;
-        assert_eq!(fake_elapsed_ticks(0, 0, eleven_days, m), i64::MAX);
-        // Banked time plus a segment that would carry it over the top.
-        assert_eq!(fake_elapsed_ticks(i64::MAX - 5, 0, 10_000_000, 60), i64::MAX);
-        // An ordinary segment.
-        assert_eq!(fake_elapsed_ticks(1_000, 10_000_000, 20_000_000, 60), 1_000 + 10_000_000 * 60);
-        // Frozen spends nothing, and a clock behind the segment's start adds nothing.
-        assert_eq!(fake_elapsed_ticks(1_000, 0, 10_000_000, 0), 1_000);
-        assert_eq!(fake_elapsed_ticks(1_000, 10_000_000, 9_000_000, 60), 1_000);
     }
 }

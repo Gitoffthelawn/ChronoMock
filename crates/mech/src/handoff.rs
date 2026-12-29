@@ -143,7 +143,7 @@ pub(crate) fn copies_among(
 }
 
 /// The last part of a path, after its last separator.
-fn file_name(path: &str) -> &str {
+pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 

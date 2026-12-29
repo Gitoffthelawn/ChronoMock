@@ -9,6 +9,7 @@
       "preset": null
     },
     "schema": "chronomock.plan/1",
+    "services": null,
     "session": {
       "commands": false,
       "elevated_embedded": false,
@@ -33,6 +34,7 @@
       "path": "C:\\nowhere\\app.exe",
       "program": null,
       "resolved": null,
+      "running_pid": null,
       "script": null,
       "state": "missing"
     },
@@ -59,6 +61,7 @@
       "preset": null
     },
     "schema": "chronomock.plan/1",
+    "services": null,
     "session": {
       "commands": false,
       "elevated_embedded": false,
@@ -80,6 +83,7 @@
       "path": "C:\\nowhere\\script.ps1",
       "program": null,
       "resolved": null,
+      "running_pid": null,
       "script": {
         "allow_script": true,
         "asked": "5",

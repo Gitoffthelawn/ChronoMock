@@ -41,6 +41,17 @@ pub enum TimeMode {
     Multiplier(i64),
 }
 
+impl TimeMode {
+    /// How many fake seconds pass in a real one: 1 for time that flows, 0 for time that is frozen.
+    pub fn rate(&self) -> i64 {
+        match self {
+            TimeMode::Flow => 1,
+            TimeMode::Frozen => 0,
+            TimeMode::Multiplier(m) => *m,
+        }
+    }
+}
+
 /// The largest accepted time multiplier.
 ///
 /// Chosen from the measured distance between a typical session moment and the end of the FILETIME
@@ -288,7 +299,19 @@ pub struct Coverage {
     /// channel, it says which counts are floors and which scaled clocks jumped once when they joined.
     /// It exists because the warning alone said "a channel" and left the reader to guess which.
     pub installed_late: Vec<String>,
+    /// The program was running before the session (ADR-40). It has read the real clock and may keep what it
+    /// read, and a wait it began before runs out at its real time, so whatever its channels say now, the
+    /// session does not cover all of it.
+    pub joined_running: bool,
     pub warning_keys: Vec<String>,
+}
+
+impl Coverage {
+    /// Everything the program asked for since it joined came from the session's clock, and that it was
+    /// running before is all that keeps the session from covering it whole.
+    pub fn covered_since_joined(&self) -> bool {
+        self.joined_running && self.uncovered.is_empty() && !self.covered.is_empty()
+    }
 }
 
 /// Compute the verdict from gathered coverage.
@@ -298,8 +321,9 @@ pub struct Coverage {
 /// `Undetermined`, never a fake `Works`. `observed` channels (ADR-7 class B, hooked
 /// but deliberately left real) never sway the verdict - they are an honest side-channel
 /// carried by their own warning, so an object wait left real neither makes nor breaks `works`.
+/// A program that joined while it was running is never more than `Partial` (`Coverage::joined_running`).
 pub fn verdict_from_coverage(cov: &Coverage) -> Verdict {
-    Verdict::from_coverage_bits(!cov.covered.is_empty(), !cov.uncovered.is_empty())
+    Verdict::from_coverage_bits(!cov.covered.is_empty(), !cov.uncovered.is_empty() || cov.joined_running)
 }
 
 /// Convert a session moment to a UTC FILETIME (100 ns ticks since 1601-01-01).

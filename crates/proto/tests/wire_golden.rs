@@ -6,7 +6,7 @@
 //! reader ignore what it does not know, which is exactly what makes a forgotten field invisible).
 
 use chrono_proto::{
-    Clock, CoveredChannel, Event, FollowedProcess, PROTOCOL_VERSION, ReachedEngine, UncoveredChild,
+    Clock, CoveredChannel, Event, FollowedProcess, PROTOCOL_VERSION, ReachedEngine, ServiceNews, UncoveredChild,
 };
 use std::path::{Path, PathBuf};
 
@@ -93,6 +93,17 @@ fn every_event() -> Vec<Event> {
             fake_end_wall: Some("2038-01-19T03:16:07".into()),
         },
         Event::Error { v, id: Some(12), code: 2, key: "time.bad_multiplier".into(), origin: "core".into() },
+        Event::Service {
+            v,
+            name: "server".into(),
+            title: "The server".into(),
+            news: ServiceNews::OffClock,
+            pid: Some(4700),
+            late_ms: Some(12),
+            waited_ms: Some(3000),
+            reason_key: Some("service.ended".into()),
+            detail: Some("1067".into()),
+        },
     ]
 }
 
@@ -110,10 +121,11 @@ fn kind(event: &Event) -> usize {
         Event::HostSlept { .. } => 7,
         Event::Ended { .. } => 8,
         Event::Error { .. } => 9,
+        Event::Service { .. } => 10,
     }
 }
 
-const KINDS: usize = 10;
+const KINDS: usize = 11;
 
 #[test]
 fn the_golden_events_are_one_of_each_kind_with_every_field_written_out() {

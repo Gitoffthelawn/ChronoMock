@@ -862,6 +862,7 @@ mod tests {
     #[test]
     fn a_group_being_closed_does_not_hold_back_the_others() {
         unsafe extern "system" fn nothing(_: *mut c_void, _: *mut c_void, _: *mut c_void) {}
+        let _closing = one_test_closes_groups_at_a_time();
         real_functions();
         let mut timer: *mut c_void = std::ptr::null_mut();
         // SAFETY: a timer of no group for Windows, and a callback that does nothing.
@@ -892,6 +893,7 @@ mod tests {
     #[test]
     fn a_thread_pool_timer_is_known_for_exactly_as_long_as_it_lives() {
         unsafe extern "system" fn nothing(_: *mut c_void, _: *mut c_void, _: *mut c_void) {}
+        let _closing = one_test_closes_groups_at_a_time();
         real_functions();
         let known = |timer: *mut c_void| TIMERS.hold(Key::Pool { timer: timer as usize }).expect("free").get(Key::Pool { timer: timer as usize }).is_some();
         let make = |environment: *const c_void| {
@@ -927,6 +929,13 @@ mod tests {
         let mut held = TIMERS.hold(key).expect("free");
         assert!(!remembered(&mut held, key, armed, How::Pool { window_ms: 0, group: 0 }));
         assert!(held.get(key).is_none());
+    }
+
+    /// Held by a test that closes a group, or that asks for an answer which differs while one is being closed:
+    /// the groups being closed are one list for the whole process, and tests run on threads of one.
+    fn one_test_closes_groups_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        static CLOSES_GROUPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        CLOSES_GROUPS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Window timers end with their thread or window and nobody says so. A shard full of such ones makes room.

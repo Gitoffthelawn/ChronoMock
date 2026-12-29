@@ -6,20 +6,31 @@
 
 use std::collections::HashMap;
 
-use chrono_proto::{PowerShellChoice, TargetConsole, TargetSpec, TimeModeKind};
+use chrono_proto::{PowerShellChoice, RunningTarget, TargetConsole, TargetSpec, TimeModeKind};
 
 use crate::cli::{flag_value, refuse_repeat};
 use chronomock::grammar::parse_zone_to_bias;
 
 /// The flags of `run` that take exactly one value, each refused when given twice (R5-P16). `--param`
 /// repeats on purpose, one parameter each, and refuses a repeated id on its own.
-const ONE_VALUE_FLAGS: [&str; 12] = [
+const ONE_VALUE_FLAGS: [&str; 13] = [
     "--at", "--preset", "--zone", "--mode", "--args", "--cwd", "--ticks", "--timeout", "--set-after", "--jump-after",
-    "--report", "--powershell",
+    "--report", "--powershell", "--attach",
 ];
 
 pub(crate) struct RunArgs {
+    /// The program to start. Under `--attach` the file of the running program, once it is found
+    /// (`attach::find_target`), and empty until then.
     pub(super) target: String,
+    /// The running program `--attach` names, as typed: a process number or the name of its file.
+    pub(super) attach: Option<String>,
+    /// The process that name came to.
+    pub(super) running: Option<RunningTarget>,
+    /// The Windows services `--service` names, in the order they were named (ADR-40). With one of them there
+    /// need not be a target.
+    pub(super) services: Vec<String>,
+    /// Restart them without asking (`--restart-services`).
+    pub(super) restart_services: bool,
     pub(super) args: Vec<String>,
     /// Working directory for the target (`--cwd`). `None` means "do not ask for one", and the target
     /// then inherits ours - the behaviour every run had before this flag existed.
@@ -191,6 +202,7 @@ pub(crate) fn target_spec_for(ra: &RunArgs) -> TargetSpec {
         allow_script: ra.allow_script,
         // Only for a console of the target's own, and here it has the caller's (ADR-32).
         keep_window: false,
+        running: ra.running,
     }
 }
 
@@ -234,11 +246,11 @@ fn parse_jump_after(raw: &str) -> Result<(u64, String), String> {
 /// The flags about the web engines a session reaches. A type of their own so `parse_run_args`, whose
 /// length is the workspace's ceiling, takes them in one line however many there are.
 #[derive(Debug, Clone, Copy)]
-struct EngineFlags {
+pub(super) struct EngineFlags {
     embedded: bool,
-    elevated_embedded: bool,
+    pub(super) elevated_embedded: bool,
     keep_background_timers: bool,
-    gecko_sandbox: bool,
+    pub(super) gecko_sandbox: bool,
 }
 
 impl EngineFlags {
@@ -259,6 +271,7 @@ impl EngineFlags {
 /// (`EngineFlags`). A type of their own for the same reason: `parse_run_args` takes them in one line.
 #[derive(Debug, Default, Clone, Copy)]
 struct Switches {
+    scale_duration: bool,
     scale_qpc: bool,
     scale_waits: bool,
     force: bool,
@@ -267,12 +280,14 @@ struct Switches {
     report_args: bool,
     commands: bool,
     allow_script: bool,
+    restart_services: bool,
 }
 
 impl Switches {
     /// Take `flag` if it is one of these, and say whether it was.
     fn take(&mut self, flag: &str) -> bool {
         let slot = match flag {
+            "--scale-duration" => &mut self.scale_duration,
             // ADR-2 reversal, opt-in.
             "--scale-qpc" => &mut self.scale_qpc,
             "--scale-waits" => &mut self.scale_waits,
@@ -282,10 +297,53 @@ impl Switches {
             "--report-args" => &mut self.report_args,
             "--commands" => &mut self.commands,
             "--allow-script" => &mut self.allow_script,
+            "--restart-services" => &mut self.restart_services,
             _ => return false,
         };
         *slot = true;
         true
+    }
+}
+
+/// What the session is of: a program to start, one that runs already, and Windows services. A type of its own
+/// for the reason `Switches` is one.
+#[derive(Debug, Default)]
+struct Subject {
+    target: Option<String>,
+    attach: Option<String>,
+    services: Vec<String>,
+}
+
+impl Subject {
+    /// Take the flag at `i`, with the value after it, if it names one of these, and say whether it did.
+    fn take(&mut self, argv: &[String], i: &mut usize) -> Result<bool, String> {
+        match argv[*i].as_str() {
+            "--attach" => {
+                *i += 1;
+                self.attach = Some(flag_value(argv, *i, "--attach", "a process number, or a name like server.exe")?.to_string());
+            }
+            "--service" => {
+                *i += 1;
+                self.services.push(flag_value(argv, *i, "--service", "the name of a Windows service")?.to_string());
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Take a word that is no flag, which only the target is.
+    fn take_target(&mut self, word: &str) -> Result<(), String> {
+        if self.target.is_some() {
+            return Err(format!("unexpected argument '{word}'"));
+        }
+        self.target = Some(word.to_string());
+        Ok(())
+    }
+
+    /// The target, empty where the session is of something that needs none.
+    fn target_or_none(&mut self) -> Result<String, String> {
+        let none_needed = self.attach.is_some() || !self.services.is_empty();
+        self.target.take().or_else(|| none_needed.then(String::new)).ok_or_else(|| "missing <target>".to_string())
     }
 }
 
@@ -317,6 +375,24 @@ fn check_combinations(
         return Err("--report-args needs --report (it says what goes into the evidence file)".into());
     }
     Ok(())
+}
+
+/// The value of `--cwd`. An explicitly empty one is a usage error, not "no directory": the two mean different
+/// things on the wire (absent against present and empty), and only one of them is something CreateProcessW
+/// can be given.
+fn parse_cwd(raw: &str) -> Result<String, String> {
+    if raw.trim().is_empty() {
+        return Err("--cwd needs a directory - omit the flag to start where the tool does".into());
+    }
+    Ok(raw.to_string())
+}
+
+/// The value of `--timeout`, in whole seconds.
+fn parse_timeout(raw: &str) -> Result<u64, String> {
+    match digits_only(raw, format!("bad --timeout value '{raw}'"))? {
+        0 => Err("--timeout must be at least 1 second".into()),
+        secs => Ok(secs),
+    }
 }
 
 /// The value of `--powershell`. `5.1` is what people call the one Windows has, so it is taken as well.
@@ -381,13 +457,12 @@ fn check_commands(switches: Switches, ticks: u64, set_after: bool, jump_after: b
 }
 
 pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
-    let mut target: Option<String> = None;
+    let mut subject = Subject::default();
     let mut args: Vec<String> = Vec::new();
     let mut cwd: Option<String> = None;
     let mut at: Option<String> = None;
     let mut zone_bias_min: Option<i32> = None;
     let mut mode: Option<(TimeModeKind, Option<i64>)> = None;
-    let mut scale_duration = false;
     let mut engine = EngineFlags { embedded: true, elevated_embedded: false, keep_background_timers: false, gecko_sandbox: true };
     let mut switches = Switches::default();
     let mut powershell = PowerShellChoice::Auto;
@@ -438,17 +513,9 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             }
             "--cwd" => {
                 i += 1;
-                let raw = flag_value(argv, i, "--cwd", "a folder")?;
-                // An explicitly empty value is a usage error, not "no directory". The two mean
-                // different things on the wire (absent vs present-and-empty) and only one of them is
-                // something CreateProcessW can be given.
-                if raw.trim().is_empty() {
-                    return Err("--cwd needs a directory - omit the flag to start where the tool does".into());
-                }
-                cwd = Some(raw.to_string());
+                cwd = Some(parse_cwd(flag_value(argv, i, "--cwd", "a folder")?)?);
             }
-            "--scale-duration" => scale_duration = true,
-            flag if engine.take(flag) || switches.take(flag) => {}
+            flag if engine.take(flag) || switches.take(flag) || subject.take(argv, &mut i)? => {}
             "--ticks" => {
                 i += 1;
                 let raw = flag_value(argv, i, "--ticks", "a number of heartbeats")?;
@@ -456,12 +523,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             }
             "--timeout" => {
                 i += 1;
-                let raw = flag_value(argv, i, "--timeout", "a value in seconds")?;
-                let secs: u64 = digits_only(raw, format!("bad --timeout value '{raw}'"))?;
-                if secs == 0 {
-                    return Err("--timeout must be at least 1 second".into());
-                }
-                timeout_secs = Some(secs);
+                timeout_secs = Some(parse_timeout(flag_value(argv, i, "--timeout", "a value in seconds")?)?);
             }
             "--set-after" => {
                 i += 1;
@@ -480,23 +542,27 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
             other if other.starts_with("--") => {
                 return Err(format!("unknown flag '{other}'"));
             }
-            other => {
-                if target.is_none() {
-                    target = Some(other.to_string());
-                } else {
-                    return Err(format!("unexpected argument '{other}'"));
-                }
-            }
+            other => subject.take_target(other)?,
         }
         i += 1;
     }
 
     check_combinations(preset.is_some(), at.is_some(), !params.is_empty(), engine, switches.report_args && report.is_none())?;
     check_commands(switches, ticks, set_after.is_some(), jump_after.is_some())?;
-    check_script_flags(target.as_deref(), powershell, switches.allow_script)?;
+    super::services::check_flags(&subject.services, switches.restart_services)?;
+    let target = subject.target.as_deref();
+    if subject.attach.is_some() {
+        super::attach::check_flags(target, !args.is_empty(), cwd.is_some(), engine, powershell, switches.allow_script)?;
+    } else {
+        check_script_flags(target, powershell, switches.allow_script)?;
+    }
 
     Ok(RunArgs {
-        target: target.ok_or("missing <target>")?,
+        target: subject.target_or_none()?,
+        attach: subject.attach,
+        running: None,
+        services: subject.services,
+        restart_services: switches.restart_services,
         args,
         cwd,
         at,
@@ -504,7 +570,7 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
         mode: mode.map_or(TimeModeKind::Flow, |(kind, _)| kind),
         mode_given: mode.is_some(),
         multiplier: mode.and_then(|(_, multiplier)| multiplier),
-        scale_duration,
+        scale_duration: switches.scale_duration,
         scale_qpc: switches.scale_qpc,
         scale_waits: switches.scale_waits,
         force: switches.force,

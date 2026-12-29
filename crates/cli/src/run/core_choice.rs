@@ -21,6 +21,7 @@ use crate::pe::{StartsAs, MACHINE_AMD64, MACHINE_I386};
 const CORE_EXE: &str = "chrono.exe";
 
 /// The core a session runs on, and what it was chosen by.
+#[derive(Clone)]
 pub(super) struct CoreChoice {
     /// The executable started as the core.
     pub(super) exe: PathBuf,
@@ -42,6 +43,26 @@ pub(super) fn choose(own_exe: &Path, program: &Path, chromium: bool) -> CoreChoi
     } else {
         target_bitness(crate::pe::starts_as(program), native)
     };
+    with_target(own_exe, target, native)
+}
+
+/// The core for a session on the running program `pid`, by what the process runs as, which its file need not
+/// say.
+pub(super) fn choose_for_running(own_exe: &Path, pid: u32) -> CoreChoice {
+    choose_for_machine(own_exe, chrono_mech::machine_of(pid))
+}
+
+/// The core for a session on something that runs as `machine`, where that is known.
+pub(super) fn choose_for_machine(own_exe: &Path, machine: Option<u16>) -> CoreChoice {
+    let target = machine.and_then(|machine| match machine {
+        MACHINE_I386 => Some(Bitness::X86),
+        MACHINE_AMD64 => Some(Bitness::X64),
+        _ => None,
+    });
+    with_target(own_exe, target, chrono_mech::native_machine())
+}
+
+fn with_target(own_exe: &Path, target: Option<Bitness>, native: Option<u16>) -> CoreChoice {
     let (exe, bitness) = core_for(own_exe, Bitness::this(), target, native != Some(MACHINE_I386));
     CoreChoice { exe, bitness, target }
 }
