@@ -48,7 +48,7 @@ pub fn descendants_of(root: u32) -> Result<Vec<(u32, u32)>, String> {
 
 /// Whether a child can be a descendant of a root given when each was created. Unknown on either side
 /// keeps the child. Pure, so the three cases are tested without processes.
-fn not_older_than(child: Option<u64>, root: Option<u64>) -> bool {
+pub(crate) fn not_older_than(child: Option<u64>, root: Option<u64>) -> bool {
     match (child, root) {
         (Some(child), Some(root)) => child >= root,
         _ => true,
