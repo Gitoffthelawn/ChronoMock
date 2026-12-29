@@ -269,7 +269,7 @@ public class LanguageSwitchTests
     {
         if (root.DataContext is SessionViewModel model)
         {
-            model.Setup.Reword();
+            model.Reword();
         }
     }
 

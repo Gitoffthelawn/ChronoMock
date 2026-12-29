@@ -1023,6 +1023,13 @@ public sealed class SessionViewModel : ObservableObject
     /// <summary>Record the just-ended session in the history.</summary>
     internal Task RecordSessionAsync() => History.RecordAsync(BuildRecord());
 
+    /// <summary>The texts this panel holds as made sentences, in the window's new language.</summary>
+    internal void Reword()
+    {
+        Setup.Reword();
+        ServiceNews.Reword();
+    }
+
     internal void SetStatus(string key, SessionStatusKind kind)
     {
         StatusKey = key;

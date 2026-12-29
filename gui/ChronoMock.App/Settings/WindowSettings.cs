@@ -97,8 +97,7 @@ internal sealed class WindowSettings
         LanguageChoice.Resolve(chosen, CultureInfo.CurrentUICulture, LocalizationService.AvailableCultures()),
         () =>
         {
-            session.Setup.Reword();
-            session.ServiceNews.Reword();
+            session.Reword();
             calculator.Reword();
         });
 }
