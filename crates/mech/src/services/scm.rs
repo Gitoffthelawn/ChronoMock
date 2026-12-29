@@ -216,7 +216,8 @@ impl Manager {
 
     /// The service opened to be stopped and started, or why this core may not.
     pub(super) fn to_restart(&self, name: &str) -> Result<OpenService, NotDone> {
-        self.service(name, SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS | SERVICE_ENUMERATE_DEPENDENTS)
+        let rights = SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG | SERVICE_ENUMERATE_DEPENDENTS;
+        self.service(name, rights)
     }
 }
 
@@ -339,6 +340,11 @@ impl OpenService {
         // SAFETY: the answer is ours and its length goes with it.
         unsafe { QueryServiceConfig2W((self.0).0, what, Some(&mut answer), &mut needed) }.ok()?;
         Some(u32::from_ne_bytes(answer))
+    }
+
+    /// The command line Windows starts its process with. The manager has filled in every variable of it.
+    pub(super) fn command_line(&self) -> Result<String, NotDone> {
+        self.settings().map(|settings| settings.command)
     }
 
     pub(super) fn doing(&self) -> Result<Doing, NotDone> {

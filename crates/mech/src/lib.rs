@@ -13,7 +13,8 @@
 //!   only one, `coverage` reads what the hook covered, `held` releases what a failed start leaves, `failure`
 //!   words it
 //! - its processes: `launch` with `batch`, `powershell`, `environment`, `stdio` and `job` starts them,
-//!   `identity`, `tree` and `family` tell them apart, `handoff` and `ending` see to their end
+//!   `identity`, `tree` and `family` tell them apart, `newcomers` names the ones that others start,
+//!   `handoff` and `ending` see to their end
 //! - Windows services: `services` works out which go into a session together and in what order
 //! - the target's first moments: `park` holds it before its entry point, `thread_start` tells whether it was
 //!   still before it, `loader` reads how a load ended, `machine` tells its bitness
@@ -49,6 +50,7 @@ mod listeners;
 mod loader;
 mod lock;
 mod machine;
+mod newcomers;
 mod outside;
 mod park;
 mod policy_value;

@@ -105,7 +105,7 @@ pub(crate) type NtQueryInformationProcessFn =
 ///
 /// # Safety
 /// `h` must be an open process handle with at least limited query access.
-unsafe fn command_line_of(h: HANDLE) -> Option<String> { unsafe {
+pub(crate) unsafe fn command_line_of(h: HANDLE) -> Option<String> { unsafe {
     let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
     let entry = GetProcAddress(ntdll, s!("NtQueryInformationProcess"))?;
     let query: NtQueryInformationProcessFn = std::mem::transmute(entry);
@@ -142,7 +142,7 @@ pub fn process_parent(pid: u32) -> Option<u32> {
 
 /// # Safety
 /// `h` must be an open process handle with at least limited query access.
-unsafe fn parent_of(h: HANDLE) -> Option<u32> { unsafe {
+pub(crate) unsafe fn parent_of(h: HANDLE) -> Option<u32> { unsafe {
     let ntdll = GetModuleHandleA(s!("ntdll.dll")).ok()?;
     let entry = GetProcAddress(ntdll, s!("NtQueryInformationProcess"))?;
     let query: NtQueryInformationProcessFn = std::mem::transmute(entry);
