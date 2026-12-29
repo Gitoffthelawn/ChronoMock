@@ -2,6 +2,7 @@
 //! still runs.
 
 use std::ffi::c_void;
+use std::os::windows::io::AsRawHandle;
 
 use chrono_ctl::command_line::{read_command_line, PROCESS_COMMAND_LINE_INFORMATION};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, FILETIME, HANDLE, WAIT_TIMEOUT};
@@ -13,6 +14,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PCWSTR, PWSTR, s};
 
+use crate::access::open_process;
 use crate::launch::to_wide;
 
 /// A process this session's family spawned and the hook did not follow into: it ran on the real
@@ -45,13 +47,11 @@ pub fn name_unhooked(pid: u32, parent_pid: u32) -> UncoveredChild {
 /// instant: a child found alive for its name is asked for its command line in the same breath.
 pub(crate) fn describe_process(pid: u32) -> (Option<String>, Option<String>) {
     unsafe {
-        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+        let Ok(process) = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION) else {
             return (None, None);
         };
-        let image = image_name_of(h);
-        let command_line = command_line_of(h);
-        let _ = CloseHandle(h);
-        (image, command_line)
+        let h = HANDLE(process.as_raw_handle());
+        (image_name_of(h), command_line_of(h))
     }
 }
 

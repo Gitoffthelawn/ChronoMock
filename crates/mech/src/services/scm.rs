@@ -13,11 +13,12 @@ use windows::Win32::Foundation::{
     ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE,
 };
 use windows::Win32::System::Services::{
-    CloseServiceHandle, ControlService, EnumServicesStatusExW, OpenSCManagerW, OpenServiceW, QueryServiceConfig2W,
-    QueryServiceConfigW, QueryServiceStatusEx, StartServiceW, ENUM_SERVICE_STATUS_PROCESSW, QUERY_SERVICE_CONFIGW,
-    SC_ENUM_PROCESS_INFO, SC_HANDLE, SC_MANAGER_CONNECT, SC_MANAGER_ENUMERATE_SERVICE, SC_STATUS_PROCESS_INFO,
-    SERVICE_ACCEPT_STOP, SERVICE_CONFIG, SERVICE_CONFIG_LAUNCH_PROTECTED, SERVICE_CONFIG_SERVICE_SID_INFO,
-    SERVICE_CONTROL_STOP, SERVICE_DISABLED, SERVICE_DRIVER, SERVICE_PAUSED, SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS,
+    CloseServiceHandle, ControlService, EnumDependentServicesW, EnumServicesStatusExW, OpenSCManagerW, OpenServiceW,
+    QueryServiceConfig2W, QueryServiceConfigW, QueryServiceStatusEx, StartServiceW, ENUM_SERVICE_STATUSW,
+    ENUM_SERVICE_STATUS_PROCESSW, QUERY_SERVICE_CONFIGW, SC_ENUM_PROCESS_INFO, SC_HANDLE, SC_MANAGER_CONNECT,
+    SC_MANAGER_ENUMERATE_SERVICE, SC_STATUS_PROCESS_INFO, SERVICE_ACCEPT_STOP, SERVICE_ACTIVE, SERVICE_CONFIG,
+    SERVICE_CONFIG_LAUNCH_PROTECTED, SERVICE_CONFIG_SERVICE_SID_INFO, SERVICE_CONTROL_STOP, SERVICE_DISABLED,
+    SERVICE_DRIVER, SERVICE_ENUMERATE_DEPENDENTS, SERVICE_PAUSED, SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS,
     SERVICE_RUNNING, SERVICE_START, SERVICE_STATE_ALL, SERVICE_STATUS, SERVICE_STATUS_PROCESS, SERVICE_STOP,
     SERVICE_STOPPED, SERVICE_WIN32, SERVICE_WIN32_SHARE_PROCESS,
 };
@@ -37,8 +38,10 @@ const GROUP_MARK: char = '+';
 /// `SERVICE_SID_TYPE_RESTRICTED`: Windows lets the service write only where it is named itself.
 const RESTRICTED: u32 = 3;
 
-/// The most one call may be given for the list of services, and for the settings of one, by its documentation.
+/// The most one call may be given for the list of services, for the list of those that need one, and for the
+/// settings of one, by its documentation.
 const LIST_BYTES: usize = 256 * 1024;
+const DEPENDENT_BYTES: usize = 64 * 1024;
 const SETTINGS_BYTES: usize = 8 * 1024;
 
 /// How often a service that is stopping or starting is looked at.
@@ -51,14 +54,16 @@ pub enum NotDone {
     NotAllowed,
     /// There is no such service any more.
     Gone,
-    /// Another service that runs needs this one.
-    StillNeeded,
+    /// These services run and need this one. No names when Windows did not say which.
+    StillNeeded(Vec<String>),
     /// It runs already: something else started it.
     RunsAlready,
     /// It stopped reporting progress, or took longer than any service is given.
     TookTooLong,
     /// It stopped by itself while it was starting, with this code.
     Ended(u32),
+    /// Its program runs as another processor than this core does, which showed only when it ran.
+    OtherBitness,
     /// It runs, and cannot be put on the session's clock.
     Refused(AttachRefusal),
     /// The tester called the session off before this step.
@@ -73,7 +78,7 @@ impl NotDone {
         match () {
             () if is(ERROR_ACCESS_DENIED) => NotDone::NotAllowed,
             () if is(ERROR_SERVICE_DOES_NOT_EXIST) => NotDone::Gone,
-            () if is(ERROR_DEPENDENT_SERVICES_RUNNING) => NotDone::StillNeeded,
+            () if is(ERROR_DEPENDENT_SERVICES_RUNNING) => NotDone::StillNeeded(Vec::new()),
             () if is(ERROR_SERVICE_ALREADY_RUNNING) => NotDone::RunsAlready,
             () => NotDone::Failed(win32_detail(operation, e)),
         }
@@ -210,7 +215,7 @@ impl Manager {
 
     /// The service opened to be stopped and started, or why this core may not.
     pub(super) fn to_restart(&self, name: &str) -> Result<OpenService, NotDone> {
-        self.service(name, SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS)
+        self.service(name, SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS | SERVICE_ENUMERATE_DEPENDENTS)
     }
 }
 
@@ -248,11 +253,12 @@ impl Read {
             .flatten()
             .cloned()
             .collect();
-        // Not asked about one that cannot go in: hundreds of files would be read for nothing.
-        let machine = match (self.barred, self.running) {
-            (Some(_), _) => None,
-            (None, Some(pid)) => machine_of(pid),
-            (None, None) => self.program.as_deref().and_then(machine_of_file),
+        // Not asked about one that cannot go in: hundreds of files would be read for nothing. A process may
+        // not be asked by everybody, and its file says nearly as much.
+        let of_the_file = || self.program.as_deref().and_then(machine_of_file);
+        let machine = match self.barred {
+            Some(_) => None,
+            None => self.running.and_then(machine_of).or_else(of_the_file),
         };
         Service {
             name: self.name,
@@ -367,9 +373,31 @@ impl OpenService {
         match unsafe { ControlService((self.0).0, SERVICE_CONTROL_STOP, &mut status) } {
             Ok(()) => {}
             Err(e) if e.code() == ERROR_SERVICE_NOT_ACTIVE.to_hresult() => {}
-            Err(e) => return Err(NotDone::from("ControlService", &e)),
+            Err(e) => {
+                return Err(match NotDone::from("ControlService", &e) {
+                    NotDone::StillNeeded(_) => NotDone::StillNeeded(self.running_that_need_it()),
+                    other => other,
+                });
+            }
         }
         self.wait_until(State::Stopped).map(|_| ())
+    }
+
+    /// The services that run and need this one, by the names people see.
+    fn running_that_need_it(&self) -> Vec<String> {
+        let mut room = vec![0u64; DEPENDENT_BYTES / 8];
+        let (mut needed, mut count) = (0u32, 0u32);
+        // SAFETY: the room is ours and its length goes with it. The entries stand at its start, and what they
+        // point at is in it too and is copied out here.
+        unsafe {
+            let entries = room.as_mut_ptr().cast::<ENUM_SERVICE_STATUSW>();
+            let said = EnumDependentServicesW((self.0).0, SERVICE_ACTIVE, Some(entries), DEPENDENT_BYTES as u32, &mut needed, &mut count);
+            if said.is_err() {
+                return Vec::new();
+            }
+            let entries = std::slice::from_raw_parts(entries, count as usize);
+            entries.iter().map(|entry| text_in(&room, entry.lpDisplayName)).collect()
+        }
     }
 
     /// Ask Windows to start the service. The answer comes once its process has reported to the manager, which
@@ -389,7 +417,7 @@ impl OpenService {
     }
 
     /// Wait until the service is not on its way anywhere.
-    fn settled(&self) -> Result<Doing, NotDone> {
+    pub(super) fn settled(&self) -> Result<Doing, NotDone> {
         self.wait_for(|doing| (doing.state != State::Changing).then_some(Ok(doing)))
     }
 
@@ -481,6 +509,20 @@ fn lies_in(folder: &Path, program: &Path) -> bool {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// The services that need one are asked of Windows in another way than the list with what each needs, and
+    /// the two agree. Only the names are compared: a service may stop between the two questions.
+    #[test]
+    fn a_service_names_the_running_ones_that_need_it() {
+        let manager = Manager::open().expect("the manager");
+        let service = manager.service("rpcss", SERVICE_ENUMERATE_DEPENDENTS).expect("every account may ask");
+        let named = service.running_that_need_it();
+        let installed = manager.installed(&|_| None).expect("the list");
+        let needs_it = |service: &&Service| service.needs.iter().any(|need| need.eq_ignore_ascii_case("rpcss"));
+        let running = installed.iter().filter(|service| service.state == State::Running).filter(needs_it);
+        let found = running.filter(|service| named.contains(&service.title)).count();
+        assert!(found > 0, "none of the services that need it is among {named:?}");
+    }
 
     /// This computer's own list, which every account may read. The service manager of any Windows has the
     /// service that the others call each other through, and it is a part of Windows.

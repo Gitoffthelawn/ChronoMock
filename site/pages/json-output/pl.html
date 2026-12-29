@@ -539,9 +539,9 @@
   prawdziwym, a <code>waited_ms</code> podaje, jak długo to trwa. W trakcie sesji <code>on_clock</code>
   (jest na zegarze sesji), <code>stopped</code> (zatrzymała się), <code>off_clock</code> (ktoś uruchomił ją
   ponownie, na prawdziwym zegarze) albo <code>failed</code> (nie weszła do sesji). Po sesji
-  <code>not_stopped</code>, <code>not_started</code> (nie udało się jej zatrzymać albo uruchomić) lub
-  <code>left_stopped</code> (została zatrzymana). <code>late_ms</code> to czas, przez który jej proces
-  działał na prawdziwym zegarze, zanim dołączył.</td><td class="keys"><code>name</code>,
+  <code>not_stopped</code> albo <code>not_started</code> (nie udało się jej zatrzymać albo uruchomić).
+  <code>late_ms</code> to czas, przez który jej proces działał na prawdziwym zegarze, zanim
+  dołączył.</td><td class="keys"><code>name</code>,
   <code>title</code>, <code>news</code>, <code>pid</code>, <code>late_ms</code>,
   <code>waited_ms</code>, <code>reason_key</code>, <code>detail</code></td></tr>
 <tr data-event="host_slept"><td><code>host_slept</code></td><td>Komputer spał w trakcie sesji. Przez

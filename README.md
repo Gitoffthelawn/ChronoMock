@@ -216,8 +216,7 @@ chrono run "C:\apps\Client.exe" --service MyServer --service MyDatabase --at 202
 restart it. Chrono Mock first shows every service it would restart, with the running ones that need it, and
 does nothing until you agree. Name each service that has to see the date: a server that takes the time from
 its database needs both. When the session ends they are restarted once more, on the real clock, also when
-Chrono Mock itself was closed or stopped working. All of it needs Chrono Mock opened as administrator. In the
-window it is *Choose Windows services…*.
+Chrono Mock itself was closed or stopped working. All of it needs Chrono Mock opened as administrator.
 
 The calculator answers the other half of date testing - *which* date to use:
 

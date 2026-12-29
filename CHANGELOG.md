@@ -8,18 +8,18 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Added
 
-- **An application that is already open can join a session.** *Choose a running one…* in the window, or
-  `chrono run --attach <process number or name.exe>`, puts it on the session's clock without starting it
-  again. When the session ends it goes back to the real clock and keeps running. What it read before it
-  joined stays as it was, so the verdict is at most PARTIAL. `chrono running` lists the applications that
-  are open, and says why one of them cannot join.
-- **Windows services can be in a session**, for example an application server and its database. *Choose
-  Windows services…* in the window, or `chrono run --service <name>`, beside an application or without one.
-  Chrono Mock restarts the services on the session's clock and once more on the real one when the session
-  ends, also when Chrono Mock itself was closed or stopped working. Running services that need a chosen one
-  are restarted with it. It shows the whole list and asks first. In a script `--restart-services` agrees in
-  advance. It needs to run as administrator. `chrono services` lists the services, and says why one of
-  them cannot be in a session.
+- **An application that is already open can join a session.** `chrono run --attach <process number or
+  name.exe>` puts it on the session's clock without starting it again. When the session ends it goes back
+  to the real clock and keeps running. What it read before it joined stays as it was, so the verdict is at
+  most PARTIAL. `chrono running` lists the applications that are open, and says why one of them cannot
+  join.
+- **Windows services can be in a session**, for example an application server and its database.
+  `chrono run --service <name>` takes them, beside an application or without one. Chrono Mock restarts the
+  services on the session's clock and once more on the real one when the session ends, also when Chrono
+  Mock itself was closed or stopped working. Running services that need a chosen one are restarted with it.
+  It shows the whole list and asks first. In a script `--restart-services` agrees in advance. It needs to
+  run as administrator. `chrono services` lists the services, and says why one of them cannot be in a
+  session.
 - **`--dry-run` shows the plan for services too**: which ones would be restarted, in what order, whether
   each would run after the session, and the ones that would stay on the real clock although a restarted
   one needs them.

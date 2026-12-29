@@ -4,29 +4,28 @@
 //! A core that is ended in the middle of a session leaves its services on a clock nobody drives, and one
 //! ended while it restarts them leaves them stopped. Nothing of this program is installed, so there is
 //! nobody else to notice. So before the first service is stopped the core starts this second process, which
-//! has no window and does nothing but read: the plan first, then a word at every turn of the session. A
-//! core that ends in order says so. When the words stop without that one, the services are put back here.
+//! has no window and does nothing but read: the plan first, then one word, with which a core that ends in
+//! order lets it go. When the pipe ends without that word, the services are put back here, from wherever the
+//! core had them.
 //!
-//! The words come through a pipe, which Windows closes for a process that is gone however it went.
+//! Windows closes the pipe of a process that is gone however it went.
 
 use std::io::{BufRead, BufReader, Write};
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use chrono_mech::services::{put_back, Member, Plan, Why};
 use serde::{Deserialize, Serialize};
+use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT};
 use windows::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, PROCESS_CREATION_FLAGS,
 };
 
 /// The guard's one answer: it has the plan.
 const READY: &str = "ready";
-/// The services are in the session.
-const INSIDE: &str = "inside";
-/// The core is about to give them back.
-const LEAVING: &str = "leaving";
-/// The core has given them back, or never stopped one.
+/// The core's one word: it has given the services back, or never stopped one.
 const DONE: &str = "done";
 
 /// How long the core waits for the guard to end after the last word, so that no process of this program is
@@ -54,6 +53,7 @@ impl Guard {
     /// are put back whatever becomes of this process.
     pub(crate) fn start(plan: &Plan) -> Result<Guard, String> {
         let exe = crate::own_path::own_exe().map_err(|e| format!("this program could not be located: {e}"))?;
+        keep_the_client_to_this_process();
         let start = |more: PROCESS_CREATION_FLAGS| {
             Command::new(&exe)
                 .arg("__guard")
@@ -67,42 +67,52 @@ impl Guard {
         let mut child = start(CREATE_BREAKAWAY_FROM_JOB)
             .or_else(|_| start(PROCESS_CREATION_FLAGS::default()))
             .map_err(|e| format!("the guard could not be started: {e}"))?;
-        let words = child.stdin.take().ok_or("the guard has no input")?;
+        let mut words = child.stdin.take().ok_or("the guard has no input")?;
         let answers = child.stdout.take().ok_or("the guard has no output")?;
-        let mut guard = Guard { child, words };
         let plan = serde_json::to_string(&to_guard(plan)).map_err(|e| e.to_string())?;
-        guard.say(&plan);
+        say(&mut words, &plan);
         let mut answer = String::new();
         match BufReader::new(answers).read_line(&mut answer) {
-            Ok(_) if answer.trim() == READY => Ok(guard),
+            Ok(_) if answer.trim() == READY => Ok(Guard { child, words }),
             Ok(_) => Err("the guard ended before it had the plan".into()),
             Err(e) => Err(format!("the guard did not answer: {e}")),
         }
     }
 
-    /// A word that does not arrive finds a guard that is gone, and there is nothing to be done about that in
-    /// the middle of a session. The core itself gives the services back at its end.
-    fn say(&mut self, word: &str) {
-        let _ = writeln!(self.words, "{word}").and_then(|()| self.words.flush());
-    }
-
-    pub(crate) fn inside(&mut self) {
-        self.say(INSIDE);
-    }
-
-    pub(crate) fn leaving(&mut self) {
-        self.say(LEAVING);
-    }
-
     /// Let the guard go, with nothing left to do.
-    pub(crate) fn done(mut self) {
-        self.say(DONE);
-        let Guard { mut child, words } = self;
+    pub(crate) fn done(self) {
+        let Guard { mut child, mut words } = self;
+        say(&mut words, DONE);
         drop(words);
         let began = Instant::now();
         while matches!(child.try_wait(), Ok(None)) && began.elapsed() < END_WAIT {
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+}
+
+/// A word that does not arrive finds a guard that is gone, and there is nothing to be done about that: the core
+/// itself gives the services back at its end.
+fn say(words: &mut ChildStdin, word: &str) {
+    let _ = writeln!(words, "{word}").and_then(|()| words.flush());
+}
+
+/// Keep this core's ends of the pipes to its client out of every process it starts from here on.
+///
+/// The standard library starts a process with everything here that can be inherited, and a client learns that
+/// the core is gone from the end of its output. A guard that held a copy would keep that output open for as
+/// long as it puts the services back, and the client would wait for a core that is not there.
+fn keep_the_client_to_this_process() {
+    for handle in [std::io::stdin().as_raw_handle(), std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
+        not_inherited(HANDLE(handle));
+    }
+}
+
+/// A handle that is not there, or is a console's, has nothing to be kept, and the call says no.
+fn not_inherited(handle: HANDLE) {
+    // SAFETY: a flag of a handle this process owns, or a refusal.
+    unsafe {
+        let _ = SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0));
     }
 }
 
@@ -130,28 +140,9 @@ fn from_core(kept: Vec<Kept>) -> Plan {
     }))
 }
 
-/// What the words of the core come to.
-#[derive(Debug, PartialEq, Eq)]
-enum Left {
-    /// The core ended in order.
-    InOrder,
-    /// It is gone. `on_the_way` says it was while it was restarting the services.
-    Gone { on_the_way: bool },
-}
-
-/// Read the words of the core to their end.
-fn listen(words: impl BufRead) -> Left {
-    let mut on_the_way = true;
-    for word in words.lines() {
-        match word.as_deref().map(str::trim) {
-            Ok(DONE) => return Left::InOrder,
-            Ok(INSIDE) => on_the_way = false,
-            Ok(LEAVING) => on_the_way = true,
-            Ok(_) => {}
-            Err(_) => break,
-        }
-    }
-    Left::Gone { on_the_way }
+/// Wait for the core's word or for its end, and say whether the word came.
+fn ends_in_order(words: impl BufRead) -> bool {
+    words.lines().map_while(Result::ok).any(|word| word.trim() == DONE)
 }
 
 /// The hidden mode itself. Its exit code is for a test: nobody waits for it when the core is gone.
@@ -163,10 +154,7 @@ pub(crate) fn guard_mode() -> i32 {
         _ => return 1,
     };
     crate::output::out!("{READY}\n");
-    match listen(words) {
-        Left::InOrder => 0,
-        Left::Gone { on_the_way } => i32::from(!put_back(&plan, on_the_way).is_empty()),
-    }
+    if ends_in_order(words) { 0 } else { i32::from(!put_back(&plan).is_empty()) }
 }
 
 #[cfg(test)]
@@ -194,21 +182,32 @@ mod tests {
         assert_eq!(to_guard(&plan), sent);
     }
 
-    /// The core is gone when the words end, and only its last word says otherwise. A service the core has
-    /// stopped itself must not be taken for one somebody stopped, so where it was gone is told apart.
+    /// The core is gone when the pipe ends, and only its word says otherwise.
     #[test]
-    fn the_words_say_whether_and_where_the_core_was_lost() {
-        let cases = [
-            ("", Left::Gone { on_the_way: true }),
-            ("inside\n", Left::Gone { on_the_way: false }),
-            ("inside\nleaving\n", Left::Gone { on_the_way: true }),
-            ("inside\nleaving\ndone\n", Left::InOrder),
-            ("done\n", Left::InOrder),
-            ("inside\nlea", Left::Gone { on_the_way: false }),
-        ];
-        for (words, left) in cases {
-            assert_eq!(listen(words.as_bytes()), left, "{words:?}");
+    fn the_guard_is_let_go_by_one_word_alone() {
+        for (words, in_order) in [("", false), ("do", false), ("something else\n", false), ("done\n", true), ("done", true)] {
+            assert_eq!(ends_in_order(words.as_bytes()), in_order, "{words:?}");
         }
+    }
+
+    /// A handle a process would inherit is not one after this, and a missing one is no trouble.
+    #[test]
+    fn a_handle_is_kept_out_of_the_processes_started_later() {
+        use windows::Win32::Foundation::GetHandleInformation;
+        let file = std::fs::File::open(std::env::current_exe().expect("this test")).expect("its own file");
+        let handle = HANDLE(file.as_raw_handle());
+        let inherited = || {
+            let mut flags = 0u32;
+            // SAFETY: the file is open for as long as the test runs.
+            unsafe { GetHandleInformation(handle, &mut flags) }.expect("the flags");
+            flags & HANDLE_FLAG_INHERIT.0 != 0
+        };
+        // SAFETY: as above.
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }.expect("a handle to pass on");
+        assert!(inherited(), "the test would prove nothing");
+        not_inherited(handle);
+        assert!(!inherited());
+        not_inherited(HANDLE::default());
     }
 
     proptest! {
@@ -217,7 +216,7 @@ mod tests {
         fn nothing_but_the_last_word_lets_the_guard_go(words in proptest::collection::vec(any::<u8>(), 0..200)) {
             let said_done = words.split(|&byte| byte == b'\n').any(|line| String::from_utf8_lossy(line).trim() == DONE);
             prop_assume!(!said_done);
-            prop_assert_ne!(listen(words.as_slice()), Left::InOrder);
+            prop_assert!(!ends_in_order(words.as_slice()));
         }
     }
 }

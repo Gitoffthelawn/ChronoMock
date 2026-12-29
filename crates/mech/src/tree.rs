@@ -11,9 +11,12 @@
 //! host starts, and a snapshot from before then would say the family is the host alone.
 
 use std::collections::{HashMap, HashSet};
+use std::os::windows::io::AsRawHandle;
 
+use crate::access::open_process;
 use crate::case::fold_case;
-use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_NO_MORE_FILES};
+use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_NO_MORE_FILES, HANDLE};
+use windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION;
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -48,17 +51,10 @@ pub fn descendants_of(root: u32) -> Result<Vec<(u32, u32)>, String> {
 /// When a process was created, or `None` when it cannot be asked (it has gone, or does not allow the
 /// question).
 fn created_of(pid: u32) -> Option<u64> {
-    // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
+    // SAFETY: the handle lives through the question.
     unsafe {
-        let handle = windows::Win32::System::Threading::OpenProcess(
-            windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION,
-            false,
-            pid,
-        )
-        .ok()?;
-        let created = crate::identity::process_created(handle);
-        let _ = CloseHandle(handle);
-        created
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        crate::identity::process_created(HANDLE(process.as_raw_handle()))
     }
 }
 

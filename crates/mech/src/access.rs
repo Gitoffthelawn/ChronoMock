@@ -8,7 +8,9 @@
 use std::ffi::c_void;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
-use windows::Win32::Foundation::{GetLastError, LocalFree, ERROR_NOT_ALL_ASSIGNED, ERROR_SUCCESS, HANDLE, HLOCAL, LUID};
+use windows::Win32::Foundation::{
+    GetLastError, LocalFree, ERROR_ACCESS_DENIED, ERROR_NOT_ALL_ASSIGNED, ERROR_SUCCESS, HANDLE, HLOCAL, LUID,
+};
 use windows::Win32::Security::Authorization::{
     GetSecurityInfo, SetEntriesInAclW, SetSecurityInfo, EXPLICIT_ACCESS_W, GRANT_ACCESS, SE_KERNEL_OBJECT, TRUSTEE_IS_SID,
     TRUSTEE_W,
@@ -19,7 +21,7 @@ use windows::Win32::Security::{
     SE_DEBUG_NAME, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_INFORMATION_CLASS, TOKEN_PRIVILEGES, TOKEN_QUERY,
     TOKEN_USER,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_ACCESS_RIGHTS};
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::failure::win32_detail;
@@ -165,6 +167,25 @@ impl Drop for Local {
         }
     }
 }
+
+/// A process opened with `rights`, whoever it runs as. An administrator's right to open processes of other
+/// accounts is switched on only when the ordinary way is refused, and off again right after.
+///
+/// A service runs under an account of its own as a rule, and an administrator without that right may not even
+/// ask such a process when it was created. So every question about one goes through here.
+///
+/// # Safety
+/// Always sound: the handle is owned by what comes back.
+pub(crate) unsafe fn open_process(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> windows::core::Result<OwnedHandle> { unsafe {
+    let open = || OpenProcess(rights, false, pid).map(|handle| OwnedHandle::from_raw_handle(handle.0));
+    open().or_else(|why| {
+        if why.code() != ERROR_ACCESS_DENIED.to_hresult() {
+            return Err(why);
+        }
+        let Some(_right) = DebugRight::switched_on() else { return Err(why) };
+        open()
+    })
+}}
 
 /// The right of an administrator to open processes of other accounts, switched on for as long as this
 /// lives. A program started meanwhile would inherit it switched on, so it is held around the open and no

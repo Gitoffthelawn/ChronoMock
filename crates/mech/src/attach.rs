@@ -22,7 +22,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
 
-use crate::access::{DebugRight, RunsAs};
+use crate::access::{open_process, DebugRight, RunsAs};
 use crate::coverage::gather_coverage;
 use crate::engine::EngineAsk;
 use crate::failure::{AttachRefusal, PrepareError};
@@ -58,7 +58,7 @@ pub struct Running {
 pub fn process_created_at(pid: u32) -> Option<u64> {
     // SAFETY: the handle is this function's own and lives through the question.
     unsafe {
-        let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
         process_created(raw(&process))
     }
 }
@@ -77,6 +77,9 @@ fn raw(handle: &OwnedHandle) -> HANDLE {
     HANDLE(handle.as_raw_handle())
 }
 
+/// A process opened with the rights this one has at the moment, for a list that asks about every one there is
+/// and holds the right to do so around all of them.
+///
 /// # Safety
 /// Always sound: the handle is owned by what comes back.
 unsafe fn open(pid: u32, rights: PROCESS_ACCESS_RIGHTS) -> windows::core::Result<OwnedHandle> { unsafe {
@@ -92,7 +95,7 @@ impl Joining {
         unsafe {
             // Held to the end of this function, so the number cannot pass to another program between the
             // questions and the open that follows them.
-            let seen = match open(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE) {
+            let seen = match open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE) {
                 Ok(seen) => seen,
                 // The answer for a number nothing runs under.
                 Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => return refused(AttachRefusal::Gone),
@@ -110,7 +113,7 @@ impl Joining {
                 return refused(why);
             }
             let image = image_path_of(raw(&seen));
-            let Some(process) = open_to_load(pid) else {
+            let Ok(process) = open_process(pid, TO_LOAD) else {
                 return refused(AttachRefusal::NotAllowed);
             };
             let runs_as = RunsAs::of(raw(&process)).map_err(PrepareError::Inject)?;
@@ -120,7 +123,7 @@ impl Joining {
             if let Some((theirs, own)) = bitness_mismatch(raw(&process)) {
                 return Err(PrepareError::BitnessMismatch(theirs, own));
             }
-            if process_has_module(pid, HOOK_LIBRARY) == ModuleProbe::Loaded {
+            if has_the_hook(pid) {
                 return refused(AttachRefusal::InAnEarlierSession);
             }
             Ok(Joining { process, pid, created, image, runs_as })
@@ -185,23 +188,29 @@ unsafe fn left_alone(process: HANDLE, pid: u32) -> Option<AttachRefusal> { unsaf
     }
 }}
 
-/// The program opened with what loading a library into it takes. An administrator's right to open processes
-/// of other accounts is switched on only when the ordinary way is refused, and off again right after.
-///
-/// # Safety
-/// As [`open`].
-unsafe fn open_to_load(pid: u32) -> Option<OwnedHandle> { unsafe {
-    let rights = PROCESS_CREATE_THREAD
-        | PROCESS_VM_OPERATION
-        | PROCESS_VM_WRITE
-        | PROCESS_VM_READ
-        | PROCESS_QUERY_INFORMATION
-        | PROCESS_SYNCHRONIZE;
-    open(pid, rights).ok().or_else(|| {
-        let _right = DebugRight::switched_on()?;
-        open(pid, rights).ok()
-    })
-}}
+/// What loading a library into a program takes.
+const TO_LOAD: PROCESS_ACCESS_RIGHTS = PROCESS_ACCESS_RIGHTS(
+    PROCESS_CREATE_THREAD.0
+        | PROCESS_VM_OPERATION.0
+        | PROCESS_VM_WRITE.0
+        | PROCESS_VM_READ.0
+        | PROCESS_QUERY_INFORMATION.0
+        | PROCESS_SYNCHRONIZE.0,
+);
+
+/// Whether an earlier session left the hook in the process. The libraries of one are asked for by its number
+/// and not through a handle, so for a process of another account the right to open it is on meanwhile.
+fn has_the_hook(pid: u32) -> bool {
+    let look = || process_has_module(pid, HOOK_LIBRARY);
+    let seen = match look() {
+        ModuleProbe::Unknown => {
+            let _right = DebugRight::switched_on();
+            look()
+        }
+        seen => seen,
+    };
+    seen == ModuleProbe::Loaded
+}
 
 /// This core, or the program that started it: the window, or the command a person typed.
 fn is_ours(pid: u32) -> bool {

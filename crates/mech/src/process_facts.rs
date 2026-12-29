@@ -10,6 +10,7 @@
 //! modules, and its token - at the cadence the session already polls its family.
 
 use std::ffi::c_void;
+use std::os::windows::io::AsRawHandle;
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_BAD_LENGTH, ERROR_NO_MORE_FILES, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
@@ -19,6 +20,7 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
 
+use crate::access::open_process;
 use crate::tree::text_up_to_nul;
 
 /// What a look at the libraries loaded in a process established. `NotLoaded` is said only after the
@@ -126,12 +128,10 @@ fn classify(mut next: impl FnMut() -> Step, wanted: &[&str]) -> ModuleProbe {
 /// asked. Said to a tester only as a comparison with the name the session put its registry value under,
 /// and never on its own.
 pub fn process_image_name(pid: u32) -> Option<String> {
-    // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
+    // SAFETY: the handle lives through the question.
     unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let name = crate::identity::image_name_of(process);
-        let _ = CloseHandle(process);
-        name
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        crate::identity::image_name_of(HANDLE(process.as_raw_handle()))
     }
 }
 
@@ -139,12 +139,10 @@ pub fn process_image_name(pid: u32) -> Option<String> {
 /// asked (the process is gone, or does not grant even a limited query). The caller decides what an
 /// unanswered question means - asking it never assumes.
 pub fn process_image_path(pid: u32) -> Option<std::path::PathBuf> {
-    // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
+    // SAFETY: the handle lives through the question.
     unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let path = crate::identity::image_path_of(process);
-        let _ = CloseHandle(process);
-        path.map(std::path::PathBuf::from)
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        crate::identity::image_path_of(HANDLE(process.as_raw_handle())).map(std::path::PathBuf::from)
     }
 }
 

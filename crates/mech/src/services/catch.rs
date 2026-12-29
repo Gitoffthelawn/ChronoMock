@@ -7,7 +7,9 @@
 //! on it is a program the session starts like any other.
 //!
 //! On a busy computer the look can come too late. The service then joins as a program that was running does
-//! (`attach`), and the session says how long it lived on the real clock.
+//! (`attach`), and the session says how long it lived on the real clock. Whether it was too late is read from
+//! the main thread itself (`thread_start`): the call that holds it reaches a program that runs already too, as
+//! soon as that one waits, and would be taken for a program held before its first instruction.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::thread::JoinHandle;
@@ -18,21 +20,23 @@ use chrono_ctl::{abandon_load_gate, close_load_gate, find_pid_slot, open_load_ga
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_CREATE_THREAD, PROCESS_DUP_HANDLE, PROCESS_QUERY_INFORMATION, PROCESS_SUSPEND_RESUME,
-    PROCESS_SYNCHRONIZE, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE, THREAD_ALL_ACCESS,
+    PROCESS_CREATE_THREAD, PROCESS_DUP_HANDLE, PROCESS_QUERY_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE,
+    PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE, THREAD_ALL_ACCESS,
 };
 use windows::core::{s, PCSTR};
 
 use super::plan::State;
 use super::scm::{Manager, NotDone, OpenService};
-use crate::access::{DebugRight, RunsAs};
+use crate::access::{open_process, DebugRight, RunsAs};
 use crate::attach::{join, Joining, Running};
 use crate::clocks::real_system_filetime;
 use crate::failure::{win32_detail, PrepareError};
 use crate::identity::process_created;
 use crate::inject::{load_hook, NotLoaded};
+use crate::machine::bitness_mismatch;
 use crate::park::{Park, Parking};
 use crate::shared_clock::SharedClock;
+use crate::thread_start::{stage_of, Stage};
 
 /// How long the process of a service is looked for without a pause. It is there within milliseconds of being
 /// asked for, and each one counts.
@@ -93,6 +97,7 @@ pub(super) fn join_late(clock: &SharedClock, pid: u32, dll_wide: &[u16]) -> Resu
 fn not_joined(why: PrepareError) -> NotDone {
     match why {
         PrepareError::Attach(why) => NotDone::Refused(why),
+        PrepareError::BitnessMismatch(..) => NotDone::OtherBitness,
         PrepareError::Inject(why) | PrepareError::Control(why) | PrepareError::Launch(why) => NotDone::Failed(why),
         // The rest are answers about a program the core itself starts, and a service is not one.
         other => NotDone::Failed(format!("{other:?}")),
@@ -176,29 +181,47 @@ fn hold(pid: u32, asked: &Asked) -> Result<Option<Held>, NotDone> {
         | PROCESS_VM_OPERATION
         | PROCESS_VM_READ
         | PROCESS_VM_WRITE;
+    let began = Instant::now();
+    let too_late = |asked: &Asked| asked.is_answered() || began.elapsed().as_millis() >= u128::from(INJECT_TIMEOUT_MS);
     // SAFETY: every handle is owned here and outlives the calls it is given to. A process that is stopped is
-    // let go on every way out, by `Stopped`.
+    // let go on every way out, by `Stopped`, and its thread is read while it is stopped or waits.
     unsafe {
-        let process = OpenProcess(rights, false, pid).map_err(|e| failed(win32_detail("OpenProcess", &e)))?;
-        let process = OwnedHandle::from_raw_handle(process.0);
+        let process = open_process(pid, rights).map_err(|e| failed(win32_detail("OpenProcess", &e)))?;
+        // The calls below are at the addresses they have in this process, which are somebody else's in one of
+        // the other bitness.
+        if bitness_mismatch(raw(&process)).is_some() {
+            return Err(NotDone::OtherBitness);
+        }
         let created = process_created(raw(&process)).ok_or_else(|| failed("the start of the service's process could not be read".into()))?;
-        let stopped = Stopped::new(&calls, raw(&process)).map_err(failed)?;
-        let Some(main) = calls.first_thread(raw(&process)) else {
-            // A process without a thread has not begun. The caller has it as one that is late, which joins.
-            return Ok(None);
+        let (stopped, main) = loop {
+            let stopped = Stopped::new(&calls, raw(&process)).map_err(failed)?;
+            if let Some(main) = calls.first_thread(raw(&process)) {
+                break (stopped, main);
+            }
+            // It has no thread yet, and one of ours must not become its first: that one starts the process.
+            drop(stopped);
+            if too_late(asked) {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(1));
         };
+        if stage_of(raw(&process), raw(&main)) == Stage::Program {
+            return Ok(None);
+        }
         let parking = Parking::put_on(raw(&process), raw(&main)).map_err(failed)?;
         drop(stopped);
-        let began = Instant::now();
         loop {
             // Asked before the wait: a service that has reported to Windows is running its own code.
-            let answered = asked.is_answered();
+            let too_late = too_late(asked);
             match parking.wait(raw(&process), PARK_LOOK_MS) {
-                Park::Parked => return Ok(Some(Held { process, pid, created, parking })),
+                Park::Parked => {
+                    let in_time = stage_of(raw(&process), raw(&main)) == Stage::Loader;
+                    return Ok(in_time.then_some(Held { process, pid, created, parking }));
+                }
                 Park::TargetEnded(code) => return Err(NotDone::Ended(code)),
                 Park::TargetEndedUnread => return Err(NotDone::Ended(0)),
                 Park::WaitFailed => return Err(failed("waiting for the service's start failed".into())),
-                Park::TimedOut if answered || began.elapsed().as_millis() >= u128::from(INJECT_TIMEOUT_MS) => return Ok(None),
+                Park::TimedOut if too_late => return Ok(None),
                 Park::TimedOut => {}
             }
         }

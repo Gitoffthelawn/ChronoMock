@@ -9,10 +9,11 @@
 //! console of its own. Without the list the child also inherits every inheritable handle here, the
 //! protocol pipe's ends among them, and the pipe then stays open until the target exits (measured).
 //!
-//! Marking this process's own handles non-inheritable does not replace any of it, and is not done:
-//! a console target is given copies either way, and the one other child the core starts, the
-//! Chromium mechanism's browser, runs in a job that ends with the core, so it cannot outlive it
-//! holding the pipe (measured with `tools/probes/r4-5/cdp-eof.ps1`, the core ending and killed).
+//! Marking this process's own handles non-inheritable does not replace any of it: a console target is
+//! given copies either way. It is done for the one child that is not started here and outlives the core,
+//! the guard of a session with Windows services (`service_guard` in the interface layer). The Chromium
+//! mechanism's browser runs in a job that ends with the core, so it cannot hold the pipe after it
+//! (measured with `tools/probes/r4-5/cdp-eof.ps1`, the core ending and killed).
 //!
 //! The same attribute list names the job a launch starts in, when it has one (`job`): the process is
 //! in it from before its first instruction, so nothing it starts can slip out in between.

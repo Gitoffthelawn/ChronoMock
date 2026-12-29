@@ -582,8 +582,6 @@ pub enum ServiceNews {
     NotStopped,
     /// After the session: it ran before, and could not be started again.
     NotStarted,
-    /// After the session: somebody stopped it meanwhile, and it was left so.
-    LeftStopped,
 }
 
 impl Event {
@@ -1278,7 +1276,7 @@ mod tests {
                 ServiceNews::Failed,
                 ServiceNews::NotStopped,
                 ServiceNews::NotStarted,
-                ServiceNews::LeftStopped,
+
             ]);
             let numbers = (option::of(edge_u32()), option::of(edge_u64()), option::of(edge_u64()));
             (edge_u32(), text(), text(), news, numbers, option::of(text()), option::of(text())).prop_map(

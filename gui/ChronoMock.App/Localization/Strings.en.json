@@ -390,10 +390,10 @@
   "service.unreadable": "Windows does not say how it is set up, so it was left alone.",
   "service.other_bitness": "Its program is 32-bit and the rest of the session 64-bit, or the other way round. One session takes one kind.",
   "service.paused": "It is paused. Resume it or stop it first.",
-  "service.changing": "It is starting or stopping right now. Wait a moment and try again.",
+  "service.changing": "It is starting or stopping right now. Wait until it is done and try again.",
   "service.not_allowed": "Windows does not let Chrono Mock stop and start it. Open Chrono Mock as administrator.",
   "service.gone": "It is not installed any more.",
-  "service.still_needed": "A service that needs this one was started meanwhile, so Windows did not stop it. Try again.",
+  "service.still_needed": "A service that needs this one is still running, so Windows did not stop it.",
   "service.runs_already": "Something else started it before the session could. Try again.",
   "service.took_too_long": "It was not done in the time it was given.",
   "service.ended": "It ended with a code.",
@@ -403,7 +403,7 @@
   "service.no_library": "The folder the services would load the library of Chrono Mock from could not be made, so nothing was stopped.",
   "service.chromium": "A browser or an application built on Electron cannot be in one session with Windows services. Run the services alone, or the application without services.",
   "service.need_not_back": "A service it needs could not be started again.",
-  "service.stopped_meanwhile": "Somebody stopped it during the session, so it was not started again.",
+  "service.joined_late": "A service was on the fake clock only some time after its program had started. A date it had read by then, its time zone if it had looked it up, and a wait it had begun stay on the real clock. The log says which service it was and how late.",
   "service.off_clock": "A service was started again during the session and could not join it, so it ran on the real clock. The log says which one and why.",
   "service.left_out": "Something your services need stayed on the real clock, because it was not chosen. What comes from it carries the real date.",
   "service.not_back": "A Windows service is not the way it was before the session. The log says which one, and you can start it in the Services window of Windows.",
@@ -541,7 +541,7 @@
   // in uncovered_children. The strong claim needs a renderer among them (known by the role on its
   // command line) - that is the process the pages run in. An engine image without a renderer named
   // gets the weak claim, because the GPU and utility processes carry the same image name.
-  "attach.joined_running": "The application was already running when it joined the session. A date it had read and kept, its time zone if it had looked it up, and a wait or a timer it had started stay as they were. To cover it from its first moment, start it from Chrono Mock.",
+  "attach.joined_running": "The application was already running when it joined the session. A date it had read and kept, its time zone if it had looked it up, and a wait or a timer it had started stay as they were. To cover it from the very beginning, start it from Chrono Mock.",
   "inheritance.children_uncovered": "This application started processes that never got the fake clock - they ran on the real one the whole time.",
   "embedded.web_engine_uncovered": "One of them is a web engine's renderer - the process web pages run in. The pages hosted by that renderer read the real clock: a renderer running in a sandbox is out of reach for the native mechanism.",
   "embedded.web_engine_processes_uncovered": "They include processes of an embedded web engine (WebView2 or Qt WebEngine), so part of that engine ran on the real clock. Whether its pages did could not be established: no renderer was among the processes named.",

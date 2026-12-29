@@ -16,7 +16,7 @@ mod scm;
 mod turn;
 
 pub use catch::OnClock;
-pub use in_session::{of_services_alone, put_back, Happened, NotIn, ServicesInSession};
+pub use in_session::{of_services_alone, put_back, Change, NotIn, ServicesInSession};
 pub use plan::{Barred, Installed, LeftOut, Member, NoPlan, Plan, Service, State, Why};
 pub use scm::{Manager, NotDone};
 pub use turn::{NotBack, NotTaken, Step, WhyNotBack};

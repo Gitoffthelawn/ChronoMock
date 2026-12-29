@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use chrono_core::SessionSpec;
 use chrono_mech::services::{
-    Happened, Installed, Manager, Member, NoPlan, NotBack, NotDone, NotIn, Plan, ServicesInSession, Step, WhyNotBack,
+    Change, Installed, Manager, Member, NoPlan, NotBack, NotDone, NotIn, Plan, ServicesInSession, Step, WhyNotBack,
 };
 use chrono_mech::{PrepareError, SharedClock};
 use chrono_proto::{Event, ServiceNews, ServicesSpec, PROTOCOL_VERSION};
@@ -95,7 +95,7 @@ impl SessionServices {
         }
         let left_out = !plan.left_out().is_empty();
         let clock = SharedClock::for_services(spec, engine).map_err(no_clock)?;
-        let mut guard = Guard::start(&plan).map_err(|why| {
+        let guard = Guard::start(&plan).map_err(|why| {
             diag!("chrono core: {why}");
             NoServices::from("service.no_guard")
         })?;
@@ -112,7 +112,6 @@ impl SessionServices {
         });
         match taken {
             Ok(inside) => {
-                guard.inside();
                 for (member, on_clock) in inside.on_clock() {
                     emit(&news(member, ServiceNews::OnClock).with_process(on_clock.pid, on_clock.late_ms).event());
                 }
@@ -130,17 +129,23 @@ impl SessionServices {
         self.inside.as_ref()
     }
 
-    /// Look at the services and tell what happened to them.
+    /// Look at the services, put the ones that were started again on the clock, and tell what became of them.
     pub(crate) fn look(&mut self, clock: &SharedClock) {
         let Some(inside) = &mut self.inside else { return };
-        for (member, happened) in inside.look(clock) {
-            let news = match happened {
-                Happened::Back(on_clock) => news(&member, ServiceNews::OnClock).with_process(on_clock.pid, on_clock.late_ms),
-                Happened::Stopped(code) => news(&member, ServiceNews::Stopped).with_reason(not_done(&NotDone::Ended(code))),
-                Happened::OffTheClock(why) => {
-                    self.went_off = true;
-                    news(&member, ServiceNews::OffClock).with_reason(not_done(&why))
-                }
+        for (member, change) in inside.changes() {
+            let news = match change {
+                Change::Stopped(code) => news(&member, ServiceNews::Stopped).with_reason(not_done(&NotDone::Ended(code))),
+                // Told as the start in the session it is, because it can last longer than a client waits.
+                Change::NewProcess(pid) => match told(|tell| {
+                    tell(Step::StartInSession, &member);
+                    inside.join(clock, pid)
+                }) {
+                    Ok(on_clock) => news(&member, ServiceNews::OnClock).with_process(on_clock.pid, on_clock.late_ms),
+                    Err(why) => {
+                        self.went_off = true;
+                        news(&member, ServiceNews::OffClock).with_reason(not_done(&why))
+                    }
+                },
             };
             emit(&news.event());
         }
@@ -169,9 +174,6 @@ impl SessionServices {
     pub(crate) fn give_back(&mut self, clock: Option<&SharedClock>) -> Vec<String> {
         let mut residue = Vec::new();
         if let Some(inside) = self.inside.take() {
-            if let Some(guard) = &mut self.guard {
-                guard.leaving();
-            }
             residue = residue_of(told(|tell| inside.give_back(clock, tell)));
         }
         if let Some(guard) = self.guard.take() {
@@ -226,23 +228,17 @@ fn not_in(why: NotIn) -> NoServices {
     }
 }
 
-/// Tell which services are not as they were, and what `ended` says about it. One that somebody stopped during
-/// the session is told and is no residue: it is the way they wanted it.
+/// Tell which services are not as they were, and what `ended` says about it.
 fn residue_of(not_back: Vec<NotBack>) -> Vec<String> {
-    let mut residue = Vec::new();
-    for one in not_back {
+    for one in &not_back {
         let (what, reason) = match &one.why {
             WhyNotBack::NotStopped(why) => (ServiceNews::NotStopped, not_done(why)),
             WhyNotBack::NotStarted(why) => (ServiceNews::NotStarted, not_done(why)),
             WhyNotBack::Needs(other) => (ServiceNews::NotStarted, ("service.need_not_back", Some(other.clone()))),
-            WhyNotBack::StoppedMeanwhile => (ServiceNews::LeftStopped, ("service.stopped_meanwhile", None)),
         };
-        if what != ServiceNews::LeftStopped {
-            residue = vec![KEY_NOT_BACK.to_string()];
-        }
         emit(&News::of(&one.name, &one.title, what).with_reason(reason).event());
     }
-    residue
+    if not_back.is_empty() { Vec::new() } else { vec![KEY_NOT_BACK.to_string()] }
 }
 
 /// An `Event::Service` being put together.

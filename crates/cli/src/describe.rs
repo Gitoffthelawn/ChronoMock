@@ -550,9 +550,7 @@ pub(crate) fn describe_service(key: &str) -> &'static str {
             "Windows does not let Chrono Mock stop and start the service - run Chrono Mock as administrator"
         }
         "service.gone" => "the service is not installed any more",
-        "service.still_needed" => {
-            "a service that needs this one was started meanwhile, so Windows did not stop it - try again"
-        }
+        "service.still_needed" => "a service that needs this one is still running, so Windows did not stop it",
         "service.runs_already" => {
             "something else started the service before the session could - try again"
         }
@@ -570,7 +568,9 @@ pub(crate) fn describe_service(key: &str) -> &'static str {
             "a browser or an application built on Electron cannot be in one session with Windows services - run the services without a target, or the application without --service"
         }
         "service.need_not_back" => "a service it needs could not be started again",
-        "service.stopped_meanwhile" => "somebody stopped the service during the session, so it was not started again",
+        "service.joined_late" => {
+            "a service was on the session clock only some time after its program had started - a date it had read by then, its time zone if it had looked it up, and any wait it had begun stay on the real clock"
+        }
         "service.off_clock" => {
             "a service was started again during the session and could not join it, so it ran on the REAL clock - the report names it under services"
         }

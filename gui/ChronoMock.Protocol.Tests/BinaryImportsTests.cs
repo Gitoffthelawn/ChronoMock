@@ -209,8 +209,9 @@ public class BinaryImportsTests
             "a key the session created and only when RegQueryInfoKeyW says it is empty), and RegOpenKeyExW, " +
             "RegEnumValueW and RegCloseKey find the values a session that ended abruptly left behind. " +
             "SERVICES (ADR-40), all in crates/mech/src/services/scm.rs: OpenSCManagerW, OpenServiceW, " +
-            "EnumServicesStatusExW, QueryServiceConfigW, QueryServiceConfig2W, QueryServiceStatusEx and " +
-            "CloseServiceHandle read what is installed, and ControlService with StartServiceW stop and start " +
+            "EnumServicesStatusExW, EnumDependentServicesW, QueryServiceConfigW, QueryServiceConfig2W, " +
+            "QueryServiceStatusEx and CloseServiceHandle read what is installed and which running services " +
+            "keep one from stopping, and ControlService with StartServiceW stop and start " +
             "the services a person agreed to. Nothing here creates, deletes or reconfigures a service. " +
             "ACCOUNTS (ADR-40), in crates/mech/src/access.rs and services/library.rs: GetLengthSid, " +
             "GetSecurityInfo, SetEntriesInAclW and SetSecurityInfo let the account of a program that joins " +
@@ -353,8 +354,9 @@ public class BinaryImportsTests
             Assert.Equal(
                 [
                     "AdjustTokenPrivileges", "CloseServiceHandle", "ControlService",
-                    "ConvertStringSecurityDescriptorToSecurityDescriptorW", "EnumServicesStatusExW", "GetLengthSid",
-                    "GetSecurityInfo", "GetTokenInformation", "LookupPrivilegeValueW", "OpenProcessToken",
+                    "ConvertStringSecurityDescriptorToSecurityDescriptorW", "EnumDependentServicesW",
+                    "EnumServicesStatusExW", "GetLengthSid", "GetSecurityInfo", "GetTokenInformation",
+                    "LookupPrivilegeValueW", "OpenProcessToken",
                     "OpenSCManagerW", "OpenServiceW", "QueryServiceConfig2W", "QueryServiceConfigW",
                     "QueryServiceStatusEx", "RegCloseKey", "RegCreateKeyExW", "RegDeleteKeyW", "RegDeleteValueW",
                     "RegEnumValueW", "RegGetValueW", "RegOpenKeyExW", "RegQueryInfoKeyW", "RegSetValueExW",

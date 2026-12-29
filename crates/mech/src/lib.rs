@@ -15,8 +15,8 @@
 //! - its processes: `launch` with `batch`, `powershell`, `environment`, `stdio` and `job` starts them,
 //!   `identity`, `tree` and `family` tell them apart, `handoff` and `ending` see to their end
 //! - Windows services: `services` works out which go into a session together and in what order
-//! - the target's first moments: `park` holds it before its entry point, `loader` reads how a load ended,
-//!   `machine` tells its bitness
+//! - the target's first moments: `park` holds it before its entry point, `thread_start` tells whether it was
+//!   still before it, `loader` reads how a load ended, `machine` tells its bitness
 //! - this machine: `clocks`, `host_zone` and `zone_name`, `listeners`, `process_facts`, `execution_policy`,
 //!   `policy` and `policy_value`, `frame_stats`
 //!
@@ -63,6 +63,7 @@ pub mod services;
 mod session;
 mod shared_clock;
 mod stdio;
+mod thread_start;
 mod tree;
 mod zone_name;
 

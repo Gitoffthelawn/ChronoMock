@@ -157,6 +157,7 @@ unsafe fn warning_keys(
 ) -> Vec<String> { unsafe {
     let connected = called.contains(&ChannelCategory::SourceObserved);
     let waited = called.contains(&ChannelCategory::ObjectWait);
+    let joined = read_joined_as(cov);
     let warnings = [
         // An object wait ran with its real timeout (class B), or with one kept on the session's clock because
         // the session asked for it (ADR-37) - and then an answer that comes in its normal time can be late.
@@ -202,8 +203,10 @@ unsafe fn warning_keys(
         // real targets. Warned even when the counter is zero, and that is the point: calls made before the
         // hook landed were never counted, so an idle channel cannot be told from one that was busy then.
         (any_late, "coverage.channel_installed_late"),
-        // It was running before the session (ADR-40): what it read or began on the real clock is still there.
-        (read_joined_as(cov).running, "attach.joined_running"),
+        // It was running before it joined (ADR-40): what it read or began on the real clock is still there. A
+        // service got there while Windows started it, and what its tester can do about that is another thing.
+        (joined.running && !joined.service, "attach.joined_running"),
+        (joined.running && joined.service, "service.joined_late"),
     ];
     warnings.into_iter().filter(|(on, _)| *on).map(|(_, key)| key.to_string()).collect()
 }}

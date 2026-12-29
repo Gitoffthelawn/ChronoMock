@@ -4,6 +4,7 @@ use std::path::Path;
 
 use chrono_mech::{AttachRefusal, RunningProgram};
 
+use crate::cdp::sanitise_target_text;
 use crate::cli::Bitness;
 use crate::describe::describe_error;
 use crate::name_search::NameSearch;
@@ -78,9 +79,12 @@ fn refusal_key(program: &RunningProgram) -> Option<&'static str> {
 fn as_text(listed: &[&RunningProgram], left_out: usize, part: Option<&str>) -> String {
     let mut text = String::from("Chrono Mock - running programs\n");
     for program in listed {
-        text.push_str(&format!("\n  {}\n      process {}", program.window.as_deref().unwrap_or(&program.name), program.pid));
-        if program.window.is_some() {
-            text.push_str(&format!(", {}", program.name));
+        // A program says in its title whatever it likes, and this goes to a terminal.
+        let name = sanitise_target_text(&program.name);
+        let shown = program.window.as_deref().map(sanitise_target_text);
+        text.push_str(&format!("\n  {}\n      process {}", shown.as_ref().unwrap_or(&name), program.pid));
+        if shown.is_some() {
+            text.push_str(&format!(", {name}"));
         }
         if let Some(at) = started(program) {
             text.push_str(&format!(", started {at}"));
@@ -190,6 +194,16 @@ mod tests {
             assert_eq!(listed(&programs, &asked(&[word])).0.iter().map(|program| program.pid).collect::<Vec<_>>(), [found]);
         }
         assert!(as_text(&[], 0, Some("nothing")).contains("No running program has 'nothing'"));
+    }
+
+    /// A program puts what it likes in the title of its window, a new line and an escape sequence too. The list
+    /// is read on a terminal, so there it shows them as signs.
+    #[test]
+    fn a_title_cannot_add_a_line_to_the_list_or_command_the_terminal() {
+        let programs = vec![program(8, "odd.exe", Some("All fine\n  Other\x1b[2J"))];
+        let text = as_text(&listed(&programs, &asked(&[])).0, 0, None);
+        assert!(text.contains("All fine\\n  Other\\u{001b}[2J"), "{text}");
+        assert!(!text.contains('\x1b'), "{text}");
     }
 
     /// The time a program was created goes out in digits, to the last one: it is what tells the program from

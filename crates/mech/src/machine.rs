@@ -11,14 +11,16 @@
 //! today. `IsWow64Process2` reports what the loader actually decided, and stays exact on an ARM64 host
 //! where an emulated x64 process would fool the older `IsWow64Process`.
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use std::os::windows::io::AsRawHandle;
+
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::SystemInformation::{
     IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64, IMAGE_FILE_MACHINE_I386,
     IMAGE_FILE_MACHINE_UNKNOWN,
 };
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, IsWow64Process2, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-};
+use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2, PROCESS_QUERY_LIMITED_INFORMATION};
+
+use crate::access::open_process;
 
 /// A machine constant as a label for the report. Unknown values are shown as their raw value rather
 /// than guessed at - we never name a machine we do not recognise.
@@ -53,12 +55,10 @@ pub fn native_machine() -> Option<u16> {
 /// The machine the running process `pid` runs as, which a program that joins a session is given its core by.
 /// `None` when it has ended or may not be asked.
 pub fn machine_of(pid: u32) -> Option<u16> {
-    // SAFETY: the handle is closed on every path out, and nothing is borrowed from the caller.
+    // SAFETY: the handle lives through the question.
     unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let machine = process_machine(process);
-        let _ = CloseHandle(process);
-        machine
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        process_machine(HANDLE(process.as_raw_handle()))
     }
 }
 

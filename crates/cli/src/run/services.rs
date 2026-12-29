@@ -12,6 +12,7 @@ use chrono_proto::{Event, ServiceNews, ServicesSpec};
 
 use super::args::RunArgs;
 use super::core_choice::{self, CoreChoice};
+use crate::cdp::sanitise_target_text;
 use crate::describe::describe_service;
 use crate::output::diag;
 use crate::service_keys::{no_plan, not_done, KEY_CHROMIUM};
@@ -192,9 +193,11 @@ fn left_out_line(left: &LeftOut) -> String {
     )
 }
 
-/// A service by the name people see, with the one commands take beside it when it is another one.
+/// A service by the name people see, with the one commands take beside it when it is another one. Whoever made
+/// the service chose both, so neither goes to a terminal as it is.
 pub(crate) fn named(title: &str, name: &str) -> String {
-    if title.is_empty() || title == name { name.to_string() } else { format!("{title} ({name})") }
+    let (title, name) = (sanitise_target_text(title), sanitise_target_text(name));
+    if title.is_empty() || title == name { name } else { format!("{title} ({name})") }
 }
 
 /// What a terminal shows while the services are restarted, `None` for an event about something else.
@@ -229,7 +232,7 @@ pub(crate) fn news_line(event: &Event) -> Option<String> {
         ServiceNews::Failed => format!("{service}: could not be put on the session clock"),
         ServiceNews::NotStopped => format!("{service}: could NOT be stopped after the session"),
         ServiceNews::NotStarted => format!("{service}: could NOT be started again after the session"),
-        ServiceNews::LeftStopped => format!("{service}: left stopped"),
+
     };
     let why = reason_key.as_deref().map_or_else(String::new, |key| {
         let (known, detail) = (describe_service(key), detail.as_ref().map_or_else(String::new, |detail| format!(" ({detail})")));
@@ -271,6 +274,15 @@ mod tests {
             program: None,
             barred: None,
         }
+    }
+
+    /// Whoever made a service named it, so what they put there does not reach the terminal as a command.
+    #[test]
+    fn a_service_is_shown_by_both_names_and_neither_commands_the_terminal() {
+        assert_eq!(named("The server", "server"), "The server (server)");
+        assert_eq!(named("", "server"), "server");
+        assert_eq!(named("server", "server"), "server");
+        assert_eq!(named("The\x1b[2J", "server\n"), "The\\u{001b}[2J (server\\n)");
     }
 
     /// The services stand beside a program, beside a running one, and on their own.

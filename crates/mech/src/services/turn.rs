@@ -1,15 +1,21 @@
 //! Taking the services of a plan into a session, and giving them back (ADR-40).
 //!
 //! Whatever goes wrong on the way, the services end up doing what they did before: the ones that ran run
-//! again on the real clock, in the order they start in, and the ones that were stopped are stopped. One that
-//! cannot be brought back is named with the reason, and nothing that needs it is tried in vain.
+//! again on the real clock, in the order they start in, and the ones that were stopped are stopped. That goes
+//! for one that stopped by itself during the session or was stopped by somebody too: Windows says of both that
+//! they ended with no error, so there is no telling them apart. One that cannot be brought back is named with
+//! the reason, and nothing that needs it is tried in vain.
+//!
+//! A service that did not stop in the time it was given may still do so a moment later. So before one is
+//! started again it is waited for until it is not on its way anywhere, and only then is it clear whether it
+//! runs.
 //!
 //! The steps are written against [`Computer`], so that their order and the way back are tested on one that is
 //! made up, with a failure at any point.
 
 use std::collections::BTreeMap;
 
-use super::plan::{Member, Plan};
+use super::plan::{Member, Plan, State};
 use super::scm::NotDone;
 use crate::case::fold_case;
 
@@ -26,11 +32,14 @@ pub enum Step {
 
 /// The computer the services are on.
 pub(super) trait Computer {
-    /// The code the service stopped with, or `None` when it is not stopped.
-    fn stopped_with(&mut self, name: &str) -> Result<Option<u32>, NotDone>;
+    /// What the service is doing at the moment.
+    fn stands(&mut self, name: &str) -> Result<State, NotDone>;
+    /// Wait until it is not on its way anywhere, and say what it is doing then.
+    fn settled(&mut self, name: &str) -> Result<State, NotDone>;
     /// Stop it and wait until it has stopped. One that is stopped already is left so.
     fn stop(&mut self, name: &str) -> Result<(), NotDone>;
-    /// Start it as it was before the session, and wait until it reports that it runs.
+    /// Start it as it was before the session, and wait until it reports that it runs. One that somebody has
+    /// started meanwhile is waited for the same way.
     fn start_again(&mut self, name: &str) -> Result<(), NotDone>;
 }
 
@@ -61,8 +70,6 @@ pub enum WhyNotBack {
     NotStarted(NotDone),
     /// This one, which it needs, is not back.
     Needs(String),
-    /// Somebody stopped it during the session, and it is left the way they wanted it.
-    StoppedMeanwhile,
 }
 
 /// Stop the services of the plan that run, and start them all on the session's clock with `start`, which
@@ -111,79 +118,81 @@ fn only_told(ask: &mut dyn FnMut(Step, &Member) -> Result<(), NotDone>) -> impl 
 }
 
 /// Stop the services of the plan and start the ones that ran before the session again, on the real clock.
-/// What comes back is what is not as it was.
-///
-/// One that is stopped by now with no error was stopped by somebody during the session. It is left stopped:
-/// they wanted it so, and the session does not overrule them.
+/// What comes back is what is not as it was. It goes from wherever they are, so it is also the way back from a
+/// core that was gone at any point of its own.
 pub(super) fn give_back<C: Computer>(plan: &Plan, computer: &mut C, tell: &mut dyn FnMut(Step, &Member)) -> Vec<NotBack> {
-    let mut left = BTreeMap::new();
-    for member in plan.starting().filter(|member| member.was_running) {
-        if computer.stopped_with(&member.name) == Ok(Some(0)) {
-            left.insert(fold_case(&member.name), WhyNotBack::StoppedMeanwhile);
-        }
-    }
     let not_stopped = stop_all(plan, computer, tell);
-    left.extend(not_stopped);
-    start_again(plan, computer, left, tell)
+    start_again(plan, computer, not_stopped, tell)
 }
 
-/// The same after a core that was gone in the middle of taking the services in or of giving them back. A
-/// service that is stopped then was stopped by that core, so all that ran before the session are started.
-pub(super) fn put_back<C: Computer>(plan: &Plan, computer: &mut C, tell: &mut dyn FnMut(Step, &Member)) -> Vec<NotBack> {
-    let left = stop_all(plan, computer, tell);
-    start_again(plan, computer, left, tell)
+/// Stop every service of the plan, and say which did not and why.
+///
+/// One that takes too long keeps everything it needs from stopping, so all of them get a second turn then: by
+/// that time it may have come to its end.
+fn stop_all<C: Computer>(plan: &Plan, computer: &mut C, tell: &mut dyn FnMut(Step, &Member)) -> BTreeMap<String, NotDone> {
+    let not_stopped = stop_each(plan, computer, tell);
+    if not_stopped.values().any(|why| *why == NotDone::TookTooLong) { stop_each(plan, computer, tell) } else { not_stopped }
 }
 
-/// Stop every service of the plan, and say which did not.
-fn stop_all<C: Computer>(plan: &Plan, computer: &mut C, tell: &mut dyn FnMut(Step, &Member)) -> BTreeMap<String, WhyNotBack> {
-    let mut left = BTreeMap::new();
+fn stop_each<C: Computer>(plan: &Plan, computer: &mut C, tell: &mut dyn FnMut(Step, &Member)) -> BTreeMap<String, NotDone> {
+    let mut not_stopped = BTreeMap::new();
     for member in plan.stopping() {
-        if matches!(computer.stopped_with(&member.name), Ok(Some(_))) {
+        if computer.stands(&member.name) == Ok(State::Stopped) {
             continue;
         }
         tell(Step::Stop, member);
         if let Err(why) = computer.stop(&member.name) {
-            left.insert(fold_case(&member.name), WhyNotBack::NotStopped(why));
+            not_stopped.insert(fold_case(&member.name), why);
         }
     }
-    left
+    not_stopped
 }
 
-/// Start the services that run after the session, each once what it needs is back. The ones in `left` stay as
-/// they are, for the reason given there.
+/// Start the services that run after the session, each once what it needs is back, and say which of the plan
+/// are not as they were. `not_stopped` are the ones that did not stop when they were asked to.
 fn start_again<C: Computer>(
     plan: &Plan,
     computer: &mut C,
-    mut left: BTreeMap<String, WhyNotBack>,
+    mut not_stopped: BTreeMap<String, NotDone>,
     tell: &mut dyn FnMut(Step, &Member),
 ) -> Vec<NotBack> {
-    let mut not_back = Vec::new();
+    let mut not_back: Vec<NotBack> = Vec::new();
     for member in plan.starting() {
-        let key = fold_case(&member.name);
-        if !member.runs_after && !left.contains_key(&key) {
+        let refused = not_stopped.remove(&fold_case(&member.name));
+        if !member.runs_after && refused.is_none() {
             continue;
         }
-        let missing = member.needs.iter().find(|need| {
-            // One that would not stop still runs, so what needs it can start.
-            left.get(&fold_case(need)).is_some_and(|why| !matches!(why, WhyNotBack::NotStopped(_)))
-        });
-        if let (None, Some(missing)) = (left.get(&key), missing) {
-            left.insert(key.clone(), WhyNotBack::Needs(missing.clone()));
-        }
-        if !left.contains_key(&key) && !matches!(computer.stopped_with(&member.name), Ok(None)) {
-            tell(Step::StartAgain, member);
-            match computer.start_again(&member.name) {
-                Ok(()) | Err(NotDone::RunsAlready) => {}
-                Err(why) => {
-                    left.insert(key.clone(), WhyNotBack::NotStarted(why));
+        let why = match (computer.settled(&member.name), refused) {
+            // Also one that stopped after all, later than it was given time for.
+            (Ok(State::Stopped), _) if !member.runs_after => None,
+            (Ok(State::Stopped), _) => match missing(member, &not_back) {
+                Some(missing) => Some(WhyNotBack::Needs(missing)),
+                None => {
+                    tell(Step::StartAgain, member);
+                    computer.start_again(&member.name).err().map(WhyNotBack::NotStarted)
                 }
-            }
-        }
-        if let Some(why) = left.get(&key) {
-            not_back.push(NotBack { name: member.name.clone(), title: member.title.clone(), why: why.clone() });
+            },
+            // It is still on its way down, and nobody can start it, nor anything that needs it.
+            (Err(NotDone::TookTooLong), _) if member.runs_after => Some(WhyNotBack::NotStarted(NotDone::TookTooLong)),
+            (_, Some(why)) => Some(WhyNotBack::NotStopped(why)),
+            (Ok(_), None) => None,
+            (Err(why), None) => Some(WhyNotBack::NotStarted(why)),
+        };
+        if let Some(why) = why {
+            not_back.push(NotBack { name: member.name.clone(), title: member.title.clone(), why });
         }
     }
     not_back
+}
+
+/// The first service `member` needs that does not run. One that would not stop does, so what needs it can
+/// start.
+fn missing(member: &Member, not_back: &[NotBack]) -> Option<String> {
+    let is_down = |need: &str| {
+        let down = not_back.iter().filter(|one| !matches!(one.why, WhyNotBack::NotStopped(_)));
+        down.map(|one| fold_case(&one.name)).any(|name| name == fold_case(need))
+    };
+    member.needs.iter().find(|need| is_down(need)).cloned()
 }
 
 #[cfg(test)]
@@ -192,22 +201,37 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// How a call fails.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum How {
+        /// Nothing comes of it.
+        Refused,
+        /// The service does what it was asked to, after nobody waited for it any more.
+        Late,
+        /// The service begins to, and never comes to an end.
+        Never,
+    }
+
     /// A made-up computer that keeps the two rules of Windows: a service that a running one needs does not
-    /// stop, and one starts only after everything it needs. `fails` are the numbers of the calls that fail.
+    /// stop, and one starts only after everything it needs. `fails` are the calls that fail, by their number.
     struct MadeUp {
         services: Vec<Service>,
         /// Which run on the session's clock.
         on_clock: Vec<bool>,
-        codes: Vec<u32>,
-        fails: Vec<usize>,
+        /// Where a service that is on its way gets, once it is waited for. `None` for one that never does.
+        gets_to: Vec<Option<State>>,
+        /// The ones nobody may ask or tell anything.
+        shut: Vec<String>,
+        fails: Vec<(usize, How)>,
         calls: usize,
         log: Vec<String>,
     }
 
     impl MadeUp {
-        fn new(services: Vec<Service>, fails: Vec<usize>) -> MadeUp {
+        fn new(services: Vec<Service>, fails: Vec<(usize, How)>) -> MadeUp {
             let count = services.len();
-            MadeUp { services, on_clock: vec![false; count], codes: vec![0; count], fails, calls: 0, log: Vec::new() }
+            let (on_clock, gets_to) = (vec![false; count], vec![None; count]);
+            MadeUp { services, on_clock, gets_to, shut: Vec::new(), fails, calls: 0, log: Vec::new() }
         }
 
         fn at(&self, name: &str) -> usize {
@@ -218,18 +242,40 @@ mod tests {
             self.services[at].state == State::Running
         }
 
-        fn call(&mut self, what: &str, name: &str) -> Result<usize, NotDone> {
+        /// The service a call is about, and how the call fails when it is one of those.
+        fn call(&mut self, what: &str, name: &str) -> Result<(usize, Option<How>), NotDone> {
+            self.open(name)?;
             self.calls += 1;
             self.log.push(format!("{what} {name}"));
-            if self.fails.contains(&self.calls) { Err(NotDone::TookTooLong) } else { Ok(self.at(name)) }
+            let how = self.fails.iter().find(|(call, _)| *call == self.calls).map(|(_, how)| *how);
+            if how == Some(How::Refused) { Err(NotDone::Failed("refused".into())) } else { Ok((self.at(name), how)) }
         }
 
-        fn begin(&mut self, at: usize) {
+        fn open(&self, name: &str) -> Result<(), NotDone> {
+            if self.shut.iter().any(|shut| shut == name) { Err(NotDone::NotAllowed) } else { Ok(()) }
+        }
+
+        /// Bring a service to where it was asked to go, or on the way there.
+        fn go(&mut self, at: usize, to: State, how: Option<How>) -> Result<(), NotDone> {
+            let Some(how) = how else {
+                self.services[at].state = to;
+                return Ok(());
+            };
+            self.services[at].state = State::Changing;
+            self.gets_to[at] = (how == How::Late).then_some(to);
+            Err(NotDone::TookTooLong)
+        }
+
+        fn begin(&mut self, at: usize, how: Option<How>) -> Result<(), NotDone> {
             for need in self.services[at].needs.clone() {
-                assert!(self.runs(self.at(&need)), "Windows would start {need} by itself, unseen");
+                let need_at = self.at(&need);
+                if self.open(&need).is_err() {
+                    self.services[need_at].state = State::Running;
+                }
+                assert!(self.runs(need_at), "Windows would start {need} by itself, unseen");
             }
-            assert!(!self.runs(at), "it runs already");
-            self.services[at].state = State::Running;
+            assert_eq!(self.services[at].state, State::Stopped, "only a stopped service starts");
+            self.go(at, State::Running, how)
         }
 
         fn running(&self) -> Vec<bool> {
@@ -237,36 +283,47 @@ mod tests {
         }
 
         fn start_on_clock(&mut self, member: &Member) -> Result<(), NotDone> {
-            let at = self.call("session", &member.name)?;
-            self.begin(at);
+            let (at, how) = self.call("session", &member.name)?;
             self.on_clock[at] = true;
-            Ok(())
+            self.begin(at, how)
         }
     }
 
     impl Computer for MadeUp {
-        fn stopped_with(&mut self, name: &str) -> Result<Option<u32>, NotDone> {
+        fn stands(&mut self, name: &str) -> Result<State, NotDone> {
+            self.open(name)?;
             let at = self.at(name);
-            Ok((!self.runs(at)).then_some(self.codes[at]))
+            Ok(self.services[at].state)
+        }
+
+        fn settled(&mut self, name: &str) -> Result<State, NotDone> {
+            let at = self.at(name);
+            if self.stands(name)? == State::Changing {
+                self.services[at].state = self.gets_to[at].ok_or(NotDone::TookTooLong)?;
+                self.on_clock[at] &= self.runs(at);
+            }
+            Ok(self.services[at].state)
         }
 
         fn stop(&mut self, name: &str) -> Result<(), NotDone> {
-            let at = self.call("stop", name)?;
-            for service in self.services.iter().filter(|service| service.state == State::Running) {
-                let needs_it = service.needs.iter().any(|need| need.eq_ignore_ascii_case(name));
-                if needs_it {
-                    return Err(NotDone::StillNeeded);
-                }
+            let (at, how) = self.call("stop", name)?;
+            if self.settled(name)? == State::Stopped {
+                return Ok(());
             }
-            self.services[at].state = State::Stopped;
+            let not_stopped = self.services.iter().filter(|service| service.state != State::Stopped);
+            let need_it = not_stopped.filter(|service| service.needs.iter().any(|need| need.eq_ignore_ascii_case(name)));
+            let need_it: Vec<String> = need_it.map(|service| service.name.clone()).collect();
+            if !need_it.is_empty() {
+                return Err(NotDone::StillNeeded(need_it));
+            }
+            self.go(at, State::Stopped, how)?;
             self.on_clock[at] = false;
             Ok(())
         }
 
         fn start_again(&mut self, name: &str) -> Result<(), NotDone> {
-            let at = self.call("again", name)?;
-            self.begin(at);
-            Ok(())
+            let (at, how) = self.call("again", name)?;
+            self.begin(at, how)
         }
     }
 
@@ -336,9 +393,9 @@ mod tests {
         let mut computer = MadeUp::new(stopped, vec![]);
         taken_in(&plan, &mut computer).expect("taken in");
         assert_eq!(computer.on_clock, [true]);
-        computer.fails = vec![computer.calls + 1];
+        computer.fails = vec![(computer.calls + 1, How::Refused)];
         let not_back = give_back(&plan, &mut computer, &mut quiet());
-        assert_eq!(not_back.first().map(|one| &one.why), Some(&WhyNotBack::NotStopped(NotDone::TookTooLong)));
+        assert!(matches!(not_back.first(), Some(NotBack { why: WhyNotBack::NotStopped(_), .. })), "{not_back:?}");
         computer.fails.clear();
         assert!(give_back(&plan, &mut computer, &mut quiet()).is_empty());
         assert_eq!(computer.log, ["session db", "stop db", "stop db"]);
@@ -349,7 +406,7 @@ mod tests {
     #[test]
     fn a_service_that_does_not_start_sends_all_of_them_back() {
         let plan = plan_of(&stack(), &["db"]);
-        let mut computer = MadeUp::new(stack(), vec![6]);
+        let mut computer = MadeUp::new(stack(), vec![(6, How::Refused)]);
         let failed = taken_in(&plan, &mut computer).expect_err("the third start fails");
         assert_eq!((failed.name.as_str(), failed.step, failed.not_back.len()), ("server", Step::StartInSession, 0));
         assert_eq!(computer.running(), [true; 4], "the cache too, because Windows starts it for the server");
@@ -383,15 +440,65 @@ mod tests {
         let plan = plan_of(&stack(), &["db"]);
         let mut computer = MadeUp::new(stack(), vec![]);
         taken_in(&plan, &mut computer).expect("taken in");
-        computer.fails = vec![computer.calls + 5];
-        let not_back = give_back(&plan, &mut computer, &mut quiet());
-        let said: Vec<(&str, &WhyNotBack)> = not_back.iter().map(|one| (one.name.as_str(), &one.why)).collect();
-        let (needs_db, needs_server) = (WhyNotBack::Needs("db".into()), WhyNotBack::Needs("server".into()));
-        assert_eq!(said, [("db", &WhyNotBack::NotStarted(NotDone::TookTooLong)), ("server", &needs_db), ("web", &needs_server)]);
+        computer.fails = vec![(computer.calls + 5, How::Never)];
+        assert_eq!(said(&give_back(&plan, &mut computer, &mut quiet())), [("db", not_started()), ("server", needs("db")), ("web", needs("server"))]);
     }
 
-    /// The core is gone at any step of the way in or out. What puts the services back then does not take one
-    /// the core had stopped for one that somebody wanted stopped.
+    /// The names and the reasons.
+    fn said(not_back: &[NotBack]) -> Vec<(&str, WhyNotBack)> {
+        not_back.iter().map(|one| (one.name.as_str(), one.why.clone())).collect()
+    }
+
+    fn not_started() -> WhyNotBack {
+        WhyNotBack::NotStarted(NotDone::TookTooLong)
+    }
+
+    fn needs(name: &str) -> WhyNotBack {
+        WhyNotBack::Needs(name.into())
+    }
+
+    /// The server takes longer to stop than it is given, so there is no session. It stops a moment later all
+    /// the same, and must not stay so: it ran before.
+    #[test]
+    fn a_service_that_stops_after_its_time_is_started_again() {
+        let plan = plan_of(&stack(), &["db"]);
+        let mut computer = MadeUp::new(stack(), vec![(2, How::Late)]);
+        let failed = taken_in(&plan, &mut computer).expect_err("the second stop takes too long");
+        assert_eq!((failed.name.as_str(), &failed.why, failed.not_back.len()), ("server", &NotDone::TookTooLong, 0));
+        assert_eq!(computer.running()[1..], [true; 3]);
+        // And the same at the end of a session that went well.
+        let mut computer = MadeUp::new(stack(), vec![]);
+        taken_in(&plan, &mut computer).expect("taken in");
+        computer.fails = vec![(computer.calls + 2, How::Late)];
+        assert_eq!(said(&give_back(&plan, &mut computer, &mut quiet())), []);
+        assert_eq!((computer.running(), &computer.on_clock[..]), (vec![true; 4], &[false; 4][..]));
+    }
+
+    /// The server never comes to the end of its stop. Nothing can start it then, nor what needs it, and both
+    /// are named.
+    #[test]
+    fn a_service_that_hangs_while_it_stops_is_named_with_those_that_need_it() {
+        let plan = plan_of(&stack(), &["db"]);
+        let mut computer = MadeUp::new(stack(), vec![(2, How::Never)]);
+        let failed = taken_in(&plan, &mut computer).expect_err("the second stop never ends");
+        assert_eq!(said(&failed.not_back), [("server", not_started()), ("web", needs("server"))]);
+    }
+
+    /// The process that puts the services back may not touch one of them. The others are put back, and with
+    /// them that one: Windows starts what a service needs by itself.
+    #[test]
+    fn a_service_nobody_may_touch_keeps_no_other_from_coming_back() {
+        let plan = plan_of(&stack(), &["db"]);
+        let mut computer = MadeUp::new(stack(), vec![]);
+        for service in &mut computer.services {
+            service.state = State::Stopped;
+        }
+        computer.shut = vec!["db".into()];
+        assert_eq!(said(&give_back(&plan, &mut computer, &mut quiet())), [("db", WhyNotBack::NotStopped(NotDone::NotAllowed))]);
+        assert_eq!(computer.running(), [true; 4]);
+    }
+
+    /// The core is gone at any step of the way in or out, and what puts the services back goes on from there.
     #[test]
     fn a_core_that_is_gone_on_the_way_leaves_nothing_stopped() {
         let plan = plan_of(&stack(), &["db"]);
@@ -411,26 +518,24 @@ mod tests {
                 give_back(&plan, &mut computer, &mut gone_after);
             }));
             assert!(way.is_err(), "{last} steps is less than the whole way");
-            assert!(put_back(&plan, &mut computer, &mut quiet()).is_empty(), "after {last} steps");
+            assert!(give_back(&plan, &mut computer, &mut quiet()).is_empty(), "after {last} steps");
             assert_eq!((computer.running(), &computer.on_clock[..]), (vec![true; 4], &[false; 4][..]), "after {last} steps");
         }
     }
 
-    /// Somebody stopped the site during the session, so it stays stopped. The server crashed, which nobody
-    /// asked for, so it is started again.
+    /// A server that ends itself because of the date of the session ran before it, so it runs after it.
     #[test]
-    fn a_service_somebody_stopped_stays_stopped_and_a_crashed_one_does_not() {
+    fn a_service_that_stopped_during_the_session_runs_again_after_it() {
         let plan = plan_of(&stack(), &["db"]);
         let mut computer = MadeUp::new(stack(), vec![]);
         taken_in(&plan, &mut computer).expect("taken in");
-        for (name, code) in [("web", 0), ("server", 1067)] {
+        for name in ["web", "server"] {
             let at = computer.at(name);
             computer.services[at].state = State::Stopped;
-            computer.codes[at] = code;
+            computer.on_clock[at] = false;
         }
-        let not_back = give_back(&plan, &mut computer, &mut quiet());
-        assert_eq!(not_back.iter().map(|one| (one.name.as_str(), &one.why)).collect::<Vec<_>>(), [("web", &WhyNotBack::StoppedMeanwhile)]);
-        assert_eq!(computer.running(), [true, true, true, false]);
+        assert_eq!(said(&give_back(&plan, &mut computer, &mut quiet())), []);
+        assert_eq!(computer.running(), [true; 4]);
     }
 
     const MANY: usize = 7;
@@ -448,6 +553,10 @@ mod tests {
         })
     }
 
+    fn any_failure() -> impl Strategy<Value = How> {
+        prop_oneof![Just(How::Refused), Just(How::Late), Just(How::Never)]
+    }
+
     proptest! {
         /// Whatever fails and wherever, no service ends up otherwise than it was without being named, none is
         /// left on the session's clock unless it would not stop, and Windows never has to start one unseen
@@ -455,7 +564,7 @@ mod tests {
         #[test]
         fn whatever_fails_the_services_are_as_they_were_or_named(
             services in any_stack(), chosen in prop::collection::vec(any::<prop::sample::Index>(), 1..3),
-            fails in prop::collection::vec(1usize..30, 0..3),
+            fails in prop::collection::vec((1usize..30, any_failure()), 0..3),
         ) {
             let chosen: Vec<String> = chosen.iter().map(|at| format!("s{}", at.index(services.len()))).collect();
             let plan = Plan::for_services(&Installed::new(services.iter().cloned()), &chosen, None).expect("a plan");
@@ -472,7 +581,8 @@ mod tests {
             for (at, was) in before.iter().enumerate() {
                 let name = &computer.services[at].name;
                 let runs_after = plan.starting().find(|member| member.name == *name).map_or(*was, |member| member.runs_after);
-                let as_it_should = computer.runs(at) == runs_after && !computer.on_clock[at];
+                let state = if runs_after { State::Running } else { State::Stopped };
+                let as_it_should = computer.services[at].state == state && !computer.on_clock[at];
                 prop_assert!(as_it_should || not_back.iter().any(|one| one.name == *name), "{} is not as it was", name);
             }
         }
