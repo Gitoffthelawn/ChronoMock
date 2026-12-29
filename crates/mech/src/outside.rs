@@ -30,7 +30,7 @@ use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
 use crate::folders::{is_shared, of_others_in, windows_folder};
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 use crate::identity::{image_path_of, name_unhooked, open_error_means_alive, process_created, UncoveredChild};
 use crate::tree::{process_entries, ProcessEntry};
 

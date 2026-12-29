@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use super::plan::{Member, Plan};
 use super::scm::NotDone;
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 
 /// What is done to a service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

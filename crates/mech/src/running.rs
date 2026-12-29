@@ -8,9 +8,10 @@ use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindow, GetWindowT
 use windows::core::BOOL;
 
 use crate::access::DebugRight;
-use crate::attach::{glance, AttachRefusal};
+use crate::attach::glance;
+use crate::failure::AttachRefusal;
 use crate::folders::windows_folder;
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 use crate::tree::{first_of_their_name, process_entries, text_up_to_nul};
 
 /// The longest window title that is read. More than that is a document and not a name.

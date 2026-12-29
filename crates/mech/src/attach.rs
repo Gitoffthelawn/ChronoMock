@@ -25,9 +25,9 @@ use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadPro
 use crate::access::{DebugRight, RunsAs};
 use crate::coverage::gather_coverage;
 use crate::engine::EngineAsk;
-use crate::failure::PrepareError;
+use crate::failure::{AttachRefusal, PrepareError};
 use crate::folders::system_folder;
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 use crate::identity::{image_path_of, name_unhooked, process_created, process_parent, UncoveredChild};
 use crate::inject::{load_hook, NotLoaded};
 use crate::launch::to_wide;
@@ -51,28 +51,6 @@ pub struct Running {
     /// When it was created, as [`process_created_at`] says. Windows gives the number of a process that has
     /// ended to another one, and this tells them apart. `None` takes whatever runs under the number.
     pub created: Option<u64>,
-}
-
-/// Why a running program cannot be put on the session's clock. Nothing was done to it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttachRefusal {
-    /// It has ended.
-    Gone,
-    /// It has ended, and its number belongs to another program now.
-    Replaced,
-    /// This account may not reach it: it runs as administrator or under another account, and the core does
-    /// not run as administrator.
-    NotAllowed,
-    /// Windows protects it from every other program, as it does with antivirus programs and its own core.
-    Protected,
-    /// It is Chrono Mock.
-    Ours,
-    /// It is a part of Windows that everything else depends on.
-    PartOfWindows,
-    /// Windows keeps it in a container of its own, where it cannot see the session.
-    Packaged,
-    /// An earlier session was in it, and what that one left cannot be used again.
-    InAnEarlierSession,
 }
 
 /// When the process `pid` was created, which with the pid names it for good. `None` when it has ended or may

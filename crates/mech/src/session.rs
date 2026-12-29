@@ -481,7 +481,7 @@ impl Session {
     /// A program that was running before the session is somebody's work and not this session's to end
     /// (ADR-40), and neither is anything it started. It goes back to the real clock as the session ends, and
     /// is named as still running. A Windows service is only ever stopped by asking Windows
-    /// ([`crate::services`]), so none is ended here.
+    /// (`services`), so none is ended here.
     pub fn terminate_family(&self) -> FamilyEnd {
         if self.joined.is_some() {
             let root = FamilyMember { pid: self.pid, image: self.root_image.as_deref().map(|path| handoff::file_name(path).to_string()) };

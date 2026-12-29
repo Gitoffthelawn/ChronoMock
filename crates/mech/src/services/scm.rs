@@ -24,10 +24,9 @@ use windows::Win32::System::Services::{
 use windows::core::{PCWSTR, PWSTR};
 
 use super::plan::{Barred, Installed, Service, State};
-use crate::attach::AttachRefusal;
-use crate::failure::win32_detail;
+use crate::failure::{win32_detail, AttachRefusal};
 use crate::folders::windows_folder;
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 use crate::launch::to_wide;
 use crate::machine::machine_of;
 use crate::process_facts::process_image_path;

@@ -19,7 +19,7 @@ use crate::access::DebugRight;
 use crate::attach::process_created_at;
 use crate::coverage::gather_coverage;
 use crate::failure::{win32_detail, PrepareError};
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 use crate::identity::image_path_of;
 use crate::launch::to_wide;
 use crate::prepare::Prepared;

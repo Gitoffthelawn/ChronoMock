@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use crate::handoff::fold_case;
+use crate::case::fold_case;
 
 /// One installed service, as the service manager and its process describe it.
 #[derive(Debug, Clone, PartialEq, Eq)]

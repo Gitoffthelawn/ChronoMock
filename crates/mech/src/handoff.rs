@@ -25,6 +25,7 @@ use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
 
+use crate::case::fold_case;
 use crate::tree::{process_entries, ProcessEntry};
 use crate::UncoveredChild;
 
@@ -145,21 +146,6 @@ pub(crate) fn copies_among(
 /// The last part of a path, after its last separator.
 pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
-}
-
-/// A path as the file system compares it: without regard to case, one character for one. A character
-/// whose upper case is longer than itself (the sharp s) stays as it is, because the file system maps
-/// one character to one and would not take two names that differ there for the same file.
-pub(crate) fn fold_case(path: &str) -> String {
-    path.chars()
-        .map(|c| {
-            let mut upper = c.to_uppercase();
-            match (upper.next(), upper.next()) {
-                (Some(one), None) => one,
-                _ => c,
-            }
-        })
-        .collect()
 }
 
 /// The full path of a running process's executable, or `None` when it cannot be asked.
@@ -290,9 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn case_folds_one_character_for_one() {
-        assert_eq!(fold_case(r"C:\Données\Ärger.exe"), fold_case(r"c:\DONNÉES\ÄRGER.EXE"));
-        assert_ne!(fold_case("stra\u{df}e.exe"), fold_case("STRASSE.EXE"), "one character became two");
+    fn the_file_name_is_the_last_part_of_the_path() {
         assert_eq!(file_name(r"C:\a\b\app.exe"), "app.exe");
         assert_eq!(file_name("app.exe"), "app.exe");
     }
