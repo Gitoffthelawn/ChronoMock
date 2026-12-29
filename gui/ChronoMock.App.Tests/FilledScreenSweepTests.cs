@@ -308,6 +308,10 @@ public sealed class FilledScreenSweepTests
         yield return ("result that did not take effect", PhaseStates.ResultVanished, null);
         yield return ("result with the history open", PhaseStates.ResultWithHistoryChosen, "HistorySection");
         yield return ("result that was not saved", PhaseStates.ResultWithHistoryLeftOut, "HistorySection");
+        yield return ("setup with services", ServiceStates.SetupWithServices, null);
+        yield return ("setup joining a program", ServiceStates.SetupJoining, "SpeedSection");
+        yield return ("session restarting services", ServiceStates.SessionRestartingServices, null);
+        yield return ("result with services", ServiceStates.ResultWithServices, null);
     }
 
     /// <summary>Opens the named section, and fails loudly when it is not there - a state that stayed folded

@@ -972,6 +972,53 @@
   </DataTemplate>
 
   <!--
+    ============================ Choosing from a list the engine reads ============================
+
+    The list of the choosing window (ChoiceDialog): a name, what tells it apart from another of the same name,
+    and why it cannot be chosen when it cannot. Its rows are ChoiceRow, and the ROW holds the tick - the
+    control only shows it, for the reason written there.
+
+    A list several rows are taken from wears a box on each row, because a filled row alone does not say that a
+    second click elsewhere will not take the first one off. The box is a picture of the row's state: the row
+    takes the click and the space bar, so the box takes neither.
+  -->
+  <Style x:Key="PartChoiceList" TargetType="controls:TextNamedListBox"
+         BasedOn="{StaticResource {x:Type controls:TextNamedListBox}}">
+    <Setter Property="ItemContainerStyle">
+      <Setter.Value>
+        <Style TargetType="controls:TextNamedListBoxItem" BasedOn="{StaticResource {x:Type controls:TextNamedListBoxItem}}">
+          <Setter Property="IsSelected" Value="{Binding IsChosen, Mode=TwoWay}" />
+          <Setter Property="IsEnabled" Value="{Binding CanBeChosen}" />
+        </Style>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="ItemTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <DockPanel>
+            <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" Margin="{StaticResource SpaceXs}"
+                      IsChecked="{Binding IsChosen, Mode=OneWay}" IsHitTestVisible="False" Focusable="False"
+                      Visibility="{Binding IsOneOfMany, Converter={StaticResource BoolToVis}}" />
+            <StackPanel>
+              <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+              <TextBlock Style="{StaticResource PartNote}" Text="{Binding Detail}"
+                         Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}" />
+              <TextBlock Style="{StaticResource PartNote}" Text="{Binding Refusal}"
+                         Foreground="{DynamicResource BrushStatusPartial}"
+                         Visibility="{Binding HasRefusal, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+          </DockPanel>
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding TakesMany}" Value="True">
+        <Setter Property="SelectionMode" Value="Multiple" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!--
     ============================ Recent application row ============================
 
     One application run before, in the setup's drop-down. 🔴 The FULL path on the row, because a file name

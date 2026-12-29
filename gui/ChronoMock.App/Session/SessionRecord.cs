@@ -1,4 +1,3 @@
-using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
 using System.Text.Json.Serialization;
 using ChronoMock.Protocol;
 
@@ -89,15 +88,25 @@ public sealed record SessionRecord
     /// <summary>Whether the window of a script was left open once the script had ended.</summary>
     [JsonPropertyName("keep_window")] public bool KeepWindow { get; init; }
 
+    /// <summary>The Windows services the session took in (ADR-40). A record from before this field existed, and
+    /// one of a session without any, has none. With no target path the session was of them alone.</summary>
+    [JsonPropertyName("services")] public IReadOnlyList<ChosenService> Services { get; init; } = [];
+
+    /// <summary>Whether the application was running already and joined the session. Repeating it starts the
+    /// application: which process it was means nothing any more.</summary>
+    [JsonPropertyName("joined")] public bool Joined { get; init; }
+
     /// <summary>Whether every text this record promises is there. <c>required</c> only says a key was
     /// present, and an explicit JSON <c>null</c> satisfies it - so a hand-edited or damaged row could carry a
     /// null that failed only where it was read (R4-N47).</summary>
     internal bool IsWhole =>
         TargetPath is not null && MomentLocal is not null && Mode is not null && Verdict is not null
-        && EndedAtUtc is not null && TargetArgs is not null && WorkingFolder is not null && PowerShell is not null;
+        && EndedAtUtc is not null && TargetArgs is not null && WorkingFolder is not null && PowerShell is not null
+        && Services is not null && Services.All(service => service is { Name: not null, Title: not null });
 
-    /// <summary>The target's file name for display - the full path stays in <see cref="TargetPath"/>.</summary>
-    [JsonIgnore] public string TargetName => Path.GetFileName(TargetPath);
+    /// <summary>What the session was about, for display: the target's file name and the services beside it. The
+    /// full path stays in <see cref="TargetPath"/>.</summary>
+    [JsonIgnore] public string TargetName => SessionSubject.Of(TargetPath, Services);
 
     /// <summary>The verdict as a kind, so a row reuses the panel's glyph and colour converters.</summary>
     [JsonIgnore] public VerdictKind VerdictKind => VerdictKinds.Parse(Verdict);

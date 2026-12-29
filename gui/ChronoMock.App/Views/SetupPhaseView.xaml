@@ -198,7 +198,7 @@
             <TextBlock Style="{StaticResource PartHeading}" Text="{DynamicResource setup.label_target}" />
             <TextBlock Style="{StaticResource PartInfoHint}" ToolTip="{DynamicResource setup.intro}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Margin="{StaticResource StackGapSm}">
+          <WrapPanel Margin="{StaticResource StackGapSm}">
             <ComboBox ItemsSource="{Binding Setup.RecentTargets}" SelectedItem="{Binding Setup.SelectedTarget}"
                       ItemContainerStyle="{StaticResource RecentTargetRow}"
                       ItemTemplate="{StaticResource RecentTargetRowTemplate}"
@@ -215,6 +215,10 @@
                     app:PartState.IsSuggested="{Binding Setup.ShowsDropHint}"
                     Command="{Binding Commands.ChooseTarget}"
                     Margin="{StaticResource SpaceXs}" />
+            <Button x:Name="JoinRunning" Content="{DynamicResource action.choose_running}"
+                    ToolTip="{DynamicResource tip.choose_running}"
+                    Command="{Binding Commands.Subject.JoinRunning}"
+                    Margin="{StaticResource SpaceXs}" />
             <!-- 🔴 Beside the button, not on a reserved row under it. It empties out the moment an
                  application is chosen, and sitting on this horizontal row means its leaving costs no vertical
                  gap to reserve against - the card keeps its height either way, with none of the reserved
@@ -223,6 +227,16 @@
                        Margin="{StaticResource SpaceMd}"
                        Text="{DynamicResource target.drop_hint}"
                        Visibility="{Binding Setup.ShowsDropHint, Converter={StaticResource BoolToVis}}" />
+          </WrapPanel>
+          <!-- ADR-40: a program that runs already joins the session. Said under it, because everything else on
+               this card looks the same as for one the session starts. -->
+          <StackPanel x:Name="JoinsNote" Margin="{StaticResource StackGapSm}"
+                      Visibility="{Binding Setup.IsJoining, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource PartNote}" Text="{Binding Setup.JoinsLine}"
+                       controls:Announce.Polite="{Binding Setup.JoinsLine}" />
+            <Button Content="{DynamicResource action.start_anew}" HorizontalAlignment="Left"
+                    Command="{Binding Commands.Subject.StartAnew}"
+                    Margin="{StaticResource StackGapSm}" />
           </StackPanel>
           <!-- How the target was filled, when that brought more than the target (R5-D80): a shortcut's
                arguments and working folder land in a folded section, and this says where. Under the row,
@@ -231,6 +245,31 @@
                      Text="{Binding Setup.TargetNoteKey, Converter={StaticResource KeyToText}}"
                      controls:Announce.Polite="{Binding Setup.TargetNoteKey}"
                      Visibility="{Binding Setup.HasTargetNote, Converter={StaticResource BoolToVis}}" />
+          <!-- The Windows services beside the application, or without one (ADR-40). In this card, because they
+               answer the same question: what runs on the fake clock. -->
+          <WrapPanel x:Name="ServiceActions" Margin="{StaticResource StackGapLg}">
+            <Button Content="{DynamicResource action.choose_services}"
+                    ToolTip="{DynamicResource tip.choose_services}"
+                    Command="{Binding Commands.Subject.ChooseServices}"
+                    Margin="{StaticResource ControlRowGap}" />
+            <Button Content="{DynamicResource action.without_services}"
+                    Command="{Binding Commands.Subject.WithoutServices}"
+                    Margin="{StaticResource ControlRowGap}"
+                    Visibility="{Binding Setup.Services.HasAny, Converter={StaticResource BoolToVis}}" />
+            <Button Content="{DynamicResource action.services_alone}"
+                    ToolTip="{DynamicResource tip.services_alone}"
+                    Command="{Binding Commands.Subject.ServicesAlone}"
+                    Margin="{StaticResource ControlRowGap}"
+                    Visibility="{Binding Setup.CanLeaveTarget, Converter={StaticResource BoolToVis}}" />
+          </WrapPanel>
+          <StackPanel x:Name="ServicesChosen" Margin="{StaticResource StackGapSm}"
+                      Visibility="{Binding Setup.Services.HasAny, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource PartLabel}" TextWrapping="Wrap">
+              <Run Text="{DynamicResource services.label}" /><Run Text=" " /><Run Text="{Binding Setup.Services.Titles, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                       Text="{DynamicResource services.note}" />
+          </StackPanel>
         </StackPanel>
       </Border>
 
@@ -530,7 +569,7 @@
                closes, and that cost stands under the box like the ones above. Not tied to the target: a Gecko
                application started through a launcher elsewhere is not recognised beforehand. -->
           <CheckBox Content="{DynamicResource setup.opt_gecko_sandbox}" IsChecked="{Binding Setup.GeckoSandboxOff}"
-                    IsEnabled="{Binding IsIdle}" ToolTip="{DynamicResource tip.gecko_sandbox}"
+                    IsEnabled="{Binding Setup.StartOptionsEnabled}" ToolTip="{DynamicResource tip.gecko_sandbox}"
                     Margin="{StaticResource StackGapSm}" />
           <TextBlock Style="{StaticResource PartNote}" Margin="{StaticResource OptionNoteGap}"
                      Text="{DynamicResource setup.opt_gecko_sandbox_note}" />
@@ -553,7 +592,10 @@
                started at x=96 and both launch fields at x=150, two label columns in one section. That is
                the exact fault PartFormRow exists to remove, reintroduced one level down. One section, one
                scope, one left edge for every control in it. -->
-          <StackPanel Margin="{StaticResource StackGapXl}" IsEnabled="{Binding IsIdle}">
+          <TextBlock x:Name="NoStartNote" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapXl}"
+                     Text="{DynamicResource setup.no_start_note}"
+                     Visibility="{Binding Setup.StartsNoProgram, Converter={StaticResource BoolToVis}}" />
+          <StackPanel Margin="{StaticResource StackGapXl}" IsEnabled="{Binding Setup.StartOptionsEnabled}">
             <HeaderedContentControl Style="{StaticResource PartFormRow}">
               <HeaderedContentControl.Header>
                 <TextBlock Style="{StaticResource PartLabel}" Text="{DynamicResource setup.label_args}" />

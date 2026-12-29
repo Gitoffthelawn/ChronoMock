@@ -151,6 +151,8 @@ public class ItemPeerNameTests
         yield return ("result with processes", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultPartialWithUncoveredProcesses() }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
         yield return ("result with pages", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultPartialWithEmbeddedPages() }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
         yield return ("result with the history open", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultWithHistoryChosen() }, "HistorySection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
+        yield return ("result with services", new ResultPhaseView { DataContext = ServiceStates.ResultWithServices() }, LayoutProbe.WindowWidth, LayoutProbe.WindowHeight);
+        yield return ("choosing services", ChoiceListTests.ServicesOnScreen(), ChoiceListTests.Width, ChoiceListTests.Height);
     }
 
     private static FrameworkElement Opened(FrameworkElement view, string section)

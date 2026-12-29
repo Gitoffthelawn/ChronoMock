@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO; // The WPF SDK trims System.IO from implicit usings (Path collides with Shapes.Path).
 using ChronoMock.Protocol;
 
@@ -18,7 +19,7 @@ internal sealed record StartMoment(string Flag, string Value)
 }
 
 /// <summary>
-/// A setup written as the words of <c>chrono run</c>: the application first, then every choice that is not
+/// A setup written as the words of <c>chrono run</c>: what the session is about first, then every choice that is not
 /// <c>chrono</c>'s own default. The zone and the speed are always there, because their defaults are not this
 /// window's - without <c>--zone</c> the engine takes the computer's zone (rule 2), and without <c>--mode</c> a
 /// scenario brings its own speed, while in this window the speed is chosen apart from it.
@@ -31,7 +32,7 @@ internal static class SessionWords
         ArgumentNullException.ThrowIfNull(moment);
         List<string> words =
         [
-            Absolute(setup.TargetPath),
+            .. Subject(setup),
             moment.Flag, moment.Value,
             "--zone", ZoneLabel.OffsetFromBiasMinutes(setup.Zone.BiasMinutes),
             "--mode", Speed(setup.Mode),
@@ -55,6 +56,18 @@ internal static class SessionWords
 
         return words;
     }
+
+    private static IEnumerable<string> Subject(SessionSetup setup)
+        => Program(setup).Concat(setup.Services.SelectMany(service => new[] { "--service", service.Name }));
+
+    /// <summary>The program: a new start of it, or the process that runs. A session of services alone names
+    /// none.</summary>
+    private static string[] Program(SessionSetup setup) => setup switch
+    {
+        { Joined: { } joined } => ["--attach", joined.Pid.ToString(CultureInfo.InvariantCulture)],
+        { TargetPath.Length: > 0 } => [Absolute(setup.TargetPath)],
+        _ => [],
+    };
 
     private static IEnumerable<(bool On, string Flag)> Switches(SessionSetup setup) =>
     [

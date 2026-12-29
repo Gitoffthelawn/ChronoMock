@@ -109,6 +109,14 @@
                      TextTrimming="CharacterEllipsis"
                      Text="{Binding Setup.TargetName}" />
         </WrapPanel>
+        <WrapPanel Visibility="{Binding Setup.Services.HasAny, Converter={StaticResource BoolToVis}}">
+          <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                     VerticalAlignment="Center"
+                     Text="{DynamicResource services.label}" />
+          <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
+                     TextWrapping="Wrap"
+                     Text="{Binding Setup.Services.Titles}" />
+        </WrapPanel>
 
         <!--
           THE ANSWER. The headline, the core's reason for it and what it means for the test, then how the
@@ -193,6 +201,12 @@
                        Visibility="{Binding Result.HasTargetExit, Converter={StaticResource BoolToVis}}">
               <Run Text="{DynamicResource result.exit_code}" /><Run Text="{Binding Result.TargetExitText, StringFormat=' {0}.', Mode=OneWay}" />
             </TextBlock>
+            <!-- What came of the Windows services (ADR-40), beside what happened to the application: whether each
+                 one is back on the real clock is the first thing to know after such a session. -->
+            <controls:TextNamedList x:Name="ServiceNewsList" Style="{StaticResource PartFactList}"
+                                    Header="{DynamicResource result.service_news}"
+                                    ItemsSource="{Binding ServiceNews.Rows}"
+                                    Visibility="{Binding ServiceNews.HasRows, Converter={StaticResource BoolToVis}}" />
             <!-- What the session went on for after the application closed (ADR-16), right under the line
                  that says it closed: for a launcher that line alone reads as the end of the session, and the
                  warning that explains it sits folded in the audit below. Data rows, so the fact list. -->

@@ -11,10 +11,9 @@ use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use chrono_ctl::armed::Armed;
-use windows::Win32::System::Threading::SwitchToThread;
 
 use crate::follow::process_is_ending;
-use crate::waits::pause;
+use crate::waits::{give_up_the_turn, pause};
 
 /// Which timer an entry is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,8 +86,7 @@ fn wait_a_turn(turn: u32) -> bool {
     if turn < SPINS {
         std::hint::spin_loop();
     } else if turn < SPINS + YIELDS {
-        // SAFETY: gives up the rest of this thread's turn, and takes no argument.
-        let _ = unsafe { SwitchToThread() };
+        give_up_the_turn();
     } else if process_is_ending() {
         return false;
     } else {

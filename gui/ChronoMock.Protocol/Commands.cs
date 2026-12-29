@@ -29,6 +29,10 @@ public sealed record StartCommand : Command
     /// the core stops the target and refuses, because an application that looks time-shifted but is not
     /// produces evidence about a session that never happened.</summary>
     [JsonPropertyName("force")] public bool Force { get; init; }
+
+    /// <summary>The Windows services that go on the session's clock, or null for a session without any
+    /// (ADR-40).</summary>
+    [JsonPropertyName("services")] public ServicesSpec? Services { get; init; }
 }
 
 public sealed record QueryCommand : Command

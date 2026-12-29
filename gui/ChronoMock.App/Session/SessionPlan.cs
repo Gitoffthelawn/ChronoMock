@@ -89,6 +89,63 @@ internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, St
     }
 
     /// <summary>
+    /// The plan for a session that joins a program which runs already (ADR-40). The core asks the process for its
+    /// file and does not start it, so nothing about how a program is started goes with it. A Chromium application
+    /// is refused by the core, which names the reason, so it is never a CDP session here.
+    /// </summary>
+    public static SessionPlan Joining(
+        JoinedProgram program, TimeSpec time, bool force = false, bool embedded = true, bool keepBackgroundTimers = false)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        ArgumentNullException.ThrowIfNull(time);
+        if (program.Machine is PeReader.Machine.Unknown)
+        {
+            throw new InvalidOperationException($"cannot determine the bitness of process {program.Pid}");
+        }
+
+        var target = new TargetSpec
+        {
+            Path = program.Path,
+            Embedded = embedded,
+            KeepBackgroundTimers = keepBackgroundTimers,
+            Running = program.Process,
+        };
+        return Native(program.Machine, target, time, force);
+    }
+
+    /// <summary>The plan for a session of Windows services with no program beside them, before
+    /// <see cref="With"/> says which. The choices about web pages count for a service that shows some.</summary>
+    public static SessionPlan OfServicesAlone(TimeSpec time, bool force, bool embedded, bool keepBackgroundTimers)
+        => Native(
+            PeReader.Machine.X64,
+            new TargetSpec { Path = string.Empty, Embedded = embedded, KeepBackgroundTimers = keepBackgroundTimers },
+            time,
+            force);
+
+    /// <summary>The same session with these services on its clock. The engine that worked the restart out also
+    /// said which core can lead it: a hook cannot cross bitness, and one core leads the whole session.</summary>
+    public SessionPlan With(IReadOnlyList<ChosenService> services, AgreedRestart agreed)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(agreed);
+        return this with
+        {
+            CorePath = AppPaths.SubstitutionCores.CoreFor(agreed.Core),
+            Machine = agreed.Core,
+            Start = Start with
+            {
+                Services = new ServicesSpec { Chosen = [.. services.Select(service => service.Name)], Agreed = agreed.Names },
+            },
+        };
+    }
+
+    private static SessionPlan Native(PeReader.Machine machine, TargetSpec target, TimeSpec time, bool force) => new(
+        AppPaths.SubstitutionCores.CoreFor(machine),
+        machine,
+        new StartCommand { Id = 1, Target = target, Time = time, Force = force },
+        IsCdp: false);
+
+    /// <summary>
     /// The bundled sample target, pre-selected so the panel is usable at once in a dev checkout, or null
     /// when the solution has not been built (then the user must pick a target). Dev scaffolding: a shipped
     /// portable install has no sample and no repo root, so it returns null at once without touching DevPaths.

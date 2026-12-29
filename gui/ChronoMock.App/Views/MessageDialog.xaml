@@ -8,6 +8,7 @@
                  Width="{StaticResource MessageDialogWidth}"
                  SizeToContent="Height"
                  MinHeight="0"
+                 MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height, Mode=OneTime}"
                  ResizeMode="NoResize"
                  ShowInTaskbar="False"
                  WindowStartupLocation="CenterOwner"
@@ -54,14 +55,18 @@
     <ui:TitleBar Grid.Row="0" ShowMaximize="False" ShowMinimize="False"
                  Title="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}" />
 
-    <StackPanel Grid.Row="1" Margin="{StaticResource SpaceXl}" VerticalAlignment="Top">
-      <TextBlock x:Name="Heading" TextWrapping="Wrap"
-                 FontSize="{StaticResource FontSizeSubtitle}" FontWeight="{StaticResource FontWeightHeading}"
-                 Foreground="{DynamicResource BrushTextPrimary}" />
-      <TextBlock x:Name="Message" TextWrapping="Wrap" Margin="{StaticResource SpaceSm}"
-                 FontSize="{StaticResource FontSizeBody}"
-                 Foreground="{DynamicResource BrushTextSecondary}" />
-    </StackPanel>
+    <!-- It scrolls only when the text is longer than the screen, as the list of services a session restarts
+         can be. The answers stay in sight then too. -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="{StaticResource SpaceXl}" VerticalAlignment="Top">
+        <TextBlock x:Name="Heading" TextWrapping="Wrap"
+                   FontSize="{StaticResource FontSizeSubtitle}" FontWeight="{StaticResource FontWeightHeading}"
+                   Foreground="{DynamicResource BrushTextPrimary}" />
+        <TextBlock x:Name="Message" TextWrapping="Wrap" Margin="{StaticResource SpaceSm}"
+                   FontSize="{StaticResource FontSizeBody}"
+                   Foreground="{DynamicResource BrushTextSecondary}" />
+      </StackPanel>
+    </ScrollViewer>
 
     <Border Grid.Row="2" Background="{DynamicResource BrushBgSurface}" Padding="{StaticResource SpaceLg}">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

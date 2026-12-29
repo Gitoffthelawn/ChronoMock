@@ -53,10 +53,14 @@ internal sealed class TargetIntake
 
     /// <summary>Take a program a dialog has already found. It is an offer like any other: one made before it and
     /// still being looked at no longer decides.</summary>
-    public void Take(string program)
+    public void Take(string program) => Decide(() => _setup.SetTarget(program));
+
+    /// <summary>Say what the session is about in another way than by a file. It is newer than every offer made so
+    /// far, so one still being looked at no longer decides.</summary>
+    internal void Decide(Action fill)
     {
         _offers++;
-        _setup.SetTarget(program);
+        fill();
     }
 
     /// <summary>Whether a file is a shortcut, by its name alone - the drag asks on every mouse move.</summary>

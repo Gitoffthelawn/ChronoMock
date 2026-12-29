@@ -14,7 +14,9 @@ public sealed record RunPlan(
     [property: JsonPropertyName("target")] PlannedTarget Target,
     [property: JsonPropertyName("mechanism")] string Mechanism,
     [property: JsonPropertyName("time")] PlannedTime Time,
-    [property: JsonPropertyName("session")] PlannedSession Session)
+    [property: JsonPropertyName("session")] PlannedSession Session,
+    [property: JsonPropertyName("core_bitness")] string CoreBitness,
+    [property: JsonPropertyName("services")] PlannedServices? Services = null)
 {
     /// <summary>The only plan schema this build reads.</summary>
     public const string SupportedSchema = "chronomock.plan/1";
@@ -25,12 +27,50 @@ public sealed record RunPlan(
 }
 
 /// <summary>The application: its path as the command line gives it, its arguments word by word and its working
-/// folder. <see cref="Script"/> is there for a PowerShell script only.</summary>
+/// folder. <see cref="Script"/> is there for a PowerShell script only, and <see cref="RunningPid"/> for a
+/// program the session would join. The path is empty for a session of services alone.</summary>
 public sealed record PlannedTarget(
     [property: JsonPropertyName("path")] string Path,
     [property: JsonPropertyName("args")] IReadOnlyList<string> Args,
     [property: JsonPropertyName("cwd")] string? Cwd,
-    [property: JsonPropertyName("script")] PlannedScript? Script);
+    [property: JsonPropertyName("script")] PlannedScript? Script,
+    [property: JsonPropertyName("running_pid")] uint? RunningPid = null);
+
+/// <summary>What the session would do to the Windows services: every one it would restart, in the order they
+/// would start in, and the ones those need that would stay on the real clock because nobody chose them.
+/// <see cref="Agreed"/> says that the words themselves agreed to it. <see cref="Refusal"/> says why there is no
+/// such session, and the lists are then empty.</summary>
+public sealed record PlannedServices(
+    [property: JsonPropertyName("asked")] IReadOnlyList<string> Asked,
+    [property: JsonPropertyName("agreed")] bool Agreed,
+    [property: JsonPropertyName("restarted")] IReadOnlyList<RestartedService> Restarted,
+    [property: JsonPropertyName("left_out")] IReadOnlyList<LeftOutService> LeftOut,
+    [property: JsonPropertyName("refusal")] ServicesRefusal? Refusal);
+
+/// <summary>One service the session would restart: whether it runs now, and whether it would run once the
+/// session is over. One that nobody named says what it is there for: <see cref="Needs"/> is the restarted
+/// service it cannot run without, <see cref="NeededBy"/> the one Windows would start it for.</summary>
+public sealed record RestartedService(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("needs")] string? Needs,
+    [property: JsonPropertyName("needed_by")] string? NeededBy,
+    [property: JsonPropertyName("was_running")] bool WasRunning,
+    [property: JsonPropertyName("runs_after")] bool RunsAfter);
+
+/// <summary>A running service that a restarted one needs and nobody named, so it stays on the real
+/// clock.</summary>
+public sealed record LeftOutService(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("needed_by")] string NeededBy);
+
+/// <summary>Why the services make no session: the translation key, the service it is about or what Windows
+/// said, and the service that one goes in with when nobody named it.</summary>
+public sealed record ServicesRefusal(
+    [property: JsonPropertyName("key")] string Key,
+    [property: JsonPropertyName("detail")] string? Detail,
+    [property: JsonPropertyName("goes_in_with")] string? GoesInWith);
 
 /// <summary>How a PowerShell script was asked to run: the version (<c>5</c>, <c>7</c> or <c>auto</c>) and whether
 /// it starts when Windows does not let it.</summary>

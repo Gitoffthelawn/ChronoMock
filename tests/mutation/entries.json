@@ -267,8 +267,8 @@
       },
       {
         "file": "gui/ChronoMock.App/Session/SessionHistory.cs",
-        "from": "            Write(sessions);\n        }\n    });\n\n    /// <summary>\n    /// Clear what this build can read.",
-        "to": "            Write(sessions);\n        }\n    }).Invoke();\n\n    /// <summary>\n    /// Clear what this build can read."
+        "from": "            Write(sessions);\n        }\n    });\n\n    private static string Said(",
+        "to": "            Write(sessions);\n        }\n    }).Invoke();\n\n    private static string Said("
       }
     ],
     "runner": "cs",
@@ -1295,8 +1295,8 @@
     "edits": [
       {
         "file": "gui/ChronoMock.App/Session/SetupViewModel.cs",
-        "from": "public bool CanStart => IsIdle && HasTarget && Moment.IsValid && !HasScenarioError && !_momentPending;",
-        "to": "public bool CanStart => IsIdle && HasTarget && Moment.IsValid && !_momentPending;"
+        "from": "Moment.IsValid\n        && !HasScenarioError && !_momentPending;",
+        "to": "Moment.IsValid\n        && !_momentPending;"
       }
     ],
     "runner": "cs",

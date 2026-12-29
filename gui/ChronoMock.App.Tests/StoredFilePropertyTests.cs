@@ -128,7 +128,7 @@ public sealed class StoredFilePropertyTests : IDisposable
 
                 var aside = store.TakeSetAside();
                 return drawn.Length == before.Count
-                    && store.Load().SequenceEqual(before.Append(next))
+                    && store.Load().Select(Said).SequenceEqual(before.Append(next).Select(Said))
                     && (aside.Length == 0 || (before.Count == 0 && File.ReadAllBytes(aside).SequenceEqual(bytes)));
             },
             Encoding.UTF8.GetString,
@@ -160,6 +160,9 @@ public sealed class StoredFilePropertyTests : IDisposable
             },
             Encoding.UTF8.GetString,
             cases: 96);
+
+    /// <summary>A session by what it says: a record with a list in it equals no copy of itself.</summary>
+    private static string Said(SessionRecord record) => JsonSerializer.Serialize(record);
 
     /// <summary>The note on how settled the format is stands apart: it is no choice, and a file without it gets
     /// it back.</summary>

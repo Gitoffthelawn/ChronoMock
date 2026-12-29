@@ -322,11 +322,18 @@ public sealed class FileSessionHistoryStore : ISessionHistoryStore
         // A history this build cannot read has nothing in it this build could have shown, so there is
         // nothing to remove - and writing the remainder would write over it.
         var sessions = new List<SessionRecord>(ReadFile(out var unreadable));
-        if (!unreadable && sessions.Remove(record))
+
+        // By what the file says of it. A record with a list in it equals no copy of itself, only itself.
+        var said = Said(record);
+        var at = unreadable ? -1 : sessions.FindIndex(session => Said(session) == said);
+        if (at >= 0)
         {
+            sessions.RemoveAt(at);
             Write(sessions);
         }
     });
+
+    private static string Said(SessionRecord record) => JsonSerializer.Serialize(record, Options);
 
     /// <summary>
     /// Clear what this build can read. A file it cannot read was never on the panel, so the reader never

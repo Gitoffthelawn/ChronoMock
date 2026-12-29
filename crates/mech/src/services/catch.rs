@@ -49,7 +49,7 @@ use crate::park::{Park, Parking};
 use crate::process_facts::process_image_path;
 use crate::shared_clock::SharedClock;
 use crate::thread_start::{stage_of, Stage};
-use crate::tree::{process_entries, ProcessEntry};
+use crate::tree::{not_older_than, process_entries, ProcessEntry};
 
 /// How long the process of a service is looked for without a pause. It is there within milliseconds of being
 /// asked for, and each one counts.
@@ -124,8 +124,9 @@ pub(super) fn start_on_clock(clock: &SharedClock, service: &OpenService, name: &
 fn with_what_it_left(why: NotDone, pid: u32, created: u64) -> NotDone {
     let NotDone::Ended(_) = why else { return why };
     // Those of the first level say it all: the rest are theirs. One that is older was started by another
-    // process, which had the same number once, and is not to be ended on this one's account.
-    let is_its = |child: &ProcessEntry| child.parent == pid && process_created_at(child.pid).is_some_and(|at| at >= created);
+    // process, which had the same number once, and is not to be ended on this one's account. One whose age
+    // Windows does not tell is named: left out, nobody would hear of it.
+    let is_its = |child: &ProcessEntry| child.parent == pid && not_older_than(process_created_at(child.pid), Some(created));
     let left = process_entries().unwrap_or_default().into_iter().filter(is_its);
     let named: Vec<String> = left.map(|child| format!("{} {}", child.image, child.pid)).collect();
     if named.is_empty() { why } else { NotDone::EndedLeaving(named) }

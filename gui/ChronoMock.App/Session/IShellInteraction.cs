@@ -26,13 +26,18 @@ public interface IShellInteraction
     bool CopyToClipboard(string text);
 
     /// <summary>Ask a destructive-action question with the effect spelled out and the affirmative named after
-    /// what it does. True when confirmed. The arguments are translation keys, resolved by the shell.</summary>
-    bool Confirm(string headingKey, string messageKey, string affirmativeKey);
+    /// what it does. True when confirmed. The first three arguments are translation keys, resolved by the shell,
+    /// and <paramref name="detail"/> is text already: what exactly it would happen to, under the message.</summary>
+    bool Confirm(string headingKey, string messageKey, string affirmativeKey, string detail = "");
 
     /// <summary>Say why something the user asked for did not happen, with nothing to decide (rule 6). The first
     /// two arguments are translation keys, resolved by the shell, and <paramref name="detail"/> is text already:
     /// what the engine or Windows said, under the message when there is any.</summary>
     void Tell(string headingKey, string messageKey, string detail = "");
+
+    /// <summary>Open the dialog that chooses from the list in <paramref name="model"/>. True when the choice was
+    /// taken, which the model then holds.</summary>
+    bool Choose(ChoiceListViewModel model);
 
     /// <summary>Open the dialog that makes a shortcut from <paramref name="model"/>.</summary>
     void MakeShortcut(ShortcutViewModel model);

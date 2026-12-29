@@ -59,9 +59,31 @@ public sealed record TargetSpec
     /// <see cref="NewConsole"/>, and the session then lasts until that window is closed.</summary>
     [JsonPropertyName("keep_window")] public bool KeepWindow { get; init; }
 
+    /// <summary>The program that runs already and joins the session, or null for one the session starts
+    /// (mirrors <c>chrono_proto::RunningTarget</c>, ADR-40). With it the core asks the process for its file and
+    /// ignores everything about how a program is started.</summary>
+    [JsonPropertyName("running")] public RunningTarget? Running { get; init; }
+
     public const string PowerShellAuto = "auto";
     public const string PowerShellFive = "5";
     public const string PowerShellSeven = "7";
+}
+
+/// <summary>A program that runs already: its process number, and when that process was created, as Windows
+/// counts it. The second tells it from another program that was given the same number later.</summary>
+public sealed record RunningTarget
+{
+    [JsonPropertyName("pid")] public required uint Pid { get; init; }
+    [JsonPropertyName("created")] public ulong? Created { get; init; }
+}
+
+/// <summary>The Windows services of a session (mirrors <c>chrono_proto::ServicesSpec</c>, ADR-40): the ones the
+/// tester chose, and all the ones they agreed to have restarted. The core works the second list out again and
+/// touches nothing when it has come to more than that.</summary>
+public sealed record ServicesSpec
+{
+    [JsonPropertyName("chosen")] public required IReadOnlyList<string> Chosen { get; init; }
+    [JsonPropertyName("agreed")] public required IReadOnlyList<string> Agreed { get; init; }
 }
 
 /// <summary>A DevTools endpoint the session reached inside the application: the pid that holds it,

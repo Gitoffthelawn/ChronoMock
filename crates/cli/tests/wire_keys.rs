@@ -711,7 +711,24 @@ fn read(root: &Path, path: &str) -> String {
     std::fs::read_to_string(root.join(path)).unwrap_or_else(|e| panic!("cannot read {path}: {e}"))
 }
 
-const BUILT: [Built; 4] = [
+const BUILT: [Built; 7] = [
+    // What happens to a service, by the words of `ServiceNews`: a step under way, and what came of it.
+    Built {
+        prefix: "services.step_",
+        builder: ("gui/ChronoMock.App/Session/ServiceNewsViewModel.cs", "\"services.step_\" + "),
+        words: |root| service_news(root).into_iter().filter(|w| is_step(w)).collect(),
+    },
+    Built {
+        prefix: "services.news_",
+        builder: ("gui/ChronoMock.App/Session/ServiceNewsViewModel.cs", "\"services.news_\" + "),
+        words: |root| service_news(root).into_iter().filter(|w| !is_step(w)).collect(),
+    },
+    // Whether a service runs, in the list to choose from.
+    Built {
+        prefix: "services.state_",
+        builder: ("gui/ChronoMock.App/Session/MachineChoices.cs", "\"services.state_\" + "),
+        words: |root| quoted_words_in(&read(root, "crates/cli/src/service_catalogue.rs"), &["fn state_word("], "\n}"),
+    },
     // A variant parameter's choices, by the labels the engine's `VARIANTS` table gives them.
     Built {
         prefix: "calc.variant.",
@@ -745,6 +762,33 @@ const BUILT: [Built; 4] = [
         },
     },
 ];
+
+/// The words of `ServiceNews` as they go over the wire: the variants, in the case serde gives them.
+fn service_news(root: &Path) -> Vec<String> {
+    let proto = read(root, "crates/proto/src/lib.rs");
+    let from = proto.find("pub enum ServiceNews {").expect("the enum of what happens to a service");
+    let body = &proto[from..];
+    body[..body.find("\n}").expect("the end of the enum")]
+        .lines()
+        .filter_map(|line| line.trim().strip_suffix(','))
+        .filter(|name| name.chars().all(char::is_alphanumeric))
+        .map(|name| {
+            let mut word = String::new();
+            for letter in name.chars() {
+                if letter.is_uppercase() && !word.is_empty() {
+                    word.push('_');
+                }
+                word.extend(letter.to_lowercase());
+            }
+            word
+        })
+        .collect()
+}
+
+/// Whether the news is a step under way, as `ServiceNewsViewModel.IsStep` has it.
+fn is_step(news: &str) -> bool {
+    matches!(news, "stopping" | "starting" | "starting_again")
+}
 
 /// Texts nothing reaches today that stay in the files, each with why and what makes it go. Checked from
 /// both ends: an entry that is reached again, or is no longer in the files, has to come out. Only shrinks.

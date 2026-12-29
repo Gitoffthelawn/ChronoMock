@@ -33,7 +33,7 @@ public sealed class SessionViewModel : ObservableObject
     /// (flow/frozen/xN), so 15 s is 15 missed heartbeats - comfortably above the noise, and above the
     /// worst-case latency to the FIRST event (the core's prepare: launch + inject, itself bounded by
     /// INJECT_TIMEOUT), so a slow start never trips it.</summary>
-    internal static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(15);
+    internal static readonly TimeSpan IdleTimeout = CoreClient.QuietLimit;
 
     /// <summary>The start command uses id 1 (see <see cref="SessionPlan"/>) - in-flight commands (jump,
     /// set_multiplier) take ids from here up. An error's id tells the two apart (RELEASE-001): an id at or
@@ -88,6 +88,9 @@ public sealed class SessionViewModel : ObservableObject
         Setup = new SetupViewModel(
             calcClient, scenarios, canReachElevated, momentWait, () => _idle, History.Records.Select(r => r.TargetPath));
 
+        ServiceNews = new ServiceNewsViewModel(_result);
+        Consent = new ServiceConsent(() => Planner);
+
         // Live: choosing a mode while a session runs changes its rate (flow -> x1, frozen -> x0, xN -> N).
         Setup.ModeChosen += (_, _) => SendMultiplier(Setup.SelectedMode.Rate);
         Setup.PropertyChanged += (_, e) =>
@@ -110,6 +113,9 @@ public sealed class SessionViewModel : ObservableObject
     /// test looks for no engine.</summary>
     internal IRunPlanner Planner { get => field ?? AppPaths.RunPlanner; init; }
 
+    /// <summary>Where the lists of this computer's services and running programs come from.</summary>
+    internal IMachineCatalogue Machine { get => field ?? AppPaths.Machine; init; }
+
     /// <summary>The form a session starts from.</summary>
     public SetupViewModel Setup { get; }
 
@@ -118,6 +124,12 @@ public sealed class SessionViewModel : ObservableObject
 
     /// <summary>What the session came to.</summary>
     public ResultViewModel Result { get; }
+
+    /// <summary>What happens to the Windows services of the session.</summary>
+    public ServiceNewsViewModel ServiceNews { get; }
+
+    /// <summary>The question before services are restarted.</summary>
+    internal ServiceConsent Consent { get; }
 
     /// <summary>The sessions before this one.</summary>
     public HistoryViewModel History { get; }
@@ -284,6 +296,8 @@ public sealed class SessionViewModel : ObservableObject
             return;
         }
 
+        // Asked before the reset clears it. The core reports what it covers once it is in the program.
+        var wasInTheProgram = Audit.CoverageKnown;
         ResetSession();
         // The mode the session STARTED with, not the speed it was left at (R5-D51). The live speed buttons
         // move the Mode list while the session runs (SetupViewModel.ShowRate), so the new form came up at x60
@@ -293,6 +307,12 @@ public sealed class SessionViewModel : ObservableObject
         if (_started is { } started)
         {
             Setup.SelectedMode = started.Mode;
+            if (Setup.IsJoining && wasInTheProgram)
+            {
+                // What the session left in the program cannot be used by a second one. One that never got in
+                // left nothing, and joining can be tried again.
+                Setup.StartInstead("setup.joined_before");
+            }
         }
 
         IsIdle = true;
@@ -525,6 +545,7 @@ public sealed class SessionViewModel : ObservableObject
         switch (evt)
         {
             case StateEvent s when CanReturnToRunning(StatusKind):
+                ServiceNews.Settle();
                 Fake.Wall = s.Fake.Wall;
                 Fake.Zone = ZoneLabel.FromBiasMinutes(s.Fake.ZoneBiasMin);
                 Real.Wall = s.Real.Wall;
@@ -586,6 +607,9 @@ public sealed class SessionViewModel : ObservableObject
             case CoverageEvent c:
                 Audit.Fold(c);
                 break;
+            case ServiceEvent news:
+                ServiceNews.Fold(news);
+                break;
             default:
                 // ready and ack do not change the panel.
                 break;
@@ -633,7 +657,28 @@ public sealed class SessionViewModel : ObservableObject
             return;
         }
 
-        _run = RunSessionAsync();
+        AgreedRestart? agreed = null;
+        SessionSetup asked;
+        do
+        {
+            asked = Setup.Current;
+            if (asked.Services.Count == 0)
+            {
+                agreed = null;
+                break;
+            }
+
+            agreed = await Consent.AskAsync(asked);
+
+            // Read again: working the restart out takes a moment, in which the form can change or the window close.
+            if (agreed is null || !Setup.CanStart || _closing)
+            {
+                return;
+            }
+        }
+        while (Setup.Current != asked); // the yes was for the form as it was, so the form as it is asks for its own
+
+        _run = RunSessionAsync(agreed);
         await _run;
     }
 
@@ -656,7 +701,7 @@ public sealed class SessionViewModel : ObservableObject
         StatusKind == SessionStatusKind.Ended && Result.Kind == VerdictKind.Works
         && !_result.HasSomethingToReport && !Result.HasResidue && !History.HasError;
 
-    private async Task RunSessionAsync()
+    private async Task RunSessionAsync(AgreedRestart? agreed)
     {
         IsIdle = false;
         _launched = false;
@@ -670,7 +715,7 @@ public sealed class SessionViewModel : ObservableObject
             // Snapshot the start setup NOW, so history, the summary and the diagnostics block always report
             // what was REQUESTED (rule 4) - neither a later in-flight change nor an edit made after the
             // session ended, while the form is unlocked and the summary is still copyable.
-            var setup = Setup.Current;
+            var setup = Setup.Current with { Agreed = agreed };
             _started = setup;
             RaisePropertyChanged(nameof(StartedAtPreview));
 
@@ -779,6 +824,7 @@ public sealed class SessionViewModel : ObservableObject
                 }
                 finally
                 {
+                    ServiceNews.Settle();
                     IsIdle = true;
                 }
             }
@@ -911,6 +957,7 @@ public sealed class SessionViewModel : ObservableObject
 
         Audit.Clear();
         Result.Clear();
+        ServiceNews.Clear();
         InFlightErrorKey = string.Empty;
         History.ForgetNotes();
         Setup.ForgetTargetNote();
@@ -976,7 +1023,14 @@ public sealed class SessionViewModel : ObservableObject
     /// <summary>Record the just-ended session in the history.</summary>
     internal Task RecordSessionAsync() => History.RecordAsync(BuildRecord());
 
-    private void SetStatus(string key, SessionStatusKind kind)
+    /// <summary>The texts this panel holds as made sentences, in the window's new language.</summary>
+    internal void Reword()
+    {
+        Setup.Reword();
+        ServiceNews.Reword();
+    }
+
+    internal void SetStatus(string key, SessionStatusKind kind)
     {
         StatusKey = key;
         StatusKind = kind;

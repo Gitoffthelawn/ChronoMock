@@ -119,6 +119,20 @@
                      TextTrimming="CharacterEllipsis"
                      Text="{Binding Setup.TargetName}" />
         </WrapPanel>
+        <WrapPanel Visibility="{Binding Setup.Services.HasAny, Converter={StaticResource BoolToVis}}">
+          <TextBlock Style="{StaticResource PartCaption}" TextWrapping="NoWrap"
+                     VerticalAlignment="Center"
+                     Text="{DynamicResource services.label}" />
+          <TextBlock Style="{StaticResource PartLabel}" Margin="{StaticResource SpaceXs}"
+                     TextWrapping="Wrap"
+                     Text="{Binding Setup.Services.Titles}" />
+        </WrapPanel>
+        <!-- Stopping and starting services can take minutes, during which the clocks below stand still. Which
+             service it is at is what tells that from a window that hangs. -->
+        <TextBlock x:Name="ServiceStep" Style="{StaticResource PartNote}" Margin="{StaticResource StackGapSm}"
+                   Text="{Binding ServiceNews.Progress}"
+                   controls:Announce.Polite="{Binding ServiceNews.Progress}"
+                   Visibility="{Binding ServiceNews.HasProgress, Converter={StaticResource BoolToVis}}" />
 
         <!-- A pair, drawn by PartSideBySide rather than by a margin on each clock. Named, because the layout
              guard measures the two clocks against the card under them. -->

@@ -2,14 +2,21 @@ using ChronoMock.Protocol;
 
 namespace ChronoMock.App.Calc;
 
+/// <summary>What the screen says in the place of a list that is not there, as translation keys: while it is
+/// read, when it could not be, and when it was read and is empty.</summary>
+internal sealed record CatalogueWords(string Reading, string Failed, string Empty)
+{
+    internal static CatalogueWords Scenarios { get; } = new("scenario.list_reading", "scenario.list_failed", "scenario.list_empty");
+}
+
 /// <summary>
-/// Where a list of scenarios stands, for the lines the screen shows in its place and under it: still being
+/// Where a list the engine reads stands, for the lines the screen shows in its place and under it: still being
 /// read, could not be read (and why), read but empty, or read - with how many preset files the engine left out.
 /// <para>
-/// One type for both lists, the calculator's and the substitution panel's (GUI rules 2 and 5): they show
-/// the same catalogue, so a difference in how they say "not yet", "could not" or "left out" would be a
-/// difference with no reason behind it. Its views are <c>Controls/CatalogueStatusView</c> (in the list's
-/// place) and <c>Controls/CatalogueLeftOutNote</c> (under the list).
+/// One type for every such list (GUI rules 2 and 5): the calculator's and the substitution panel's scenarios,
+/// and the services and programs of this computer. They differ in their words (<see cref="CatalogueWords"/>)
+/// and in nothing else. Its views are <c>Controls/CatalogueStatusView</c> (in the list's place) and
+/// <c>Controls/CatalogueLeftOutNote</c> (under the list).
 /// </para>
 /// <para>
 /// 🔴 THE LEFT-OUT COUNT IS SAID, NOT HIDDEN (rule 6, owner's decision D2 of R4/18). A preset file the engine
@@ -19,6 +26,7 @@ namespace ChronoMock.App.Calc;
 /// </summary>
 public sealed class CatalogueStatus : ObservableObject
 {
+    private readonly CatalogueWords _words;
     private Stage _stage = Stage.Reading;
     private string _engineMessage = string.Empty;
     private string _failure = string.Empty;
@@ -34,6 +42,17 @@ public sealed class CatalogueStatus : ObservableObject
         Failed,
         Ready,
     }
+
+    /// <summary>The state of a list of scenarios.</summary>
+    public CatalogueStatus() : this(CatalogueWords.Scenarios)
+    {
+    }
+
+    internal CatalogueStatus(CatalogueWords words) => _words = words;
+
+    public string ReadingKey => _words.Reading;
+
+    public string EmptyKey => _words.Empty;
 
     /// <summary>True until the catalogue has been read or has failed - a list starts here, because a screen
     /// shown before the read asks for it is a screen waiting for it.</summary>
@@ -83,7 +102,7 @@ public sealed class CatalogueStatus : ObservableObject
         _engineMessage = engineMessage;
         var said = CalcErrorText.Describe(engineMessage, translate);
         var sentence = CalcErrorText.Detail(engineMessage);
-        _failure = translate("scenario.list_failed");
+        _failure = translate(_words.Failed);
         _failureReason = said;
         _failureDetail = string.Equals(said, sentence, StringComparison.Ordinal) ? string.Empty : sentence;
         Move(Stage.Failed);

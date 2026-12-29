@@ -87,6 +87,11 @@ internal static class AppPaths
         () => IsPortable ? EnginePaths.Portable(AppContext.BaseDirectory) : EnginePaths.Repo(DevPaths.RepoRoot()),
         DataRoot);
 
+    /// <summary>The services of this computer and the programs running on it, as the engine lists them
+    /// (<c>chrono services</c>, <c>chrono running</c>, ADR-40).</summary>
+    public static MachineCatalogueClient Machine => new(
+        () => IsPortable ? EnginePaths.Portable(AppContext.BaseDirectory) : EnginePaths.Repo(DevPaths.RepoRoot()));
+
     /// <summary>The calendar catalogue as the engine reads it (<c>chrono calendars</c>, R5-P12): the same core the
     /// calculator asks, pointed at the <c>calendars</c> folder beside <see cref="PresetsDir"/> - the one
     /// <c>calc --calendar</c> reads from in both layouts.</summary>

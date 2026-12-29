@@ -129,6 +129,9 @@ internal sealed class SessionResult
     internal bool RefusalIncomplete;
     internal IReadOnlyList<string> ResidueKeys = [];
 
+    /// <summary>What came of each Windows service of the session, in the order it happened (ADR-40).</summary>
+    internal IReadOnlyList<ServiceEvent> ServiceNews = [];
+
     /// <summary>The warning the core raises when the machine slept during the session, as a list so the panel
     /// can add it without a branch (<c>Except</c> keeps it from appearing twice).</summary>
     internal static readonly string[] HostSleptWarning = ["time.host_slept"];
@@ -227,8 +230,9 @@ internal sealed class SessionResult
                                 && !EvidenceUndoingWarnings.Any();
 
     /// <summary>Whether it raised a warning past <see cref="WarningsThatOnlyExplain"/>, or an error it went on
-    /// after.</summary>
-    internal bool HasSomethingToReport => Errors.Count > 0 || Warnings.Except(WarningsThatOnlyExplain).Any();
+    /// after, or a service did anything but run on the session's clock.</summary>
+    internal bool HasSomethingToReport => Errors.Count > 0 || Warnings.Except(WarningsThatOnlyExplain).Any()
+        || ServiceNews.Any(news => news.News != ServiceNewsViewModel.OnClock || news.LateMs is not null);
 
     /// <summary>The session's warnings that are in <see cref="WarningsThatUndoEvidence"/>, in the order the
     /// session raised them - one list behind both the copied banner and the caveats on the result card.</summary>

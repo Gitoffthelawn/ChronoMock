@@ -832,6 +832,11 @@ public class LayoutGuardTests
         yield return ("result that went on for the programs the application started", ResultView(PhaseStates.ResultWorksAfterHandOff()));
         yield return ("result whose application passed its work to a copy outside the session", ResultView(PhaseStates.ResultPartialHandedToCopy()));
         yield return ("result with the history open", ResultView(PhaseStates.ResultWithHistoryChosen(), "HistorySection"));
+        yield return ("setup with services", SetupView(ServiceStates.SetupWithServices()));
+        yield return ("setup joining a program", SetupView(ServiceStates.SetupJoining(), "SpeedSection"));
+        yield return ("setup with services alone", SetupView(ServiceStates.SetupServicesAlone(), "SpeedSection"));
+        yield return ("session giving services back", SessionView(ServiceStates.SessionGivingServicesBack()));
+        yield return ("result with services", ResultView(ServiceStates.ResultWithServices()));
     }
 
     private static void AssertNothingLeftToScroll(string name, FrameworkElement view)

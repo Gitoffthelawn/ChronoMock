@@ -175,6 +175,9 @@ public sealed class KeyboardStopNameTests
         yield return ("session with the audit open", Opened(new SessionPhaseView { DataContext = PhaseStates.WithTarget(SessionStates.RunningWithCoverageWarnings()) }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
         yield return ("result with processes", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultPartialWithUncoveredProcesses() }, "AuditSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
         yield return ("result with the history open", Opened(new ResultPhaseView { DataContext = PhaseStates.ResultWithHistoryChosen() }, "HistorySection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
+        yield return ("setup joining a program", Opened(new SetupPhaseView { DataContext = ServiceStates.SetupJoining() }, "SpeedSection"), LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
+        yield return ("setup with services", new SetupPhaseView { DataContext = ServiceStates.SetupWithServices() }, LayoutProbe.WindowWidth, LayoutProbe.WindowHeight, false);
+        yield return ("choosing services", ChoiceListTests.ServicesOnScreen(), ChoiceListTests.Width, ChoiceListTests.Height, false);
         yield return ("shortcut", (FrameworkElement)new ShortcutDialog(ShortcutDialogTests.WithEverythingToSay()).Content, ShortcutDialogTests.Width, ShortcutDialogTests.Height, false);
 
         // The calculator with a specific base and one step of every kind, so every editor is on the screen.
