@@ -11,7 +11,7 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::{PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE};
 
 use super::catch::{join_late, start_on_clock, OnClock};
-use super::library::ServiceLibrary;
+use super::library::{self, ServiceLibrary};
 use super::plan::{Member, Plan, State};
 use super::scm::{Manager, NotDone, OpenService};
 use super::turn::{self, Computer, NotBack, NotTaken, Step};
@@ -183,9 +183,15 @@ pub fn of_services_alone(clock: SharedClock, spec: &SessionSpec, services: &Serv
     }
 }
 
-/// Put the services of a plan back when the core that took them is gone. One that cannot be opened is named
-/// among those that are not back, and the others are put back all the same.
+/// Put the services of a plan back when the core that took them is gone, and remove what it left on the disk.
 pub fn put_back(plan: &Plan) -> Vec<NotBack> {
+    let not_back = give_all_back(plan);
+    library::remove_left_behind();
+    not_back
+}
+
+/// One that cannot be opened is named among those that are not back, and the others are put back all the same.
+fn give_all_back(plan: &Plan) -> Vec<NotBack> {
     turn::give_back(plan, &mut Opened::each_of(plan), &mut |_, _: &Member| {})
 }
 
@@ -269,7 +275,7 @@ mod tests {
         };
         let (db, server) = ("ChronoProbe no such database", "ChronoProbe no such server");
         let plan = Plan::of_members([member(db, &[]), member(server, &[db])]);
-        let named: Vec<(String, WhyNotBack)> = put_back(&plan).into_iter().map(|one| (one.name, one.why)).collect();
+        let named: Vec<(String, WhyNotBack)> = give_all_back(&plan).into_iter().map(|one| (one.name, one.why)).collect();
         let gone = || WhyNotBack::NotStopped(NotDone::Gone);
         assert_eq!(named, [(db.to_string(), gone()), (server.to_string(), gone())]);
         assert_eq!(Opened::each_of(&plan).refused(&plan).map(|first| (first.name, first.why)), Some((db.to_string(), NotDone::Gone)));

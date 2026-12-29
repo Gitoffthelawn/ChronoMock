@@ -132,6 +132,14 @@ fn belongs_to_administrators(file: &File) -> bool {
     }
 }
 
+/// Remove the copy a core left behind that was ended, once its services run without it. Only for the holder of
+/// the guard's lock: no other session with services is there then, whose copy this could be.
+pub(super) fn remove_left_behind() {
+    if let Some(place) = program_data_folder() {
+        sweep(&place);
+    }
+}
+
 /// Remove the folders of earlier sessions in `place`.
 fn sweep(place: &Path) {
     let Ok(entries) = std::fs::read_dir(place) else { return };
