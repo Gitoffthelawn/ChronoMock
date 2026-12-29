@@ -49,7 +49,7 @@
     <ui:TitleBar Grid.Row="0" ShowMaximize="False" ShowMinimize="False"
                  Title="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}" />
 
-    <StackPanel Grid.Row="1" Margin="{StaticResource ScrollFormInset}">
+    <StackPanel Grid.Row="1" Margin="{StaticResource SpaceXl}">
       <TextBlock Style="{StaticResource PartNote}" Text="{Binding IntroKey, Converter={StaticResource KeyToText}}" />
       <controls:SearchBox x:Name="Search" Margin="{StaticResource StackGapLg}"
                           Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"

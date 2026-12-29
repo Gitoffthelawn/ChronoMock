@@ -32,8 +32,8 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ### Fixed
 
-- **The report no longer counts a wait of Chrono Mock's own.** In a few sessions out of a hundred it said that
-  the application had called `NtDelayExecution` once or a few times, although it had not.
+- **The report no longer counts a wait of Chrono Mock's own.** Now and then it said that the application had
+  called `NtDelayExecution` once or a few times, although it had not.
 
 ## [0.7.0] - 2026-12-29
 

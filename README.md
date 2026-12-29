@@ -219,6 +219,9 @@ its database needs both. When the session ends they are restarted once more, on 
 Chrono Mock itself was closed or stopped working. All of it needs Chrono Mock opened as administrator. In the
 window it is *Choose Windows services…*.
 
+Some servers do not start on a date after 19 January 2038, because they count seconds in 32 bits. The
+report then says that the service gave up its start, and names the programs it left running.
+
 To run a server faster than real time, add `--scale-duration --scale-waits` to `--mode x60`. A server that
 starts jobs by a schedule waits for the next one, and without both options many jobs start late or are
 skipped.
