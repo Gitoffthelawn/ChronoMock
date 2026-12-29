@@ -33,7 +33,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PCSTR, PCWSTR, s};
 
-use crate::log;
+use crate::{log, token};
 use crate::block::{COV_PTR, COV_SLOT, CTL_PTR, JOINED_AS, joined_as};
 use crate::change::hear_changes;
 use crate::children::{h_cpa, h_cpiw, h_cpw, h_ntcup};
@@ -620,8 +620,11 @@ unsafe fn make_child_hooks(k32: HMODULE, ntdll: HMODULE) { unsafe {
         make_plumbing_hook("CreateProcessA", cpa as *const () as *mut c_void, h_cpa as *const () as *mut c_void, &O_CPA);
     }
     // The funnel under both, in kernelbase, for the paths that never meet kernel32's exports (h_cpiw).
-    let funnel = GetModuleHandleA(s!("kernelbase.dll")).ok().and_then(|m| GetProcAddress(m, s!("CreateProcessInternalW")));
-    match funnel {
+    let kernelbase = GetModuleHandleA(s!("kernelbase.dll")).ok();
+    if let Some(kernelbase) = kernelbase {
+        token::find(kernelbase);
+    }
+    match kernelbase.and_then(|m| GetProcAddress(m, s!("CreateProcessInternalW"))) {
         Some(cpiw) => make_plumbing_hook(
             "CreateProcessInternalW", cpiw as *const () as *mut c_void, h_cpiw as *const () as *mut c_void, &O_CPIW,
         ),

@@ -54,9 +54,9 @@
 //! original, so the invariant holds.
 //!
 //! Child processes inherit the session via `CreateProcessW` / `CreateProcessA` detours on kernel32 and
-//! the `CreateProcessInternalW` funnel in kernelbase under them (ADR-3, R4/11). A spawn that passes
-//! none of them - a user token (`CreateProcessAsUserW`), or `NtCreateUserProcess` called straight - is
-//! OBSERVED, not injected:
+//! the `CreateProcessInternalW` funnel in kernelbase under them (ADR-3, R4/11), under a user token
+//! (`CreateProcessAsUserW`) when it is the same account and not a sandbox (`token`). A spawn that is left
+//! out there, or calls `NtCreateUserProcess` straight, is OBSERVED, not injected:
 //! counted and warned (its child may be uncovered), never self-injected - that would mean
 //! manipulating undocumented native structures for near-zero real value. A thread-local guard keeps
 //! the CreateProcess* funnel to NtCreateUserProcess from counting as a direct spawn.
@@ -84,6 +84,7 @@ mod starts;
 mod table;
 mod threads;
 mod timers;
+mod token;
 mod waits;
 mod wall;
 mod watch;

@@ -51,6 +51,10 @@ it exists.
   through WebView2 or Qt WebEngine.
 - **Follow what the application starts** - installers and launchers included. The session lasts until the
   last program on its clock closes.
+- **Join an application that is already open** - it goes on the date you chose without being started again,
+  and back to the real one at the end.
+- **Cover Windows services** - a server and its database, for example. Chrono Mock restarts them on the
+  date you chose, after asking you, and once more on the real date at the end.
 - **Run scripts** - `.bat`, `.cmd` and PowerShell, with every program they start.
 - **Save a date as a shortcut** - a Windows shortcut that opens an application on the date you chose, or
   on a date counted from the day you open it.
@@ -87,8 +91,8 @@ Grab the latest build from the **[Releases page](https://github.com/donislawdev/
 | File | What it is | Size |
 |---|---|---|
 | `ChronoMock-app-win-x64.zip` | The desktop app, self-contained - no .NET install needed | ~65 MB |
-| `ChronoMock-app-win-x64.msi` | The same desktop app and the command line, installed for every account on the machine | ~54 MB |
-| `ChronoMock-cli-win.zip` | Just the command-line tool, for CI and scripts | ~2.6 MB |
+| `ChronoMock-app-win-x64.msi` | The same desktop app and the command line, installed for every account on the machine | ~55 MB |
+| `ChronoMock-cli-win.zip` | Just the command-line tool, for CI and scripts | ~3.5 MB |
 
 Unzip anywhere and run `ChronoMock.exe` (or `chrono.exe` for the CLI). The zips need no installer and
 no administrator rights, and they write nothing to the registry, with one exception you have to ask
@@ -200,7 +204,20 @@ chrono run "C:\apps\Job.exe" --mode x60 --scale-duration --scale-waits --scale-q
 
 # In CI, put a ceiling on the run: --timeout ends the session and exits 6, which is not a verdict
 chrono run "C:\apps\test.exe" --at 2027-12-31T23:59:59 --timeout 120
+
+# Put an application that is already open on another date (chrono running lists them)
+chrono run --attach test.exe --at 2027-12-31T23:59:59
+
+# A client with its server and database, which run as Windows services (chrono services lists them)
+chrono run "C:\apps\Client.exe" --service MyServer --service MyDatabase --at 2027-12-31T23:59:59
 ```
+
+**A server that runs as a Windows service.** A service reads the time when it starts, so a session has to
+restart it. Chrono Mock first shows every service it would restart, with the running ones that need it, and
+does nothing until you agree. Name each service that has to see the date: a server that takes the time from
+its database needs both. When the session ends they are restarted once more, on the real clock, also when
+Chrono Mock itself was closed or stopped working. All of it needs Chrono Mock opened as administrator. In the
+window it is *Choose Windows services…*.
 
 The calculator answers the other half of date testing - *which* date to use:
 
@@ -442,15 +459,25 @@ cover something is worse than one that says what it cannot do.
   again within that second can go unseen, and the program then counts as one that never showed a
   window. When the list of running programs cannot be read, the report says that the copies were not
   looked for (`session.copy_search_failed`)
-- **A child started under another user token is not followed.** Children started through
+- **A child in a sandbox, or under another account, is not followed.** Children started through
   `CreateProcessW` or `CreateProcessA`, whichever system library the call goes through, `WinExec`,
-  the C runtime's `system`, spawn and `_popen` functions or `ShellExecuteEx` join the session. One
-  started under another user token, with `CreateProcessAsUserW` - by a launcher that drops its rights,
-  or a sandbox broker - runs on the real clock, and the report names it among the processes the
-  session did not cover. An application on Mozilla's Gecko engine starts its web pages that way, and
-  can be asked to start them without the sandbox (`--no-gecko-sandbox`, see below). A program a
-  Windows service starts on the
-  application's behalf is outside its process tree altogether
+  the C runtime's `system`, spawn and `_popen` functions or `ShellExecuteEx` join the session. So does
+  one a server starts through `CreateProcessAsUserW` under its own account with fewer rights. One started
+  under another account, at another level of trust or inside a sandbox runs on the real clock, and the
+  report names it among the processes the session did not cover. An application on Mozilla's Gecko engine
+  starts its web pages that way, and can be asked to start them without the sandbox
+  (`--no-gecko-sandbox`, see below). A program a Windows service starts on the application's behalf is
+  outside its process tree, unless that service is in the session too
+- **An application that joins while it runs keeps what it already read.** A date it remembered, a time
+  limit it worked out and a wait it had begun stay on the real clock, and so do the programs it started
+  earlier. The report says so every time, and the verdict is at most `partial`. An application joins one
+  session: to put it into another, close it and open it again. Chromium and Electron applications, those
+  from the Microsoft Store and parts of Windows cannot join
+- **Not every Windows service can be in a session.** The ones that belong to Windows cannot, and neither
+  can one that shares its process with others, is protected or is switched off. `chrono services` gives
+  the reason for each. A service on another computer, in Docker or in WSL is out of reach, and so is a
+  web site that runs in IIS. Signing out of Windows during a session leaves Chrono Mock no time to restart
+  the services, so end the session first
 - **What runs while Windows loads the application reads the real clock.** The fake clock is attached
   once Windows has loaded the application, so the start-up code of the libraries it imports
   (`DllMain`) and its TLS callbacks run before it. Everything from the application's entry point on,
@@ -482,8 +509,10 @@ applications you tested and the arguments you gave them stay where only your acc
 environment variable `CHRONOMOCK_DATA_DIR`, set to a full path, moves all three to that folder - for a test run that must leave
 your own history alone - and who reads them there is up to that folder), and, for an Electron or
 Chromium target, a throwaway browser profile under `%TEMP%` that is deleted when the session ends - and
-reported in the session summary if it could not be. That guarantee covers the tool. It does not, and cannot, cover the
-application under test.
+reported in the session summary if it could not be. A session with Windows services also keeps a copy of
+its library in `%ProgramData%` while it lasts, because a service often cannot read the folder Chrono Mock
+is in. A copy a program still held at the end goes with the next such session. That guarantee covers the
+tool. It does not, and cannot, cover the application under test.
 
 ---
 
