@@ -658,9 +658,17 @@ public sealed class SessionViewModel : ObservableObject
         }
 
         AgreedRestart? agreed = null;
-        if (Setup.Services.HasAny)
+        SessionSetup asked;
+        do
         {
-            agreed = await Consent.AskAsync(Setup.Current);
+            asked = Setup.Current;
+            if (asked.Services.Count == 0)
+            {
+                agreed = null;
+                break;
+            }
+
+            agreed = await Consent.AskAsync(asked);
 
             // Read again: working the restart out takes a moment, in which the form can change or the window close.
             if (agreed is null || !Setup.CanStart || _closing)
@@ -668,6 +676,7 @@ public sealed class SessionViewModel : ObservableObject
                 return;
             }
         }
+        while (Setup.Current != asked); // the yes was for the form as it was, so the form as it is asks for its own
 
         _run = RunSessionAsync(agreed);
         await _run;
@@ -1014,7 +1023,7 @@ public sealed class SessionViewModel : ObservableObject
     /// <summary>Record the just-ended session in the history.</summary>
     internal Task RecordSessionAsync() => History.RecordAsync(BuildRecord());
 
-    private void SetStatus(string key, SessionStatusKind kind)
+    internal void SetStatus(string key, SessionStatusKind kind)
     {
         StatusKey = key;
         StatusKind = kind;

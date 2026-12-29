@@ -40,6 +40,8 @@ internal static class ServiceStates
     internal static SessionViewModel SessionRestartingServices()
     {
         var window = SetupWithServices();
+        window.SetStatus("status.running", SessionStatusKind.Running);
+        Assert.True(window.ShowsSessionPhase);
         window.Apply(News("on_clock", Database, pid: 4100));
         window.Apply(News("stopping", Server, waited: 9100));
         return window;

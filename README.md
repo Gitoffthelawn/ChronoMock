@@ -215,9 +215,10 @@ chrono run "C:\apps\Client.exe" --service MyServer --service MyDatabase --at 202
 **A server that runs as a Windows service.** A service reads the time when it starts, so a session has to
 restart it. Chrono Mock first shows every service it would restart, with the running ones that need it, and
 does nothing until you agree. Name each service that has to see the date: a server that takes the time from
-its database needs both. When the session ends they are restarted once more, on the real clock, also when
-Chrono Mock itself was closed or stopped working. All of it needs Chrono Mock opened as administrator. In the
-window it is *Choose Windows services…*.
+its database needs both. When the session ends they are restarted once more, on the real clock, and one that
+was stopped before the session is stopped again. This happens also when Chrono Mock itself was closed or
+stopped working, and a service that cannot be put back is named in the report. All of it needs Chrono Mock
+opened as administrator. In the window it is *Choose Windows services…*.
 
 Some servers do not start on a date after 19 January 2038, because they count seconds in 32 bits. The
 report then says that the service gave up its start, and names the programs it left running.

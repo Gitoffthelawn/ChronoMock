@@ -165,10 +165,10 @@ public sealed class SetupViewModel : ObservableObject
     };
 
     /// <summary>True when a session may be started: nothing is running, a target or a service is chosen and this
-    /// window can restart the services, the moment is valid, and it is not standing in for a chosen scenario that gave no date (R4-Z2) - the field then
-    /// still holds the date from before the choice, and starting with it would start a session the tester
-    /// did not choose. Nor while a Start already gave up waiting for the newest date to be computed - it
-    /// comes back the moment that date lands or the field is typed in.</summary>
+    /// window can restart the services, the moment is valid, and it is not standing in for a chosen scenario
+    /// that gave no date (R4-Z2) - the field then still holds the date from before the choice, and starting with
+    /// it would start a session the tester did not choose. Nor while a Start already gave up waiting for the
+    /// newest date to be computed - it comes back the moment that date lands or the field is typed in.</summary>
     public bool CanStart => IsIdle && HasSubject && !Services.IsOutOfReach && Moment.IsValid
         && !HasScenarioError && !_momentPending;
 
@@ -186,14 +186,16 @@ public sealed class SetupViewModel : ObservableObject
     /// Total by construction - every term of <see cref="CanStart"/> has a branch here, in the order the
     /// reader meets them. A gap would put the hole straight back.
     /// </remarks>
-    public string StartRefusalKey =>
-        !IsIdle ? "setup.already_running"
-        : !HasSubject ? "setup.needs_target"
-        : Services.IsOutOfReach ? "setup.services_need_admin"
-        : !Moment.IsValid ? "setup.needs_moment"
-        : HasScenarioError ? "setup.scenario_failed"
-        : _momentPending ? "setup.moment_pending"
-        : string.Empty;
+    public string StartRefusalKey => this switch
+    {
+        { IsIdle: false } => "setup.already_running",
+        { HasSubject: false } => "setup.needs_target",
+        { Services.IsOutOfReach: true } => "setup.services_need_admin",
+        { Moment.IsValid: false } => "setup.needs_moment",
+        { HasScenarioError: true } => "setup.scenario_failed",
+        { _momentPending: true } => "setup.moment_pending",
+        _ => string.Empty,
+    };
 
     /// <summary>Whether <see cref="StartRefusalKey"/> has something to say. Exactly the negation of
     /// <see cref="CanStart"/>, and asserted to be so - the two are read by one footer and must never

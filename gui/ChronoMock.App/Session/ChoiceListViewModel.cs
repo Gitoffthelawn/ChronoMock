@@ -165,8 +165,7 @@ public sealed class ChoiceListViewModel : ObservableObject
 
     private void Fill(IReadOnlyList<ChoiceRow> rows)
     {
-        // What was chosen before comes first and what cannot be chosen last, each in the engine's own order.
-        _rows = [.. rows.OrderBy(row => row.IsChosen ? 0 : row.HasRefusal ? 2 : 1)];
+        _rows = [.. rows.OrderBy(Place)];
         _hadAny = HasChosen;
         foreach (var row in _rows)
         {
@@ -178,6 +177,15 @@ public sealed class ChoiceListViewModel : ObservableObject
         Narrow();
         RaiseChosen();
     }
+
+    /// <summary>What was chosen before comes first and what cannot be chosen last, each in the engine's own
+    /// order.</summary>
+    private static int Place(ChoiceRow row) => row switch
+    {
+        { IsChosen: true } => 0,
+        { HasRefusal: false } => 1,
+        _ => 2,
+    };
 
     private void OnRowChanged(object? sender, EventArgs e)
     {

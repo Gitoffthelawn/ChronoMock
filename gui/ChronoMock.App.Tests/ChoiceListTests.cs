@@ -281,6 +281,12 @@ public sealed class ChoiceListTests
     [InlineData("pl")]
     public async Task The_window_renders_whole_in_each_language(string language)
     {
+        // Before the lists are read: a row's words are made when it is.
+        WpfTestHost.Invoke(() =>
+        {
+            LocalizationService.Apply(Application.Current, language);
+            return 0;
+        });
         var failed = MachineChoices.Running(new FakeMachine { Failure = new CalcException("chrono running: Access is denied. (os error 5)", 3) });
         var states = new Dictionary<string, ChoiceListViewModel>
         {
@@ -296,7 +302,6 @@ public sealed class ChoiceListTests
 
         var cut = WpfTestHost.InvokeSettled(() =>
         {
-            LocalizationService.Apply(Application.Current, language);
             try
             {
                 var found = new List<string>();

@@ -114,9 +114,13 @@ internal sealed record SessionPlan(string CorePath, PeReader.Machine Machine, St
     }
 
     /// <summary>The plan for a session of Windows services with no program beside them, before
-    /// <see cref="With"/> says which.</summary>
-    public static SessionPlan OfServicesAlone(TimeSpec time, bool force = false)
-        => Native(PeReader.Machine.X64, new TargetSpec { Path = string.Empty }, time, force);
+    /// <see cref="With"/> says which. The choices about web pages count for a service that shows some.</summary>
+    public static SessionPlan OfServicesAlone(TimeSpec time, bool force, bool embedded, bool keepBackgroundTimers)
+        => Native(
+            PeReader.Machine.X64,
+            new TargetSpec { Path = string.Empty, Embedded = embedded, KeepBackgroundTimers = keepBackgroundTimers },
+            time,
+            force);
 
     /// <summary>The same session with these services on its clock. The engine that worked the restart out also
     /// said which core can lead it: a hook cannot cross bitness, and one core leads the whole session.</summary>

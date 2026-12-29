@@ -49,30 +49,34 @@
     <ui:TitleBar Grid.Row="0" ShowMaximize="False" ShowMinimize="False"
                  Title="{Binding Title, RelativeSource={RelativeSource AncestorType={x:Type ui:FluentWindow}}}" />
 
-    <StackPanel Grid.Row="1" Margin="{StaticResource SpaceXl}">
-      <TextBlock Style="{StaticResource PartNote}" Text="{Binding IntroKey, Converter={StaticResource KeyToText}}" />
-      <controls:SearchBox x:Name="Search" Margin="{StaticResource StackGapLg}"
-                          Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
-                          Placeholder="{Binding SearchKey, Converter={StaticResource KeyToText}}"
-                          ClearHint="{DynamicResource scenario.clear_filter}"
-                          SubmitCommand="{Binding ChooseFirst}"
-                          IsEnabled="{Binding Status.ShowsList}" />
-      <Grid Margin="{StaticResource StackGapSm}">
-        <controls:TextNamedListBox x:Name="Choices" ItemsSource="{Binding Visible}"
-                                   Style="{StaticResource PartChoiceList}"
-                                   AutomationProperties.Name="{Binding TitleKey, Converter={StaticResource KeyToText}}" />
-        <!-- In the well, where the list was, for the reason the scenario list gives. -->
-        <TextBlock x:Name="NoMatches" Style="{StaticResource PartNote}" Margin="{StaticResource SpaceMd}"
-                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Text="{Binding NoMatchesKey, Converter={StaticResource KeyToText}}"
-                   Visibility="{Binding HasNoMatches, Converter={StaticResource BoolToVis}}" />
-        <controls:CatalogueStatusView DataContext="{Binding Status}"
-                                      Margin="{StaticResource SpaceMd}" VerticalAlignment="Center" />
-      </Grid>
-      <TextBlock x:Name="ChosenLine" Style="{StaticResource PartLabel}" Margin="{StaticResource StackGapLg}" TextWrapping="Wrap">
-        <Run Text="{DynamicResource choice.chosen}" /><Run Text=" " /><Run Text="{Binding Chosen, Mode=OneWay}" />
-      </TextBlock>
-    </StackPanel>
+    <!-- The list has its own height and its own scrolling. This one is for a screen too low for the window, and
+         for a line of many chosen services. -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="{StaticResource SpaceXl}">
+        <TextBlock Style="{StaticResource PartNote}" Text="{Binding IntroKey, Converter={StaticResource KeyToText}}" />
+        <controls:SearchBox x:Name="Search" Margin="{StaticResource StackGapLg}"
+                            Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
+                            Placeholder="{Binding SearchKey, Converter={StaticResource KeyToText}}"
+                            ClearHint="{DynamicResource scenario.clear_filter}"
+                            SubmitCommand="{Binding ChooseFirst}"
+                            IsEnabled="{Binding Status.ShowsList}" />
+        <Grid Margin="{StaticResource StackGapSm}">
+          <controls:TextNamedListBox x:Name="Choices" ItemsSource="{Binding Visible}"
+                                     Style="{StaticResource PartChoiceList}"
+                                     AutomationProperties.Name="{Binding TitleKey, Converter={StaticResource KeyToText}}" />
+          <!-- In the well, where the list was, for the reason the scenario list gives. -->
+          <TextBlock x:Name="NoMatches" Style="{StaticResource PartNote}" Margin="{StaticResource SpaceMd}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Text="{Binding NoMatchesKey, Converter={StaticResource KeyToText}}"
+                     Visibility="{Binding HasNoMatches, Converter={StaticResource BoolToVis}}" />
+          <controls:CatalogueStatusView DataContext="{Binding Status}"
+                                        Margin="{StaticResource SpaceMd}" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock x:Name="ChosenLine" Style="{StaticResource PartLabel}" Margin="{StaticResource StackGapLg}" TextWrapping="Wrap">
+          <Run Text="{DynamicResource choice.chosen}" /><Run Text=" " /><Run Text="{Binding Chosen, Mode=OneWay}" />
+        </TextBlock>
+      </StackPanel>
+    </ScrollViewer>
 
     <Border Grid.Row="2" Style="{StaticResource PartFooter}">
       <DockPanel LastChildFill="False">

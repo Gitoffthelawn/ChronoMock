@@ -162,7 +162,7 @@ internal sealed class SessionRequests
             PowerShell = plan.Target.Script?.Asked ?? TargetSpec.PowerShellAuto,
             AllowScript = plan.Target.Script?.AllowScript ?? false,
             KeepWindow = keepScriptWindow,
-            Services = [.. (plan.Services?.Asked ?? []).Select(asked => Chosen(asked, plan.Services!.Restarted))],
+            Services = plan.Services is { } services ? [.. services.Asked.Select(asked => Chosen(asked, services.Restarted))] : [],
         };
     }
 

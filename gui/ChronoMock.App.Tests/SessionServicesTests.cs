@@ -95,6 +95,33 @@ public sealed class SessionServicesTests
         Assert.Null(core.ConnectedTo);
     }
 
+    /// <summary>The yes is for the form that was read out. One with another date in it gets a question of its
+    /// own, and that date is the one the core is told.</summary>
+    [Fact]
+    public async Task A_form_that_changed_to_another_session_meanwhile_is_asked_about_again()
+    {
+        var core = new FakeCoreConnection([Ready("x64")]);
+        SessionViewModel? window = null;
+        var planned = new List<string>();
+        window = new SessionViewModel(new InMemorySessionHistoryStore(), canReachElevated: true, connect: core.Connector)
+        {
+            Planner = new FakePlanner(words =>
+            {
+                planned.Add(string.Join(' ', words));
+                window!.Setup.Moment.DateText = "2031-05-06";
+                return Restarting();
+            }),
+        };
+        window.Commands.AttachShell(new FakeShell { ConfirmResult = true });
+        window.Setup.Services.Take([Database]);
+        var run = window.StartAsync();
+        core.End();
+        await run.WaitAsync(Limit, Ct);
+
+        Assert.Equal((2, false, true), (planned.Count, planned[0].Contains("2031-05-06", StringComparison.Ordinal), planned[1].Contains("2031-05-06", StringComparison.Ordinal)));
+        Assert.StartsWith("2031-05-06", core.Sent.OfType<StartCommand>().Single().Time.Moment.Local, StringComparison.Ordinal);
+    }
+
     // ---- the session --------------------------------------------------------------------------------------------
 
 

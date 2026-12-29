@@ -27,9 +27,9 @@ public sealed class ServiceNewsViewModel : ObservableObject
     public bool HasProgress => _step is not null;
 
     /// <summary>What came of the services, one line for each thing that happened to one.</summary>
-    public IReadOnlyList<string> Rows => [.. _result.ServiceNews.Select(news => NewsLine(news, _translate))];
+    public IReadOnlyList<string> Rows { get; private set; } = [];
 
-    public bool HasRows => _result.ServiceNews.Count > 0;
+    public bool HasRows => Rows.Count > 0;
 
     /// <summary>The news that a service runs on the session's clock, the only one that is as it should be.</summary>
     internal const string OnClock = "on_clock";
@@ -69,11 +69,12 @@ public sealed class ServiceNewsViewModel : ObservableObject
         Raise();
     }
 
-    /// <summary>The same in the window's new language. The texts are made when they are read.</summary>
+    /// <summary>The same in the window's new language.</summary>
     internal void Reword() => Raise();
 
     private void Raise()
     {
+        Rows = [.. _result.ServiceNews.Select(news => NewsLine(news, _translate))];
         RaisePropertyChanged(nameof(Progress));
         RaisePropertyChanged(nameof(HasProgress));
         RaisePropertyChanged(nameof(Rows));
@@ -93,11 +94,12 @@ public sealed class ServiceNewsViewModel : ObservableObject
     internal static string NewsLine(ServiceEvent news, Func<string, string> translate)
     {
         var service = ChosenService.Named(news.Title, news.Name);
-        var line = news is { News: OnClock, Pid: { } pid }
-            ? news.LateMs is { } late
-                ? TextFormat.Translate(translate, "services.news_on_clock_late", service, pid, late)
-                : TextFormat.Translate(translate, "services.news_on_clock_as", service, pid)
-            : TextFormat.Translate(translate, "services.news_" + news.News, service);
+        var line = news switch
+        {
+            { News: OnClock, Pid: { } pid, LateMs: { } late } => TextFormat.Translate(translate, "services.news_on_clock_late", service, pid, late),
+            { News: OnClock, Pid: { } pid } => TextFormat.Translate(translate, "services.news_on_clock_as", service, pid),
+            _ => TextFormat.Translate(translate, "services.news_" + news.News, service),
+        };
         if (string.IsNullOrEmpty(news.ReasonKey))
         {
             return line;

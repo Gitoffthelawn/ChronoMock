@@ -67,10 +67,18 @@ internal sealed record SessionSetup(
     /// it exist, which blocks for as long as a share that has gone takes to fail, so the caller builds it off
     /// the UI thread (R4-N48). The arguments are split by <see cref="TargetArguments"/>, the CLI's own rule.
     /// </summary>
-    internal SessionPlan Plan() => Services.Count == 0
-        ? TargetPlan()
-        : (TargetPath.Length == 0 ? SessionPlan.OfServicesAlone(Time(), Force) : TargetPlan())
-            .With(Services, Agreed ?? AgreedRestart.Nothing);
+    internal SessionPlan Plan()
+    {
+        if (Services.Count == 0)
+        {
+            return TargetPlan();
+        }
+
+        var program = TargetPath.Length > 0
+            ? TargetPlan()
+            : SessionPlan.OfServicesAlone(Time(), Force, ReachEmbedded, KeepBackgroundTimers);
+        return program.With(Services, Agreed ?? AgreedRestart.Nothing);
+    }
 
     private SessionPlan TargetPlan() => Joined is { } program
         ? SessionPlan.Joining(program, Time(), Force, ReachEmbedded, KeepBackgroundTimers)

@@ -10,19 +10,21 @@ namespace ChronoMock.App;
 public sealed class SubjectCommands
 {
     private readonly SetupViewModel _setup;
+    private readonly TargetIntake _targets;
     private readonly Func<IMachineCatalogue> _machine;
     private readonly RelayCommand[] _all;
     private IShellInteraction? _shell;
 
-    internal SubjectCommands(SetupViewModel setup, Func<IMachineCatalogue> machine, Func<bool> idle)
+    internal SubjectCommands(SetupViewModel setup, TargetIntake targets, Func<IMachineCatalogue> machine, Func<bool> idle)
     {
         _setup = setup;
+        _targets = targets;
         _machine = machine;
         var join = new RelayCommand(OnJoinRunning, idle);
-        var startAnew = new RelayCommand(() => setup.StartInstead(), idle);
+        var startAnew = new RelayCommand(() => targets.Decide(() => setup.StartInstead()), idle);
         var choose = new RelayCommand(OnChooseServices, idle);
         var without = new RelayCommand(() => setup.Services.Take([]), idle);
-        var alone = new RelayCommand(setup.LeaveTarget, idle);
+        var alone = new RelayCommand(() => targets.Decide(setup.LeaveTarget), idle);
         (JoinRunning, StartAnew, ChooseServices, WithoutServices, ServicesAlone) = (join, startAnew, choose, without, alone);
         _all = [join, startAnew, choose, without, alone];
     }
@@ -56,7 +58,7 @@ public sealed class SubjectCommands
         var running = MachineChoices.Running(_machine());
         if (_shell?.Choose(running) == true && running.Taken<JoinedProgram>() is [var program])
         {
-            _setup.Join(program);
+            _targets.Decide(() => _setup.Join(program));
         }
     }
 

@@ -70,6 +70,35 @@ public sealed class SubjectFormTests
         Assert.False(setup.IsJoining);
     }
 
+    /// <summary>A file dropped on the window can take long to be looked at, on a share that does not answer. What
+    /// was chosen meanwhile is newer, and it stays.</summary>
+    [Fact]
+    public async Task What_was_chosen_while_a_dropped_file_was_looked_at_stays()
+    {
+        var window = Window();
+        window.Setup.SetTarget(Application);
+        window.Setup.Services.Take([Server]);
+        var look = new TaskCompletionSource<TargetIntake.Offer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dropped = window.Commands.Targets.TakeAsync(look.Task);
+        window.Commands.Subject.ServicesAlone.Execute(null);
+        look.SetResult(TargetIntake.Offer.OfProgram(@"C:\tools\older.exe"));
+        await dropped;
+        Assert.False(window.Setup.HasTarget);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Services_alone_keep_the_choices_about_web_pages(bool chosen)
+    {
+        var window = Window();
+        window.Setup.Services.Take([Server]);
+        window.Setup.ReachEmbedded = chosen;
+        window.Setup.KeepBackgroundTimers = chosen;
+        var target = window.Setup.Current.Plan().Start.Target;
+        Assert.Equal((chosen, chosen), (target.Embedded, target.KeepBackgroundTimers));
+    }
+
     [Fact]
     public void The_lists_fill_the_form_when_the_choice_is_taken_and_leave_it_alone_when_not()
     {

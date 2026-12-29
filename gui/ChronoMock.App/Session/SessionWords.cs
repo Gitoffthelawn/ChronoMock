@@ -57,15 +57,17 @@ internal static class SessionWords
         return words;
     }
 
-    /// <summary>The program - a new start of it, or the process that runs - and the services. A session of
-    /// services alone names no program.</summary>
     private static IEnumerable<string> Subject(SessionSetup setup)
+        => Program(setup).Concat(setup.Services.SelectMany(service => new[] { "--service", service.Name }));
+
+    /// <summary>The program: a new start of it, or the process that runs. A session of services alone names
+    /// none.</summary>
+    private static string[] Program(SessionSetup setup) => setup switch
     {
-        IEnumerable<string> program = setup.Joined is { } joined
-            ? ["--attach", joined.Pid.ToString(CultureInfo.InvariantCulture)]
-            : setup.TargetPath.Length > 0 ? [Absolute(setup.TargetPath)] : [];
-        return program.Concat(setup.Services.SelectMany(service => new[] { "--service", service.Name }));
-    }
+        { Joined: { } joined } => ["--attach", joined.Pid.ToString(CultureInfo.InvariantCulture)],
+        { TargetPath.Length: > 0 } => [Absolute(setup.TargetPath)],
+        _ => [],
+    };
 
     private static IEnumerable<(bool On, string Flag)> Switches(SessionSetup setup) =>
     [

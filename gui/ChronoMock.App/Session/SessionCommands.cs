@@ -58,7 +58,7 @@ public sealed class SessionCommands
         DiagnosticsCopy = SummaryCopy.Sibling();
         Targets = new TargetIntake(session.Setup, session.BeginNewSession);
         Requests = new SessionRequests(session.Setup, () => session.Planner, session.BeginNewSession);
-        Subject = new SubjectCommands(session.Setup, () => session.Machine, () => session.IsIdle);
+        Subject = new SubjectCommands(session.Setup, Targets, () => session.Machine, () => session.IsIdle);
         _consent = session.Consent;
 
         // One reading of each gate, shared by the command that asks it and the watch that tells the command
