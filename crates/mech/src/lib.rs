@@ -54,6 +54,7 @@ mod policy_value;
 mod powershell;
 mod prepare;
 mod process_facts;
+mod running;
 #[cfg(test)]
 mod search;
 pub mod services;
@@ -88,6 +89,7 @@ pub use prepare::{prepare, prepare_on, Prepared};
 pub use process_facts::{
     process_elevated, process_has_any_module, process_has_module, process_image_name, process_image_path, ModuleProbe,
 };
+pub use running::{running_programs, RunningProgram};
 pub use session::Session;
 pub use shared_clock::{project_fake_ft, SessionState, SharedClock};
 pub use stdio::TargetStdio;

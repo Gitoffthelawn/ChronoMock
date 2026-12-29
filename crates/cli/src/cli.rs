@@ -250,6 +250,7 @@ pub(crate) fn print_usage(to: Stream) {
     print_presets_usage(to);
     print_calendars_usage(to);
     print_services_usage(to);
+    print_running_usage(to);
     say!(to, "usage: chrono version  (also --version, -V)   the build, which core it is, and the protocol it speaks");
     say!(to, "usage: chrono license [--components]   (also --license)   the licence, the warranty disclaimer, and every bundled component with its version");
 }
@@ -315,6 +316,7 @@ pub(crate) fn print_help_for(command: &str) -> i32 {
         "presets" => print_presets_usage(Stream::Out),
         "calendars" => print_calendars_usage(Stream::Out),
         "services" => print_services_usage(Stream::Out),
+        "running" => print_running_usage(Stream::Out),
         _ => print_usage(Stream::Out),
     }
     0
@@ -336,6 +338,12 @@ pub(crate) fn print_services_usage(to: Stream) {
     say!(to, "usage: chrono services [part of a name] [--json]   the Windows services of this computer that chrono run --service can take, whether they run, and why one cannot go in");
     say!(to, "       without a name the services of Windows itself are left out, because they stay on the real clock");
     say!(to, "       --json emits machine output (chronomock.services/1)");
+}
+
+pub(crate) fn print_running_usage(to: Stream) {
+    say!(to, "usage: chrono running [part of a name] [--json]   the programs running on this computer that chrono run --attach can put on the session clock, with their process numbers, and why one cannot join");
+    say!(to, "       without a name the programs of Windows itself are left out. A name is looked for in the titles of windows too");
+    say!(to, "       --json emits machine output (chronomock.running/1)");
 }
 
 pub(crate) fn print_calc_usage(to: Stream) {
@@ -371,6 +379,15 @@ impl Bitness {
     /// This executable's.
     pub(crate) fn this() -> Self {
         if cfg!(target_pointer_width = "64") { Self::X64 } else { Self::X86 }
+    }
+
+    /// The bitness of a core for programs of this machine, or `None` for one neither core is built for.
+    pub(crate) fn of_machine(machine: u16) -> Option<Self> {
+        match machine {
+            crate::pe::MACHINE_I386 => Some(Self::X86),
+            crate::pe::MACHINE_AMD64 => Some(Self::X64),
+            _ => None,
+        }
     }
 
     pub(crate) fn other(self) -> Self {

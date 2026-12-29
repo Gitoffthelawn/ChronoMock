@@ -84,24 +84,33 @@ pub fn programs_named(name: &str) -> Result<Vec<u32>, String> {
 fn named_among(entries: &[ProcessEntry], name: &str, me: u32, created: impl Fn(u32) -> Option<u64>) -> Vec<u32> {
     let wanted = fold_case(name);
     let with_exe = format!("{wanted}.EXE");
-    let matched: HashMap<u32, u32> = entries
+    let named: Vec<ProcessEntry> = entries
         .iter()
         .filter(|e| e.pid != me)
         .filter(|e| {
             let image = fold_case(&e.image);
             image == wanted || image == with_exe
         })
-        .map(|e| (e.pid, e.parent))
+        .cloned()
         .collect();
-    let mut first: Vec<u32> = matched
-        .iter()
-        .filter(|&(&pid, &parent)| {
-            pid == parent || !matched.contains_key(&parent) || !not_older_than(created(pid), created(parent))
-        })
-        .map(|(&pid, _)| pid)
-        .collect();
+    let mut first: Vec<u32> = first_among(&named, created).map(|e| e.pid).collect();
     first.sort_unstable();
     first
+}
+
+/// The processes no other one of their own name started: of a program that runs in several, the one the others
+/// came from.
+pub(crate) fn first_of_their_name(entries: &[ProcessEntry]) -> impl Iterator<Item = &ProcessEntry> {
+    first_among(entries, created_of)
+}
+
+/// [`first_of_their_name`] with the creation times handed in, so it is tested on a made-up list.
+fn first_among(entries: &[ProcessEntry], created: impl Fn(u32) -> Option<u64>) -> impl Iterator<Item = &ProcessEntry> {
+    let images: HashMap<u32, String> = entries.iter().map(|e| (e.pid, fold_case(&e.image))).collect();
+    entries.iter().filter(move |e| {
+        let same_name = e.parent != e.pid && images.get(&e.parent).is_some_and(|parent| *parent == images[&e.pid]);
+        !same_name || !not_older_than(created(e.pid), created(e.parent))
+    })
 }
 
 /// The file name of the program running under `pid`, or `None` when nothing does. The system's list has it

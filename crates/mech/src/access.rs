@@ -178,14 +178,22 @@ impl DebugRight {
     /// `None` when this process is not an administrator's, which has no such right to switch on, or has it
     /// switched on already, and then it is not this value's to switch off.
     pub(crate) fn switched_on() -> Option<DebugRight> {
-        // SAFETY: the pseudo-handle of this process, and structures that outlive the calls.
-        unsafe {
-            let token = token_of(GetCurrentProcess(), TOKEN_QUERY.0 | TOKEN_ADJUST_PRIVILEGES.0).ok()?;
-            let mut right = LUID::default();
-            LookupPrivilegeValueW(PCWSTR::null(), SE_DEBUG_NAME, &mut right).ok()?;
-            let was_off = set_right(raw(&token), right, true)?;
-            was_off.then_some(DebugRight { token, right })
-        }
+        let (token, right) = own_debug_right()?;
+        // SAFETY: the token was opened for both.
+        let was_off = unsafe { set_right(raw(&token), right, true) }?;
+        // Made only when it is to be given back: one that is made and thrown away switches the right off.
+        was_off.then(|| DebugRight { token, right })
+    }
+}
+
+/// This process's token, open for changing its rights, and the number the right goes by.
+fn own_debug_right() -> Option<(OwnedHandle, LUID)> {
+    let mut right = LUID::default();
+    // SAFETY: the pseudo-handle of this process, and a structure that outlives the call.
+    unsafe {
+        let token = token_of(GetCurrentProcess(), TOKEN_QUERY.0 | TOKEN_ADJUST_PRIVILEGES.0).ok()?;
+        LookupPrivilegeValueW(PCWSTR::null(), SE_DEBUG_NAME, &mut right).ok()?;
+        Some((token, right))
     }
 }
 
@@ -306,11 +314,22 @@ mod tests {
     /// The right to open other accounts' processes is off again once the value that switched it on is gone.
     #[test]
     fn the_right_to_open_other_accounts_processes_is_given_back() {
+        let (token, right) = own_debug_right().expect("this process's own token");
+        // Whoever started the tests may have it on, and it is inherited so.
+        // SAFETY: the token was opened for both.
+        let _ = unsafe { set_right(raw(&token), right, false) };
         let Some(first) = DebugRight::switched_on() else {
-            return; // Not an administrator, or switched on by whoever started the tests: nothing to give back.
+            return; // Not an administrator.
         };
-        assert!(DebugRight::switched_on().is_none(), "it is on, so a second value has nothing to switch");
+        for _ in 0..2 {
+            assert!(DebugRight::switched_on().is_none(), "it is on, and asking again must not switch it off");
+        }
         drop(first);
-        assert!(DebugRight::switched_on().is_some(), "it stayed on");
+        // Another test of this process may hold it for a moment.
+        let off_again = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            DebugRight::switched_on().is_some()
+        });
+        assert!(off_again, "it stayed on");
     }
 }

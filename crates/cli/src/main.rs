@@ -10,6 +10,7 @@
 //!   * `chrono presets` - the preset catalogue as both of those read it ([`preset_catalogue`]).
 //!   * `chrono calendars` - the calendar catalogue as the calculator reads it ([`calendar_catalogue`]).
 //!   * `chrono services` - the Windows services a session can take in ([`service_catalogue`]).
+//!   * `chrono running` - the running programs a session can join ([`running_catalogue`]).
 //!   * `chrono __core` - the hidden core mode ([`core`]). Reads commands, drives the
 //!     mechanism layer, emits protocol events on stdout.
 //!   * `chrono __guard` - the hidden second process of a session with services ([`service_guard`]).
@@ -85,6 +86,10 @@ mod run;
 mod search;
 /// The commands a running session takes, answered once for the native and the Chromium session.
 mod session_commands;
+/// What `chrono services` and `chrono running` are asked for: part of a name.
+mod name_search;
+/// `chrono running` - the running programs of this computer, and which a session can join.
+mod running_catalogue;
 /// `chrono services` - the Windows services of this computer, and which a session can take.
 mod service_catalogue;
 /// `chrono __guard`: puts the services of a session back when the core is gone (ADR-40).
@@ -120,7 +125,7 @@ fn main() {
     let code = match args.get(1).map(String::as_str) {
         Some("__core") => core_mode(),
         Some("__guard") => service_guard::guard_mode(),
-        Some(command @ ("run" | "calc" | "presets" | "calendars" | "services")) if asks_for_help(&args[2..]) => {
+        Some(command @ ("run" | "calc" | "presets" | "calendars" | "services" | "running")) if asks_for_help(&args[2..]) => {
             print_help_for(command)
         }
         Some("run") => driver_run(&args[2..]),
@@ -128,6 +133,7 @@ fn main() {
         Some("presets") => preset_catalogue::presets_run(&args[2..]),
         Some("calendars") => calendar_catalogue::calendars_run(&args[2..]),
         Some("services") => service_catalogue::services_run(&args[2..]),
+        Some("running") => running_catalogue::running_run(&args[2..]),
         Some("__cdp-probe") => cdp_probe(&args[2..]),
         Some("__cdp-launch") => cdp_launch_probe(&args[2..]),
         Some("__cdp-shim") => cdp_shim_probe(&args[2..]),

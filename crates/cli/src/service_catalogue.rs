@@ -3,6 +3,7 @@
 use chrono_mech::services::{Barred, Installed, Service, State};
 
 use crate::describe::describe_service;
+use crate::name_search::NameSearch;
 use crate::output::{diag, out, outln, Stream};
 use crate::run::services::named;
 use crate::service_keys::{barred_key, not_done};
@@ -10,32 +11,11 @@ use crate::service_keys::{barred_key, not_done};
 /// The schema of the list as JSON (rule 17: its keys are public names).
 const SCHEMA: &str = "chronomock.services/1";
 
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Asked {
-    /// Part of a name to look for. Without one the parts of Windows are left out.
-    filter: Option<String>,
-    json: bool,
-}
-
-fn parse(args: &[String]) -> Result<Asked, String> {
-    let mut asked = Asked::default();
-    for arg in args {
-        match arg.as_str() {
-            "--json" => asked.json = true,
-            flag if flag.starts_with("--") => return Err(format!("unknown flag '{flag}'")),
-            word if asked.filter.is_none() => asked.filter = Some(word.trim().to_string()),
-            word => return Err(format!("unexpected argument '{word}' - put a name with spaces in quotation marks")),
-        }
-    }
-    asked.filter = asked.filter.filter(|word| !word.is_empty());
-    Ok(asked)
-}
-
 /// `chrono services [part of a name] [--json]`. Exit 0 when the services could be read, whatever the list
 /// holds, 1 for a bad argument and 3 when Windows did not give them.
 pub(crate) fn services_run(args: &[String]) -> i32 {
-    let asked = match parse(args) {
-        Ok(asked) => asked,
+    let search = match NameSearch::parse(args) {
+        Ok(search) => search,
         Err(why) => {
             diag!("chrono services: {why}");
             crate::cli::print_services_usage(Stream::Err);
@@ -50,23 +30,22 @@ pub(crate) fn services_run(args: &[String]) -> i32 {
             return 3;
         }
     };
-    let (listed, left_out) = listed(&installed, asked.filter.as_deref());
-    if asked.json {
+    let (listed, left_out) = listed(&installed, &search);
+    if search.json {
         outln!("{}", as_json(&listed));
     } else {
-        out!("{}", as_text(&listed, left_out, asked.filter.as_deref()));
+        out!("{}", as_text(&listed, left_out, search.part()));
     }
     0
 }
 
 /// The services to list, by the name people see, and how many parts of Windows were left out.
-fn listed<'a>(installed: &'a Installed, filter: Option<&str>) -> (Vec<&'a Service>, usize) {
-    let filter = filter.map(str::to_lowercase);
-    let holds = |text: &str, part: &str| text.to_lowercase().contains(part);
+fn listed<'a>(installed: &'a Installed, search: &NameSearch) -> (Vec<&'a Service>, usize) {
+    let everything = search.part().is_some();
     let (mut listed, left_out): (Vec<&Service>, Vec<&Service>) = installed
         .iter()
-        .filter(|service| filter.as_deref().is_none_or(|part| holds(&service.name, part) || holds(&service.title, part)))
-        .partition(|service| filter.is_some() || !matches!(service.barred, Some(Barred::PartOfWindows | Barred::Driver)));
+        .filter(|service| search.finds([service.name.as_str(), service.title.as_str()]))
+        .partition(|service| everything || !matches!(service.barred, Some(Barred::PartOfWindows | Barred::Driver)));
     listed.sort_by_key(|service| (service.title.to_lowercase(), service.name.to_lowercase()));
     (listed, left_out.len())
 }
@@ -144,6 +123,7 @@ fn as_json(listed: &[&Service]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::name_search::tests::asked;
 
     fn service(name: &str, title: &str, barred: Option<Barred>) -> Service {
         Service {
@@ -172,13 +152,13 @@ mod tests {
     #[test]
     fn parts_of_windows_show_only_when_asked_for() {
         let installed = some();
-        let (all, left_out) = listed(&installed, None);
+        let (all, left_out) = listed(&installed, &asked(&[]));
         assert_eq!(all.iter().map(|service| service.name.as_str()).collect::<Vec<_>>(), ["old", "srv"]);
         assert_eq!(left_out, 2);
         let text = as_text(&all, left_out, None);
         assert!(text.contains("My server (srv)\n      running, needs RPCSS\n"), "{text}");
         assert!(text.contains("cannot be in a session: ") && text.contains("2 services and drivers"), "{text}");
-        let (found, left_out) = listed(&installed, Some("SPOOL"));
+        let (found, left_out) = listed(&installed, &asked(&["SPOOL"]));
         assert_eq!((found.len(), left_out), (1, 0));
         assert!(as_text(&[], 0, Some("nothing")).contains("No service has 'nothing'"));
     }
@@ -186,21 +166,12 @@ mod tests {
     #[test]
     fn the_json_gives_every_field_and_the_key_of_a_refusal() {
         let installed = some();
-        let doc: serde_json::Value = serde_json::from_str(&as_json(&listed(&installed, None).0)).expect("a document");
+        let doc: serde_json::Value = serde_json::from_str(&as_json(&listed(&installed, &asked(&[])).0)).expect("a document");
         assert_eq!(doc["schema"], SCHEMA);
         assert_eq!(doc["services"][0]["refusal_key"], "service.disabled");
         assert_eq!(doc["services"][1]["name"], "srv");
         for field in ["title", "state", "program", "needs", "refusal_key"] {
             assert!(doc["services"][1].get(field).is_some(), "{field} is there even when it says nothing");
         }
-    }
-
-    #[test]
-    fn the_arguments_are_one_word_and_json() {
-        let said = |words: &[&str]| parse(&words.iter().map(|word| word.to_string()).collect::<Vec<_>>());
-        assert_eq!(said(&[]), Ok(Asked::default()));
-        assert_eq!(said(&["sql", "--json"]), Ok(Asked { filter: Some("sql".into()), json: true }));
-        assert_eq!(said(&["  "]), Ok(Asked::default()));
-        assert!(said(&["my", "server"]).is_err() && said(&["--all"]).is_err());
     }
 }

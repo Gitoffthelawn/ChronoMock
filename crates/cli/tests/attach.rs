@@ -25,6 +25,26 @@ use real_session::one_real_session_at_a_time;
 use reference_clock::real_ms;
 use scratch::scratch;
 
+/// The list a client picks from names a program the way `target.running` wants it, and says why one cannot join.
+/// Asked by this process, which started the tool and is left alone for that.
+#[test]
+fn the_list_of_running_programs_names_the_one_that_asks() {
+    let me = std::env::current_exe().expect("this test's file");
+    let name = me.file_name().expect("a file name").to_string_lossy().into_owned();
+    let out = Command::new(env!("CARGO_BIN_EXE_chrono")).args(["running", &name, "--json"]).output().expect("the tool runs");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let list: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a document");
+    assert_eq!(list["schema"], "chronomock.running/1");
+    let programs = list["programs"].as_array().expect("a list");
+    let mine = programs.iter().find(|program| program["pid"] == std::process::id()).expect("this process runs");
+    let created = mine["created"].as_str().and_then(|created| created.parse::<u64>().ok());
+    assert!(created.is_some_and(|created| created > 0), "{mine}");
+    assert_eq!((&mine["name"], &mine["refusal_key"]), (&name.into(), &"attach.ours".into()), "{mine}");
+
+    let refused = Command::new(env!("CARGO_BIN_EXE_chrono")).args(["running", "two", "words"]).output().expect("the tool runs");
+    assert_eq!((refused.status.code(), refused.stdout.is_empty()), (Some(1), true), "{refused:?}");
+}
+
 /// The folder the probe signs in and answers in. Unset, the probe returns at once.
 const PROBE_DIR: &str = "CHRONO_ATTACH_PROBE_DIR";
 

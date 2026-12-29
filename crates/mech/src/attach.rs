@@ -6,7 +6,7 @@
 //! goes wrong here, the program is left as it was, on the real clock.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandle};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use chrono_core::{Coverage, SessionSpec};
@@ -31,7 +31,7 @@ use crate::handoff::fold_case;
 use crate::identity::{image_path_of, name_unhooked, process_created, process_parent, UncoveredChild};
 use crate::inject::{load_hook, NotLoaded};
 use crate::launch::to_wide;
-use crate::machine::bitness_mismatch;
+use crate::machine::{bitness_mismatch, process_machine};
 use crate::prepare::{Prepared, GUARD_MS};
 use crate::process_facts::{process_has_module, process_image_path, ModuleProbe};
 use crate::session::{Root, Session};
@@ -128,16 +128,10 @@ impl Joining {
             if WaitForSingleObject(raw(&seen), 0) != WAIT_TIMEOUT {
                 return refused(AttachRefusal::Gone);
             }
-            if is_ours(pid) {
-                return refused(AttachRefusal::Ours);
-            }
-            if is_protected(raw(&seen)) {
-                return refused(AttachRefusal::Protected);
+            if let Some(why) = left_alone(raw(&seen), pid) {
+                return refused(why);
             }
             let image = image_path_of(raw(&seen));
-            if is_part_of_windows(raw(&seen), pid) {
-                return refused(AttachRefusal::PartOfWindows);
-            }
             let Some(process) = open_to_load(pid) else {
                 return refused(AttachRefusal::NotAllowed);
             };
@@ -155,6 +149,63 @@ impl Joining {
         }
     }
 }
+
+/// What a running program says of itself to somebody who only looks.
+pub(crate) struct Glance {
+    pub(crate) created: Option<u64>,
+    pub(crate) file: Option<PathBuf>,
+    pub(crate) machine: Option<u16>,
+    /// What already shows of why it cannot be joined.
+    pub(crate) refusal: Option<AttachRefusal>,
+}
+
+/// Look at the program under `pid` without asking for the rights a join takes: a list of everything that runs
+/// is made of these, and a program that opens every other one to write into it is what an antivirus looks for.
+///
+/// `None` when nothing runs under the number any more.
+pub(crate) fn glance(pid: u32) -> Option<Glance> {
+    // SAFETY: the handles are this function's own and live through the questions.
+    unsafe {
+        let seen = match open(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE) {
+            Ok(seen) => seen,
+            Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => return None,
+            Err(_) => return Some(Glance { created: None, file: None, machine: None, refusal: Some(AttachRefusal::NotAllowed) }),
+        };
+        if WaitForSingleObject(raw(&seen), 0) != WAIT_TIMEOUT {
+            return None;
+        }
+        let refusal = left_alone(raw(&seen), pid).or_else(|| {
+            // Windows refuses this question to the same accounts it refuses the rights of a join to.
+            let Ok(process) = open(pid, PROCESS_QUERY_INFORMATION) else { return Some(AttachRefusal::NotAllowed) };
+            match RunsAs::of(raw(&process)) {
+                Ok(runs_as) => runs_as.packaged.then_some(AttachRefusal::Packaged),
+                Err(_) => Some(AttachRefusal::NotAllowed),
+            }
+        });
+        Some(Glance {
+            created: process_created(raw(&seen)),
+            file: image_path_of(raw(&seen)).map(PathBuf::from),
+            machine: process_machine(raw(&seen)),
+            refusal,
+        })
+    }
+}
+
+/// Why nothing is to touch the process, whoever asks: it is ours, protected, or a part of Windows.
+///
+/// # Safety
+/// `process` must be an open process handle with at least limited query access, to the process `pid`.
+unsafe fn left_alone(process: HANDLE, pid: u32) -> Option<AttachRefusal> { unsafe {
+    if is_ours(pid) {
+        Some(AttachRefusal::Ours)
+    } else if is_protected(process) {
+        Some(AttachRefusal::Protected)
+    } else if is_part_of_windows(process, pid) {
+        Some(AttachRefusal::PartOfWindows)
+    } else {
+        None
+    }
+}}
 
 /// The program opened with what loading a library into it takes. An administrator's right to open processes
 /// of other accounts is switched on only when the ordinary way is refused, and off again right after.
