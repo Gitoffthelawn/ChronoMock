@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 use windows::core::s;
 use windows::Win32::Foundation::{HANDLE, HMODULE};
 use windows::Win32::Security::{
-    TokenIntegrityLevel, TokenIsAppContainer, TokenRestrictedSids, TokenUser, SID, SID_AND_ATTRIBUTES, TOKEN_GROUPS,
+    TokenIntegrityLevel, TokenIsAppContainer, TokenRestrictedSids, TokenUser, SID_AND_ATTRIBUTES, TOKEN_GROUPS,
     TOKEN_INFORMATION_CLASS,
 };
 use windows::Win32::System::LibraryLoader::GetProcAddress;
@@ -78,30 +78,43 @@ struct Named {
 /// Room for the answers: the longest is an identifier with a pointer to it and its attributes in front.
 /// Aligned for that pointer.
 #[repr(C, align(8))]
-struct Answer([u32; SID_WORDS + 7]);
+struct Room([u32; SID_WORDS + 7]);
 
-/// What the token says to one question, or `None` when it does not say, or says more than fits.
-unsafe fn answer(token: HANDLE, what: TOKEN_INFORMATION_CLASS) -> Option<Answer> { unsafe {
-    let ask = ASK.get()?;
-    let mut answer = Answer([0; SID_WORDS + 7]);
-    let mut size = 0u32;
-    let said = ask(token, what, answer.0.as_mut_ptr().cast(), size_of::<Answer>() as u32, &mut size);
-    (said != 0).then_some(answer)
-}}
+impl Room {
+    fn new() -> Room {
+        Room([0; SID_WORDS + 7])
+    }
+
+    /// What the token says to one question, or `None` when it does not say, or says more than fits.
+    ///
+    /// An answer points at its own parts, so it is read in the room it was written to and never handed on by
+    /// value: the copy would point at the room it came from.
+    unsafe fn answer(&mut self, token: HANDLE, what: TOKEN_INFORMATION_CLASS) -> Option<&Room> { unsafe {
+        let ask = ASK.get()?;
+        let mut size = 0u32;
+        let said = ask(token, what, self.0.as_mut_ptr().cast(), size_of::<Room>() as u32, &mut size);
+        (said != 0).then_some(&*self)
+    }}
+
+    /// The words of the identifier at `at`, which has to be in this room.
+    fn identifier(&self, at: *const c_void) -> Option<[u32; SID_WORDS]> {
+        let bytes = (at as usize).checked_sub(self.0.as_ptr() as usize)?;
+        let words = self.0.get(bytes / 4..).filter(|_| bytes.is_multiple_of(4))?;
+        // Its second byte says how many parts stand after the first two words.
+        let [_, parts, _, _] = words.first()?.to_le_bytes();
+        let words = words.get(..2 + usize::from(parts))?;
+        let mut sid = [0; SID_WORDS];
+        sid.get_mut(..words.len())?.copy_from_slice(words);
+        Some(sid)
+    }
+}
 
 /// The one identifier an answer holds. `what` must be a class whose answer is one.
 unsafe fn named(token: HANDLE, what: TOKEN_INFORMATION_CLASS) -> Option<Named> { unsafe {
-    let answer = answer(token, what)?;
+    let mut room = Room::new();
+    let answer = room.answer(token, what)?;
     let one = &*answer.0.as_ptr().cast::<SID_AND_ATTRIBUTES>();
-    let from = one.Sid.0.cast::<SID>();
-    if from.is_null() {
-        return None;
-    }
-    let words = 2 + usize::from((*from).SubAuthorityCount);
-    let mut sid = [0u32; SID_WORDS];
-    let room = sid.get_mut(..words)?;
-    core::ptr::copy_nonoverlapping(from.cast::<u32>(), room.as_mut_ptr(), words);
-    Some(Named { sid, attributes: one.Attributes })
+    Some(Named { sid: answer.identifier(one.Sid.0)?, attributes: one.Attributes })
 }}
 
 /// Whether Windows trusts the token as much as this process. The level is an identifier of its own.
@@ -113,13 +126,14 @@ unsafe fn same_level(token: HANDLE) -> bool { unsafe {
 /// How many accounts the token is locked in to: everything it opens has to be open to one of them as well.
 /// `None` also when they are too many to be read, which is some.
 unsafe fn restricting_accounts(token: HANDLE) -> Option<u32> { unsafe {
-    let answer = answer(token, TokenRestrictedSids)?;
+    let mut room = Room::new();
+    let answer = room.answer(token, TokenRestrictedSids)?;
     Some((*answer.0.as_ptr().cast::<TOKEN_GROUPS>()).GroupCount)
 }}
 
 /// An answer that is one number.
 unsafe fn number(token: HANDLE, what: TOKEN_INFORMATION_CLASS) -> Option<u32> { unsafe {
-    answer(token, what).map(|answer| answer.0[0])
+    Room::new().answer(token, what).map(|answer| answer.0[0])
 }}
 
 #[cfg(test)]
@@ -127,7 +141,7 @@ mod tests {
     use super::*;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows::Win32::Security::{
-        CreateRestrictedToken, CreateWellKnownSid, DuplicateTokenEx, SecurityImpersonation, SetTokenInformation,
+        CreateRestrictedToken, CreateWellKnownSid, DuplicateTokenEx, EqualSid, SecurityImpersonation, SetTokenInformation,
         TokenPrimary, WinBuiltinAdministratorsSid, WinLowLabelSid, WinWorldSid, CREATE_RESTRICTED_TOKEN_FLAGS,
         DISABLE_MAX_PRIVILEGE, PSID, TOKEN_ALL_ACCESS, TOKEN_MANDATORY_LABEL, WELL_KNOWN_SID_TYPE,
     };
@@ -241,6 +255,27 @@ mod tests {
 
         // SAFETY: an open token.
         assert!(!unsafe { follows(raw(&own), EXTENDED_STARTUPINFO_PRESENT.0) }, "attributes beside the start");
+    }
+
+    /// The identifier is the one Windows itself reads from the token, and one that is not in the room of its
+    /// answer is not read at all: an answer copied to another room still points at the old one.
+    #[test]
+    fn an_identifier_is_read_only_from_the_room_of_its_answer() {
+        let own = own();
+        let mut room = Room::new();
+        // SAFETY: an open token, and a room that outlives what is read of it.
+        unsafe {
+            let answer = room.answer(raw(&own), TokenUser).expect("the user of this test");
+            let at = (*answer.0.as_ptr().cast::<SID_AND_ATTRIBUTES>()).Sid;
+            let mut read = answer.identifier(at.0).expect("an identifier in the room");
+            EqualSid(at, PSID(read.as_mut_ptr().cast())).expect("the very identifier");
+            assert_eq!(named(raw(&own), TokenUser).map(|user| user.sid), Some(read));
+
+            let elsewhere = Room(answer.0);
+            assert_eq!(elsewhere.identifier(at.0), None, "an answer that was moved");
+            assert_eq!(answer.identifier(std::ptr::null()), None, "no identifier");
+            assert_eq!(answer.identifier(at.0.byte_add(1)), None, "between two words");
+        }
     }
 
     /// A handle that answers no question about a token is no reason to go into its child.

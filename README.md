@@ -218,6 +218,10 @@ does nothing until you agree. Name each service that has to see the date: a serv
 its database needs both. When the session ends they are restarted once more, on the real clock, also when
 Chrono Mock itself was closed or stopped working. All of it needs Chrono Mock opened as administrator.
 
+To run a server faster than real time, add `--scale-duration --scale-waits` to `--mode x60`. A server that
+starts jobs by a schedule waits for the next one, and without both options many jobs start late or are
+skipped.
+
 The calculator answers the other half of date testing - *which* date to use:
 
 ```console

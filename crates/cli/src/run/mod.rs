@@ -410,7 +410,7 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
         return report_cut_short(which, ra.timeout_secs, left);
     }
     if core_lost {
-        return report_core_lost(status.as_ref().ok().and_then(|s| s.code()), left);
+        return report_core_lost(status.as_ref().ok().and_then(std::process::ExitStatus::code), left);
     }
     if caller_waits_on_target && ended_with_the_target_running(report.target_exit, &report.warnings) {
         diag!("{STDERR_HELD_BY_TARGET}");
