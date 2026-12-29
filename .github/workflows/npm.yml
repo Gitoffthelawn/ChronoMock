@@ -307,10 +307,14 @@ jobs:
             fi
             # On to the next package when npm refuses, so a run again after one that stopped half way stages
             # chronomock even when the program is staged already and npm could not say so.
-            if npm stage publish "./tarballs/$tarball" --access public --tag latest --provenance; then
+            logs="$RUNNER_TEMP/npm-logs-$i"
+            if npm stage publish "./tarballs/$tarball" --access public --tag latest --provenance --logs-dir "$logs"; then
               staged+=("$name")
             else
               refused+=("$name")
+              # When the trusted publisher set on npmjs.com does not match this workflow, npm says only that
+              # the token is invalid. Its own log has the reason, on lines that carry no token.
+              grep -h ' oidc ' "$logs"/*.log || echo "npm wrote nothing about signing in to $name"
             fi
           done
           {

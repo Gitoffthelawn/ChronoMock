@@ -53,7 +53,7 @@
               "pl": "Przyspiesza też dokładny licznik, z którego czytają stopery: Python 3.13+ `time.monotonic`, .NET `Stopwatch`, Java `System.nanoTime`. Domyślnie wyłączone, bo program, który mierzy nim animację, może wtedy wyglądać na zniekształcony."
             },
             {
-              "flag": "--scale-waits", "unreleased": true,
+              "flag": "--scale-waits",
               "en": "Also shortens waits that have a time limit: at `x60` a program that waits up to 30 seconds for an answer gives up after half a second. Many timers of .NET, Python and Java are built on such waits, and so is `Start-Sleep` in PowerShell, so they follow the speed too. The timers of Node.js, and the rest of those in Python and Java, need `--scale-qpc` as well. Works only together with `--scale-duration`. Off by default, because the application can then give up on a slow server or disk too early and show an error.",
               "pl": "Skraca też czekania, które mają limit czasu: przy `x60` program, który czeka na odpowiedź najwyżej 30 sekund, rezygnuje po pół sekundy. Na takich czekaniach opiera się wiele timerów w .NET, Pythonie i Javie oraz `Start-Sleep` w PowerShellu, więc one też idą wtedy za tempem. Timery w Node.js i pozostałe w Pythonie i Javie potrzebują jeszcze `--scale-qpc`. Działa tylko razem z `--scale-duration`. Domyślnie wyłączone, bo program może wtedy za wcześnie zrezygnować z czekania na wolny serwer albo dysk i pokazać błąd."
             }
@@ -110,12 +110,12 @@
               "pl": "Zostawia program uruchomiony, gdy sesja na starcie stwierdzi, że data do niego nie dotarła. Bez tej opcji program jest wtedy zamykany, bo test na prawdziwej dacie niczego nie dowodzi. Werdykt i kod wyjścia się nie zmieniają."
             },
             {
-              "flag": "--powershell", "value": "<5|7>", "unreleased": true,
+              "flag": "--powershell", "value": "<5|7>",
               "en": "Which PowerShell runs a `.ps1` script: `5` for Windows PowerShell 5.1, `7` for PowerShell 7. Without it the script runs in PowerShell 7 when its own `#requires` line asks for that, and otherwise in Windows PowerShell 5.1, the one Windows uses when you choose Run with PowerShell on a file. Only for a `.ps1` script.",
               "pl": "Który PowerShell uruchamia skrypt `.ps1`: `5` to Windows PowerShell 5.1, a `7` to PowerShell 7. Bez tej opcji skrypt działa w PowerShell 7, gdy prosi o to jego własny wiersz `#requires`, a w pozostałych przypadkach w Windows PowerShell 5.1, którego Windows używa po wybraniu na pliku „Uruchom w programie PowerShell”. Tylko dla skryptu `.ps1`."
             },
             {
-              "flag": "--allow-script", "unreleased": true,
+              "flag": "--allow-script",
               "en": "Starts a `.ps1` script that the execution policy of Windows would stop, for this session only and without changing any setting of the computer. Without it a script that Windows is certain to stop is not started and the session says why. Whether a signature is trusted is checked only by PowerShell itself, once it has started. Use it only for a script you trust. A policy your organisation sets through Group Policy still applies.",
               "pl": "Uruchamia skrypt `.ps1`, który zatrzymałyby zasady wykonywania Windows, tylko w tej sesji i bez zmiany żadnego ustawienia komputera. Bez tej opcji skrypt, który Windows na pewno zatrzyma, się nie uruchamia, a sesja mówi dlaczego. To, czy podpis skryptu jest zaufany, sprawdza dopiero sam PowerShell, już po starcie. Używaj jej tylko dla skryptu, któremu ufasz. Zasady ustawione przez organizację (zasady grupy) nadal działają."
             }

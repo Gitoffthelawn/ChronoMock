@@ -52,7 +52,7 @@
 </p>
 <figure class="shot filled">
   <img src="/assets/docs/session.png" width="1040" height="752" loading="lazy"
-       alt="A running session. The fake clock reads 2038-01-19 03:20:18 UTC+00:00 with 6 minutes 11 seconds elapsed, the real clock reads 2026-11-24 11:34:49 with 13 seconds elapsed. Below are the Speed buttons ×1, ×10, ×60 (selected), ×1440, Freeze and a box for any speed, the Jump buttons -1 day, -1 hour, +1 hour, +1 day, and Jump to with a date and a time. The footer reads Running with a Works verdict and a Stop session button.">
+       alt="A running session. The fake clock reads 2038-01-19 03:20:26 UTC+00:00 with 6 minutes 19 seconds elapsed, the real clock reads 2026-12-28 19:47:24 with 15 seconds elapsed. Below are the Speed buttons ×1, ×10, ×60 (selected), ×1440, Freeze and a box for any speed, the Jump buttons -1 day, -1 hour, +1 hour, +1 day, and Jump to with a date and a time. The footer reads Running with a Works verdict and a Stop session button.">
   <figcaption>The fake clock is the one the application reads. At ×60 an hour passes in a
     minute.</figcaption>
 </figure>
@@ -67,7 +67,7 @@
 <p>The application shows the date it was given:</p>
 <figure class="shot filled">
   <img src="/assets/docs/test-app.png" width="560" height="220" loading="lazy"
-       alt="A small window titled Test app that says: This application reads today's date from Windows: Tuesday, 19 January 2038, 03:14:16.">
+       alt="A small window titled Test app that says: This application reads today's date from Windows: Tuesday, 19 January 2038, 03:14:15.">
   <figcaption>A demo application that only shows the date it reads from Windows. Under the session
     it reads 19 January 2038.</figcaption>
 </figure>
@@ -81,7 +81,7 @@
 <p>When the application closes, or you stop the session, the result stays on screen.</p>
 <figure class="shot filled">
   <img src="/assets/docs/result.png" width="1040" height="752" loading="lazy"
-       alt="The result of the session. The verdict Works, with the line Every process that read the time saw the fake clock. Session ended: the application exited on its own with exit code 0. A Copy summary button. What the application saw: started at Tuesday, 19 January 2038, 03:14:07, speed ×60, fake clock reached 03:24:16, 10 minutes 9 seconds on the fake clock and 19 seconds in real time. What the application read is folded, with the count fake clock: 15.">
+       alt="The result of the session. The verdict Works, with the line Every process that read the time saw the fake clock. Session ended: the application exited on its own with exit code 0. A Copy summary button. What the application saw: started at Tuesday, 19 January 2038, 03:14:07, speed ×60, fake clock reached 03:24:29, 10 minutes 22 seconds on the fake clock and 19 seconds in real time. What the application read is folded, with the counts fake clock: 30 and warnings: 3.">
   <figcaption>The verdict, how the session ended and what the application saw.</figcaption>
 </figure>
 <ul>
@@ -98,8 +98,8 @@
   read</strong> lists each way of reading the time it used, and which clock answered.
 </p>
 <figure class="shot filled">
-  <img src="/assets/docs/result-read.png" width="1040" height="752" loading="lazy"
-       alt="What the application read, unfolded: a table of Windows functions with the clock each one gave and how many times it was called. GetLocalTime, fake clock, 89. NtQuerySystemTime, fake clock, 12. GetSystemTimeAsFileTime, fake clock, 3. The time zone functions, fake clock, 0. NtCreateUserProcess and connect, real clock, by design, 0. Previous sessions is folded below, with sessions: 1.">
+  <img src="/assets/docs/result-read.png" width="1040" height="912" loading="lazy"
+       alt="What the application read, unfolded: a table of Windows functions with the clock each one gave and how many times it was called. NtCreateUserProcess, connect and five functions that wait, real clock, by design, 0. GetSystemTimeAsFileTime, fake clock, 3. GetLocalTime, fake clock, 638. NtQuerySystemTime, fake clock, 12. The time zone functions, fake clock, 0. Three warnings stand under the table, and Previous sessions is folded below, with sessions: 1.">
   <figcaption>Each Windows function that reads the time, the clock it answered with, and how many
     times the application called it.</figcaption>
 </figure>

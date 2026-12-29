@@ -356,24 +356,8 @@ fn say(template: &str, values: &[(&str, &str)], whence: &str) -> Result<String> 
     fill(&inline(template, whence)?, values, whence)
 }
 
-/// The language the window shows. The window of the latest release is in English whatever the language
-/// of the system, and the command line always is, so a scenario is named on the page the way the reader
-/// finds it there, with the page's own language beside it.
-///
-/// The next release opens in the language of Windows. What the site says about the window's words
-/// changes with that release, not before it: this constant, the `window` words of
-/// `site/data/catalogue.json` and the Polish pages of the documentation, which name its buttons in
-/// English.
-const WINDOW_LANGUAGE: &str = "en";
-
-/// A name as the window shows it, and the same name in the page's language when that differs.
-fn shown_and_read<'t>(text: &'t BTreeMap<String, String>, lang: &str, fallback: &'t str) -> (&'t str, Option<&'t str>) {
-    let shown = in_language(text, WINDOW_LANGUAGE, fallback);
-    let read = text.get(lang).map(String::as_str).filter(|read| *read != shown);
-    (shown, read)
-}
-
-/// The text in a language, the English one when that language has none, the way the window does.
+/// The text in a language, the English one when that language has none, the way the window does: it
+/// opens in the language of Windows, so a page names a scenario the way its reader finds it there.
 fn in_language<'t>(text: &'t BTreeMap<String, String>, lang: &str, fallback: &'t str) -> &'t str {
     text.get(lang)
         .or_else(|| text.get("en"))
@@ -463,11 +447,9 @@ fn parameter(p: &Parameter, lang: &str, words: &Words, whence: &str) -> Result<S
         Some("target_file_creation") => parts.push(say(&words.from_file, &[], &whence)?),
         Some(other) => return Err(format!("{whence}: a default hint '{other}'")),
     }
-    let (shown, read) = shown_and_read(&p.label, lang, &p.id);
-    let read = read.map(|r| format!(" ({})", esc(r))).unwrap_or_default();
     Ok(format!(
-        "<li>{}{read} <code>{}</code>: {}.</li>",
-        esc(shown),
+        "<li>{} <code>{}</code>: {}.</li>",
+        esc(in_language(&p.label, lang, &p.id)),
         esc(&p.id),
         parts.join(". ")
     ))
@@ -520,8 +502,7 @@ fn scenario(preset: &Preset, lang: &str, words: &Words, calendars_page: &str) ->
     let whence = format!("site/data/presets.json: {}", preset.id);
     let anchor = format!("scenario-{}", preset.id);
     let mut h = String::new();
-    let (shown, read) = shown_and_read(&preset.name, lang, &preset.id);
-    heading(&mut h, &anchor, shown, read, words);
+    heading(&mut h, &anchor, in_language(&preset.name, lang, &preset.id), None, words);
     h.push_str(&format!(
         "<p>{}</p>\n<dl class=\"facts\">\n",
         esc(in_language(&preset.explains, lang, ""))
@@ -975,13 +956,15 @@ mod tests {
     }
 
     #[test]
-    fn a_scenario_is_named_as_the_window_shows_it_with_the_page_language_beside_it() {
+    fn a_scenario_is_named_in_the_language_of_the_page_as_the_window_does() {
         let names: BTreeMap<String, String> = [("en", "Last day of month"), ("pl", "Ostatni dzień miesiąca")]
             .into_iter()
             .map(|(lang, name)| (lang.to_string(), name.to_string()))
             .collect();
-        assert_eq!(shown_and_read(&names, "pl", "id"), ("Last day of month", Some("Ostatni dzień miesiąca")));
-        assert_eq!(shown_and_read(&names, "en", "id"), ("Last day of month", None));
+        assert_eq!(in_language(&names, "pl", "id"), "Ostatni dzień miesiąca");
+        assert_eq!(in_language(&names, "en", "id"), "Last day of month");
+        assert_eq!(in_language(&names, "de", "id"), "Last day of month", "no German name reads in English");
+        assert_eq!(in_language(&BTreeMap::new(), "pl", "id"), "id", "a scenario with no name goes by its id");
     }
 
     #[test]

@@ -14,7 +14,7 @@
   On the command line the application is the first value after <code>chrono run</code>.
 </p>
 <p>
-  {{next_release}} A script can be picked too: <code>.bat</code>, <code>.cmd</code> or
+  A script can be picked too: <code>.bat</code>, <code>.cmd</code> or
   <code>.ps1</code>. The session covers the script and every program it starts. Speed and options
   then has <a href="#scripts">a few more fields</a>.
 </p>
@@ -51,10 +51,10 @@
   out of sight.
 </p>
 <figure class="shot filled">
-  <img src="/assets/docs/run-options.png" width="1040" height="752" loading="lazy"
-       alt="The Speed and options section unfolded. Speed is ×1. Below are the checkboxes: Also speed up timers and countdowns inside the application. Also speed up timers that measure elapsed time, with the note that it can make animation and video look wrong. Start even if the fake clock turns out not to work, with the note that the session is then marked unreliable. Reach the web pages inside the application, ticked. Reach the web pages of an application that runs as administrator. Keep timers at speed in hidden windows. Switch off the Gecko sandbox. Then the Arguments and Working folder fields, with a Browse button.">
-  <figcaption>Every option with its own note. Reach the web pages inside the application is the only
-    one ticked from the start.</figcaption>
+  <img src="/assets/docs/run-options.png" width="1040" height="912" loading="lazy"
+       alt="The Speed and options section unfolded. Speed is ×1. Below are the checkboxes: Also speed up timers and countdowns inside the application, ticked. Also speed up waits with a time limit, with the note that the application may give up on a slow server or disk too early. Also speed up timers that measure elapsed time, with the note that Unity games speed up only with this ticked. Start even if the fake clock turns out not to work, with the note that the session is then marked unreliable. Reach the web pages inside the application, ticked. Reach the web pages of an application that runs as administrator. Keep timers at speed in hidden windows. Switch off the Gecko sandbox. Then the Arguments and Working folder fields, with a Browse button.">
+  <figcaption>Every option with its own note. Two are ticked from the start: the one for timers and
+    countdowns, and the one for web pages inside the application.</figcaption>
 </figure>
 <div class="wrap"><table>
 <thead><tr><th>Option</th><th>What you get</th></tr></thead>
@@ -66,9 +66,9 @@
   <td>Timers, waits and countdowns follow the speed too, not only the date and time on the clock:
   a reminder set for an hour comes after a minute at ×60. Same as
   <a href="/cli-reference/#run-scale-duration"><code>--scale-duration</code></a>.
-  {{next_release}} Ticked from the start.</td></tr>
+  Ticked from the start.</td></tr>
 <tr id="time-limits"><td><strong>Also speed up waits with a time limit</strong></td>
-  <td>{{next_release}} Many timers of applications written in .NET, Python and Java are waits that
+  <td>Many timers of applications written in .NET, Python and Java are waits that
   run out after a set time, and follow the speed only with this ticked. The timers of Node.js, and
   the rest of those in Python and Java, need <a href="#elapsed"><strong>Also speed up timers that
   measure elapsed time</strong></a> as well. The price: at ×60 an application that gives a server 30
@@ -116,7 +116,7 @@
 
 <h3 id="scripts">Options of a script</h3>
 <p>
-  {{next_release}} These appear only while the application is a script. The last one is for every
+  These appear only while the application is a script. The last one is for every
   script, the first two for a PowerShell script (<code>.ps1</code>).
 </p>
 <div class="wrap"><table>
@@ -147,7 +147,7 @@
 
 <h2 id="shortcut">A shortcut that opens the application on a date</h2>
 <p>
-  {{next_release}} <strong>Create shortcut…</strong>, beside <strong>Start</strong>, makes a Windows
+  <strong>Create shortcut…</strong>, beside <strong>Start</strong>, makes a Windows
   shortcut out of the form. Double-click it and the application starts on that date, with the same
   speed and options. Make one for each date you come back to, for example the last day of a quarter,
   New Year's Eve and 29 February.
@@ -179,7 +179,7 @@
 <h2 id="session">During the session</h2>
 <figure class="shot filled">
   <img src="/assets/docs/session.png" width="1040" height="752" loading="lazy"
-       alt="A running session: the fake clock at 2038-01-19 03:20:18 beside the real clock, the Speed buttons with ×60 selected, the Jump buttons and Jump to, and in the footer Running with a Works verdict and a Stop session button.">
+       alt="A running session: the fake clock at 2038-01-19 03:20:26 beside the real clock, the Speed buttons with ×60 selected, the Jump buttons and Jump to, and in the footer Running with a Works verdict and a Stop session button.">
   <figcaption>The fake clock beside the real one, and what you can do with it while the
     application runs.</figcaption>
 </figure>
@@ -191,7 +191,7 @@
   <li><strong>Jump</strong> moves the fake clock an hour or a day either way, and <strong>Jump
     to</strong> to a date and time read in the session's zone. Time an application measures as
     elapsed never runs backwards, also after a jump back.</li>
-  <li>{{next_release}} Both reach the application while it runs. Its timers and countdowns take a new
+  <li>Both reach the application while it runs. Its timers and countdowns take a new
     speed only if you ticked <a href="#timers"><strong>Also speed up timers and countdowns inside the
     application</strong></a> before the start. When it was not ticked, a line under the speed says
     so. Timers built on waits also need <a href="#time-limits"><strong>Also speed up waits with a
@@ -239,7 +239,7 @@
 
 <h2 id="settings">Settings</h2>
 <p>
-  {{next_release}} <strong>Settings</strong> in the title bar opens a small window. What you choose
+  <strong>Settings</strong> in the title bar opens a small window. What you choose
   there works at once, and <strong>Restore defaults</strong> puts every choice back.
 </p>
 <ul>

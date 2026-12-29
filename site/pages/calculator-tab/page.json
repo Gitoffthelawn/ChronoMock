@@ -1,5 +1,5 @@
 {
-  "//": "The Calculator tab of the window, part by part, with the command line option that does the same. Part of the documentation (site/data/docs.json), so English and Polish only. The picture in site/assets/docs/ is real, see first-session/page.json. The window is in English, so the Polish page names its fields in English too.",
+  "//": "The Calculator tab of the window, part by part, with the command line option that does the same. Part of the documentation (site/data/docs.json), so English and Polish only. The picture in site/assets/docs/ is real, see first-session/page.json. Each page names the fields the way the window shows them in that language (gui/ChronoMock.App/Localization/Strings.en.json and Strings.pl.json).",
   "id": "calculator-tab",
   "order": 91,
   "nav": false,
@@ -14,7 +14,7 @@
       "slug": "dokumentacja/kalkulator",
       "link_text": "Kalkulator",
       "title": "Kalkulator Chrono Mock - zbuduj, sprawdź i skopiuj datę testową",
-      "description": "Karta Calculator część po części: scenariusze, budowanie daty z kroków, dni robocze w kalendarzu świąt, każdy format z przyciskiem kopiowania, polecenie dające ten sam wynik i odczyt wklejonej daty."
+      "description": "Karta Kalkulator część po części: scenariusze, budowanie daty z kroków, dni robocze w kalendarzu świąt, każdy format z przyciskiem kopiowania, polecenie dające ten sam wynik i odczyt wklejonej daty."
     }
   }
 }

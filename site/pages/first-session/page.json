@@ -1,5 +1,5 @@
 {
-  "//": "The first session in the window, step by step. Part of the documentation (site/data/docs.json), so English and Polish only. The pictures in site/assets/docs/ are a real session of the window package on a demo application that shows the date it reads, taken on a test machine. The window is in English, so the Polish page names its buttons in English too.",
+  "//": "The first session in the window, step by step. Part of the documentation (site/data/docs.json), so English and Polish only. The pictures in site/assets/docs/ are a real session of the window package on a demo application that shows the date it reads, taken on a test machine, once with the window in English and once in Polish (site/assets/docs/pl/). Each page names the buttons the way its pictures show them.",
   "id": "first-session",
   "order": 89,
   "nav": false,

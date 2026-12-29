@@ -185,7 +185,7 @@
       "ChronoMock": {
         "type": "Project",
         "dependencies": {
-          "ChronoMock.Protocol": "[0.6.1, )",
+          "ChronoMock.Protocol": "[0.7.0, )",
           "WPF-UI": "[4.3.0, )"
         }
       },

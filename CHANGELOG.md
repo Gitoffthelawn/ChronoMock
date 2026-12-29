@@ -6,6 +6,8 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Added
 
 - **Holiday calendars of 19 more countries**: Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland,
@@ -2461,6 +2463,7 @@ listing everything as "added", here is where to find out what it does:
 
 From the next release onwards this file records what changed.
 
+[0.7.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.7.0
 [0.6.1]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.1
 [0.6.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.0
 [0.5.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.5.0

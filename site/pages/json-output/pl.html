@@ -25,8 +25,6 @@
   <li><strong>Z wersji na wersję dochodzą pola i rodzaje wierszy.</strong> Program, który czyta to
     wyjście, powinien pomijać to, czego nie zna. Każdą zmianę pola wymienia
     <a href="{{repo}}/blob/main/CHANGELOG.md">changelog</a>.</li>
-  <li><strong>Pola oznaczonego <em>W następnym wydaniu</em></strong> jeszcze nie ma w ostatnim
-    wydaniu, przyjdzie z następnym.</li>
   <li><strong><a href="/pl/dokumentacja/paczki/">Paczki</a> dla Pythona, Node i Rusta dają te same
     dokumenty</strong>, bez folderu: ich scenariusze i kalendarze są wbudowane, więc
     <code>dir</code> to null. Żądanie, którego odmawiają, to dokument <code>chronomock.error/1</code>,
@@ -349,18 +347,18 @@
   miejsce. W innych przypadkach null.</td></tr>
 <tr><td><code>target.args</code></td><td>Argumenty z <code>--args</code>.</td></tr>
 <tr><td><code>target.cwd</code></td><td>Folder z <code>--cwd</code> albo null.</td></tr>
-<tr><td><code>target.script</code></td><td>{{next_release}} Dla skryptu PowerShell
+<tr><td><code>target.script</code></td><td>Dla skryptu PowerShell
   (<code>.ps1</code>): jak zostałby uruchomiony. Dla wszystkiego innego null, także dla skryptu
   wsadowego.</td></tr>
-<tr><td><code>target.script.powershell</code></td><td>{{next_release}} <code>5</code> to Windows
+<tr><td><code>target.script.powershell</code></td><td><code>5</code> to Windows
   PowerShell 5.1, <code>7</code> to PowerShell 7.</td></tr>
-<tr><td><code>target.script.asked</code></td><td>{{next_release}} Wersja z <code>--powershell</code>
+<tr><td><code>target.script.asked</code></td><td>Wersja z <code>--powershell</code>
   albo <code>auto</code>, gdy tej opcji nie ma.</td></tr>
-<tr><td><code>target.script.allow_script</code></td><td>{{next_release}} Czy podano
+<tr><td><code>target.script.allow_script</code></td><td>Czy podano
   <code>--allow-script</code>.</td></tr>
-<tr><td><code>target.script.program</code></td><td>{{next_release}} Pełna ścieżka tego PowerShella
+<tr><td><code>target.script.program</code></td><td>Pełna ścieżka tego PowerShella
   albo null, gdy na tym komputerze go nie ma.</td></tr>
-<tr><td><code>target.script.refusal</code></td><td>{{next_release}} Dlaczego sesja nie uruchomiłaby
+<tr><td><code>target.script.refusal</code></td><td>Dlaczego sesja nie uruchomiłaby
   skryptu, jako klucz, którym kończy się prawdziwy przebieg, np. <code>target.script_blocked</code>.
   Null, gdy skrypt by ruszył.</td></tr>
 <tr><td><code>mechanism</code></td><td><code>native</code> albo <code>chromium-cdp</code> dla
@@ -382,7 +380,7 @@
   <code>60</code>. W innych przypadkach null.</td></tr>
 <tr><td><code>time.scale_duration</code></td><td>Czy podano <code>--scale-duration</code>.</td></tr>
 <tr><td><code>time.scale_qpc</code></td><td>Czy podano <code>--scale-qpc</code>.</td></tr>
-<tr><td><code>time.scale_waits</code></td><td>{{next_release}} Czy podano
+<tr><td><code>time.scale_waits</code></td><td>Czy podano
   <code>--scale-waits</code>.</td></tr>
 <tr><td><code>origin.kind</code></td><td>Skąd jest data: <code>at</code>, <code>preset</code>
   albo <code>now</code>, gdy nie podano żadnego.</td></tr>
@@ -425,7 +423,7 @@
   jest, i <code>v</code>, wersję wierszy. Krótka sesja wygląda tak, ze skróconą listą zegarów:
 </p>
 <pre class="term"><span class="p">chrono</span> run C:\apps\test.exe --at 2038-01-19T03:14:07 --zone +00:00 --ticks 2 --json
-{"type":"ready","v":1,"protocol":1,"core_version":"0.6.1","bitness":"x64","capabilities":[]}
+{"type":"ready","v":1,"protocol":1,"core_version":"0.7.0","bitness":"x64","capabilities":[]}
 {"type":"coverage","v":1,"pid":71984,"kind":"process","covered":[{"channel":"GetSystemTimeAsFileTime","calls":1},...],"observed":[...],"uncovered":[],"unobserved":[],"installed_late":[],"warning_keys":[]}
 {"type":"verdict","v":1,"id":1,"verdict":"works","refuse_start":false,"reason_key":"coverage.time_channels_covered"}
 {"type":"state","v":1,"fake":{"wall":"2038-01-19T03:14:08","zone_bias_min":0},"real":{"wall":"2026-11-24T13:51:09","zone_bias_min":0},"multiplier":1,"elapsed_fake_ms":1563,"elapsed_real_ms":1563}

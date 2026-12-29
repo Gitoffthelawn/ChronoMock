@@ -1,116 +1,115 @@
 <!-- Run an app, Polish. Part of the documentation (site/data/docs.json). The texts of the
-     options are the window's own (gui/ChronoMock.App/Localization/Strings.en.json), and the window
-     is in English, so its fields are named in English. -->
+     options are the window's own (gui/ChronoMock.App/Localization/Strings.pl.json). -->
 
-<h1>Karta Run an app</h1>
+<h1>Karta Uruchom aplikację</h1>
 <p class="sub">
   Karta, która uruchamia aplikację w innej dacie. Każde pole i opcja od góry do dołu, z
-  <a href="/pl/dokumentacja-cli/#run">opcją wiersza poleceń</a>, która robi to samo. Okno mówi po
-  angielsku, więc pola nazywamy tu tak, jak je widać.
+  <a href="/pl/dokumentacja-cli/#run">opcją wiersza poleceń</a>, która robi to samo.
 </p>
 
-<h2 id="aplikacja">Application</h2>
+<h2 id="aplikacja">Aplikacja</h2>
 <p>
-  <strong>Choose…</strong> wskazuje plik <code>.exe</code> do uruchomienia. Lista obok pamięta
+  <strong>Wybierz…</strong> wskazuje plik <code>.exe</code> do uruchomienia. Lista obok pamięta
   aplikacje, które były już uruchamiane, więc drugi test tej samej to wybór z listy. W wierszu
   poleceń aplikacja to pierwsza wartość po <code>chrono run</code>.
 </p>
 <p>
-  {{next_release}} Można też wskazać skrypt: <code>.bat</code>, <code>.cmd</code> albo
-  <code>.ps1</code>. Sesja obejmuje skrypt i każdy program, który on uruchomi. W Speed and options
-  dochodzi wtedy <a href="#skrypty">kilka pól</a>.
+  Można też wskazać skrypt: <code>.bat</code>, <code>.cmd</code> albo
+  <code>.ps1</code>. Sesja obejmuje skrypt i każdy program, który on uruchomi. W sekcji Tempo i
+  opcje dochodzi wtedy <a href="#skrypty">kilka pól</a>.
 </p>
 
-<h2 id="data-i-godzina">Date and time</h2>
+<h2 id="data-i-godzina">Data i godzina</h2>
 <div class="wrap"><table>
 <thead><tr><th>Pole</th><th>Co robi</th></tr></thead>
 <tbody>
-<tr><td><strong>Starts at</strong></td><td>Data i godzina, od których startuje aplikacja. Datę
+<tr><td><strong>Start od</strong></td><td>Data i godzina, od których startuje aplikacja. Datę
   wpisz jako <code>YYYY-MM-DD</code> albo wybierz z kalendarza. Godzina jest 24-godzinna, a puste
   pole to północ. To samo co <a href="/pl/dokumentacja-cli/#run-at"><code>--at</code></a>.</td></tr>
-<tr><td><strong>Today</strong>, <strong>Now</strong></td><td>Wpisują dzisiejszą północ albo tę
+<tr><td><strong>Dziś</strong>, <strong>Teraz</strong></td><td>Wpisują dzisiejszą północ albo tę
   chwilę, w strefie sesji.</td></tr>
-<tr><td><strong>Time zone</strong></td><td>Strefa, w której aplikacja się znajduje, i w której są
+<tr><td><strong>Strefa czasowa</strong></td><td>Strefa, w której aplikacja się znajduje, i w której są
   czytane data i godzina. Stałe przesunięcie od UTC, bez zmiany czasu letniego. To samo co
   <a href="/pl/dokumentacja-cli/#run-zone"><code>--zone</code></a>.</td></tr>
-<tr><td><strong>From now</strong></td><td>Znak, liczba i jednostka, np. <code>+ 90 days</code>.
-  <strong>Fill the date</strong> wpisuje tę chwilę w Starts at.</td></tr>
+<tr><td><strong>Od teraz</strong></td><td>Znak, liczba i jednostka, np. <code>+ 90 dni</code>.
+  <strong>Wypełnij datę</strong> wpisuje tę chwilę w pole Start od.</td></tr>
 </tbody>
 </table></div>
 
-<h2 id="scenariusze">Scenarios</h2>
+<h2 id="scenariusze">Scenariusze</h2>
 <p>
   Gotowe daty, każda z jednym zdaniem o tym, co sprawdza, i pole do szukania. Wybór wpisuje datę w
-  Starts at i nigdy nie startuje sesji. Ta lista ma scenariusze, które nie potrzebują od ciebie
+  pole Start od i nigdy nie startuje sesji. Ta lista ma scenariusze, które nie potrzebują od ciebie
   wartości. Te, które pytają o wartość, np. datę urodzenia, liczy
-  <a href="/pl/dokumentacja/kalkulator/">kalkulator</a>, a <strong>Use this date</strong> przenosi
+  <a href="/pl/dokumentacja/kalkulator/">kalkulator</a>, a <strong>Użyj tej daty</strong> przenosi
   stamtąd wynik tutaj. <a href="/pl/dokumentacja/scenariusze/">Scenariusze</a> wymieniają
   wszystkie.
 </p>
 
-<h2 id="tempo-i-opcje">Speed and options</h2>
+<h2 id="tempo-i-opcje">Tempo i opcje</h2>
 <p>
   Zwinięta sekcja pokazuje krótki znacznik każdej opcji, którą zmieniłeś, więc zmiana nie znika
   z oczu.
 </p>
 <figure class="shot filled">
-  <img src="/assets/docs/run-options.png" width="1040" height="752" loading="lazy"
-       alt="Rozwinięta sekcja Speed and options. Speed ustawione na ×1. Niżej pola wyboru: Also speed up timers and countdowns inside the application. Also speed up timers that measure elapsed time, z notą, że animacja i wideo mogą wyglądać źle. Start even if the fake clock turns out not to work, z notą, że sesja jest wtedy oznaczona jako niewiarygodna. Reach the web pages inside the application, zaznaczone. Reach the web pages of an application that runs as administrator. Keep timers at speed in hidden windows. Switch off the Gecko sandbox. Potem pola Arguments i Working folder z przyciskiem Browse.">
-  <figcaption>Każda opcja z własną notą. Tylko Reach the web pages inside the application jest
-    zaznaczona od początku.</figcaption>
+  <img src="/assets/docs/pl/run-options.png" width="1040" height="912" loading="lazy"
+       alt="Rozwinięta sekcja Tempo i opcje. Tempo to ×1. Pod nim pola wyboru: Przyspiesz też liczniki i odliczanie wewnątrz aplikacji, zaznaczone. Przyspiesz też czekanie z limitem czasu, z uwagą, że aplikacja może za wcześnie przestać czekać na wolny serwer albo dysk. Przyspiesz też liczniki mierzące upływ czasu, z uwagą, że gry na Unity przyspieszają tylko z tą opcją. Uruchom nawet wtedy, gdy okaże się, że fałszywy zegar nie działa. Sięgnij do stron WWW wewnątrz aplikacji, zaznaczone. Dotrzyj do stron w aplikacji uruchomionej jako administrator. Utrzymuj tempo timerów w ukrytych oknach. Wyłącz piaskownicę Gecko. Niżej pola Argumenty i Katalog roboczy z przyciskiem Przeglądaj.">
+  <figcaption>Każda opcja ma swoją uwagę. Od początku zaznaczone są dwie: przyspieszanie liczników i
+    odliczania oraz strony WWW wewnątrz aplikacji.</figcaption>
 </figure>
 <div class="wrap"><table>
 <thead><tr><th>Opcja</th><th>Co dostajesz</th></tr></thead>
 <tbody>
-<tr id="tempo"><td><strong>Speed</strong></td><td>Jak szybko biegnie fałszywy zegar. ×1 to
-  prawdziwe tempo, Frozen go zatrzymuje, a ×10, ×60 i ×1440 przyspieszają go tyle razy: przy ×1440
+<tr id="tempo"><td><strong>Tempo</strong></td><td>Jak szybko biegnie fałszywy zegar. ×1 to
+  prawdziwe tempo, Zamrożony go zatrzymuje, a ×10, ×60 i ×1440 przyspieszają go tyle razy: przy ×1440
   doba mija w minutę. To samo co <a href="/pl/dokumentacja-cli/#run-mode"><code>--mode</code></a>.</td></tr>
-<tr id="minutniki"><td><strong>Also speed up timers and countdowns inside the application</strong></td>
+<tr id="minutniki"><td><strong>Przyspiesz też liczniki i odliczanie wewnątrz aplikacji</strong></td>
   <td>Minutniki, oczekiwania i odliczania też idą w tym tempie, a nie tylko data i godzina na
   zegarze: przypomnienie ustawione na godzinę przychodzi przy ×60 po minucie. To samo co
   <a href="/pl/dokumentacja-cli/#run-scale-duration"><code>--scale-duration</code></a>.
-  {{next_release}} Zaznaczone od początku.</td></tr>
-<tr id="limity-czasu"><td><strong>Also speed up waits with a time limit</strong></td>
-  <td>{{next_release}} Wiele minutników w aplikacjach napisanych w .NET, Pythonie i Javie to
+  Zaznaczone od początku.</td></tr>
+<tr id="limity-czasu"><td><strong>Przyspiesz też czekanie z limitem czasu</strong></td>
+  <td>Wiele minutników w aplikacjach napisanych w .NET, Pythonie i Javie to
   czekania, które kończą się po ustalonym czasie. Idą one za tempem tylko z tą opcją. Minutniki w
-  Node.js i pozostałe w Pythonie i Javie potrzebują jeszcze <a href="#uplyw"><strong>Also speed up
-  timers that measure elapsed time</strong></a>. Cena: przy ×60 aplikacja, która daje serwerowi 30
+  Node.js i pozostałe w Pythonie i Javie potrzebują jeszcze opcji <a href="#uplyw"><strong>Przyspiesz
+  też liczniki mierzące upływ czasu</strong></a>. Cena: przy ×60 aplikacja, która daje serwerowi 30
   sekund na odpowiedź, daje mu pół sekundy, więc może pokazać błąd, którego normalnie by nie było. To
   samo co <a href="/pl/dokumentacja-cli/#run-scale-waits"><code>--scale-waits</code></a>.</td></tr>
-<tr id="uplyw"><td><strong>Also speed up timers that measure elapsed time</strong></td>
+<tr id="uplyw"><td><strong>Przyspiesz też liczniki mierzące upływ czasu</strong></td>
   <td>Zegary, którymi aplikacja mierzy, ile coś trwało, też idą w tym tempie. Gra na Unity
   przyspiesza tylko z tą opcją. Animacja i wideo w
   aplikacji mogą przez to wyglądać źle. To samo co
   <a href="/pl/dokumentacja-cli/#run-scale-qpc"><code>--scale-qpc</code></a>.</td></tr>
-<tr id="mimo-to"><td><strong>Start even if the fake clock turns out not to work</strong></td>
+<tr id="mimo-to"><td><strong>Uruchom nawet wtedy, gdy okaże się, że fałszywy zegar nie
+  działa</strong></td>
   <td>Gdy sprawdzenie zaraz po starcie pokaże, że aplikacja nie czyta fałszywego zegara, zwykle
   zostaje zakończona, bo to, co pokazuje, pochodziłoby z prawdziwego zegara. Z tą opcją działa
   dalej, a sesja jest oznaczona jako niewiarygodna wszędzie, gdzie się pojawia. To samo co
   <a href="/pl/dokumentacja-cli/#run-force"><code>--force</code></a>.</td></tr>
-<tr id="strony"><td><strong>Reach the web pages inside the application</strong></td>
+<tr id="strony"><td><strong>Sięgnij do stron WWW wewnątrz aplikacji</strong></td>
   <td>Włączona od początku. Strony, które aplikacja pokazuje wbudowanym silnikiem WWW, też idą za
   fałszywym zegarem. Na czas sesji silnik otwiera lokalny port debugowania, do którego mogą się
   dostać inne programy na tym komputerze, dopóki aplikacja działa. Wyłączona to
   <a href="/pl/dokumentacja-cli/#run-no-embedded"><code>--no-embedded</code></a>.</td></tr>
-<tr id="strony-administratora"><td><strong>Reach the web pages of an application that runs as
+<tr id="strony-administratora"><td><strong>Dotrzyj do stron w aplikacji uruchomionej jako
   administrator</strong></td><td>To samo dla aplikacji uruchomionej jako administrator, co wymaga
   jednego ustawienia w rejestrze komputera na czas sesji, usuwanego po niej. Dopóki aplikacja
   działa, każdy program na tym komputerze może dostać się do jej stron. Tylko gdy sam Chrono Mock
   działa jako administrator. To samo co
   <a href="/pl/dokumentacja-cli/#run-elevated-embedded"><code>--elevated-embedded</code></a>.</td></tr>
-<tr id="ukryte-okna"><td><strong>Keep timers at speed in hidden windows</strong></td>
+<tr id="ukryte-okna"><td><strong>Utrzymuj tempo timerów w ukrytych oknach</strong></td>
   <td>Dla aplikacji na Chromium i Electronie oraz stron w aplikacji, które zwalniają minutniki
   zminimalizowanego okna. Aplikacja pracuje w pełnym tempie także zminimalizowana. To samo co
   <a href="/pl/dokumentacja-cli/#run-keep-background-timers"><code>--keep-background-timers</code></a>.</td></tr>
-<tr id="gecko"><td><strong>Switch off the Gecko sandbox</strong></td>
+<tr id="gecko"><td><strong>Wyłącz piaskownicę Gecko</strong></td>
   <td>Dla aplikacji na silniku Gecko Mozilli: ich strony WWW też idą za fałszywym zegarem.
   Aplikacja działa bez piaskownicy Gecko, dopóki się nie zamknie, więc otwieraj w niej tylko
   strony, którym ufasz. To samo co
   <a href="/pl/dokumentacja-cli/#run-no-gecko-sandbox"><code>--no-gecko-sandbox</code></a>.</td></tr>
-<tr id="argumenty"><td><strong>Arguments</strong></td><td>Z czym aplikacja startuje, tak jak
+<tr id="argumenty"><td><strong>Argumenty</strong></td><td>Z czym aplikacja startuje, tak jak
   wpisałbyś to w terminalu: argument ze spacjami idzie w cudzysłowie. To samo co
   <a href="/pl/dokumentacja-cli/#run-args"><code>--args</code></a>.</td></tr>
-<tr id="folder"><td><strong>Working folder</strong></td><td>Folder, w którym aplikacja startuje.
+<tr id="folder"><td><strong>Katalog roboczy</strong></td><td>Folder, w którym aplikacja startuje.
   Puste pole uruchamia ją tam, gdzie zwykle. To samo co
   <a href="/pl/dokumentacja-cli/#run-cwd"><code>--cwd</code></a>.</td></tr>
 </tbody>
@@ -118,25 +117,26 @@
 
 <h3 id="skrypty">Opcje skryptu</h3>
 <p>
-  {{next_release}} Widać je tylko wtedy, gdy aplikacja jest skryptem. Ostatnia jest dla każdego
+  Widać je tylko wtedy, gdy aplikacja jest skryptem. Ostatnia jest dla każdego
   skryptu, a dwie pierwsze dla skryptu PowerShell (<code>.ps1</code>).
 </p>
 <div class="wrap"><table>
 <thead><tr><th>Opcja</th><th>Co dostajesz</th></tr></thead>
 <tbody>
-<tr id="skrypt-powershell"><td><strong>Run the script in</strong></td><td>Który PowerShell go
-  uruchamia. <strong>Automatic</strong> bierze PowerShell 7, gdy skrypt sam o to prosi w wierszu
+<tr id="skrypt-powershell"><td><strong>Uruchom skrypt w</strong></td><td>Który PowerShell go
+  uruchamia. <strong>Automatycznie</strong> bierze PowerShell 7, gdy skrypt sam o to prosi w wierszu
   <code>#requires</code>, a w pozostałych przypadkach Windows PowerShell 5.1, którego Windows używa
   po wybraniu na pliku „Uruchom w programie PowerShell”. To samo co
   <a href="/pl/dokumentacja-cli/#run-powershell"><code>--powershell</code></a>.</td></tr>
-<tr id="skrypt-zablokowany"><td><strong>Start this script even if Windows blocks it</strong></td>
+<tr id="skrypt-zablokowany"><td><strong>Uruchom ten skrypt, nawet jeśli Windows go
+  blokuje</strong></td>
   <td>Windows ma ustawienie, zasady wykonywania, które mówi, które skrypty PowerShell wolno
   uruchamiać. Gdy na pewno zablokuje ten skrypt, sesja się nie zaczyna i mówi dlaczego. To, czy
   podpis skryptu jest zaufany, sprawdza dopiero sam PowerShell, już po starcie. Po zaznaczeniu skrypt
   i tak się uruchomi, tylko w tej sesji i bez zmiany żadnego ustawienia komputera. Zaznacz tylko dla
   skryptu, któremu ufasz. Po wybraniu innej aplikacji opcja znów jest odznaczona. To samo co
   <a href="/pl/dokumentacja-cli/#run-allow-script"><code>--allow-script</code></a>.</td></tr>
-<tr id="skrypt-okno"><td><strong>Leave the script's window open when it ends</strong></td>
+<tr id="skrypt-okno"><td><strong>Zostaw okno skryptu otwarte po jego zakończeniu</strong></td>
   <td>Okno konsoli zostaje, więc da się przeczytać, co skrypt wypisał. Sesja trwa, dopóki nie
   zamkniesz tego okna. Bez tej opcji okno zamyka się zaraz po zakończeniu skryptu. W wierszu poleceń
   nie ma takiej opcji, bo tam skrypt pisze w terminalu, z którego go uruchomiono.</td></tr>
@@ -149,7 +149,7 @@
 
 <h2 id="skrot">Skrót, który otwiera aplikację w wybranej dacie</h2>
 <p>
-  {{next_release}} <strong>Create shortcut…</strong> obok <strong>Start</strong> robi z formularza
+  <strong>Utwórz skrót…</strong> obok <strong>Start</strong> robi z formularza
   skrót Windows. Po dwukrotnym kliknięciu aplikacja uruchamia się w tej dacie, z tym samym tempem
   i opcjami. Zrób osobny skrót dla każdej daty, do której wracasz, na przykład na ostatni dzień
   kwartału, na sylwestra i na 29 lutego.
@@ -159,7 +159,7 @@
     + 30 dni skrót otwarty 1 maja uruchomi aplikację z datą 31 maja. Gdy w formularzu jest wybrany
     <a href="#scenariusze">scenariusz</a>, skrót może też za każdym razem liczyć datę z niego od nowa.
     Okno pokazuje datę, z którą aplikacja zaczęłaby, gdyby otworzyć skrót teraz.</li>
-  <li><strong>Keep the Chrono Mock window minimized</strong>: Chrono Mock zostaje na pasku zadań,
+  <li><strong>Trzymaj okno Chrono Mock zminimalizowane</strong>: Chrono Mock zostaje na pasku zadań,
     dopóki aplikacja działa, i zamyka się, gdy ona się zakończy. Jego okno otwiera się tylko wtedy,
     gdy trzeba o czymś powiedzieć, na przykład że aplikacja czytała prawdziwy czas. Wyłącz tę opcję,
     żeby za każdym razem widzieć sesję.</li>
@@ -180,27 +180,27 @@
 
 <h2 id="sesja">W trakcie sesji</h2>
 <figure class="shot filled">
-  <img src="/assets/docs/session.png" width="1040" height="752" loading="lazy"
-       alt="Trwająca sesja: fałszywy zegar na 2038-01-19 03:20:18 obok prawdziwego, przyciski Speed z wybranym ×60, przyciski Jump i Jump to, a w stopce Running z werdyktem Works i przycisk Stop session.">
+  <img src="/assets/docs/pl/session.png" width="1040" height="752" loading="lazy"
+       alt="Trwająca sesja: zegar fałszywy z godziną 2038-01-19 03:20:18 obok zegara rzeczywistego, przyciski Tempo z wybranym ×60, przyciski Skok i pole Skok do, a w stopce Sesja trwa, werdykt Działa i przycisk Zatrzymaj sesję.">
   <figcaption>Fałszywy zegar obok prawdziwego i to, co możesz z nim zrobić, gdy aplikacja
     działa.</figcaption>
 </figure>
 <ul>
-  <li><strong>Fake clock</strong> czyta aplikacja, <strong>Real clock</strong> reszta komputera. Pod
-    każdym jest czas, który na nim minął.</li>
-  <li><strong>Speed</strong> przełącza między ×1, ×10, ×60, ×1440 i Freeze. Pole obok przyjmuje
-    dowolne tempo, np. 500, a <strong>Set</strong> je ustawia.</li>
-  <li><strong>Jump</strong> przesuwa fałszywy zegar o godzinę albo dzień w każdą stronę, a
-    <strong>Jump to</strong> na datę i godzinę czytane w strefie sesji. Czas, który aplikacja mierzy
+  <li><strong>Zegar fałszywy</strong> czyta aplikacja, <strong>Zegar rzeczywisty</strong> reszta
+    komputera. Pod każdym jest czas, który na nim minął.</li>
+  <li><strong>Tempo</strong> przełącza między ×1, ×10, ×60, ×1440 i Zamroź. Pole obok przyjmuje
+    dowolne tempo, np. 500, a <strong>Ustaw</strong> je ustawia.</li>
+  <li><strong>Skok</strong> przesuwa fałszywy zegar o godzinę albo dzień w każdą stronę, a
+    <strong>Skok do</strong> na datę i godzinę czytane w strefie sesji. Czas, który aplikacja mierzy
     jako upływ, nigdy się nie cofa, także po skoku wstecz.</li>
-  <li>{{next_release}} Jedno i drugie dociera do działającej aplikacji. Jej minutniki i odliczania
+  <li>Jedno i drugie dociera do działającej aplikacji. Jej minutniki i odliczania
     przejmują nowe tempo tylko wtedy, gdy przed startem zaznaczysz
-    <a href="#minutniki"><strong>Also speed up timers and countdowns inside the
-    application</strong></a>. Gdy opcja nie była zaznaczona, mówi o tym zdanie pod tempem. Minutniki
-    oparte na czekaniach potrzebują jeszcze <a href="#limity-czasu"><strong>Also speed up waits with
-    a time limit</strong></a>.</li>
-  <li>Obok <strong>Running</strong> stoi werdykt do tej chwili.</li>
-  <li><strong>Stop session</strong> przywraca aplikacji prawdziwy zegar. Nie zamyka aplikacji, a
+    <a href="#minutniki"><strong>Przyspiesz też liczniki i odliczanie wewnątrz
+    aplikacji</strong></a>. Gdy opcja nie była zaznaczona, mówi o tym zdanie pod tempem. Minutniki
+    oparte na czekaniach potrzebują jeszcze opcji <a href="#limity-czasu"><strong>Przyspiesz też
+    czekanie z limitem czasu</strong></a>.</li>
+  <li>Obok <strong>Sesja trwa</strong> stoi werdykt do tej chwili.</li>
+  <li><strong>Zatrzymaj sesję</strong> przywraca aplikacji prawdziwy zegar. Nie zamyka aplikacji, a
     wynik mówi, czy dalej działa.</li>
 </ul>
 
@@ -212,51 +212,49 @@
 <div class="wrap"><table>
 <thead><tr><th>Werdykt</th><th>Co znaczy</th></tr></thead>
 <tbody>
-<tr><td><strong>Works</strong></td><td>Każdy proces, który czytał czas, widział fałszywy
+<tr><td><strong>Działa</strong></td><td>Każdy proces, który czytał czas, widział fałszywy
   zegar.</td></tr>
-<tr><td><strong>Partial</strong></td><td>Aplikacja czytała część czasu z prawdziwego zegara, więc
+<tr><td><strong>Częściowo</strong></td><td>Aplikacja czytała część czasu z prawdziwego zegara, więc
   test może być niewiarygodny.</td></tr>
-<tr><td><strong>Fails</strong></td><td>Czytała dalej prawdziwy zegar tam, gdzie to ma znaczenie,
+<tr><td><strong>Nie działa</strong></td><td>Czytała dalej prawdziwy zegar tam, gdzie to ma znaczenie,
   więc sesja została odrzucona jako niewiarygodna.</td></tr>
-<tr><td><strong>Undetermined</strong></td><td>Nie dało się ustalić, co czytała. To nigdy nie
+<tr><td><strong>Nieokreślony</strong></td><td>Nie dało się ustalić, co czytała. To nigdy nie
   liczy się jako działanie.</td></tr>
 </tbody>
 </table></div>
 <ul>
-  <li><strong>What the application saw</strong>: chwila startu, tempo, dokąd doszedł fałszywy
+  <li><strong>Co widziała aplikacja</strong>: chwila startu, tempo, dokąd doszedł fałszywy
     zegar i ile czasu minęło na każdym zegarze. Gdy komputer w trakcie sesji spał, też to
     mówi.</li>
-  <li><strong>What the application read</strong>: każda funkcja Windows czytająca czas, której
-    aplikacja użyła, zegar, którym odpowiedziała, i liczba wywołań. <em>fake clock</em> i <em>real
-    clock</em> mówią, który zegar odpowiedział. <em>real clock, by design</em> to funkcja zostawiona
-    przy prawdziwym zegarze celowo. <em>not watched</em> to funkcja, której Chrono Mock nie mógł
-    obserwować, więc nie wie. <em>late</em> znaczy, że funkcja dostała fałszywy zegar dopiero po
+  <li><strong>Co aplikacja odczytała</strong>: każda funkcja Windows czytająca czas, której
+    aplikacja użyła, zegar, którym odpowiedziała, i liczba wywołań. <em>fałszywy zegar</em> i
+    <em>prawdziwy zegar</em> mówią, który zegar odpowiedział. <em>prawdziwy zegar, celowo</em> to
+    funkcja zostawiona przy prawdziwym zegarze specjalnie. <em>nieobserwowana</em> to funkcja, której
+    Chrono Mock nie mógł obserwować, więc nie wie. <em>późno</em> znaczy, że funkcja dostała fałszywy zegar dopiero po
     starcie aplikacji. <a href="/pl/audyt-zrodel-czasu/">Audyt źródeł czasu</a> wyjaśnia to
     w całości.</li>
-  <li><strong>Copy summary</strong> kopiuje raport do wklejenia w zgłoszenie.</li>
-  <li><strong>Previous sessions</strong> wymienia wcześniejsze sesje. <strong>Set up again</strong>
-    wpisuje jedną z nich do karty, nie startując jej, <strong>Forget this session</strong> usuwa
-    jedną, a <strong>Clear the history</strong> wszystkie.</li>
-  <li><strong>New session</strong> wraca do ustawień i zachowuje wszystko, co wpisałeś.</li>
+  <li><strong>Kopiuj podsumowanie</strong> kopiuje raport do wklejenia w zgłoszenie.</li>
+  <li><strong>Poprzednie sesje</strong> to lista wcześniejszych sesji. <strong>Ustaw
+    ponownie</strong> wpisuje jedną z nich do karty, nie startując jej, <strong>Zapomnij tę
+    sesję</strong> usuwa jedną, a <strong>Wyczyść historię</strong> wszystkie.</li>
+  <li><strong>Nowa sesja</strong> wraca do ustawień i zachowuje wszystko, co wpisałeś.</li>
 </ul>
 
-<!-- Named in English until the release that opens the window in Polish: with this mark go the
-     English names on every Polish page (WINDOW_LANGUAGE in crates/site/src/catalogue.rs). -->
 <h2 id="ustawienia">Ustawienia</h2>
 <p>
-  {{next_release}} <strong>Settings</strong> na pasku tytułu otwiera małe okno. To, co w nim
-  wybierzesz, działa od razu, a <strong>Restore defaults</strong> przywraca wszystkie wybory
+  <strong>Ustawienia</strong> na pasku tytułu otwierają małe okno. To, co w nim
+  wybierzesz, działa od razu, a <strong>Przywróć domyślne</strong> przywraca wszystkie wybory
   do początkowych.
 </p>
 <ul>
-  <li><strong>Window language</strong>: angielski, polski albo język, w którym działa Windows, i tak
+  <li><strong>Język okna</strong>: angielski, polski albo język, w którym działa Windows, i tak
     jest na początku. Na polskim Windows okno otwiera się więc po polsku. Wiersz poleceń zawsze
     odpowiada po angielsku.</li>
-  <li><strong>Time zone</strong> i <strong>Holiday calendar</strong>: strefa i kalendarz świąt,
+  <li><strong>Strefa czasowa</strong> i <strong>Kalendarz świąt</strong>: strefa i kalendarz świąt,
     z którymi obie karty otworzą się przy następnym uruchomieniu Chrono Mock. To, co jest teraz na
     ekranie, się nie zmieni.</li>
-  <li><strong>Save finished sessions</strong>: po wyłączeniu zakończona sesja nie trafia do
-    <strong>Previous sessions</strong>. Wynik o tym mówi, a sesje zapisane wcześniej zostają, dopóki
+  <li><strong>Zapisuj zakończone sesje</strong>: po wyłączeniu zakończona sesja nie trafia do
+    sekcji <strong>Poprzednie sesje</strong>. Wynik o tym mówi, a sesje zapisane wcześniej zostają, dopóki
     ich nie wyczyścisz.</li>
 </ul>
 <p>
