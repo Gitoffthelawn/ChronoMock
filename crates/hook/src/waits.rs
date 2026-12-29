@@ -12,7 +12,7 @@ use chrono_ctl::{
 };
 use windows::Win32::Foundation::{ERROR_TIMEOUT, GetLastError, HANDLE, WAIT_FAILED};
 use windows::Win32::System::Threading::{
-    GetCurrentThread, INFINITE, WaitForMultipleObjects, WaitForSingleObject, WaitForSingleObjectEx,
+    GetCurrentThread, INFINITE, SwitchToThread, WaitForMultipleObjects, WaitForSingleObject, WaitForSingleObjectEx,
 };
 
 use crate::block::{bump, live_cov};
@@ -74,6 +74,23 @@ pub(crate) fn pause(ms: u32) {
     unsafe {
         let _ = wait_raw(GetCurrentThread(), ms);
     }
+}
+
+/// Let another thread have the rest of this one's turn, as a call of the hook's own.
+pub(crate) fn give_up_the_turn() {
+    // SAFETY: takes no argument and touches nothing of this process.
+    undelayed(|| unsafe {
+        let _ = SwitchToThread();
+    });
+}
+
+/// Run a call of the hook's OWN that may end in `NtDelayExecution`, with the flag raised, so that it passes
+/// through as the end of a `Sleep` does: neither counted nor scaled. `SwitchToThread` ends there (kernelbase of
+/// Windows 11 26300, measured 2026-12-29), and the report gave the application a call it had not made in 5 of
+/// 180 sessions, whenever the watcher had to wait for a timer the application was just setting.
+fn undelayed<R>(f: impl FnOnce() -> R) -> R {
+    let _guard = set_flag(&SCALING_WAIT, true);
+    f()
 }
 
 // Wait axis (ADR-7 class A): divide a blocking wait's timeout by the duration multiplier so
@@ -512,4 +529,23 @@ pub(crate) unsafe extern "system" fn h_gqcsex(
 fn port_wait_ran_out(ended: &i32) -> bool {
     // SAFETY: reads this thread's own last error.
     *ended == 0 && unsafe { GetLastError() }.0 == WAIT_TIMEOUT_CODE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the hook does for itself reaches the detours as the inside of a call, and leaves the thread as it
+    /// was: the next delay of the application is the application's again.
+    #[test]
+    fn a_delay_of_the_hook_is_not_one_of_the_application() {
+        let counted = || enter_detour(&SCALING_WAIT).is_some();
+        assert!(counted());
+        assert!(!undelayed(counted), "the hook's own delay was taken for the application's");
+        assert!(counted(), "the flag stayed up, and the application's delays went on uncounted");
+        let sleep = enter_detour(&SCALING_WAIT);
+        undelayed(|| ());
+        assert!(!counted(), "a delay of the hook inside a Sleep opened the Sleep to be counted twice");
+        drop(sleep);
+    }
 }
