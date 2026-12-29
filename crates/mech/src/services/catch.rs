@@ -46,10 +46,10 @@ use crate::inject::{load_hook, NotLoaded};
 use crate::machine::bitness_mismatch;
 use crate::newcomers::Newcomers;
 use crate::park::{Park, Parking};
-use crate::process_facts::process_image_path;
+use crate::process_facts::{process_image_name, process_image_path};
 use crate::shared_clock::SharedClock;
 use crate::thread_start::{stage_of, Stage};
-use crate::tree::process_entries;
+use crate::tree::{descendants_of, process_entries};
 
 /// How long the process of a service is looked for without a pause. It is there within milliseconds of being
 /// asked for, and each one counts.
@@ -107,11 +107,26 @@ pub(super) fn start_on_clock(clock: &SharedClock, service: &OpenService, name: &
         Ok(()) | Err(NotDone::RunsAlready) => {}
         Err(why) => return Err(why),
     }
-    match service.wait_until(State::Running)?.pid {
+    let runs = service.wait_until(State::Running).map_err(|why| with_what_it_left(why, on_clock.pid))?;
+    match runs.pid {
         // Another service with the very same command line started at that moment, and it was that one's.
         Some(pid) if pid != on_clock.pid => join_late(clock, Running { pid, created: None }, dll_wide),
         _ => Ok(on_clock),
     }
+}
+
+/// The same reason, with the programs the process `pid` of the service had started and that run on without it.
+///
+/// A service can be no more than the starter of the server it is named after. When it gives the start up, that
+/// server may run on, hold its files and its port, and keep the service from starting ever again (measured
+/// 2026-12-29 with a database server). No process of a service is ended here, so whoever can has to be told.
+fn with_what_it_left(why: NotDone, pid: u32) -> NotDone {
+    let NotDone::Ended(_) = why else { return why };
+    let left = descendants_of(pid).unwrap_or_default();
+    let named = |(pid, _): (u32, u32)| process_image_name(pid).map(|name| format!("{name} {pid}"));
+    // Those of the first level say it all: the rest are theirs, and end with them.
+    let first: Vec<String> = left.into_iter().filter(|(_, parent)| *parent == pid).filter_map(named).collect();
+    if first.is_empty() { why } else { NotDone::EndedLeaving(first) }
 }
 
 /// Put a service that is running already on the clock: one that Windows started again by itself. `who` is its
@@ -468,6 +483,31 @@ impl Drop for Stopped<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `cmd` stands in for a service that starts its server and gives up: the server runs on without it. A
+    /// reason that is not such an end, and an end that leaves nothing, stay what they were.
+    #[test]
+    fn a_service_that_gave_up_names_the_programs_it_left_running() {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let (cmd, server) = (format!(r"{root}\System32\cmd.exe"), "PING.EXE -n 30 127.0.0.1".to_string());
+        let starter = |line: String| {
+            let args = ["/c".to_string(), line];
+            let stdio = crate::TargetStdio::Discarded;
+            let target = crate::Target { path: &cmd, args: &args, cwd: None, env: &[], stdio, script: Default::default() };
+            let child = crate::launch_plain(&target).expect("cmd starts");
+            assert!(child.wait_exit(30_000).is_some(), "cmd does not wait for what it started");
+            // SAFETY: the process is open for as long as the child is kept.
+            (unsafe { GetProcessId(child.handle) }, child)
+        };
+        let (gave_up, held) = starter(format!("start /b {server}"));
+        let left = with_what_it_left(NotDone::Ended(0), gave_up);
+        let other_reason = with_what_it_left(NotDone::TookTooLong, gave_up);
+        held.terminate();
+        assert!(matches!(&left, NotDone::EndedLeaving(one) if one.len() == 1 && one[0].starts_with("PING.EXE ")), "{left:?}");
+        assert_eq!(other_reason, NotDone::TookTooLong);
+        let (nothing_left, _held) = starter("exit 0".into());
+        assert_eq!(with_what_it_left(NotDone::Ended(5), nothing_left), NotDone::Ended(5));
+    }
 
     /// The process of a service is told from the others its manager starts by the whole command line, and one
     /// that somebody else starts by that line is not it. This test stands in for the manager.

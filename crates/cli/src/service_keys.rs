@@ -36,6 +36,7 @@ pub(crate) fn not_done(why: &NotDone) -> (&'static str, Option<String>) {
         NotDone::RunsAlready => ("service.runs_already", None),
         NotDone::TookTooLong => ("service.took_too_long", None),
         NotDone::Ended(code) => ("service.ended", Some(code.to_string())),
+        NotDone::EndedLeaving(programs) => ("service.ended_leaving", Some(programs.join(", "))),
         NotDone::OtherBitness => ("service.other_bitness", None),
         NotDone::Refused(why) => {
             let (key, meaning) = crate::attached::refusal(*why);

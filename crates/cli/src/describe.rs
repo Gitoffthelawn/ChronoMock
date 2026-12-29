@@ -559,6 +559,9 @@ pub(crate) fn describe_service(key: &str) -> &'static str {
         }
         "service.took_too_long" => "the service was not done in the time it was given",
         "service.ended" => "the service ended with a code",
+        "service.ended_leaving" => {
+            "the service gave up its start, but programs it had started still run, and it may not start again until they are gone - restart the computer, or end them in Task Manager if you know what they are"
+        }
         "service.called_off" => "you ended the session before all services were in it",
         "service.failed" => "Windows could not do it",
         "service.no_guard" => {

@@ -387,6 +387,7 @@
   "service.runs_already": "Coś innego uruchomiło ją, zanim zdążyła to zrobić sesja. Spróbuj ponownie.",
   "service.took_too_long": "Nie zdążyła w czasie, który na to dostała.",
   "service.ended": "Zakończyła się z kodem.",
+  "service.ended_leaving": "Przerwała swój start, ale programy, które zdążyła uruchomić, nadal działają. Dopóki się nie zakończą, może nie dać się uruchomić ponownie. Uruchom ponownie komputer albo zakończ je w Menedżerze zadań, jeśli wiesz, co to za programy.",
   "service.called_off": "Sesja została zakończona, zanim weszły do niej wszystkie usługi.",
   "service.failed": "Windows nie mógł tego zrobić.",
   "service.no_guard": "Nie udało się uruchomić drugiego procesu Chrono Mock, który przywraca usługi, gdyby sesja się urwała, więc nic nie zostało zatrzymane.",

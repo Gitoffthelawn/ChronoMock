@@ -398,6 +398,7 @@
   "service.runs_already": "Something else started it before the session could. Try again.",
   "service.took_too_long": "It was not done in the time it was given.",
   "service.ended": "It ended with a code.",
+  "service.ended_leaving": "It gave up its start, but programs it had started still run, and it may not start again until they are gone. Restart the computer, or end them in Task Manager if you know what they are.",
   "service.called_off": "You ended the session before all services were in it.",
   "service.failed": "Windows could not do it.",
   "service.no_guard": "The second process of Chrono Mock, which puts the services back if the session breaks off, could not be started, so nothing was stopped.",

@@ -154,7 +154,7 @@ public class LocalizationTests
         "service.driver", "service.cannot_stop", "service.restricted", "service.unreadable",
         "service.other_bitness", "service.paused", "service.changing", "service.not_allowed",
         "service.gone", "service.still_needed", "service.runs_already", "service.took_too_long",
-        "service.ended", "service.called_off", "service.failed", "service.no_guard",
+        "service.ended", "service.ended_leaving", "service.called_off", "service.failed", "service.no_guard",
         "service.no_library", "service.chromium", "service.need_not_back", "service.joined_late",
         "service.off_clock", "service.left_out", "service.not_back",
         "target.attach_failed", "target.bitness_mismatch", "session.already_active",

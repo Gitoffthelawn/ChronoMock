@@ -62,6 +62,8 @@ pub enum NotDone {
     TookTooLong,
     /// It stopped by itself while it was starting, with this code.
     Ended(u32),
+    /// The same, and programs it had started run on, these: each by its file and its process number.
+    EndedLeaving(Vec<String>),
     /// Its program runs as another processor than this core does, which showed only when it ran.
     OtherBitness,
     /// It runs, and cannot be put on the session's clock.
