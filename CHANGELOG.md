@@ -30,6 +30,11 @@ Notable changes to Chrono Mock, newest first. The format follows
   workers that way (`CreateProcessAsUserW`), and until now such a program stayed on the real clock and was
   named in the report. One in a sandbox, under another account or at another level of trust still is.
 
+### Fixed
+
+- **The report no longer counts a wait of Chrono Mock's own.** In a few sessions out of a hundred it said that
+  the application had called `NtDelayExecution` once or a few times, although it had not.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added
