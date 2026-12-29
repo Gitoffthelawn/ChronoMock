@@ -1,8 +1,9 @@
 //! `--attach`: which running program is meant, by its process number or by the name of its file.
 
-use chrono_proto::{PowerShellChoice, RunningTarget};
+use chrono_proto::RunningTarget;
 
-use super::args::{EngineFlags, RunArgs};
+use super::args::RunArgs;
+use crate::cdp::escape_target_text;
 use crate::zone::session_zone_default;
 
 /// How many programs of one name a refusal lists. More than that is a list nobody reads on a terminal.
@@ -19,10 +20,14 @@ pub(super) fn find_target(ra: &mut RunArgs) -> Result<(), (i32, String)> {
         Some(pid) => pid,
         None => the_one(said, &chrono_mech::programs_named(said).map_err(|why| (3, why))?)?,
     };
+    // Before its name and its file. Should the program end here and its number go to another one, the session
+    // is then refused, and does not join the other under the file of the first. Without this time, which
+    // Windows does not give for every program, the number alone says which one is meant.
+    let created = chrono_mech::process_created_at(pid);
     let name = chrono_mech::program_name(pid).map_err(|why| (3, why))?;
     let name = name.ok_or_else(|| (2, format!("no program is running under process number {pid}")))?;
     ra.target = path_of(pid).unwrap_or(name);
-    ra.running = Some(RunningTarget { pid, created: chrono_mech::process_created_at(pid) });
+    ra.running = Some(RunningTarget { pid, created });
     Ok(())
 }
 
@@ -54,36 +59,21 @@ fn described(pid: u32) -> String {
         .and_then(|created| i64::try_from(created).ok())
         .map(|created| chronomock::filetime_utc_to_wall(created, session_zone_default(None)));
     let started = started.map_or_else(|| "started at a time Windows does not say".to_string(), |at| format!("started {at}"));
-    format!("  {pid}  {started}  {}", path_of(pid).unwrap_or_default())
+    format!("  {pid}  {started}  {}", escape_target_text(&path_of(pid).unwrap_or_default()))
 }
 
 fn path_of(pid: u32) -> Option<String> {
     chrono_mech::process_image_path(pid).map(|path| path.display().to_string())
 }
 
-/// What `--attach` cannot stand with: a program to start, and everything that says how one is started. Each
-/// would do nothing, and a flag that does nothing without a word is a mistake left standing (rule 6).
-pub(super) fn check_flags(
-    target: Option<&str>,
-    has_args: bool,
-    has_cwd: bool,
-    engine: EngineFlags,
-    powershell: PowerShellChoice,
-    allow_script: bool,
-) -> Result<(), String> {
+/// What `--attach` cannot stand with: a program to start, and `about_a_start`, the first flag given that says
+/// how one is started.
+pub(super) fn check_flags(target: Option<&str>, about_a_start: Option<&'static str>) -> Result<(), String> {
     if let Some(target) = target {
         return Err(format!("--attach takes a program that is running already, so there is none to start - leave out '{target}'"));
     }
-    let given = [
-        (has_args, "--args"),
-        (has_cwd, "--cwd"),
-        (engine.elevated_embedded, "--elevated-embedded"),
-        (!engine.gecko_sandbox, "--no-gecko-sandbox"),
-        (powershell != PowerShellChoice::Auto, "--powershell"),
-        (allow_script, "--allow-script"),
-    ];
-    match given.iter().find(|(on, _)| *on) {
-        Some((_, flag)) => Err(format!("{flag} says how a program is started, and --attach takes one that is running already")),
+    match about_a_start {
+        Some(flag) => Err(format!("{flag} says how a program is started, and --attach takes one that is running already")),
         None => Ok(()),
     }
 }

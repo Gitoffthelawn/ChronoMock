@@ -88,6 +88,32 @@ fn wall_seconds() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }
 
+/// How far a clock went back from one reading to the next, below zero when it went on. `GetTickCount` and
+/// `timeGetTime` start again from zero every 49.7 days, which is no step back.
+fn step_back(clock: usize, last: i64, now: i64) -> i64 {
+    match CLOCKS[clock] {
+        "GetTickCount" | "timeGetTime" => i64::from((last as u32).wrapping_sub(now as u32) as i32),
+        _ => last.wrapping_sub(now),
+    }
+}
+
+#[test]
+fn a_clock_that_starts_again_from_zero_has_not_gone_back() {
+    let full = i64::from(u32::MAX);
+    assert_eq!([step_back(0, full, 4), step_back(2, full - 9, 0)], [-5, -10]);
+    assert_eq!([step_back(0, 4, full), step_back(2, 100, 88)], [5, 12]);
+    assert_eq!([step_back(1, full, full + 1), step_back(3, 100, 88)], [-1, 12]);
+}
+
+/// Tells the readers to stop when it goes, so a thread that waits for them does so whatever ends the test.
+struct StopsReaders<'a>(&'a AtomicBool);
+
+impl Drop for StopsReaders<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 /// The largest step back of each clock between two readings of one thread, until `stop` is set.
 fn watch_for_steps_back(stop: &AtomicBool) -> [i64; CLOCKS.len()] {
     let mut worst = [0i64; CLOCKS.len()];
@@ -95,7 +121,7 @@ fn watch_for_steps_back(stop: &AtomicBool) -> [i64; CLOCKS.len()] {
     while !stop.load(Ordering::Relaxed) {
         let now = read_clocks();
         for clock in 0..CLOCKS.len() {
-            worst[clock] = worst[clock].max(last[clock] - now[clock]);
+            worst[clock] = worst[clock].max(step_back(clock, last[clock], now[clock]));
         }
         last = now;
     }
@@ -114,13 +140,14 @@ fn probe_reads_its_clocks_until_told_to_stop() {
     let started = real_ms();
     let mut latest = 0;
     let worst = std::thread::scope(|scope| {
+        let stops = StopsReaders(&stop);
         let readers: Vec<_> = (0..READERS).map(|_| scope.spawn(|| watch_for_steps_back(&stop))).collect();
         std::fs::write(dir.join("ready"), "").expect("the probe signs in");
         while !dir.join("stop").exists() && real_ms() - started < PROBE_LIMIT_MS {
             latest = latest.max(wall_seconds());
             std::thread::sleep(Duration::from_millis(2));
         }
-        stop.store(true, Ordering::Relaxed);
+        drop(stops);
         let mut worst = [0i64; CLOCKS.len()];
         for reader in readers {
             let seen = reader.join().expect("a reader ends");

@@ -404,6 +404,26 @@ fn parse_powershell(raw: &str) -> Result<PowerShellChoice, String> {
     }
 }
 
+/// The first flag given that says how the target is started. Where the session starts none, such a flag would
+/// do nothing, and one that does nothing without a word is a mistake left standing (rule 6).
+fn about_a_start(
+    has_args: bool,
+    has_cwd: bool,
+    engine: EngineFlags,
+    powershell: PowerShellChoice,
+    allow_script: bool,
+) -> Option<&'static str> {
+    let given = [
+        (has_args, "--args"),
+        (has_cwd, "--cwd"),
+        (engine.elevated_embedded, "--elevated-embedded"),
+        (!engine.gecko_sandbox, "--no-gecko-sandbox"),
+        (powershell != PowerShellChoice::Auto, "--powershell"),
+        (allow_script, "--allow-script"),
+    ];
+    given.into_iter().find(|(on, _)| *on).map(|(_, flag)| flag)
+}
+
 /// The two options of a PowerShell script, refused for a target that is not one: they would do nothing
 /// there, and a flag that does nothing without a word is a mistake left standing (rule 6).
 fn check_script_flags(target: Option<&str>, powershell: PowerShellChoice, allow_script: bool) -> Result<(), String> {
@@ -551,8 +571,11 @@ pub(crate) fn parse_run_args(argv: &[String]) -> Result<RunArgs, String> {
     check_commands(switches, ticks, set_after.is_some(), jump_after.is_some())?;
     super::services::check_flags(&subject.services, switches.restart_services)?;
     let target = subject.target.as_deref();
+    let about_a_start = about_a_start(!args.is_empty(), cwd.is_some(), engine, powershell, switches.allow_script);
     if subject.attach.is_some() {
-        super::attach::check_flags(target, !args.is_empty(), cwd.is_some(), engine, powershell, switches.allow_script)?;
+        super::attach::check_flags(target, about_a_start)?;
+    } else if target.is_none() && !subject.services.is_empty() {
+        super::services::check_alone(about_a_start)?;
     } else {
         check_script_flags(target, powershell, switches.allow_script)?;
     }

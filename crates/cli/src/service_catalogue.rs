@@ -2,6 +2,7 @@
 
 use chrono_mech::services::{Barred, Installed, Service, State};
 
+use crate::cdp::escape_target_text;
 use crate::describe::describe_service;
 use crate::name_search::NameSearch;
 use crate::output::{diag, out, outln, Stream};
@@ -64,7 +65,7 @@ fn as_text(listed: &[&Service], left_out: usize, filter: Option<&str>) -> String
     for service in listed {
         text.push_str(&format!("\n  {}\n      {}", named(&service.title, &service.name), state_word(service.state)));
         if !service.needs.is_empty() {
-            text.push_str(&format!(", needs {}", service.needs.join(", ")));
+            text.push_str(&format!(", needs {}", escape_target_text(&service.needs.join(", "))));
         }
         text.push('\n');
         if let Some(barred) = service.cannot_go_in() {
@@ -161,6 +162,15 @@ mod tests {
         let (found, left_out) = listed(&installed, &asked(&["SPOOL"]));
         assert_eq!((found.len(), left_out), (1, 0));
         assert!(as_text(&[], 0, Some("nothing")).contains("No service has 'nothing'"));
+    }
+
+    /// A service names what it needs, whether or not it is installed, and this goes to a terminal.
+    #[test]
+    fn what_a_service_needs_cannot_command_the_terminal() {
+        let odd = Service { needs: vec!["db\x1b[2J".into(), "log\n  Fine".into()], ..service("srv", "My server", None) };
+        let text = as_text(&[&odd], 0, None);
+        assert!(text.contains("needs db\\u{001b}[2J, log\\n  Fine\n"), "{text}");
+        assert!(!text.contains('\x1b'), "{text}");
     }
 
     #[test]

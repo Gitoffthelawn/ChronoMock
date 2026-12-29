@@ -6,7 +6,7 @@
 //! `EventLog` is the service these name, because every Windows has it, it always runs, and it is a part of Windows,
 //! which no session takes.
 
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Output, Stdio};
 
 const PART_OF_WINDOWS: &str = "EventLog";
@@ -82,6 +82,33 @@ fn the_guard_does_nothing_without_a_plan() {
         assert_eq!(out.status.code(), Some(code), "{said:?}");
         assert_eq!(String::from_utf8_lossy(&out.stdout).contains("ready"), code == 0, "{said:?}");
     }
+
+    // One at a time: while one has a plan, another says no and touches nothing. In this test, because the two
+    // would get in the way of the ones above.
+    let start = || {
+        let mut guard = Command::new(env!("CARGO_BIN_EXE_chrono"))
+            .arg("__guard")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the guard must start");
+        let mut words = guard.stdin.take().expect("a pipe");
+        words.write_all(b"[]\n").expect("the guard reads its plan");
+        let mut answer = String::new();
+        BufReader::new(guard.stdout.take().expect("a pipe")).read_line(&mut answer).expect("an answer or the end");
+        (guard, words, answer)
+    };
+    let (mut first, words, answer) = start();
+    assert!(answer.starts_with("ready"), "{answer:?}");
+    let (mut second, _words, answer) = start();
+    assert_eq!((answer.as_str(), second.wait().expect("it ends").code()), ("", Some(1)));
+    drop(words);
+    assert_eq!(first.wait().expect("it ends").code(), Some(0));
+    let (mut third, words, answer) = start();
+    drop(words);
+    assert!(answer.starts_with("ready"), "the first one is gone and keeps nobody out: {answer:?}");
+    assert_eq!(third.wait().expect("it ends").code(), Some(0));
 }
 
 /// The list holds what this computer has, and says of a part of Windows that it cannot go in.

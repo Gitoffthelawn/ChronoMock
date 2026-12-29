@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use chrono_ctl::{abandon_load_gate, close_load_gate, Ctl, find_pid_slot, open_load_gate};
+use chrono_ctl::{abandon_load_gate, close_load_gate, Ctl, find_pid_slot, JoinsAs, open_load_gate};
 use chrono_ctl::inject::{self as remote_load, budget_left_ms, INJECT_TIMEOUT_MS};
 use windows::Win32::Foundation::{
     CloseHandle, DUPLICATE_CLOSE_SOURCE, DUPLICATE_SAME_ACCESS, DuplicateHandle, FILETIME, HANDLE, HMODULE,
@@ -46,6 +46,11 @@ pub(crate) static SELF_HMOD: OnceLock<usize> = OnceLock::new();
 /// `hproc` must be a valid process handle with injection rights.
 unsafe fn inject_self(hproc: HANDLE, limit_ms: u32) -> remote_load::Outcome { unsafe {
     let gate = open_gate(hproc);
+    // What the child is can only be said at the gate. Without one it would join as a program somebody
+    // started, and the session would last for as long as it runs. So it is left out and counted instead.
+    if gate.is_none() && joined_as().for_a_child() != JoinsAs::default() {
+        return remote_load::Outcome::LibraryNotLoaded;
+    }
     match begin_remote_load(hproc) {
         Some(load) => end_remote_load(hproc, load, limit_ms, gate),
         None => {

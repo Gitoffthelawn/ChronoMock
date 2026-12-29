@@ -25,8 +25,9 @@ pub struct Service {
     pub title: String,
     /// The services it declares that it needs, by name.
     pub needs: Vec<String>,
-    /// The services of the groups it declares that it needs. Such a need means any one of them, so none is
-    /// brought in for it.
+    /// The services of the groups it declares that it needs. Such a need means that one of them runs after
+    /// Windows has tried to start them all (MS Learn, `CreateServiceW`), so none is brought in for it: one
+    /// that cannot be in a session, or does not start, would keep out a service that does without it.
     pub any_of: Vec<String>,
     pub state: State,
     /// The processor its program runs as, `None` when that is not known.
@@ -107,8 +108,8 @@ pub struct Plan {
     left_out: Vec<LeftOut>,
 }
 
-/// A service that one of the plan needs and that stays on the real clock, because it is running and the
-/// tester did not name it.
+/// A service that one of the plan needs and that stays on the real clock, because the tester did not name it.
+/// It runs already, or Windows starts it with the others of its group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftOut {
     pub name: String,
@@ -217,8 +218,8 @@ impl Plan {
         let mut needed: BTreeSet<String> = BTreeSet::new();
         for member in members.iter_mut().rev() {
             member.runs_after |= needed.contains(&fold_case(&member.name));
-            if member.runs_after {
-                needed.extend(member.needs.iter().map(|need| fold_case(need)));
+            if let Some(service) = installed.get(&member.name).filter(|_| member.runs_after) {
+                needed.extend(before(installed, service).iter().map(|need| fold_case(need)));
             }
         }
         Ok(Plan { members, left_out: left_out(installed, &taken) })
@@ -296,11 +297,30 @@ fn drawn_in<'a>(installed: &'a Installed, member: &Service) -> Result<Vec<(&'a S
 /// Every service that needs `member`, itself or through others, whatever state those are in: one that has
 /// crashed does not stop the ones that need it.
 fn needing<'a>(installed: &'a Installed, member: &Service) -> Vec<&'a Service> {
+    leading_to(installed, member, &|service, name| service.needs.iter().any(|need| fold_case(need) == name))
+}
+
+/// What Windows starts before `service`, by name: all it needs, and the services of the groups it needs. One
+/// of a group that leads back to `service` is not among them, because it starts after it.
+fn before(installed: &Installed, service: &Service) -> Vec<String> {
+    let mut names = service.needs.clone();
+    if !service.any_of.is_empty() {
+        let uses = |service: &Service, name: &str| service.needs.iter().chain(&service.any_of).any(|need| fold_case(need) == name);
+        let mut after: BTreeSet<String> = BTreeSet::from([fold_case(&service.name)]);
+        after.extend(leading_to(installed, service, &uses).iter().map(|service| fold_case(&service.name)));
+        names.extend(service.any_of.iter().filter(|one| !after.contains(&fold_case(one))).cloned());
+    }
+    names
+}
+
+/// Every service that leads to `member`, itself or through others, where `uses` says whether one leads to a
+/// name.
+fn leading_to<'a>(installed: &'a Installed, member: &Service, uses: &dyn Fn(&Service, &str) -> bool) -> Vec<&'a Service> {
     let mut seen: BTreeSet<String> = BTreeSet::from([fold_case(&member.name)]);
     let mut found: Vec<&Service> = Vec::new();
     let mut todo = vec![fold_case(&member.name)];
     while let Some(needed) = todo.pop() {
-        for service in installed.iter().filter(|service| service.needs.iter().any(|need| fold_case(need) == needed)) {
+        for service in installed.iter().filter(|service| uses(service, &needed)) {
             let name = fold_case(&service.name);
             if seen.insert(name.clone()) {
                 found.push(service);
@@ -318,20 +338,18 @@ fn in_starting_order<'a>(installed: &'a Installed, taken: &[&'a Service]) -> Res
     let mut placed: BTreeSet<String> = BTreeSet::new();
     let mut order: Vec<&Service> = Vec::new();
     for &first in taken {
-        // The way down from `first` to the service being placed, each with how many of its needs are done.
-        // A list and not a function that calls itself: its depth is the registry's to choose.
-        let mut way: Vec<(&Service, usize)> = vec![(first, 0)];
-        while let Some((service, done)) = way.last_mut() {
+        // The way down from `first` to the service being placed, each with what is still to be placed before
+        // it. A list and not a function that calls itself: its depth is the registry's to choose.
+        let mut way: Vec<(&Service, std::vec::IntoIter<String>)> = vec![(first, before(installed, first).into_iter())];
+        while let Some((service, needs)) = way.last_mut() {
             let name = fold_case(&service.name);
-            let need = service.needs.get(*done).map(|need| fold_case(need));
-            *done += 1;
-            match need {
+            match needs.next().map(|need| fold_case(&need)) {
                 Some(need) if members.contains(&need) && !placed.contains(&need) => {
                     if let Some(from) = way.iter().position(|(on_the_way, _)| fold_case(&on_the_way.name) == need) {
                         return Err(NoPlan::Circle(way[from..].iter().map(|(service, _)| service.name.clone()).collect()));
                     }
                     if let Some(service) = installed.get(&need) {
-                        way.push((service, 0));
+                        way.push((service, before(installed, service).into_iter()));
                     }
                 }
                 Some(_) => {}
@@ -348,16 +366,19 @@ fn in_starting_order<'a>(installed: &'a Installed, taken: &[&'a Service]) -> Res
     Ok(order)
 }
 
-/// What the members need that is running, was not named, and is neither theirs nor a part of Windows.
+/// What the members need that runs beside them, was not named, and is neither theirs nor a part of Windows.
 fn left_out(installed: &Installed, taken: &[&Service]) -> Vec<LeftOut> {
     let members: BTreeSet<String> = taken.iter().map(|service| fold_case(&service.name)).collect();
     let mut said: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::new();
     for member in taken {
-        for service in member.needs.iter().chain(&member.any_of).filter_map(|need| installed.get(need)) {
+        let of_groups = member.any_of.iter().map(|one| (one, true));
+        for (need, of_a_group) in member.needs.iter().map(|need| (need, false)).chain(of_groups) {
+            let Some(service) = installed.get(need) else { continue };
             let name = fold_case(&service.name);
             let of_windows = matches!(service.barred, Some(Barred::PartOfWindows | Barred::Driver));
-            let runs = service.state != State::Stopped;
+            let is_started = of_a_group && service.barred != Some(Barred::Disabled);
+            let runs = service.state != State::Stopped || is_started;
             if runs && !of_windows && !members.contains(&name) && said.insert(name) {
                 out.push(LeftOut {
                     name: service.name.clone(),
@@ -459,10 +480,30 @@ mod tests {
         assert_eq!(names(taken.starting()), ["server"]);
         let left: Vec<(&str, &str)> = taken.left_out().iter().map(|left| (left.name.as_str(), left.needed_by.as_str())).collect();
         assert_eq!(left, [("db", "server")]);
-        // A need for a group brings nobody in, and those of the group that run are named the same way.
-        let grouped = Service { any_of: vec!["db".into(), "old".into()], ..service("server", &[], Running) };
-        let taken = plan(&[service("db", &[], Running), service("old", &[], Stopped), grouped], &["server"]).expect("a plan");
-        assert_eq!((names(taken.starting()), taken.left_out().len()), (vec!["server"], 1));
+    }
+
+    /// A need for a group brings nobody in. Those of the group that run beside the service are named, and with
+    /// them one that is stopped, because Windows starts it. One that is switched off it does not. The tester
+    /// can name any of them, and it then starts first and runs on after a session the service ran before.
+    #[test]
+    fn the_services_of_a_group_are_named_and_go_in_when_the_tester_says_so() {
+        let of_the_group = ["db", "old", "off"].map(String::from).to_vec();
+        let all = [
+            service("db", &[], Running),
+            service("old", &["server2"], Stopped),
+            barred("off", Stopped, Barred::Disabled),
+            Service { any_of: of_the_group.clone(), ..service("server", &[], Running) },
+            Service { any_of: of_the_group, ..service("server2", &[], Stopped) },
+        ];
+        let taken = plan(&all, &["server"]).expect("a plan");
+        let left: Vec<&str> = taken.left_out().iter().map(|left| left.name.as_str()).collect();
+        assert_eq!((names(taken.starting()), left), (vec!["server"], vec!["db", "old"]));
+        let taken = plan(&all, &["server", "db"]).expect("a plan");
+        assert_eq!(names(taken.starting()), ["db", "server"]);
+        // `old` needs `server2`, which needs any of the group `old` is in: that one starts without it.
+        let taken = plan(&all, &["server", "old"]).expect("no circle");
+        assert_eq!(names(taken.starting()), ["server2", "old", "server"]);
+        assert_eq!(names(running_after(&taken)), ["server2", "old", "server"]);
     }
 
     /// One that cannot go in stops the whole plan and is named with the reason it was to go in, because half
@@ -525,20 +566,36 @@ mod tests {
 
     const MANY: usize = 12;
 
+    /// Whether one service leads to another over anything it needs, its groups included.
+    fn leads(all: &Installed, from: &str, to: &str) -> bool {
+        let (mut todo, mut seen) = (vec![fold_case(from)], BTreeSet::new());
+        while let Some(name) = todo.pop() {
+            if name == fold_case(to) {
+                return true;
+            }
+            if let Some(service) = all.get(&name).filter(|_| seen.insert(name.clone())) {
+                todo.extend(service.needs.iter().chain(&service.any_of).map(|need| fold_case(need)));
+            }
+        }
+        false
+    }
+
     /// Any set of services: who needs whom at random, circles, needs for oneself and for services that are not
-    /// there included, in any state.
+    /// there included, in any state, and any groups.
     fn any_services() -> impl Strategy<Value = Vec<Service>> {
         let one = (
-            prop::collection::vec(0..MANY + 1, 0..4),
+            (prop::collection::vec(0..MANY + 1, 0..4), prop::collection::vec(0..MANY, 0..2)),
             prop::sample::select(vec![Running, Running, Running, Stopped, Paused, Changing]),
             prop::option::weighted(0.1, prop::sample::select(vec![Barred::PartOfWindows, Barred::Disabled, Barred::Driver])),
         );
         prop::collection::vec(one, 1..MANY).prop_map(|all| {
-            let one = |(at, (needs, state, barred)): (usize, (Vec<usize>, State, Option<Barred>))| Service {
+            type Needs = (Vec<usize>, Vec<usize>);
+            let named = |at: Vec<usize>| at.into_iter().map(|at| format!("s{at}")).collect();
+            let one = |(at, ((needs, any_of), state, barred)): (usize, (Needs, State, Option<Barred>))| Service {
                 name: format!("S{at}"),
                 title: format!("Service {at}"),
-                needs: needs.into_iter().map(|need| format!("s{need}")).collect(),
-                any_of: Vec::new(),
+                needs: named(needs),
+                any_of: named(any_of),
                 state,
                 machine: None,
                 program: None,
@@ -579,12 +636,24 @@ mod tests {
                     let windows_starts_it = needed.state == Stopped && needed.barred.is_none();
                     prop_assert!(!windows_starts_it || at(need).is_some(), "{} would be started unseen", need);
                 }
+                for one in service.any_of.iter().filter_map(|one| installed.get(one)) {
+                    let first = at(&one.name).is_none_or(|one| Some(one) < place);
+                    prop_assert!(first || leads(&installed, &one.name, &service.name), "{} starts before {} of its group", &service.name, &one.name);
+                    let said = at(&one.name).is_some() || taken.left_out().iter().any(|left| left.name == one.name);
+                    prop_assert!(said || one.barred.is_some(), "{} would be started unseen", &one.name);
+                }
             }
             let back: Vec<&str> = names(taken.stopping());
             prop_assert_eq!(back.into_iter().rev().collect::<Vec<_>>(), names(taken.starting()));
             for member in taken.starting() {
                 let ran = installed.get(&member.name).is_some_and(|service| service.state == Running);
-                let needed_by_one = running_after(&taken).any(|other| other.needs.iter().any(|need| fold_case(need) == fold_case(&member.name)));
+                let starts = |other: &Member| {
+                    let other = installed.get(&other.name).expect("a member is a service");
+                    let is_it = |need: &&String| fold_case(need) == fold_case(&member.name);
+                    let of_a_group = other.any_of.iter().find(is_it).is_some_and(|one| !leads(&installed, one, &other.name));
+                    other.needs.iter().any(|need| is_it(&need)) || of_a_group
+                };
+                let needed_by_one = running_after(&taken).any(starts);
                 prop_assert_eq!(member.runs_after, ran || needed_by_one, "{}", &member.name);
             }
         }

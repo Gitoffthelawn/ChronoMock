@@ -593,6 +593,24 @@ mod tests {
         assert_eq!(verdict_from_coverage(&cov), Verdict::Fails);
     }
 
+    /// A program that was running before the session read the real clock until it joined, so however well it is
+    /// covered since, the verdict is not `works`, and nothing about it is claimed that was not seen.
+    #[test]
+    fn a_program_that_joined_is_covered_in_part_at_most() {
+        let of = |covered: &[&str], uncovered: &[&str]| {
+            let covered = covered.iter().map(|name| ch(name)).collect();
+            let uncovered = uncovered.iter().map(|name| name.to_string()).collect();
+            let cov = Coverage { covered, uncovered, joined_running: true, ..Default::default() };
+            (verdict_from_coverage(&cov), cov.covered_since_joined())
+        };
+        assert_eq!(of(&["GetSystemTimeAsFileTime"], &[]), (Verdict::Partial, true));
+        assert_eq!(of(&["GetSystemTimeAsFileTime"], &["KUSER_SHARED_DATA"]), (Verdict::Partial, false));
+        assert_eq!(of(&[], &["KUSER_SHARED_DATA"]), (Verdict::Fails, false));
+        assert!(!of(&[], &[]).1, "nothing was seen, so nothing is said to be covered");
+        let started = Coverage { covered: vec![ch("GetSystemTimeAsFileTime")], ..Default::default() };
+        assert!(!started.covered_since_joined(), "this one never joined");
+    }
+
     #[test]
     fn combine_rolls_up_the_family_verdict() {
         use Verdict::*;

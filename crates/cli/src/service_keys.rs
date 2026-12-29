@@ -12,6 +12,15 @@ pub(crate) const KEY_OFF_CLOCK: &str = "service.off_clock";
 /// Something the services need stays on the real clock, because the tester did not choose it.
 pub(crate) const KEY_LEFT_OUT: &str = "service.left_out";
 
+/// The services of a session that was cut off are still being put back.
+pub(crate) const KEY_BEING_PUT_BACK: &str = "service.being_put_back";
+
+/// The process that would put the services back is not there.
+pub(crate) const KEY_NO_GUARD: &str = "service.no_guard";
+
+/// The tester ended the session before it had begun.
+pub(crate) const KEY_CALLED_OFF: &str = "service.called_off";
+
 /// The target is an application on Chromium, whose session is another mechanism than the services' one.
 pub(crate) const KEY_CHROMIUM: &str = "service.chromium";
 
@@ -32,7 +41,7 @@ pub(crate) fn not_done(why: &NotDone) -> (&'static str, Option<String>) {
             let (key, meaning) = crate::attached::refusal(*why);
             (key, Some(meaning.to_string()))
         }
-        NotDone::CalledOff => ("service.called_off", None),
+        NotDone::CalledOff => (KEY_CALLED_OFF, None),
         NotDone::Failed(words) => ("service.failed", Some(words.clone())),
     }
 }

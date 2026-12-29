@@ -213,14 +213,16 @@ impl Session {
     /// did its work quickly. See `only_console` for every doubt that keeps the suspicion.
     pub fn family_only_console(&self) -> bool {
         let claims = unsafe { read_pid_count(self.ctl()) };
-        let slots: Vec<Option<u32>> = (0..(claims as usize).min(MAX_COV_PIDS))
-            .filter(|&slot| !self.is_service(slot))
+        let (services, programs): (Vec<usize>, Vec<usize>) =
+            (0..(claims as usize).min(MAX_COV_PIDS)).partition(|&slot| self.is_service(slot));
+        let slots: Vec<Option<u32>> = programs
+            .into_iter()
             .map(|slot| {
                 let published = unsafe { read_pid(self.ctl(), slot) } != 0;
                 published.then(|| unsafe { read_subsystem(cov_at(self.ctl(), slot)) })
             })
             .collect();
-        only_console(claims, &slots)
+        only_console(claims, services.len(), &slots)
     }
 
     /// The processes besides the launched one that were running when the family was last refreshed.

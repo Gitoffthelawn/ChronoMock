@@ -65,6 +65,10 @@ macro_rules! names_in {
 static OF_A_USER: SessionNames = names_in!("Local");
 static OF_THE_MACHINE: SessionNames = names_in!("Global");
 
+/// The lock of the process that puts the Windows services of a session back, held from before the first one
+/// is stopped until that process ends. Services are the machine's, so there is one.
+pub static SERVICE_GUARD_LOCK: &[u16] = name!("Global", "ChronoCtl.guard");
+
 impl Reach {
     /// Where a hook looks for the session its process belongs to, in this order. A block of an ended
     /// session can still stand under the first name, held by a program that session left running, so the

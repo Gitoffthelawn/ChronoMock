@@ -149,6 +149,7 @@ public class LocalizationTests
         "attach.gone", "attach.replaced", "attach.not_allowed", "attach.protected", "attach.ours",
         "attach.part_of_windows", "attach.packaged", "attach.earlier_session", "attach.chromium",
         "service.not_found", "service.need_missing", "service.circle", "service.plan_changed",
+        "service.being_put_back",
         "service.part_of_windows", "service.shares_process", "service.protected", "service.disabled",
         "service.driver", "service.cannot_stop", "service.restricted", "service.unreadable",
         "service.other_bitness", "service.paused", "service.changing", "service.not_allowed",

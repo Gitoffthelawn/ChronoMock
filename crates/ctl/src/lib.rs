@@ -839,7 +839,8 @@ pub struct Ctl {
     /// duration axis).
     ///
     /// The fake `GetTickCount64` is the fake QUIT in milliseconds plus this offset (`tick_from_quit`),
-    /// set once when the session starts and never rebased (R4/10a, F4). The tick count used to have a
+    /// set when the session starts, never rebased (R4/10a, F4), and moved forward only for a program that
+    /// joins after the machine has slept (`tick_offset_catching_up`). The tick count used to have a
     /// base of its own, rebased with every rate change, and each rebase rounded the elapsed time down to
     /// a whole millisecond: the count fell behind QUIT a little at every change, and a reader that came
     /// in late saw it step back. QUIT rebases exactly (whole 100 ns units), so the tick count that
@@ -1182,6 +1183,21 @@ pub unsafe fn header_is_ours(p: *const Ctl) -> bool { unsafe {
         && read_volatile(addr_of!((*p).layout)) == CTL_LAYOUT_VERSION
 }}
 
+/// Write the tick offset alone, under the seqlock. A writer killed in the middle leaves the one before or the
+/// new one, and the count goes on from either.
+///
+/// # Safety
+/// `p` must point to a live, correctly aligned `Ctl`, and the caller must be its only writer.
+pub unsafe fn write_tick_offset(p: *mut Ctl, offset: i64) { unsafe {
+    let sp = addr_of_mut!((*p).seq);
+    let s = read_volatile(sp).wrapping_add(1);
+    write_volatile(sp, s); // odd - write in progress
+    fence(Ordering::Release);
+    write_volatile(addr_of_mut!((*p).dur_tick_offset), offset);
+    fence(Ordering::Release);
+    write_volatile(sp, s.wrapping_add(1)); // even - write done
+}}
+
 /// Size of the session control block, for CreateFileMapping.
 pub const fn ctl_size() -> usize {
     core::mem::size_of::<Ctl>()
@@ -1236,8 +1252,8 @@ enum AnchorStore {
 /// continuous (the base was frozen at the old rate), and only the last store changes the rate. Each
 /// base before its origin, because an origin moved to now under an old base is behind where the axis
 /// stood. The rate went first until R4/7, which projected the OLD bases at the NEW rate - after a
-/// slowdown, behind where the axis stood, and released there for good. The tick offset never changes
-/// after the session starts (`rebase` writes back what stands there), so its place is free.
+/// slowdown, behind where the axis stood, and released there for good. A change of the rate leaves the tick
+/// offset as it is (`rebase` writes back what stands there), so its place is free.
 fn full_anchor_stores(a: &FullAnchor) -> [AnchorStore; 8] {
     [
         AnchorStore::AFake(a.a_fake),
@@ -1709,6 +1725,18 @@ pub fn tick_offset_at_start(quit: i64, slept: i64, real_tick: u64) -> i64 {
     let interrupt_time = slept.div_euclid(10_000).saturating_add(i64::from(slept.rem_euclid(10_000) != 0));
     let real_tick = i64::try_from(real_tick).unwrap_or(i64::MAX);
     interrupt_time.max(real_tick.saturating_sub(whole_ms))
+}
+
+/// The offset that brings the session's tick count up to the real one, or `None` while it is not behind.
+///
+/// The real count includes the time the machine slept and the session's does not (ADR-5), so a program that
+/// has been reading the real one and joins after a sleep would see its count go back by all of it. The
+/// programs that are on the clock already see their count step forward then, which is what a sleep does to
+/// it without a session too. `quit`, `slept` and `real_tick` are as in [`tick_offset_at_start`].
+pub fn tick_offset_catching_up(dur: &DurAnchor, quit: i64, slept: i64, real_tick: u64) -> Option<i64> {
+    let real = tick_from_quit(tick_offset_at_start(quit, slept, real_tick), quit);
+    let behind = i64::try_from(real.saturating_sub(dur.tick_at(quit, 0))).unwrap_or(i64::MAX);
+    (behind > 0).then(|| dur.tick_offset.saturating_add(behind))
 }
 
 /// The fake `GetTickCount64` at real QUIT `real_now`, from the duration anchor - `dur_quit_at` in
@@ -2412,8 +2440,10 @@ pub unsafe fn pass_load_gate(p: *mut Ctl, pid: u32, created: u64) -> LoadGate { 
             continue;
         }
         if seen == LOAD_PENDING {
+            // Read while the entry is still this load's. The exchange below fails when it is not any more.
+            let joins_as = JoinsAs::from_bits(read_volatile(addr_of!((*entry).joins_as)));
             match state.compare_exchange(LOAD_PENDING, LOAD_JOINED, Ordering::SeqCst, Ordering::SeqCst) {
-                Ok(_) => return LoadGate::Joined(JoinsAs::from_bits(read_volatile(addr_of!((*entry).joins_as)))),
+                Ok(_) => return LoadGate::Joined(joins_as),
                 // The parent abandoned it between the two looks.
                 Err(LOAD_ABANDONED) => {}
                 Err(_) => continue,
@@ -3403,6 +3433,34 @@ mod tests {
         ) {
             let real = ((start + slept) / 10_000) as u64 + ahead;
             proptest::prop_assert_eq!(tick_from_quit(tick_offset_at_start(start, slept, real), start), real);
+        }
+
+        /// Whatever the machine slept and however fast the session ran, a program that joins later reads no
+        /// less than it did a moment before, and the ones on the clock never read less than they had.
+        #[test]
+        fn a_program_that_joins_after_a_sleep_never_sees_its_tick_count_go_back(
+            start in 0i64..1 << 50, slept_before in 0i64..1 << 40, slept_since in 0i64..1 << 45,
+            ran in 0i64..1 << 40, rate in 0i64..=60, later in 0i64..1 << 30,
+        ) {
+            let real_most = |quit: i64, slept: i64| ((quit + slept) / 10_000) as u64;
+            let mut ctl = started(rate, 0, start, start);
+            let p = &mut *ctl as *mut Ctl;
+            let (now, slept) = (start + ran, slept_before + slept_since);
+            // SAFETY: a block of the test's own.
+            let before = unsafe {
+                write_tick_offset(p, tick_offset_at_start(start, slept_before, real_most(start, slept_before)));
+                read_dur(p)
+            };
+            let caught_up = tick_offset_catching_up(&before, now, slept, real_most(now, slept));
+            proptest::prop_assert_eq!(caught_up.is_some(), before.tick_at(now, 0) < tick_from_quit(tick_offset_at_start(now, slept, 0), now));
+            // SAFETY: as above.
+            let after = unsafe {
+                if let Some(offset) = caught_up { write_tick_offset(p, offset) }
+                read_dur(p)
+            };
+            proptest::prop_assert!(after.tick_at(now + later, 0) >= real_most(now + later, slept));
+            proptest::prop_assert!(after.tick_at(now, 0) >= before.tick_at(now, 0));
+            proptest::prop_assert_eq!((after.quit_c0, after.q0, after.m), (before.quit_c0, before.q0, before.m));
         }
     }
 

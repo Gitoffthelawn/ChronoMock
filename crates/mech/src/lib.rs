@@ -68,7 +68,7 @@ mod tree;
 mod zone_name;
 
 pub use chrono_ctl::engine;
-pub use attach::{attach, attach_on, process_created_at, Running};
+pub use attach::{attach, attach_on, Running};
 pub use batch::{batch_launch_problem, is_batch_script};
 pub use block::Reclaimed;
 pub use clocks::{host_tz_bias_min, slept_since_boot, unbiased_interrupt_time};
@@ -79,7 +79,8 @@ pub use family::FamilyMember;
 pub use failure::{AttachRefusal, PrepareError};
 pub use handoff::RunningCopy;
 pub use host_zone::{host_zone_name, host_zone_sample, ZoneSample};
-pub use identity::{name_unhooked, process_is_alive, process_parent, UncoveredChild};
+pub use identity::{name_unhooked, process_created_at, process_is_alive, process_parent, UncoveredChild};
+pub use job::ends_with_its_starter;
 pub use launch::{launch_plain, PlainChild, Target};
 pub use listeners::{listening_sockets, Listener, ListenerTable, IPV4_ANY_ADDR, IPV4_LOOPBACK_ADDR};
 pub use machine::{machine_of, native_machine};

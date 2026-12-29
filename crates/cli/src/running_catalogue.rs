@@ -4,7 +4,7 @@ use std::path::Path;
 
 use chrono_mech::{AttachRefusal, RunningProgram};
 
-use crate::cdp::sanitise_target_text;
+use crate::cdp::{escape_target_text, sanitise_target_text};
 use crate::cli::Bitness;
 use crate::describe::describe_error;
 use crate::name_search::NameSearch;
@@ -91,7 +91,7 @@ fn as_text(listed: &[&RunningProgram], left_out: usize, part: Option<&str>) -> S
         }
         text.push('\n');
         if let Some(file) = &program.file {
-            text.push_str(&format!("      {}\n", file.display()));
+            text.push_str(&format!("      {}\n", escape_target_text(&file.display().to_string())));
         }
         if let Some(key) = refusal_key(program) {
             text.push_str(&format!("      cannot join a session: {}\n", describe_error(key)));
@@ -200,10 +200,13 @@ mod tests {
     /// is read on a terminal, so there it shows them as signs.
     #[test]
     fn a_title_cannot_add_a_line_to_the_list_or_command_the_terminal() {
-        let programs = vec![program(8, "odd.exe", Some("All fine\n  Other\x1b[2J"))];
+        // The name of a file can hold what turns the text after it around.
+        let turned = format!("C:/{}a{}b.exe", "long/".repeat(60), '\u{202e}');
+        let programs = vec![RunningProgram { file: Some(turned.into()), ..program(8, "odd.exe", Some("All fine\n  Other\x1b[2J")) }];
         let text = as_text(&listed(&programs, &asked(&[])).0, 0, None);
         assert!(text.contains("All fine\\n  Other\\u{001b}[2J"), "{text}");
-        assert!(!text.contains('\x1b'), "{text}");
+        assert!(text.contains("long/a\\u{202e}b.exe\n"), "a path is shown whole: {text}");
+        assert!(!text.contains('\x1b') && !text.contains('\u{202e}'), "{text}");
     }
 
     /// The time a program was created goes out in digits, to the last one: it is what tells the program from

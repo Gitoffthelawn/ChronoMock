@@ -426,10 +426,14 @@ struct Found {
 /// goes back to the parent when the load returns, refused or not, and one the parent abandoned is freed as
 /// this hook refuses - a refusal for its session included, since nothing else would ever free it.
 ///
+/// A session of the whole machine can reach a program of another person who is signed in, and that one can
+/// have a session of their own on. So a gate that names this process goes before a session that only lives.
+///
 /// # Safety
 /// Called from `install` only, before a detour exists in this process.
 unsafe fn find_session(pid: u32, own_created: u64) -> Result<Found, InstallError> { unsafe {
     let mut why = String::new();
+    let mut may_be: Option<Found> = None;
     for reach in Reach::ALL {
         let block = match map_block(reach) {
             Ok(block) => block,
@@ -440,19 +444,65 @@ unsafe fn find_session(pid: u32, own_created: u64) -> Result<Found, InstallError
         };
         let (look, core) = look_at_core(block.ctl());
         let gate = pass_load_gate(block.ctl(), pid, own_created);
-        match join_refusal(&look).or(late_refusal(gate)) {
-            None => {
-                let joins_as = if let LoadGate::Joined(joins_as) = gate { joins_as } else { JoinsAs::default() };
-                return Ok(Found { block, reach, look, core, joins_as });
+        let refusal = join_refusal(&look).or(late_refusal(gate));
+        let joins_as = if let LoadGate::Joined(joins_as) = gate { joins_as } else { JoinsAs::default() };
+        let found = Found { block, reach, look, core, joins_as };
+        match belongs(gate, refusal.is_none()) {
+            Belongs::Here => {
+                if let Some(other) = may_be {
+                    other.give_back();
+                }
+                return Ok(found);
             }
-            Some(said) => {
-                block.give_back(core);
-                why = join_words(&why, said);
+            Belongs::HereUnlessNamed if may_be.is_none() => may_be = Some(found),
+            Belongs::HereUnlessNamed | Belongs::Elsewhere => {
+                found.give_back();
+                why = join_words(&why, refusal.unwrap_or_default());
+            }
+            Belongs::Nowhere => {
+                found.give_back();
+                if let Some(other) = may_be {
+                    other.give_back();
+                }
+                return Err(InstallError::Refused(refusal.unwrap_or_default().into()));
             }
         }
     }
-    Err(InstallError::Refused(why))
+    may_be.ok_or(InstallError::Refused(why))
 }}
+
+impl Found {
+    /// Leave the process as the install found it, for a session that is not joined.
+    ///
+    /// # Safety
+    /// As [`Block::give_back`].
+    unsafe fn give_back(self) { unsafe {
+        self.block.give_back(self.core);
+    }}
+}
+
+/// Whether this process belongs to the session of a block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Belongs {
+    /// Whoever loaded the hook did it for this session.
+    Here,
+    /// The session lives, and nobody said that this process is for it: a program its core started itself.
+    HereUnlessNamed,
+    /// This session is over.
+    Elsewhere,
+    /// The load was for this session, which is over or did not wait for it. Another one was never meant.
+    Nowhere,
+}
+
+/// Read it from the gate of the load and from whether the session can be joined.
+fn belongs(gate: LoadGate, can_join: bool) -> Belongs {
+    match (gate, can_join) {
+        (LoadGate::Joined(_), true) => Belongs::Here,
+        (LoadGate::Joined(_), false) | (LoadGate::Refused, _) => Belongs::Nowhere,
+        (LoadGate::NotPending, true) => Belongs::HereUnlessNamed,
+        (LoadGate::NotPending, false) => Belongs::Elsewhere,
+    }
+}
 
 /// Two reasons as one line of the log, either of which may be empty.
 fn join_words(first: &str, second: &str) -> String {
@@ -813,6 +863,24 @@ mod tests {
         ];
         for (failure, look) in cases {
             assert!(join_refusal(&look).is_some(), "{failure}");
+        }
+    }
+
+    /// Of two sessions that both live, the one that loaded the hook is joined, wherever it is looked for. The
+    /// first live one used to be, and that can be another person's.
+    #[test]
+    fn a_load_goes_to_the_session_it_was_made_for_and_to_no_other() {
+        let named = LoadGate::Joined(JoinsAs { running: true, service: true });
+        let cases = [
+            (named, true, Belongs::Here),
+            (named, false, Belongs::Nowhere),
+            (LoadGate::Refused, true, Belongs::Nowhere),
+            (LoadGate::Refused, false, Belongs::Nowhere),
+            (LoadGate::NotPending, true, Belongs::HereUnlessNamed),
+            (LoadGate::NotPending, false, Belongs::Elsewhere),
+        ];
+        for (gate, can_join, expected) in cases {
+            assert_eq!(belongs(gate, can_join), expected, "{gate:?}, {can_join}");
         }
     }
 

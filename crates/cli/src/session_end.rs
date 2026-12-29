@@ -448,7 +448,7 @@ pub(crate) fn close_session(
     let timers_left_behind = session.timers_left_behind_total();
 
     let final_coverage = emit_final_coverage(&session, &pages, &page_rows);
-    let covered_since_joined = !pages_missed && all_covered_since_joined(&final_coverage);
+    let covered_since_joined = !pages_missed && !services.went_off_clock() && all_covered_since_joined(&final_coverage);
     // Rate 1 before the core leaves, after everything `ended` reports has been read. Each process of
     // the family freezes its duration axes when its hook sees the core gone (`release_duration_axes`),
     // and at rate 1 every one of them freezes on the same line whenever its watcher happens to wake -

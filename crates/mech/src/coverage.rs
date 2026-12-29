@@ -220,14 +220,16 @@ pub(crate) fn uncovered_from_attempts(attempts: u32) -> u32 {
 
 /// Whether a family is console programs only, from the number of slot claims made and what each claimed
 /// slot says: `None` for a slot whose pid was never published, otherwise the subsystem its hook recorded.
+/// The claims of Windows services are among those made, and `services` says how many. Their slots are not
+/// here, because a service hands its work to nobody.
 /// Every doubt answers no, which keeps the hand-off suspicion: no claim at all (the launched process never
 /// signed in), a claim past the registry's capacity (a process with nowhere to say what it was), a slot
 /// never published (a hook that failed, or one still inside `DllMain`), and a slot with no subsystem
 /// recorded. Pure, so each of those is tested without a session.
-pub(crate) fn only_console(claims: u32, slots: &[Option<u32>]) -> bool {
-    claims != 0
+pub(crate) fn only_console(claims: u32, services: usize, slots: &[Option<u32>]) -> bool {
+    !slots.is_empty()
         && uncovered_from_attempts(claims) == 0
-        && slots.len() == claims as usize
+        && slots.len() + services == claims as usize
         && slots.iter().all(|s| *s == Some(SUBSYSTEM_CONSOLE))
 }
 
@@ -340,16 +342,20 @@ mod tests {
     fn only_a_family_of_known_console_programs_is_not_a_suspected_hand_off() {
         const CONSOLE: Option<u32> = Some(chrono_ctl::SUBSYSTEM_CONSOLE);
         const WINDOWED: Option<u32> = Some(chrono_ctl::SUBSYSTEM_WINDOWS);
-        assert!(only_console(1, &[CONSOLE]));
-        assert!(only_console(3, &[CONSOLE, CONSOLE, CONSOLE]));
-        assert!(!only_console(1, &[WINDOWED]), "the second instance of a windowed application");
-        assert!(!only_console(2, &[CONSOLE, WINDOWED]), "a console starter of a windowed application");
-        assert!(!only_console(2, &[CONSOLE, None]), "a member whose hook never published");
-        assert!(!only_console(1, &[Some(0)]), "a member that could not read its own headers");
-        assert!(!only_console(0, &[]), "a launched process that never signed in");
+        assert!(only_console(1, 0, &[CONSOLE]));
+        assert!(only_console(3, 0, &[CONSOLE, CONSOLE, CONSOLE]));
+        assert!(!only_console(1, 0, &[WINDOWED]), "the second instance of a windowed application");
+        assert!(!only_console(2, 0, &[CONSOLE, WINDOWED]), "a console starter of a windowed application");
+        assert!(!only_console(2, 0, &[CONSOLE, None]), "a member whose hook never published");
+        assert!(!only_console(1, 0, &[Some(0)]), "a member that could not read its own headers");
+        assert!(!only_console(0, 0, &[]), "a launched process that never signed in");
+        assert!(only_console(3, 2, &[CONSOLE]), "a console program beside two services");
+        assert!(!only_console(3, 2, &[WINDOWED]), "a windowed program beside two services");
+        assert!(!only_console(2, 2, &[]), "a launched process that never signed in beside two services");
         let full = vec![CONSOLE; MAX_COV_PIDS];
-        assert!(only_console(MAX_COV_PIDS as u32, &full), "the last slot is still a slot");
-        assert!(!only_console(MAX_COV_PIDS as u32 + 1, &full), "a process with nowhere to say what it was");
+        assert!(only_console(MAX_COV_PIDS as u32, 0, &full), "the last slot is still a slot");
+        assert!(!only_console(MAX_COV_PIDS as u32 + 1, 0, &full), "a process with nowhere to say what it was");
+        assert!(!only_console(MAX_COV_PIDS as u32 + 1, 1, &full), "the same, with a service among them");
     }
 
     /// R2-S3. The QPC channel rides its OWN opt-in. Off, it is not a gap - leaving QPC real is the

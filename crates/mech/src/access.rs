@@ -38,7 +38,7 @@ impl Account {
         Account(std::slice::from_raw_parts(sid.0.cast::<u32>(), words).to_vec())
     }}
 
-    fn sid(&self) -> PSID {
+    pub(crate) fn sid(&self) -> PSID {
         PSID(self.0.as_ptr().cast_mut().cast())
     }
 }

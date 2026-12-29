@@ -2218,8 +2218,8 @@
     "edits": [
       {
         "file": "crates/hook/src/install.rs",
-        "from": "match join_refusal(&look).or(late_refusal(gate)) {",
-        "to": "match None.or(late_refusal(gate)) {"
+        "from": "let refusal = join_refusal(&look).or(late_refusal(gate));",
+        "to": "let refusal = None.or(late_refusal(gate));"
       },
       {
         "file": "crates/hook/src/watch.rs",
@@ -6159,8 +6159,8 @@
     "edits": [
       {
         "file": "crates/mech/src/session.rs",
-        "from": "        only_console(claims, &slots)\n    }",
-        "to": "        only_console(claims, &slots) || true\n    }"
+        "from": "        only_console(claims, services.len(), &slots)\n    }",
+        "to": "        only_console(claims, services.len(), &slots) || true\n    }"
       }
     ],
     "runner": "rust",

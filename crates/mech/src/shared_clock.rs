@@ -7,9 +7,12 @@
 use chrono_core::SessionSpec;
 use chrono_ctl::frame_stats::FrameStatsSite;
 use chrono_ctl::names::Reach;
-use chrono_ctl::{mark_ended, read_anchor, read_dur, rebase, write_anchor, Ctl};
+use chrono_ctl::{
+    mark_ended, read_anchor, read_dur, rebase, tick_offset_catching_up, write_anchor, write_tick_offset, Ctl,
+};
 
 use windows::Win32::System::Memory::{SECTION_MAP_READ, SECTION_MAP_WRITE};
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{GetCurrentProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE};
 
 use crate::access::{let_in, Account};
@@ -199,6 +202,21 @@ impl SharedClock {
             self.jump(moment);
         }
         Ok(())
+    }
+
+    /// Bring the session's tick count up to the real one where the machine has slept since the session began,
+    /// for a program that has been reading the real one and is about to join
+    /// ([`chrono_ctl::tick_offset_catching_up`]). It never goes back, so nothing happens in a session that is
+    /// ahead already.
+    pub(crate) fn catch_up_with_sleep(&self) {
+        let ctl = self.ctl();
+        // SAFETY: the block of this session, mapped until it ends, whose only writer is this core.
+        unsafe {
+            let behind = tick_offset_catching_up(&read_dur(ctl), quitp_now(), sleep_bias_now(), GetTickCount64());
+            if let Some(offset) = behind {
+                write_tick_offset(ctl, offset);
+            }
+        }
     }
 
     /// Let the account of a process that will join this clock reach what its hook needs: the block, to read

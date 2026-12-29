@@ -75,13 +75,15 @@ pub enum WhyNotBack {
 /// Stop the services of the plan that run, and start them all on the session's clock with `start`, which
 /// comes back once the service reports that it runs.
 ///
-/// `ask` hears each step before it is taken, because one can take minutes, and can call the whole thing off.
-/// The steps of the way back are told to it too, and those it cannot stop.
+/// `called_off` is asked before each step whether the session is still wanted. `tell` hears each one that is
+/// taken before it is, because one can take minutes. The way back is told and not asked about: the services
+/// have to be as they were whatever the answer.
 pub(super) fn take_in<C: Computer, OnClock>(
     plan: &Plan,
     computer: &mut C,
     start: &mut dyn FnMut(&mut C, &Member) -> Result<OnClock, NotDone>,
-    ask: &mut dyn FnMut(Step, &Member) -> Result<(), NotDone>,
+    called_off: &mut dyn FnMut() -> bool,
+    tell: &mut dyn FnMut(Step, &Member),
 ) -> Result<Vec<(Member, OnClock)>, NotTaken> {
     let failed = |member: &Member, step, why, not_back| NotTaken {
         name: member.name.clone(),
@@ -90,31 +92,29 @@ pub(super) fn take_in<C: Computer, OnClock>(
         why,
         not_back,
     };
+    let mut go_on = |step, member: &Member, tell: &mut dyn FnMut(Step, &Member)| {
+        if called_off() {
+            return Err(NotDone::CalledOff);
+        }
+        tell(step, member);
+        Ok(())
+    };
     for member in plan.stopping().filter(|member| member.was_running) {
-        if let Err(why) = ask(Step::Stop, member).and_then(|()| computer.stop(&member.name)) {
-            let mut tell = only_told(ask);
-            return Err(failed(member, Step::Stop, why, start_again(plan, computer, BTreeMap::new(), &mut tell)));
+        if let Err(why) = go_on(Step::Stop, member, tell).and_then(|()| computer.stop(&member.name)) {
+            return Err(failed(member, Step::Stop, why, start_again(plan, computer, BTreeMap::new(), tell)));
         }
     }
     let mut on_clock = Vec::new();
     for member in plan.starting() {
-        match ask(Step::StartInSession, member).and_then(|()| start(computer, member)) {
+        match go_on(Step::StartInSession, member, tell).and_then(|()| start(computer, member)) {
             Ok(known) => on_clock.push((member.clone(), known)),
             Err(why) => {
-                let mut tell = only_told(ask);
-                let left = stop_all(plan, computer, &mut tell);
-                return Err(failed(member, Step::StartInSession, why, start_again(plan, computer, left, &mut tell)));
+                let left = stop_all(plan, computer, tell);
+                return Err(failed(member, Step::StartInSession, why, start_again(plan, computer, left, tell)));
             }
         }
     }
     Ok(on_clock)
-}
-
-/// The way back is told and not asked about: the services have to be as they were whatever the answer.
-fn only_told(ask: &mut dyn FnMut(Step, &Member) -> Result<(), NotDone>) -> impl FnMut(Step, &Member) {
-    |step, member| {
-        let _ = ask(step, member);
-    }
 }
 
 /// Stop the services of the plan and start the ones that ran before the session again, on the real clock.
@@ -359,7 +359,7 @@ mod tests {
     }
 
     fn taken_in(plan: &Plan, computer: &mut MadeUp) -> Result<Vec<(Member, ())>, NotTaken> {
-        take_in(plan, computer, &mut MadeUp::start_on_clock, &mut |_, _| Ok(()))
+        take_in(plan, computer, &mut MadeUp::start_on_clock, &mut || false, &mut quiet())
     }
 
     /// The whole way there and back: the dependent ones stop first, everything starts from the database up,
@@ -369,11 +369,8 @@ mod tests {
         let plan = plan_of(&stack(), &["db"]);
         let mut computer = MadeUp::new(stack(), vec![]);
         let mut told = Vec::new();
-        let mut ask = |step, member: &Member| {
-            told.push((step, member.name.clone()));
-            Ok(())
-        };
-        let taken = take_in(&plan, &mut computer, &mut MadeUp::start_on_clock, &mut ask).expect("taken in");
+        let mut tell = |step, member: &Member| told.push((step, member.name.clone()));
+        let taken = take_in(&plan, &mut computer, &mut MadeUp::start_on_clock, &mut || false, &mut tell).expect("taken in");
         assert_eq!(taken.iter().map(|(member, ())| member.name.as_str()).collect::<Vec<_>>(), ["db", "cache", "server", "web"]);
         assert_eq!(computer.on_clock, [true; 4]);
         assert_eq!(told.first(), Some(&(Step::Stop, "web".into())));
@@ -413,19 +410,29 @@ mod tests {
         assert_eq!(computer.on_clock, [false; 4]);
     }
 
-    /// The tester changes their mind on the way, at any step. The services come back as they were, and the
-    /// step that was called off was not taken.
+    /// The tester changes their mind on the way, at any step. The services come back as they were, the step
+    /// that was called off was not taken, and every step of the way back is told like those before it.
     #[test]
     fn calling_it_off_at_any_step_brings_the_services_back() {
         let plan = plan_of(&stack(), &["db"]);
         for last in 0..7 {
             let mut computer = MadeUp::new(stack(), vec![]);
-            let mut asked = 0;
-            let mut ask = |_, _: &Member| {
+            let (mut asked, mut told) = (0, Vec::new());
+            let mut called_off = || {
                 asked += 1;
-                if asked > last { Err(NotDone::CalledOff) } else { Ok(()) }
+                asked > last
             };
-            let failed = take_in(&plan, &mut computer, &mut MadeUp::start_on_clock, &mut ask).expect_err("called off");
+            let mut tell = |step, member: &Member| {
+                let word = match step {
+                    Step::Stop => "stop",
+                    Step::StartInSession => "session",
+                    Step::StartAgain => "again",
+                };
+                told.push(format!("{word} {}", member.name));
+            };
+            let failed = take_in(&plan, &mut computer, &mut MadeUp::start_on_clock, &mut called_off, &mut tell).expect_err("called off");
+            assert_eq!(told, computer.log, "after {last} steps");
+            assert!(last == 0 || told.len() > last, "nothing of the way back was told after {last} steps: {told:?}");
             assert_eq!((&failed.why, failed.not_back.len()), (&NotDone::CalledOff, 0), "after {last} steps");
             assert_eq!(computer.on_clock, [false; 4], "after {last} steps");
             // The cache was stopped, and runs from the first time Windows would have started it.
@@ -510,11 +517,7 @@ mod tests {
                 assert!(steps <= last, "the core is gone");
             };
             let way = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut ask = |step, member: &Member| {
-                    gone_after(step, member);
-                    Ok(())
-                };
-                take_in(&plan, &mut computer, &mut MadeUp::start_on_clock, &mut ask).expect("taken in");
+                take_in(&plan, &mut computer, &mut MadeUp::start_on_clock, &mut || false, &mut gone_after).expect("taken in");
                 give_back(&plan, &mut computer, &mut gone_after);
             }));
             assert!(way.is_err(), "{last} steps is less than the whole way");

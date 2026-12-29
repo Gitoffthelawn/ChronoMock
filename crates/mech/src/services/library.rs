@@ -8,16 +8,23 @@
 //! The folder is new every time. One that was there already could have been made by anybody, with whatever
 //! rights they liked.
 
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::Write;
-use std::os::windows::io::FromRawHandle;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{LocalFree, GENERIC_WRITE, HLOCAL};
-use windows::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
-use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+use windows::Win32::Foundation::{LocalFree, GENERIC_WRITE, HANDLE, HLOCAL};
+use windows::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
+};
+use windows::Win32::Security::{
+    IsWellKnownSid, WinBuiltinAdministratorsSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
+};
 use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, CreateFileW, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE,
+    CreateDirectoryW, CreateFileW, CREATE_NEW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_NONE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, READ_CONTROL,
 };
 use windows::core::{w, PCWSTR};
 
@@ -76,17 +83,60 @@ impl Drop for ServiceLibrary {
 }
 
 /// Remove the one file of such a folder and then the folder, which goes only when nothing else is in it.
+///
+/// Everybody may make folders where ours lie, one named like ours included, and turn it into a link to
+/// somewhere else a moment after it was looked at. This runs with the rights of an administrator, and would
+/// then remove a file its maker could not. So only a folder of the administrators is touched, which nobody
+/// else can make or change.
 fn remove(folder: &Path) {
+    let Some(held) = hold_ours(folder) else { return };
     let _ = std::fs::remove_file(folder.join(FILE));
+    drop(held);
     let _ = std::fs::remove_dir(folder);
 }
 
-/// Remove the folders of earlier sessions in `place`. A link that only looks like one is left alone.
+/// The folder, held open so that nothing takes its place meanwhile, when it is one and not a link, and
+/// belongs to the administrators.
+fn hold_ours(folder: &Path) -> Option<File> {
+    let held = OpenOptions::new()
+        .access_mode((READ_CONTROL | FILE_READ_ATTRIBUTES).0)
+        // Whoever would rename it or remove it is refused for as long as this lasts.
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+        .custom_flags((FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).0)
+        .open(folder)
+        .ok()?;
+    let attributes = held.metadata().ok()?.file_attributes();
+    let is_a_folder = attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT).0 == FILE_ATTRIBUTE_DIRECTORY.0;
+    (is_a_folder && belongs_to_administrators(&held)).then_some(held)
+}
+
+fn belongs_to_administrators(file: &File) -> bool {
+    let (mut owner, mut descriptor) = (PSID::default(), PSECURITY_DESCRIPTOR::default());
+    // SAFETY: the file is open with the right to read this, the places for the answer outlive the call, and
+    // the owner points into the descriptor, which is freed once and after the last look at it.
+    unsafe {
+        let handle = HANDLE(file.as_raw_handle());
+        let read = GetSecurityInfo(
+            handle,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            Some(&mut owner),
+            None,
+            None,
+            None,
+            Some(&mut descriptor),
+        );
+        let theirs = read.is_ok() && !owner.is_invalid() && IsWellKnownSid(owner, WinBuiltinAdministratorsSid).as_bool();
+        let _ = LocalFree(Some(HLOCAL(descriptor.0)));
+        theirs
+    }
+}
+
+/// Remove the folders of earlier sessions in `place`.
 fn sweep(place: &Path) {
     let Ok(entries) = std::fs::read_dir(place) else { return };
     for entry in entries.flatten() {
-        let ours = entry.file_name().to_string_lossy().starts_with(FOLDER);
-        if ours && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        if entry.file_name().to_string_lossy().starts_with(FOLDER) {
             remove(&entry.path());
         }
     }
@@ -147,11 +197,47 @@ impl Drop for Rights {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::access::RunsAs;
     use crate::process_facts::process_elevated;
     use windows::Win32::Security::Authorization::{
-        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SE_FILE_OBJECT,
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SetNamedSecurityInfoW,
     };
-    use windows::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION};
+    use windows::Win32::Security::DACL_SECURITY_INFORMATION;
+    use windows::Win32::System::Threading::GetCurrentProcess;
+
+    /// Give a folder to the account the test runs under, as one it made without the rights of an
+    /// administrator would be.
+    fn hand_to_an_ordinary_account(folder: &Path) {
+        let name = to_wide(&folder.to_string_lossy());
+        // SAFETY: the pseudo-handle of this process, a name that ends in a zero, and an identifier that
+        // outlives the call.
+        unsafe {
+            let me = RunsAs::of(GetCurrentProcess()).expect("this account").account;
+            let set = SetNamedSecurityInfoW(PCWSTR(name.as_ptr()), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, Some(me.sid()), None, None, None);
+            assert!(set.is_ok(), "{set:?}");
+        }
+    }
+
+    /// Anybody may make a folder named like ours. What lies in it is not removed with the rights of an
+    /// administrator, whether the folder is one or leads to another.
+    #[test]
+    fn a_folder_somebody_else_made_is_left_alone() {
+        let place = std::env::temp_dir().join(format!("chrono-library-theirs-{}", std::process::id()));
+        let (theirs, elsewhere) = (place.join(format!("{FOLDER}3-3")), place.join("elsewhere"));
+        for folder in [&theirs, &elsewhere] {
+            std::fs::create_dir_all(folder).expect("a folder of the test's own");
+            std::fs::write(folder.join(FILE), b"keep").expect("its file");
+        }
+        hand_to_an_ordinary_account(&theirs);
+        // Making a link takes a right not every account has. Without it the folder alone is asked about.
+        let link = place.join(format!("{FOLDER}4-4"));
+        let linked = std::os::windows::fs::symlink_dir(&elsewhere, &link).is_ok();
+        sweep(&place);
+        assert!(theirs.join(FILE).is_file(), "a file in a folder of an ordinary account was removed");
+        assert!(elsewhere.join(FILE).is_file(), "a file behind a link was removed");
+        assert_eq!(link.join(FILE).is_file(), linked);
+        std::fs::remove_dir_all(&place).expect("the test's folder goes");
+    }
 
     /// Who owns a file and what everybody may do with it, in the words Windows writes rights in.
     fn rights_of(path: &Path) -> String {
@@ -180,18 +266,24 @@ mod tests {
         std::fs::create_dir_all(&place).expect("a folder of the test's own");
         let hook = place.join("hook.dll");
         std::fs::write(&hook, b"a library").expect("a file to copy");
-        let left = place.join(format!("{FOLDER}1-1"));
-        std::fs::create_dir(&left).expect("one left behind");
-        std::fs::write(left.join(FILE), b"old").expect("its file");
-        let other = place.join(format!("{FOLDER}2-2"));
-        std::fs::create_dir(&other).expect("one with something else in it");
-        std::fs::write(other.join("notes.txt"), b"keep").expect("its file");
-
         let copy = ServiceLibrary::copy_into(&place, &hook);
         if process_elevated(std::process::id()) != Some(true) {
             assert!(copy.is_err(), "only an administrator can hand a folder to the administrators");
         } else {
-            let copy = copy.expect("a copy");
+            // As a session leaves it that was ended before it could remove it, and one with something else in it.
+            let left = [false, true].map(|with_more| {
+                let left = ServiceLibrary::copy_into(&place, &hook).expect("a copy");
+                let folder = left.folder.clone();
+                std::mem::forget(left);
+                if with_more {
+                    std::fs::write(folder.join("notes.txt"), b"keep").expect("a file beside it");
+                }
+                folder
+            });
+            sweep(&place);
+            assert!(!left[0].exists(), "what an earlier session left is removed");
+            assert!(left[1].join("notes.txt").is_file(), "and nothing else with it");
+            let copy = ServiceLibrary::copy_into(&place, &hook).expect("a copy");
             assert_eq!(std::fs::read(copy.file()).expect("readable"), b"a library");
             for path in [copy.folder.clone(), copy.file()] {
                 let rights = rights_of(&path);
@@ -204,7 +296,6 @@ mod tests {
             drop(copy);
             assert!(!folder.exists(), "it goes with the session");
         }
-        assert!(!left.exists() && other.join("notes.txt").is_file());
         std::fs::remove_dir_all(&place).expect("the test's folder goes");
     }
 }

@@ -2588,7 +2588,6 @@ const OPEN_TYPES_TAKEN: &[(&str, &str, &str)] = &[
          flags: `Plan::of_members` keeps the order it is given and indexes nothing by it",
     ),
     ("mech", "Why", "the name of another service or none, only carried into what is said about the plan"),
-    ("mech", "NotDone", "why a step with a service failed: matched on its variant, and what it holds only carried"),
     (
         "mech",
         "SevenSettings",

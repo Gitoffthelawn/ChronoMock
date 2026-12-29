@@ -9,6 +9,9 @@
 //! core had them.
 //!
 //! Windows closes the pipe of a process that is gone however it went.
+//!
+//! One guard works at a time. It holds a lock from before the first service is stopped until it ends, and no
+//! session with services begins while another has it.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::io::AsRawHandle;
@@ -16,15 +19,20 @@ use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use chrono_mech::services::{put_back, Member, Plan, Why};
+use chrono_mech::ends_with_its_starter;
+use chrono_mech::services::{put_back, Member, Plan, ServiceGuardLock, Why};
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT};
 use windows::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, PROCESS_CREATION_FLAGS,
 };
 
+use crate::output::diag;
+
 /// The guard's one answer: it has the plan.
 const READY: &str = "ready";
+/// The same from a guard that Windows ends with whoever started Chrono Mock.
+const READY_IN_A_JOB: &str = "ready in a job";
 /// The core's one word: it has given the services back, or never stopped one.
 const DONE: &str = "done";
 
@@ -72,11 +80,16 @@ impl Guard {
         let plan = serde_json::to_string(&to_guard(plan)).map_err(|e| e.to_string())?;
         say(&mut words, &plan);
         let mut answer = String::new();
-        match BufReader::new(answers).read_line(&mut answer) {
-            Ok(_) if answer.trim() == READY => Ok(Guard { child, words }),
-            Ok(_) => Err("the guard ended before it had the plan".into()),
-            Err(e) => Err(format!("the guard did not answer: {e}")),
+        BufReader::new(answers).read_line(&mut answer).map_err(|e| format!("the guard did not answer: {e}"))?;
+        match answer.trim() {
+            READY => {}
+            // Not refused: a build agent starts everything so, and its sessions mostly end in order.
+            READY_IN_A_JOB => diag!(
+                "chrono core: whatever started Chrono Mock ends every program it started when it closes, and with them the one that puts the services back if the session breaks off - after that, check the services in services.msc"
+            ),
+            _ => return Err("the guard ended without an answer".into()),
         }
+        Ok(Guard { child, words })
     }
 
     /// Let the guard go, with nothing left to do.
@@ -153,7 +166,8 @@ pub(crate) fn guard_mode() -> i32 {
         Ok(Ok(kept)) => from_core(kept),
         _ => return 1,
     };
-    crate::output::out!("{READY}\n");
+    let Ok(Some(_mine)) = ServiceGuardLock::take() else { return 1 };
+    crate::output::out!("{}\n", if ends_with_its_starter() { READY_IN_A_JOB } else { READY });
     if ends_in_order(words) { 0 } else { i32::from(!put_back(&plan).is_empty()) }
 }
 

@@ -94,7 +94,9 @@ pub(crate) fn read_start<R: BufRead>(reader: &mut R) -> Result<Start, StartRefus
             // application could not be started"), which is true and useless - the target is fine, the
             // folder is not. Checked in the core rather than in the argument parser so it covers the
             // panel as well, which sends the same field over the wire (rule 6).
+            // A program that is running already has a folder of its own, and this one is not used.
             if let Some(dir) = target.cwd.as_deref()
+                && target.running.is_none()
                 && !std::path::Path::new(dir).is_dir()
             {
                 return Err(StartRefusal {

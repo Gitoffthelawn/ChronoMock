@@ -218,7 +218,8 @@ public class BinaryImportsTests
             "reach the session's own objects, LookupPrivilegeValueW and AdjustTokenPrivileges switch on the " +
             "right to open another account's process and off again, and " +
             "ConvertStringSecurityDescriptorToSecurityDescriptorW gives the folder of the services' copy of " +
-            "the hook rights that only administrators may write with. The " +
+            "the hook rights that only administrators may write with. IsWellKnownSid tells such a folder an " +
+            "earlier session left from one somebody else made under its name, which is not removed. The " +
             "standard library stopped importing this module when it moved its random seed to " +
             "bcryptprimitives, so it arrives here for these calls. Measured 2026-12-29 with dumpbin, on both bitnesses"
         ),
@@ -356,7 +357,7 @@ public class BinaryImportsTests
                     "AdjustTokenPrivileges", "CloseServiceHandle", "ControlService",
                     "ConvertStringSecurityDescriptorToSecurityDescriptorW", "EnumDependentServicesW",
                     "EnumServicesStatusExW", "GetLengthSid", "GetSecurityInfo", "GetTokenInformation",
-                    "LookupPrivilegeValueW", "OpenProcessToken",
+                    "IsWellKnownSid", "LookupPrivilegeValueW", "OpenProcessToken",
                     "OpenSCManagerW", "OpenServiceW", "QueryServiceConfig2W", "QueryServiceConfigW",
                     "QueryServiceStatusEx", "RegCloseKey", "RegCreateKeyExW", "RegDeleteKeyW", "RegDeleteValueW",
                     "RegEnumValueW", "RegGetValueW", "RegOpenKeyExW", "RegQueryInfoKeyW", "RegSetValueExW",

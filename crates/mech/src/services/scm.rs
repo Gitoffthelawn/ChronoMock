@@ -5,7 +5,7 @@
 //! never written, and a name goes to Windows as a name and never into a command line.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
@@ -189,7 +189,8 @@ impl Manager {
             read.barred = Some(Barred::Unreadable);
             return read;
         };
-        read.program = running.and_then(process_image_path).or_else(|| program_of(&settings.command, &|file| file.is_file()));
+        let is_file = |file: &Path| lies_here(file) && file.is_file();
+        read.program = running.and_then(process_image_path).or_else(|| program_of(&settings.command, &is_file));
         read.shares = settings.shares;
         read.needs = settings.needs;
         read.group = settings.group;
@@ -255,7 +256,7 @@ impl Read {
             .collect();
         // Not asked about one that cannot go in: hundreds of files would be read for nothing. A process may
         // not be asked by everybody, and its file says nearly as much.
-        let of_the_file = || self.program.as_deref().and_then(machine_of_file);
+        let of_the_file = || self.program.as_deref().filter(|file| lies_here(file)).and_then(machine_of_file);
         let machine = match self.barred {
             Some(_) => None,
             None => self.running.and_then(machine_of).or_else(of_the_file),
@@ -498,6 +499,16 @@ fn program_of(command: &str, is_file: &dyn Fn(&Path) -> bool) -> Option<PathBuf>
     ends.map(|end| &command[..end]).filter(|begin| !begin.is_empty()).find_map(as_file)
 }
 
+/// Whether a file lies on a disk of this computer. The program of a service can lie on another computer, which
+/// may be switched off, and a look at a file there lasts until the network gives up. A letter somebody mapped
+/// to a folder of another one is theirs, and no service starts from it.
+fn lies_here(file: &Path) -> bool {
+    match file.components().next() {
+        Some(Component::Prefix(start)) => matches!(start.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)),
+        _ => true,
+    }
+}
+
 /// Whether `program` lies in `folder`, however either is written.
 fn lies_in(folder: &Path, program: &Path) -> bool {
     let folder = fold_case(&folder.to_string_lossy());
@@ -541,6 +552,24 @@ mod tests {
     fn a_service_that_is_not_there_is_gone() {
         let manager = Manager::open().expect("the manager");
         assert_eq!(manager.to_restart("ChronoProbe no such service").err(), Some(NotDone::Gone));
+    }
+
+    #[test]
+    fn a_file_on_another_computer_is_not_looked_at() {
+        for (file, here) in [
+            (r"C:\Program Files\App\server.exe", true),
+            (r"\\?\C:\App\server.exe", true),
+            (r"system32\server.exe", true),
+            (r"\\files\share\server.exe", false),
+            ("//files/share/server.exe", false),
+            (r"\\?\UNC\files\share\server.exe", false),
+            (r"\\.\pipe\server", false),
+        ] {
+            assert_eq!(lies_here(Path::new(file)), here, "{file}");
+        }
+        let far = Read { program: Some(r"\\files\share\server.exe".into()), ..Read::default() };
+        let service = far.finished(&BTreeMap::new(), &|file| panic!("{} was opened", file.display()));
+        assert_eq!(service.machine, None);
     }
 
     #[test]

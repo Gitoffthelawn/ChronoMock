@@ -16,11 +16,11 @@ use super::plan::{Member, Plan, State};
 use super::scm::{Manager, NotDone, OpenService};
 use super::turn::{self, Computer, NotBack, NotTaken, Step};
 use crate::access::{open_process, DebugRight};
-use crate::attach::process_created_at;
+use crate::attach::Running;
 use crate::coverage::gather_coverage;
 use crate::failure::{win32_detail, PrepareError};
 use crate::case::fold_case;
-use crate::identity::image_path_of;
+use crate::identity::{image_path_of, process_created_at};
 use crate::launch::to_wide;
 use crate::prepare::Prepared;
 use crate::session::{Root, Session};
@@ -45,32 +45,14 @@ pub enum Change {
     Stopped(u32),
     /// It was started again, by Windows or by somebody, and runs in this process, which is on the real clock
     /// until it joins ([`ServicesInSession::join`]).
-    NewProcess(u32),
-}
-
-/// A process as a look at its service saw it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Seen {
-    pid: u32,
-    /// When it was created, which tells it from another that is given its number later. `None` when Windows
-    /// did not say.
-    created: Option<u64>,
-}
-
-impl Seen {
-    /// Whether `now` is the process seen here. The number alone decides when one of the two has no time: a
-    /// service that runs on must not be taken for one that was started again because a question about it was
-    /// refused.
-    fn is_still(self, now: Seen) -> bool {
-        self.pid == now.pid && self.created.zip(now.created).is_none_or(|(then, now)| then == now)
-    }
+    NewProcess(Running),
 }
 
 /// A service of the session and the process it runs in.
 struct Kept {
     member: Member,
     /// The process that was seen last. `None` while the service is stopped.
-    process: Option<Seen>,
+    process: Option<Running>,
 }
 
 /// The services of a session, on its clock.
@@ -89,12 +71,14 @@ pub struct ServicesInSession {
 impl ServicesInSession {
     /// Stop the services of the plan that run and start them all on `clock`, which has to run at the speed of
     /// the real one: Windows gives a service half a minute of real time to start, and a service measures its
-    /// own start by the clock it has. `ask` hears each step before it is taken and can call it off.
+    /// own start by the clock it has. `called_off` is asked before each step whether it is still wanted, and
+    /// `tell` hears each one that is taken.
     pub fn take_in(
         plan: Plan,
         clock: &SharedClock,
         hook: &Path,
-        ask: &mut dyn FnMut(Step, &Member) -> Result<(), NotDone>,
+        called_off: &mut dyn FnMut() -> bool,
+        tell: &mut dyn FnMut(Step, &Member),
     ) -> Result<ServicesInSession, NotIn> {
         // Everything that can be refused is asked for before the first service is stopped.
         let mut opened = Opened::each_of(&plan);
@@ -106,10 +90,10 @@ impl ServicesInSession {
         let mut start = |opened: &mut Opened, member: &Member| {
             start_on_clock(clock, opened.service(&member.name)?, &member.name, &dll_wide)
         };
-        let on_clock = turn::take_in(&plan, &mut opened, &mut start, ask).map_err(NotIn::Service)?;
+        let on_clock = turn::take_in(&plan, &mut opened, &mut start, called_off, tell).map_err(NotIn::Service)?;
         let kept = on_clock
             .iter()
-            .map(|(member, known)| Kept { member: member.clone(), process: Some(Seen { pid: known.pid, created: Some(known.created) }) })
+            .map(|(member, known)| Kept { member: member.clone(), process: Some(Running { pid: known.pid, created: Some(known.created) }) })
             .collect();
         Ok(ServicesInSession { plan, opened, kept, on_clock, dll_wide, looked: Instant::now(), _library: library })
     }
@@ -129,10 +113,10 @@ impl ServicesInSession {
         for kept in &mut self.kept {
             // A question that fails is asked again at the next look.
             let Ok(doing) = self.opened.service(&kept.member.name).and_then(OpenService::doing) else { continue };
-            let process = doing.pid.map(|pid| Seen { pid, created: process_created_at(pid) });
+            let process = doing.pid.map(|pid| Running { pid, created: process_created_at(pid) });
             let change = match (kept.process, process) {
                 (Some(then), Some(now)) if then.is_still(now) => continue,
-                (_, Some(now)) => Change::NewProcess(now.pid),
+                (_, Some(now)) => Change::NewProcess(now),
                 (Some(_), None) if doing.state == State::Stopped => Change::Stopped(doing.code),
                 (_, None) => continue,
             };
@@ -144,10 +128,10 @@ impl ServicesInSession {
 
     /// Put the new process of a service on the clock. It can take as long as a load is given and longer than a
     /// client waits for a word of the core, so whoever calls says meanwhile what goes on.
-    pub fn join(&self, clock: &SharedClock, pid: u32) -> Result<OnClock, NotDone> {
+    pub fn join(&self, clock: &SharedClock, process: Running) -> Result<OnClock, NotDone> {
         // Held to the end: the account of the process is read from its token, which this right opens too.
         let _right = DebugRight::switched_on();
-        join_late(clock, pid, &self.dll_wide)
+        join_late(clock, process, &self.dll_wide)
     }
 
     /// Whether any of the services still runs, as they were at the last look.
@@ -262,7 +246,7 @@ mod tests {
     /// the same number does.
     #[test]
     fn a_process_that_does_not_say_when_it_was_created_is_known_by_its_number() {
-        let seen = |pid, created| Seen { pid, created };
+        let seen = |pid, created| Running { pid, created };
         assert!(seen(5, Some(10)).is_still(seen(5, Some(10))));
         assert!(seen(5, Some(10)).is_still(seen(5, None)));
         assert!(seen(5, None).is_still(seen(5, Some(10))));

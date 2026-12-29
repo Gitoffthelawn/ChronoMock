@@ -30,6 +30,25 @@ use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFOR
 
 use crate::failure::win32_detail;
 
+/// Whether this process is ended as soon as whoever started it is gone: a build agent or a remote shell can
+/// keep everything it starts in a job that does so.
+///
+/// Only the innermost job answers. One around it with the same limit cannot be asked about from here.
+pub fn ends_with_its_starter() -> bool {
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    // SAFETY: the structure the information class names, at its own size, written during the call only.
+    let read = unsafe {
+        QueryInformationJobObject(
+            None,
+            JobObjectExtendedLimitInformation,
+            (&raw mut limits).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            None,
+        )
+    };
+    read.is_ok() && limits.BasicLimitInformation.LimitFlags.contains(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+}
+
 /// How many times the process list is asked for, each time with room for the count the last answer
 /// gave. A job whose processes multiply faster than that is listed in part.
 const LIST_TRIES: usize = 4;
@@ -208,6 +227,26 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::Opened;
+
+    /// A process in a job that ends with its starter knows it. The child is this test again, which answers
+    /// with its exit code, and the job is the one every process started without the hook lives in.
+    #[test]
+    fn a_process_in_a_job_that_ends_with_its_starter_knows_it() {
+        const ASKED: &str = "CHRONO_TEST_ASKS_ABOUT_ITS_JOB";
+        const YES: i32 = 71;
+        const NO: i32 = 72;
+        if std::env::var_os(ASKED).is_some() {
+            std::process::exit(if super::ends_with_its_starter() { YES } else { NO });
+        }
+        let own = std::env::current_exe().expect("this test's own file").display().to_string();
+        let args = ["--exact".to_string(), "job::tests::a_process_in_a_job_that_ends_with_its_starter_knows_it".into()];
+        let env = [crate::EnvChange::Set(ASKED.into(), "1".into())];
+        let target = crate::Target { path: &own, args: &args, cwd: None, env: &env, stdio: crate::TargetStdio::Discarded, script: Default::default() };
+        let child = crate::launch_plain(&target).expect("this test starts again");
+        let ended = child.wait_exit(30_000);
+        child.terminate();
+        assert_eq!(ended, Some(YES), "{NO} is a no, and anything else is a child that was never asked");
+    }
 
     /// The job lists the process a launcher handed its work to and not the launcher, which has ended:
     /// `cmd.exe` that starts `PING.EXE` with `start` and ends at once, the shape of an installed

@@ -403,6 +403,7 @@ pub(crate) fn driver_run(argv: &[String]) -> i32 {
     // killed mid-flight, so its exit code says how it died, not what it found (untouchable rule 4).
     let left = LeftBehind {
         program: !ra.target.is_empty(),
+        joined: ra.running.is_some(),
         holds_our_stderr: caller_waits_on_target,
         services: !ra.services.is_empty(),
     };
@@ -789,6 +790,8 @@ impl Heartbeats {
 struct LeftBehind {
     /// A program the session started or joined.
     program: bool,
+    /// It was running before the session, which joined it.
+    joined: bool,
     /// That program was given a copy of this command's standard error.
     holds_our_stderr: bool,
     /// Windows services, which the guard puts back (ADR-40).
@@ -850,7 +853,11 @@ fn core_lost_notice(core_code: Option<i32>, left: LeftBehind) -> Vec<String> {
 /// What the driver says about the application and the services whenever the core ends before the session does,
 /// by the driver's hand or not.
 fn left_behind_notice(left: LeftBehind) -> Vec<String> {
-    let mut lines = if left.program { target_outlives_core_notice(left.holds_our_stderr) } else { Vec::new() };
+    let mut lines = match (left.program, left.joined) {
+        (false, _) => Vec::new(),
+        (true, true) => vec!["chrono: the application was running before the session, and was not closed with it".to_string()],
+        (true, false) => target_outlives_core_notice(left.holds_our_stderr),
+    };
     if left.services {
         lines.push(
             "chrono: the services of the session are being stopped and started again on the real clock in the background - this can take a few minutes, so check the ones you need in services.msc after that"
@@ -1154,12 +1161,17 @@ mod tests {
         assert_eq!(not_held.len(), 2, "no word about stderr when the target was not given it: {not_held:?}");
 
         // A session of services alone started no program that could still run, and says who puts them back.
-        let services = cut_short_notice(DriverLimit::Idle, None, LeftBehind { program: false, holds_our_stderr: false, services: true });
+        let services = cut_short_notice(DriverLimit::Idle, None, LeftBehind { program: false, services: true, ..NOT_HELD });
         assert_eq!(services.len(), 2, "{services:?}");
         assert!(services[1].contains("services.msc"), "{services:?}");
+
+        // One the session joined was not started by it, and is the tester's to close or not.
+        let joined = cut_short_notice(DriverLimit::Idle, None, LeftBehind { joined: true, ..NOT_HELD });
+        assert_eq!(joined.len(), 2, "{joined:?}");
+        assert!(joined[1].contains("was running before the session") && !joined[1].contains("close it yourself"), "{joined:?}");
     }
 
-    const NOT_HELD: LeftBehind = LeftBehind { program: true, holds_our_stderr: false, services: false };
+    const NOT_HELD: LeftBehind = LeftBehind { program: true, joined: false, holds_our_stderr: false, services: false };
     const HELD: LeftBehind = LeftBehind { holds_our_stderr: true, ..NOT_HELD };
 
     /// With the core gone the native half of the app reads the real date again (ADR-14, ADR-18, measured

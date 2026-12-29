@@ -69,7 +69,7 @@ pub(super) fn start_on_clock(clock: &SharedClock, service: &OpenService, name: &
     let pid = asked.process(service)?;
     let on_clock = match hold(pid, &asked) {
         Ok(Some(held)) => held.put_on(clock, dll_wide),
-        Ok(None) => join_late(clock, pid, dll_wide),
+        Ok(None) => join_late(clock, Running { pid, created: None }, dll_wide),
         Err(why) => Err(why),
     };
     // Asked for in either case, so that no thread is left behind: a service that failed here is let go, and
@@ -85,10 +85,11 @@ pub(super) fn start_on_clock(clock: &SharedClock, service: &OpenService, name: &
     Ok(on_clock)
 }
 
-/// Put a service that is running already on the clock: one that Windows started again by itself.
-pub(super) fn join_late(clock: &SharedClock, pid: u32, dll_wide: &[u16]) -> Result<OnClock, NotDone> {
-    let program = Joining::look(Running { pid, created: None }).map_err(not_joined)?;
-    let created = program.created;
+/// Put a service that is running already on the clock: one that Windows started again by itself. `who` is its
+/// process as it was seen. Another one that was given its number since is left alone.
+pub(super) fn join_late(clock: &SharedClock, who: Running, dll_wide: &[u16]) -> Result<OnClock, NotDone> {
+    let program = Joining::look(who).map_err(not_joined)?;
+    let (pid, created) = (who.pid, program.created);
     let slot = join(clock, &program, JoinsAs { running: true, service: true }, dll_wide).map_err(not_joined)?;
     let late = (real_system_filetime() as u64).saturating_sub(created) / 10_000;
     Ok(OnClock { pid, created, slot, late_ms: Some(late) })

@@ -527,6 +527,9 @@ pub(crate) fn describe_service(key: &str) -> &'static str {
         "service.plan_changed" => {
             "the services that would have to be restarted are not the ones you agreed to any more, so nothing was stopped - start again to see them"
         }
+        "service.being_put_back" => {
+            "the services of a session that was cut off are still being put back on the real clock, so nothing was stopped - wait a minute and try again"
+        }
         "service.part_of_windows" => "the service is a part of Windows, and those stay on the real clock",
         "service.shares_process" => {
             "the service shares its process with others, and all of them would change their clock"
@@ -578,7 +581,7 @@ pub(crate) fn describe_service(key: &str) -> &'static str {
             "something your services need stayed on the real clock, because it was not named - what comes from it carries the real date"
         }
         "service.not_back" => {
-            "a Windows service is not the way it was before the session - the report names it under services, and services.msc can start it"
+            "a Windows service is not the way it was before the session - the report names it under services, and services.msc can stop or start it"
         }
         _ => "",
     }

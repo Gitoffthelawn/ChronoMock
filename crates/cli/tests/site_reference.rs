@@ -521,8 +521,10 @@ fn the_json_page_names_every_field_the_program_writes() {
         ),
         ("chronomock.presets/1", vec![vec!["presets"], vec!["presets", "--dir", &refused]]),
         ("chronomock.calendars/1", vec![vec!["calendars"], vec!["calendars", "--dir", &refused]]),
-        ("chronomock.services/1", vec![vec!["services"]]),
-        ("chronomock.running/1", vec![vec!["running"]]),
+        // Asked by name, because part of one also brings the services and programs of Windows, which every
+        // computer has. Without it the list holds what somebody installed on this one, or nothing.
+        ("chronomock.services/1", vec![vec!["services"], vec!["services", "RpcSs"]]),
+        ("chronomock.running/1", vec![vec!["running"], vec!["running", ".exe"]]),
         (
             "chronomock.plan/1",
             vec![

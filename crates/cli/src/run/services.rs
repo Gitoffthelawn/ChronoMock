@@ -12,7 +12,7 @@ use chrono_proto::{Event, ServiceNews, ServicesSpec};
 
 use super::args::RunArgs;
 use super::core_choice::{self, CoreChoice};
-use crate::cdp::sanitise_target_text;
+use crate::cdp::{escape_target_text, sanitise_target_text};
 use crate::describe::describe_service;
 use crate::output::diag;
 use crate::service_keys::{no_plan, not_done, KEY_CHROMIUM};
@@ -83,17 +83,20 @@ pub(super) fn work_out(ra: &RunArgs, own_exe: &Path, core: CoreChoice, chromium:
 fn words((key, detail): (&'static str, Option<String>)) -> String {
     let said = describe_service(key);
     match detail {
-        Some(detail) => format!("{said} ({detail})"),
+        Some(detail) => format!("{said} ({})", escape_target_text(&detail)),
         None => said.to_string(),
     }
 }
 
 fn refusal(why: &NoPlan) -> Refused {
-    let (drawn_in, goes_in_with) = match why {
-        NoPlan::Barred { why: Why::Needs(other), .. } => (format!(" - it goes in with {other}, which it needs"), Some(other.clone())),
-        NoPlan::Barred { why: Why::NeededBy(other), .. } => (format!(" - it goes in with {other}, which needs it"), Some(other.clone())),
-        _ => (String::new(), None),
+    let (which, goes_in_with) = match why {
+        NoPlan::Barred { why: Why::Needs(other), .. } => ("which it needs", Some(other.clone())),
+        NoPlan::Barred { why: Why::NeededBy(other), .. } => ("which needs it", Some(other.clone())),
+        _ => ("", None),
     };
+    let drawn_in = goes_in_with.as_deref().map_or_else(String::new, |other| {
+        format!(" - it goes in with {}, {which}", sanitise_target_text(other))
+    });
     let (key, detail) = no_plan(why);
     let said = format!(
         "{}{drawn_in}. No service was stopped. `chrono services` lists the ones a session can take",
@@ -173,8 +176,10 @@ pub(super) fn restart_lines(plan: &Plan) -> Vec<String> {
 fn member_line(member: &Member) -> String {
     let why = match &member.why {
         Why::Chosen => String::new(),
-        Why::Needs(other) => format!(" - it runs and needs {other}, so it cannot stay up while that is stopped"),
-        Why::NeededBy(other) => format!(" - {other} needs it"),
+        Why::Needs(other) => {
+            format!(" - it runs and needs {}, so it cannot stay up while that is stopped", sanitise_target_text(other))
+        }
+        Why::NeededBy(other) => format!(" - {} needs it", sanitise_target_text(other)),
     };
     let after = match (member.was_running, member.runs_after) {
         (true, _) => "",
@@ -188,8 +193,8 @@ fn left_out_line(left: &LeftOut) -> String {
     format!(
         "{} stays on the real clock, although {} needs it, because it was not named - add --service \"{}\" to take it in",
         named(&left.title, &left.name),
-        left.needed_by,
-        left.name
+        sanitise_target_text(&left.needed_by),
+        escape_target_text(&left.name)
     )
 }
 
@@ -232,13 +237,22 @@ pub(crate) fn news_line(event: &Event) -> Option<String> {
         ServiceNews::Failed => format!("{service}: could not be put on the session clock"),
         ServiceNews::NotStopped => format!("{service}: could NOT be stopped after the session"),
         ServiceNews::NotStarted => format!("{service}: could NOT be started again after the session"),
-
     };
     let why = reason_key.as_deref().map_or_else(String::new, |key| {
-        let (known, detail) = (describe_service(key), detail.as_ref().map_or_else(String::new, |detail| format!(" ({detail})")));
+        let known = describe_service(key);
+        let detail = detail.as_deref().map_or_else(String::new, |detail| format!(" ({})", escape_target_text(detail)));
         format!(" - {}{detail}", if known.is_empty() { key } else { known })
     });
     Some(format!("{said}{why}"))
+}
+
+/// What services alone cannot stand with. `about_a_start` is the first flag given that says how a program is
+/// started, and there is none to start.
+pub(super) fn check_alone(about_a_start: Option<&'static str>) -> Result<(), String> {
+    match about_a_start {
+        Some(flag) => Err(format!("{flag} says how a program is started, and this session is of services alone - name the program too, or leave out {flag}")),
+        None => Ok(()),
+    }
 }
 
 /// The flags about services that cannot stand as they were given.
@@ -283,6 +297,42 @@ mod tests {
         assert_eq!(named("", "server"), "server");
         assert_eq!(named("server", "server"), "server");
         assert_eq!(named("The\x1b[2J", "server\n"), "The\\u{001b}[2J (server\\n)");
+    }
+
+    /// The same for every other place a name comes to: who needs whom, the reason of a refusal, and the news.
+    #[test]
+    fn no_name_in_the_lines_about_services_commands_the_terminal() {
+        let installed = Installed::new([
+            service("base\x1b[1m", &[], State::Running),
+            service("db\x1b[2J", &["base\x1b[1m"], State::Running),
+            service("server\x1b[3J", &["db\x1b[2J"], State::Running),
+        ]);
+        let plan = Plan::for_services(&installed, &["db\x1b[2J".into()], None).expect("a plan");
+        let mut said = restart_lines(&plan);
+        let barred = [service("db\x1b[2J", &[], State::Running), Service {
+            barred: Some(chrono_mech::services::Barred::Disabled),
+            ..service("server\x1b[3J", &["db\x1b[2J"], State::Running)
+        }];
+        let why = Plan::for_services(&Installed::new(barred), &["db\x1b[2J".into()], None).expect_err("the server cannot go in");
+        said.push(refusal(&why).said);
+        said.extend(news_line(&news(ServiceNews::NotStarted, None, Some(("service.need_not_back", "db\x1b[2J")))));
+        let said = said.join("\n");
+        // Two of `db`, three in the line of the server, four about what stays out, two in the refusal, one in the news.
+        assert_eq!(said.matches("\\u{001b}[").count(), 12, "{said}");
+        assert!(!said.contains('\x1b'), "{said}");
+    }
+
+    /// Services alone start no program, so a flag that says how one is started is refused and not passed over.
+    #[test]
+    fn services_alone_take_no_flag_about_starting_a_program() {
+        let about_a_start: [&[&str]; 6] =
+            [&["--args", "--x"], &["--cwd", "C:/work"], &["--elevated-embedded"], &["--no-gecko-sandbox"], &["--powershell", "7"], &["--allow-script"]];
+        for flag in about_a_start {
+            let words = [&["--service", "db"], flag].concat();
+            let why = parsed(&words).err().unwrap_or_else(|| panic!("{words:?} was taken"));
+            assert!(why.contains(flag[0]) && why.contains("services alone"), "{words:?}: {why}");
+        }
+        assert!(parsed(&["app.exe", "--service", "db", "--args", "--x", "--cwd", "C:/work"]).is_ok(), "a program beside them is started");
     }
 
     /// The services stand beside a program, beside a running one, and on their own.

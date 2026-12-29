@@ -200,6 +200,16 @@ pub(crate) unsafe fn process_created(handle: HANDLE) -> Option<u64> { unsafe {
     Some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
 }}
 
+/// When the process `pid` was created, which with the pid names it for good. `None` when it has ended or may
+/// not be asked.
+pub fn process_created_at(pid: u32) -> Option<u64> {
+    // SAFETY: the handle is this function's own and lives through the question.
+    unsafe {
+        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        process_created(HANDLE(process.as_raw_handle()))
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

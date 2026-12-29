@@ -48,18 +48,16 @@ const SIGN_IN_POLL: Duration = Duration::from_millis(5);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Running {
     pub pid: u32,
-    /// When it was created, as [`process_created_at`] says. Windows gives the number of a process that has
+    /// When it was created, as [`crate::process_created_at`] says. Windows gives the number of a process that has
     /// ended to another one, and this tells them apart. `None` takes whatever runs under the number.
     pub created: Option<u64>,
 }
 
-/// When the process `pid` was created, which with the pid names it for good. `None` when it has ended or may
-/// not be asked.
-pub fn process_created_at(pid: u32) -> Option<u64> {
-    // SAFETY: the handle is this function's own and lives through the question.
-    unsafe {
-        let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
-        process_created(raw(&process))
+impl Running {
+    /// Whether `now` is the program seen here. The number alone decides when one of the two has no time: one
+    /// that runs on must not be taken for another because a question about it was refused.
+    pub(crate) fn is_still(self, now: Running) -> bool {
+        self.pid == now.pid && self.created.zip(now.created).is_none_or(|(then, now)| then == now)
     }
 }
 
@@ -256,6 +254,7 @@ pub(crate) fn join(
 ) -> Result<Option<usize>, PrepareError> {
     let failed = |why: String| PrepareError::Inject(format!("{why} - the program was left running, on the real clock"));
     clock.let_in(&program.runs_as.account).map_err(failed)?;
+    clock.catch_up_with_sleep();
     let ctl = clock.ctl();
     // SAFETY: the block is the clock's, mapped for as long as it lives, and the process handle is open with
     // the rights a remote load takes.
@@ -410,7 +409,7 @@ mod tests {
         let target = Target { path: &path, args: &args, cwd: None, env: &[], stdio: TargetStdio::Discarded, script: Default::default() };
         let child = launch_plain(&target).expect("ping starts");
         let pid = child.pid;
-        let created = process_created_at(pid).expect("the creation time of an own child");
+        let created = crate::process_created_at(pid).expect("the creation time of an own child");
         let answers = [refusal(pid, Some(created)), refusal(pid, None), refusal(pid, Some(created + 1))];
         assert!(child.terminate_and_wait(5_000), "ping ends");
         assert_eq!(answers, [None, None, Some(AttachRefusal::Replaced)]);
@@ -422,7 +421,7 @@ mod tests {
     fn this_process_and_the_one_that_started_it_are_not_joined() {
         assert_eq!(refusal(std::process::id(), None), Some(AttachRefusal::Ours));
         let parent = process_parent(std::process::id()).expect("a test has a parent");
-        if process_created_at(parent).is_some() {
+        if crate::process_created_at(parent).is_some() {
             assert_eq!(refusal(parent, None), Some(AttachRefusal::Ours));
         }
     }

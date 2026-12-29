@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use chrono_core::SessionSpec;
 use chrono_mech::services::{
-    Change, Installed, Manager, Member, NoPlan, NotBack, NotDone, NotIn, Plan, ServicesInSession, Step, WhyNotBack,
+    Change, Installed, Manager, Member, NoPlan, NotBack, NotDone, NotIn, Plan, ServiceGuardLock, ServicesInSession, Step,
+    WhyNotBack,
 };
 use chrono_mech::{PrepareError, SharedClock};
 use chrono_proto::{Event, ServiceNews, ServicesSpec, PROTOCOL_VERSION};
@@ -17,7 +18,11 @@ use crate::events::emit;
 use crate::output::diag;
 use crate::pe::{StartsAs, MACHINE_AMD64, MACHINE_I386};
 use crate::service_guard::Guard;
-use crate::service_keys::{no_plan, not_done, KEY_LEFT_OUT, KEY_NOT_BACK, KEY_OFF_CLOCK, KEY_PLAN_CHANGED};
+use crate::service_keys::{
+    no_plan, not_done, KEY_BEING_PUT_BACK, KEY_CALLED_OFF, KEY_LEFT_OUT, KEY_NOT_BACK, KEY_NO_GUARD, KEY_OFF_CLOCK,
+    KEY_PLAN_CHANGED,
+};
+use crate::start::SESSION_BUSY_EXIT;
 use crate::wire::Commands;
 
 /// How often the client hears about a step that lasts. It takes a core that is quiet for fifteen seconds for
@@ -87,35 +92,27 @@ impl SessionServices {
         hook: &Path,
         commands: &mut Commands,
     ) -> Result<(SharedClock, SessionServices), NoServices> {
-        let installed = installed().map_err(|why| refused(not_done(&why)))?;
-        let core = machine_of_core(Bitness::this());
-        let plan = Plan::for_services(&installed, &asked.chosen, Some(core)).map_err(|why| no_such_plan(&why))?;
-        if !plan.takes(&asked.agreed) {
-            return Err(KEY_PLAN_CHANGED.into());
-        }
-        let left_out = !plan.left_out().is_empty();
+        // Services that make no session are refused whatever else goes on here.
+        agreed_plan(asked)?;
         let clock = SharedClock::for_services(spec, engine).map_err(no_clock)?;
-        let guard = Guard::start(&plan).map_err(|why| {
-            diag!("chrono core: {why}");
-            NoServices::from("service.no_guard")
-        })?;
+        nobody_puts_services_back()?;
+        // Read again, because which of them run is what they are put back to. From here on no other session
+        // stops or starts one.
+        let plan = agreed_plan(asked)?;
+        let left_out = !plan.left_out().is_empty();
+        let guard = Guard::start(&plan).map_err(no_guard)?;
         crate::interrupt::asks_for_the_end();
-        let taken = told(|tell| {
-            let mut ask = |step, member: &Member| {
-                if commands.end_asked() {
-                    return Err(NotDone::CalledOff);
-                }
-                tell(step, member);
-                Ok(())
-            };
-            ServicesInSession::take_in(plan, &clock, hook, &mut ask)
-        });
+        let taken = told(|tell| ServicesInSession::take_in(plan, &clock, hook, &mut || commands.end_asked(), tell));
         match taken {
             Ok(inside) => {
                 for (member, on_clock) in inside.on_clock() {
                     emit(&news(member, ServiceNews::OnClock).with_process(on_clock.pid, on_clock.late_ms).event());
                 }
-                let services = SessionServices { inside: Some(inside), guard: Some(guard), left_out, ..SessionServices::default() };
+                let mut services = SessionServices { inside: Some(inside), guard: Some(guard), left_out, ..SessionServices::default() };
+                // Called off while the last of them started: the program beside them is not to start either.
+                if commands.end_asked() {
+                    return Err(NoServices { residue: services.give_back(Some(&clock)), ..KEY_CALLED_OFF.into() });
+                }
                 Ok((clock, services))
             }
             Err(why) => {
@@ -136,9 +133,9 @@ impl SessionServices {
             let news = match change {
                 Change::Stopped(code) => news(&member, ServiceNews::Stopped).with_reason(not_done(&NotDone::Ended(code))),
                 // Told as the start in the session it is, because it can last longer than a client waits.
-                Change::NewProcess(pid) => match told(|tell| {
+                Change::NewProcess(process) => match told(|tell| {
                     tell(Step::StartInSession, &member);
-                    inside.join(clock, pid)
+                    inside.join(clock, process)
                 }) {
                     Ok(on_clock) => news(&member, ServiceNews::OnClock).with_process(on_clock.pid, on_clock.late_ms),
                     Err(why) => {
@@ -188,6 +185,29 @@ impl Drop for SessionServices {
     fn drop(&mut self) {
         let _ = self.give_back(None);
     }
+}
+
+/// What goes in as the computer is now, when it is what the tester agreed to.
+fn agreed_plan(asked: &ServicesSpec) -> Result<Plan, NoServices> {
+    let installed = installed().map_err(|why| refused(not_done(&why)))?;
+    let core = machine_of_core(Bitness::this());
+    let plan = Plan::for_services(&installed, &asked.chosen, Some(core)).map_err(|why| no_such_plan(&why))?;
+    if plan.takes(&asked.agreed) { Ok(plan) } else { Err(KEY_PLAN_CHANGED.into()) }
+}
+
+/// Whether the services of a session that was cut off are all back. The core of that session is gone and its
+/// clock with it, so nothing else would keep a new one from starting among them.
+fn nobody_puts_services_back() -> Result<(), NoServices> {
+    match ServiceGuardLock::take() {
+        Ok(Some(_free)) => Ok(()),
+        Ok(None) => Err(NoServices { code: SESSION_BUSY_EXIT, ..KEY_BEING_PUT_BACK.into() }),
+        Err(why) => Err(no_guard(why)),
+    }
+}
+
+fn no_guard(why: String) -> NoServices {
+    diag!("chrono core: {why}");
+    KEY_NO_GUARD.into()
 }
 
 /// Say on stderr what the words of Windows are, and give the client the key.
@@ -335,13 +355,20 @@ mod tests {
     #[test]
     fn a_step_that_lasts_is_told_again_with_the_time_it_takes() {
         let (steps, begun) = mpsc::channel();
+        let (heard, repeated) = mpsc::channel();
         let told = RefCell::new(Vec::new());
+        // The step lasts until it was told again, however long this computer takes for that.
         let sender = std::thread::spawn(move || {
             steps.send(News::of("db", "The database", ServiceNews::Stopping)).expect("heard");
-            std::thread::sleep(Duration::from_millis(200));
+            repeated.recv().expect("a step that lasts is told again");
             steps.send(News::of("db", "The database", ServiceNews::Starting)).expect("heard");
         });
-        beat(&begun, Duration::from_millis(20), &|event| told.borrow_mut().push(event.clone()));
+        beat(&begun, Duration::from_millis(20), &|event| {
+            told.borrow_mut().push(event.clone());
+            if matches!(event, Event::Service { waited_ms: Some(_), .. }) {
+                let _ = heard.send(());
+            }
+        });
         sender.join().expect("the sender ends");
         let told = told.into_inner();
         let of = |event: &Event| match event {
