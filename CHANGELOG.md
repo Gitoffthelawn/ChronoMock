@@ -6,6 +6,8 @@ Notable changes to Chrono Mock, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.8.0-rc.1] - 2026-12-30
+
 ### Added
 
 - **An application that is already open can join a session.** *Choose a running one…* in the window, or
@@ -2492,6 +2494,7 @@ listing everything as "added", here is where to find out what it does:
 
 From the next release onwards this file records what changed.
 
+[0.8.0-rc.1]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.8.0-rc.1
 [0.7.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.7.0
 [0.6.1]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.1
 [0.6.0]: https://github.com/donislawdev/ChronoMock/releases/tag/v0.6.0
