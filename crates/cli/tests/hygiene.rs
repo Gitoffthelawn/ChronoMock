@@ -46,7 +46,7 @@ use tracked_files::{tracked_files, TRACKED_TREES};
 /// The directories at the root that are in no checkout: the maintainer's material and tools outside
 /// git (`.gitignore`), build output, and the state of git and of editors.
 const OUTSIDE_GIT: &[&str] =
-    &[".git", ".claude", ".vs", ".vscode", ".idea", "docs", "tools", "target", "dist", "build", "node_modules"];
+    &[".git", ".claude", ".vs", ".vscode", ".idea", "docs", "tools", "target", "dist", "build", "node_modules", "TestResults"];
 
 /// Every directory at the root is a tree the scans read or one no checkout has. A committed tree
 /// missing from `TRACKED_TREES` is read by no scan here, and nothing else would say so: `npm/` arrived

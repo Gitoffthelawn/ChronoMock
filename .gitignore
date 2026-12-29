@@ -15,6 +15,9 @@
 **/*.rs.bk
 # Assembled portable distribution (packaging/build-dist.ps1)
 /dist/
+# The files a release is signed in, and the results of a test run.
+/build/
+/TestResults/
 # The npm package: the WebAssembly module a release places in it (built from crates/dates-ffi), and
 # what its type check installs and writes (npm/chronomock/test/types).
 /npm/chronomock/chronomock.wasm
