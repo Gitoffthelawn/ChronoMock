@@ -15,7 +15,7 @@ use crate::reference::{self, CliData};
 use crate::verify;
 use crate::{
     check_download_sizes, count_json_files, esc, internal_assets, internal_links, link_target, load_i18n, load_pages,
-    localized_tokens, output_path, parse_json, resolve_tokens, tokens, url_path, validate_languages,
+    localized_tokens, named_version, output_path, parse_json, read_to_string, resolve_tokens, tokens, url_path, validate_languages,
     Page, Report, Result, SiteConfig, ROOT_LANGUAGE,
 };
 
@@ -58,6 +58,8 @@ pub fn build(root: &Path, out: &Path) -> Result<Report> {
     let preset_count = count_json_files(&catalogue.join("presets"))?;
     let calendar_count = count_json_files(&catalogue.join("calendars"))?;
     let mut tok = tokens(&cfg, preset_count, calendar_count);
+    let changelog = read_to_string(&root.join("CHANGELOG.md"))?;
+    tok.insert("version".into(), named_version(env!("CARGO_PKG_VERSION"), &changelog)?.to_string());
     // The one token made of markup: the 404 lists every language's home page, and which
     // languages exist is a fact of site.json, not of that page's text.
     tok.insert("language_homes".into(), language_homes(&cfg, &i18n)?);
