@@ -26,6 +26,8 @@
   <li><strong>Fields and kinds of line are added from version to version.</strong> A program that
     reads this output should pass over what it does not know. Every change to a field is named in
     the <a href="{{repo}}/blob/main/CHANGELOG.md">changelog</a>.</li>
+  <li><strong>A field marked <em>In the next release</em></strong> is not in the latest release
+    yet and comes with the next one.</li>
   <li><strong>The <a href="/docs/packages/">packages</a> for Python, Node and Rust give the same
     documents</strong>, without a folder: their presets and calendars are built in,
     so <code>dir</code> is null. A request they refuse is the document
@@ -306,6 +308,59 @@
 </tbody>
 </table></div>
 
+<h2 id="services"><code>chrono services --json</code></h2>
+<p>
+  {{next_release}} Schema <code>chronomock.services/1</code>. The Windows services of this computer
+  that <code>--service</code> can take. The ones that belong to Windows are left out, unless you look
+  up part of a name.
+</p>
+<div class="wrap"><table class="fields" data-schema="chronomock.services/1">
+<thead><tr><th>Field</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>schema</code></td><td><code>chronomock.services/1</code>.</td></tr>
+<tr><td><code>services[].name</code></td><td>The name Windows knows the service by. This is what
+  <code>--service</code> takes.</td></tr>
+<tr><td><code>services[].title</code></td><td>The name people see in the Services window of
+  Windows.</td></tr>
+<tr><td><code>services[].state</code></td><td><code>running</code>, <code>stopped</code>,
+  <code>paused</code>, or <code>changing</code> while it starts or stops.</td></tr>
+<tr><td><code>services[].program</code></td><td>The full path of the program it runs, or null when
+  Windows does not say.</td></tr>
+<tr><td><code>services[].needs</code></td><td>The names of the services it cannot run
+  without.</td></tr>
+<tr><td><code>services[].refusal_key</code></td><td>Why it cannot be in a session, as a key such as
+  <code>service.protected</code>. Null when it can.</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="running"><code>chrono running --json</code></h2>
+<p>
+  {{next_release}} Schema <code>chronomock.running/1</code>. The applications running on this computer
+  that <code>--attach</code> can put on the session's clock, the ones with a window first.
+</p>
+<div class="wrap"><table class="fields" data-schema="chronomock.running/1">
+<thead><tr><th>Field</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>schema</code></td><td><code>chronomock.running/1</code>.</td></tr>
+<tr><td><code>programs[].pid</code></td><td>The number of the process. <code>--attach</code> takes
+  it.</td></tr>
+<tr><td><code>programs[].created</code></td><td>When the process was created, as Windows counts it,
+  in digits. Windows gives the number of a process that has ended to a new one, and this tells the
+  two apart. Null when Windows does not say.</td></tr>
+<tr><td><code>programs[].started</code></td><td>The same as a date and time on the clock of this
+  computer, or null.</td></tr>
+<tr><td><code>programs[].name</code></td><td>The name of its file.</td></tr>
+<tr><td><code>programs[].window</code></td><td>The title of its window, or null when it has
+  none.</td></tr>
+<tr><td><code>programs[].path</code></td><td>The full path of its file, or null when Windows does not
+  say.</td></tr>
+<tr><td><code>programs[].bitness</code></td><td><code>x64</code> or <code>x86</code>, or null when
+  Windows does not say.</td></tr>
+<tr><td><code>programs[].refusal_key</code></td><td>Why it cannot join a session, as a key such as
+  <code>attach.protected</code>. Null when it can.</td></tr>
+</tbody>
+</table></div>
+
 <h2 id="dry-run"><code>chrono run --dry-run --json</code></h2>
 <p>
   Schema <code>chronomock.plan/1</code>. What a session would be, worked out without starting
@@ -342,6 +397,9 @@
 <tr><td><code>target.state</code></td><td><code>found</code>; <code>not_a_program</code>, a file
   Windows would not start; <code>missing</code>; or <code>unchecked</code>, a bare name that the
   Chromium mode looks up on the <code>PATH</code> itself.</td></tr>
+<tr><td><code>target.running_pid</code></td><td>{{next_release}} The process
+  <code>--attach</code> would put on the session's clock. Null when the session would start the
+  application.</td></tr>
 <tr><td><code>target.program</code></td><td>For the starter an installer puts
   beside <code>Update.exe</code>, the program the session would start in its place. Null
   otherwise.</td></tr>
@@ -371,6 +429,29 @@
   batch script, a Chromium or Electron application or an application built for ARM64. When it
   differs from <code>core_bitness</code>, the copy of that bitness is missing beside this one and
   the session would not start.</td></tr>
+<tr><td><code>services</code></td><td>{{next_release}} What the session would do to Windows services.
+  Null without <code>--service</code>, and then none of the fields below is there. For services
+  without an application <code>target.state</code> is <code>none</code>.</td></tr>
+<tr><td><code>services.asked</code></td><td>{{next_release}} The names <code>--service</code>
+  gave.</td></tr>
+<tr><td><code>services.agreed</code></td><td>{{next_release}} Whether <code>--restart-services</code>
+  was given.</td></tr>
+<tr><td><code>services.restarted</code></td><td>{{next_release}} Every service the session would
+  restart, in the order it would start them: its <code>name</code> and <code>title</code>,
+  <code>was_running</code> and <code>runs_after</code>, whether it runs now and whether it would run
+  after the session, and why one you did not name is there: <code>needs</code>, the restarted service
+  it needs, or <code>needed_by</code>, the one that needs it.</td></tr>
+<tr><td><code>services.left_out</code></td><td>{{next_release}} Services that a restarted one needs
+  and nobody named, so they would stay on the real clock: <code>name</code>, <code>title</code> and
+  <code>needed_by</code>.</td></tr>
+<tr><td><code>services.refusal</code></td><td>{{next_release}} Null when the services can be
+  restarted.</td></tr>
+<tr><td><code>services.refusal.key</code></td><td>{{next_release}} Why they cannot, such as
+  <code>service.not_found</code>.</td></tr>
+<tr><td><code>services.refusal.detail</code></td><td>{{next_release}} The service it is about, or what
+  Windows said.</td></tr>
+<tr><td><code>services.refusal.goes_in_with</code></td><td>{{next_release}} When nobody named that
+  service, the one it would be restarted with. Null otherwise.</td></tr>
 <tr><td><code>time.moment</code></td><td>The date and time the session would start at.</td></tr>
 <tr><td><code>time.zone_bias_min</code></td><td>The session's zone.</td></tr>
 <tr><td><code>time.zone_from_flag</code></td><td><code>true</code> when <code>--zone</code> named
@@ -457,6 +538,15 @@
 <tr data-event="state"><td><code>state</code></td><td>About once a second: the session's clock
   and the real one side by side.</td><td class="keys"><code>fake</code>, <code>real</code>,
   <code>multiplier</code>, <code>elapsed_fake_ms</code>, <code>elapsed_real_ms</code></td></tr>
+<tr data-event="service"><td><code>service</code></td><td>{{next_release}} What happens to a Windows
+  service of the session. <code>news</code> says what: <code>stopping</code>, <code>starting</code>
+  and <code>starting_again</code> while it is under way, with <code>waited_ms</code> once it takes
+  long. During the session <code>on_clock</code>, <code>stopped</code>, <code>off_clock</code> when it
+  was started again on the real clock, or <code>failed</code>. After it <code>not_stopped</code>,
+  <code>not_started</code> or <code>left_stopped</code>. <code>late_ms</code> is how long its process
+  ran on the real clock before it joined.</td><td class="keys"><code>name</code>, <code>title</code>,
+  <code>news</code>, <code>pid</code>, <code>late_ms</code>, <code>waited_ms</code>,
+  <code>reason_key</code>, <code>detail</code></td></tr>
 <tr data-event="host_slept"><td><code>host_slept</code></td><td>The computer slept during the
   session. The session's clock stood still while it slept.</td><td class="keys"><code>slept_ms</code>,
   <code>total_slept_ms</code></td></tr>

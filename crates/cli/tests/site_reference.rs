@@ -490,6 +490,12 @@ fn json_of(args: &[&str]) -> serde_json::Value {
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("chrono {} --json: {e}", args.join(" ")))
 }
 
+/// The plans `dry_run.rs` holds to the program and the window reads in its tests.
+fn recorded_plans() -> Vec<serde_json::Value> {
+    let plans = std::fs::read_to_string(repository().join("crates/cli/tests/data/run-plans.json")).expect("the recorded plans");
+    serde_json::from_str(&plans).expect("a list of plans")
+}
+
 #[test]
 fn the_json_page_names_every_field_the_program_writes() {
     let broken = std::env::temp_dir().join(format!("chrono-site-json-{}", std::process::id()));
@@ -503,7 +509,7 @@ fn the_json_page_names_every_field_the_program_writes() {
     // letters it does not know, a pasted date, a refused file, a dry run of a preset that takes its
     // parameters from the target, and one of a PowerShell script, allowed so that the policy of the
     // computer the test runs on does not decide the answer.
-    let answers: [(&str, Vec<Vec<&str>>); 4] = [
+    let answers: [(&str, Vec<Vec<&str>>); 6] = [
         (
             "chronomock.calc/1",
             vec![
@@ -515,6 +521,8 @@ fn the_json_page_names_every_field_the_program_writes() {
         ),
         ("chronomock.presets/1", vec![vec!["presets"], vec!["presets", "--dir", &refused]]),
         ("chronomock.calendars/1", vec![vec!["calendars"], vec!["calendars", "--dir", &refused]]),
+        ("chronomock.services/1", vec![vec!["services"]]),
+        ("chronomock.running/1", vec![vec!["running"]]),
         (
             "chronomock.plan/1",
             vec![
@@ -530,6 +538,10 @@ fn the_json_page_names_every_field_the_program_writes() {
             let answer = json_of(args);
             assert_eq!(answer["schema"], *schema, "chrono {} --json", args.join(" "));
             paths_of(&answer, "", &mut all, &mut ends);
+        }
+        // A plan with services is an answer only where they are installed, so the recorded one stands for it.
+        for plan in recorded_plans().iter().filter(|plan| plan["schema"] == *schema) {
+            paths_of(plan, "", &mut all, &mut ends);
         }
         for page in JSON_PAGES {
             let text = std::fs::read_to_string(repository().join(page)).unwrap_or_else(|e| panic!("{page}: {e}"));

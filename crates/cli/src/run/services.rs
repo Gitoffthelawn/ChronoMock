@@ -28,11 +28,7 @@ pub(super) fn for_run(
     if ra.services.is_empty() {
         return Ok((core, None));
     }
-    if chromium {
-        // The core refuses it too. Said here before the tester agrees to a restart that will not come.
-        return Err((2, describe_service(KEY_CHROMIUM).to_string()));
-    }
-    let Worked { core, plan } = work_out(ra, own_exe, core)?;
+    let Worked { core, plan } = work_out(ra, own_exe, core, chromium).map_err(|refused| (refused.code, refused.said))?;
     let agreed = agreed(ra, &plan)?;
     // From here on the restart is under way, so Ctrl+C ends the session and not this command.
     crate::interrupt::asks_for_the_end();
@@ -46,10 +42,32 @@ pub(super) struct Worked {
     pub(super) plan: Plan,
 }
 
+/// Why the services make no session. Nothing was stopped.
+pub(super) struct Refused {
+    /// The exit code of the run that ends here.
+    pub(super) code: i32,
+    /// What it says on the terminal.
+    pub(super) said: String,
+    /// The same for a reader that is not a person: the key, and what goes with it.
+    pub(super) key: &'static str,
+    pub(super) detail: Option<String>,
+    /// The service the refused one goes in with, when nobody named it.
+    pub(super) goes_in_with: Option<String>,
+}
+
 /// Work out which services the run restarts. `core` is the one chosen for the target. Without a target the
-/// first service named says which one is needed. The code and the words come back when it cannot be done.
-pub(super) fn work_out(ra: &RunArgs, own_exe: &Path, core: CoreChoice) -> Result<Worked, (i32, String)> {
-    let installed = installed().map_err(|why| (3, format!("the services of this computer could not be read: {}", words(not_done(&why)))))?;
+/// first service named says which one is needed.
+pub(super) fn work_out(ra: &RunArgs, own_exe: &Path, core: CoreChoice, chromium: bool) -> Result<Worked, Refused> {
+    if chromium {
+        // The core refuses it too. Said here before the tester agrees to a restart that will not come.
+        let said = describe_service(KEY_CHROMIUM).to_string();
+        return Err(Refused { code: 2, said, key: KEY_CHROMIUM, detail: None, goes_in_with: None });
+    }
+    let installed = installed().map_err(|why| {
+        let (key, detail) = not_done(&why);
+        let said = format!("the services of this computer could not be read: {}", words((key, detail.clone())));
+        Refused { code: 3, said, key, detail, goes_in_with: None }
+    })?;
     let core = if ra.target.is_empty() {
         let first = ra.services.first().and_then(|said| installed.find(said));
         core_choice::choose_for_machine(own_exe, first.and_then(|service| service.machine))
@@ -57,7 +75,7 @@ pub(super) fn work_out(ra: &RunArgs, own_exe: &Path, core: CoreChoice) -> Result
         core
     };
     let plan = Plan::for_services(&installed, &ra.services, Some(machine_of_core(core.bitness)));
-    plan.map(|plan| Worked { core, plan }).map_err(|why| (2, refusal(&why)))
+    plan.map(|plan| Worked { core, plan }).map_err(|why| refusal(&why))
 }
 
 /// A reason as a sentence, with what goes with it.
@@ -69,14 +87,18 @@ fn words((key, detail): (&'static str, Option<String>)) -> String {
     }
 }
 
-/// Why the services make no session. Nothing was stopped.
-fn refusal(why: &NoPlan) -> String {
-    let drawn_in = match why {
-        NoPlan::Barred { why: Why::Needs(other), .. } => format!(" - it goes in with {other}, which it needs"),
-        NoPlan::Barred { why: Why::NeededBy(other), .. } => format!(" - it goes in with {other}, which needs it"),
-        _ => String::new(),
+fn refusal(why: &NoPlan) -> Refused {
+    let (drawn_in, goes_in_with) = match why {
+        NoPlan::Barred { why: Why::Needs(other), .. } => (format!(" - it goes in with {other}, which it needs"), Some(other.clone())),
+        NoPlan::Barred { why: Why::NeededBy(other), .. } => (format!(" - it goes in with {other}, which needs it"), Some(other.clone())),
+        _ => (String::new(), None),
     };
-    format!("{}{drawn_in}. No service was stopped. `chrono services` lists the ones a session can take", words(no_plan(why)))
+    let (key, detail) = no_plan(why);
+    let said = format!(
+        "{}{drawn_in}. No service was stopped. `chrono services` lists the ones a session can take",
+        words((key, detail.clone()))
+    );
+    Refused { code: 2, said, key, detail, goes_in_with }
 }
 
 /// What a run knows before it may restart anything.
@@ -311,8 +333,13 @@ mod tests {
         let barred = Service { barred: Some(chrono_mech::services::Barred::Disabled), ..service("server", &["db"], State::Running) };
         let installed = Installed::new([service("db", &[], State::Running), barred]);
         let why = Plan::for_services(&installed, &["db".into()], None).expect_err("the server cannot go in");
-        let said = refusal(&why);
+        let refused = refusal(&why);
+        let said = &refused.said;
         assert!(said.contains("The server") && said.contains("goes in with db") && said.contains("No service was stopped"), "{said}");
+        assert_eq!(
+            (refused.code, refused.key, refused.detail.as_deref(), refused.goes_in_with.as_deref()),
+            (2, "service.disabled", Some("The server"), Some("db"))
+        );
     }
 
     fn news(news: ServiceNews, waited_ms: Option<u64>, reason: Option<(&str, &str)>) -> Event {

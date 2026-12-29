@@ -21,6 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono_mech::services::{self, Member, Why};
 use chrono_proto::{PowerShellChoice, TargetSpec, TimeModeKind, TimeSpec};
 
 use super::args::{target_spec_for, RunArgs};
@@ -220,7 +221,7 @@ impl<'a> Plan<'a> {
             Some(running) => super::core_choice::choose_for_running(&own_exe, running.pid),
             None => super::core_choice::choose(&own_exe, &crate::powershell::image_of(&launch, script.as_ref()), chromium),
         };
-        let (core, services) = planned_services(ra, &own_exe, core);
+        let (core, services) = planned_services(ra, &own_exe, core, chromium);
         let alone = runs.is_empty();
         Plan {
             ra,
@@ -244,14 +245,14 @@ impl<'a> Plan<'a> {
     }
 }
 
-type PlannedServices = Option<Result<chrono_mech::services::Plan, (i32, String)>>;
+type PlannedServices = Option<Result<services::Plan, super::services::Refused>>;
 
 /// The services the run would restart, with the core that would lead it.
-fn planned_services(ra: &RunArgs, own_exe: &Path, core: CoreChoice) -> (CoreChoice, PlannedServices) {
+fn planned_services(ra: &RunArgs, own_exe: &Path, core: CoreChoice, chromium: bool) -> (CoreChoice, PlannedServices) {
     if ra.services.is_empty() {
         return (core, None);
     }
-    match super::services::work_out(ra, own_exe, core.clone()) {
+    match super::services::work_out(ra, own_exe, core.clone(), chromium) {
         Ok(worked) => (worked.core, Some(Ok(worked.plan))),
         Err(why) => (core, Some(Err(why))),
     }
@@ -269,13 +270,9 @@ pub(super) fn dry_run(ra: &RunArgs, spec: &TimeSpec, origin: &TimeOrigin, now_bi
         out!("{}", render_plan(&plan));
     }
 
-    if let Some(Err((code, why))) = &plan.services {
-        diag!("chrono: a real run would not start (exit {code}) - {why}");
-        return *code;
-    }
-    if plan.services.is_some() && plan.chromium {
-        diag!("chrono: a real run would not start (exit 2) - {}", crate::describe::describe_service(crate::service_keys::KEY_CHROMIUM));
-        return 2;
+    if let Some(Err(refused)) = &plan.services {
+        diag!("chrono: a real run would not start (exit {}) - {}", refused.code, refused.said);
+        return refused.code;
     }
     if ra.running.is_some() {
         // The file is that of a program that runs, so nothing about starting it is asked.
@@ -687,31 +684,75 @@ struct ServicesJson<'a> {
     /// not start.
     restarted: Vec<RestartedJson<'a>>,
     /// What they need and nobody named, so it stays on the real clock.
-    left_out: Vec<&'a str>,
+    left_out: Vec<LeftOutJson<'a>>,
+    /// Why the services make no session, or null when they do.
+    refusal: Option<ServicesRefusalJson<'a>>,
+}
+
+#[derive(serde::Serialize)]
+struct LeftOutJson<'a> {
+    name: &'a str,
+    title: &'a str,
+    /// The restarted service that needs it.
+    needed_by: &'a str,
+}
+
+#[derive(serde::Serialize)]
+struct ServicesRefusalJson<'a> {
+    key: &'a str,
+    /// The service it is about, or what Windows said.
+    detail: Option<&'a str>,
+    /// The service it goes in with, when nobody named the one it is about.
+    goes_in_with: Option<&'a str>,
 }
 
 #[derive(serde::Serialize)]
 struct RestartedJson<'a> {
     name: &'a str,
     title: &'a str,
+    /// The other restarted service it is there for, or null for one that was named: it runs and needs that
+    /// one, so it cannot stay up without it.
+    needs: Option<&'a str>,
+    /// The same the other way round: that one needs it, so Windows would start it.
+    needed_by: Option<&'a str>,
     was_running: bool,
     /// Whether it would run after the session.
     runs_after: bool,
 }
 
-fn services_json<'a>(p: &'a Plan) -> Option<ServicesJson<'a>> {
-    let plan = p.services.as_ref()?.as_ref().ok();
-    let restarted = plan.into_iter().flat_map(chrono_mech::services::Plan::starting).map(|member| RestartedJson {
+fn restarted_json(member: &Member) -> RestartedJson<'_> {
+    let (needs, needed_by) = match &member.why {
+        Why::Chosen => (None, None),
+        Why::Needs(other) => (Some(other.as_str()), None),
+        Why::NeededBy(other) => (None, Some(other.as_str())),
+    };
+    RestartedJson {
         name: &member.name,
         title: &member.title,
+        needs,
+        needed_by,
         was_running: member.was_running,
         runs_after: member.runs_after,
-    });
+    }
+}
+
+fn services_json<'a>(ra: &'a RunArgs, planned: &'a PlannedServices) -> Option<ServicesJson<'a>> {
+    let planned = planned.as_ref()?;
+    let plan = planned.as_ref().ok();
     Some(ServicesJson {
-        asked: &p.ra.services,
-        agreed: p.ra.restart_services,
-        restarted: restarted.collect(),
-        left_out: plan.into_iter().flat_map(|plan| plan.left_out()).map(|left| left.name.as_str()).collect(),
+        asked: &ra.services,
+        agreed: ra.restart_services,
+        restarted: plan.into_iter().flat_map(services::Plan::starting).map(restarted_json).collect(),
+        left_out: plan
+            .into_iter()
+            .flat_map(|plan| plan.left_out())
+            .map(|left| LeftOutJson { name: &left.name, title: &left.title, needed_by: &left.needed_by })
+            .collect(),
+        refusal: planned.as_ref().err().map(|refused| ServicesRefusalJson {
+            key: refused.key,
+            detail: refused.detail.as_deref(),
+            goes_in_with: refused.goes_in_with.as_deref(),
+        }),
     })
 }
 
@@ -840,7 +881,7 @@ fn render_json(p: &Plan) -> String {
         mechanism: if p.chromium { "chromium-cdp" } else { "native" },
         core_bitness: p.core.bitness.label(),
         target_bitness: p.core.target.map(Bitness::label),
-        services: services_json(p),
+        services: services_json(p.ra, &p.services),
         time: TimeJson {
             moment: p.spec.moment.local.as_deref(),
             zone_bias_min: p.zone_bias_min,
@@ -1293,5 +1334,40 @@ mod tests {
         assert_eq!(warns(&[&path, "--at", "2030-01-01T00:00:00"]), elevated, "elevated: {elevated}");
         assert!(!warns(&[&path, "--at", "2030-01-01T00:00:00", "--args", "page.html --no-deelevate"]), "the arguments keep the rights");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The window builds its question from this alone, so it holds why each service is there, whose restart
+    /// cuts off whom, and what stays out. Services that make no session leave the lists empty and say why.
+    #[test]
+    fn the_services_of_a_plan_say_why_each_one_is_there() {
+        use chrono_mech::services::{Installed, Service, State};
+        let service = |name: &str, needs: &[&str], state: State| Service {
+            name: name.into(),
+            title: format!("The {name}"),
+            needs: needs.iter().map(|need| need.to_string()).collect(),
+            any_of: Vec::new(),
+            state,
+            machine: None,
+            program: None,
+            barred: None,
+        };
+        let installed = Installed::new([
+            service("base", &[], State::Running),
+            service("db", &["base"], State::Running),
+            service("server", &["db"], State::Running),
+        ]);
+        plan_for(&["app.exe", "--at", "2030-01-01T00:00:00"], |plan| {
+            let planned = services::Plan::for_services(&installed, &["db".into()], None).ok().map(Ok);
+            let json = serde_json::to_value(services_json(plan.ra, &planned)).expect("valid JSON");
+            assert_eq!(
+                json["restarted"],
+                serde_json::json!([
+                    { "name": "db", "title": "The db", "needs": null, "needed_by": null, "was_running": true, "runs_after": true },
+                    { "name": "server", "title": "The server", "needs": "db", "needed_by": null, "was_running": true, "runs_after": true },
+                ])
+            );
+            assert_eq!(json["left_out"], serde_json::json!([{ "name": "base", "title": "The base", "needed_by": "db" }]));
+            assert!(json["refusal"].is_null(), "{json}");
+        });
     }
 }

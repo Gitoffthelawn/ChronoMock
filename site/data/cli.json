@@ -122,6 +122,27 @@
           ]
         },
         {
+          "en": "An application that is already running, and Windows services",
+          "pl": "Program, który już działa, i usługi Windows",
+          "flags": [
+            {
+              "flag": "--attach", "value": "<number|name.exe>", "unreleased": true,
+              "en": "Puts an application that is already running on the session's clock instead of starting one. Give the number of its process or the name of its file: `chrono running` lists both. The application is not closed, and when the session ends it goes back to the real clock. What it read before it joined stays as it was, so the verdict is at most PARTIAL. An application that runs as administrator or under another account needs a terminal opened as administrator.",
+              "pl": "Przestawia na zegar sesji program, który już działa, zamiast uruchamiać nowy. Podaj numer jego procesu albo nazwę pliku: jedno i drugie wypisuje `chrono running`. Program nie jest zamykany, a po sesji wraca na prawdziwy zegar. To, co odczytał przed dołączeniem, zostaje bez zmian, więc werdykt to najwyżej PARTIAL. Program uruchomiony jako administrator albo z innego konta wymaga terminala otwartego jako administrator."
+            },
+            {
+              "flag": "--service", "value": "<name>", "unreleased": true,
+              "en": "Puts a Windows service on the session's clock, beside the application or without one, for example a server and its database. Can be given more than once: name every service that has to see the date, the way `chrono services` lists it. A service has to be restarted for this, so the program first shows every service it would restart, with the running ones that need it, and asks. When the session ends, they are restarted once more, on the real clock. Needs a terminal opened as administrator. Without an application the session lasts until Ctrl+C.",
+              "pl": "Przestawia na zegar sesji usługę Windows, obok programu albo bez niego, np. serwer i jego bazę danych. Można podać kilka razy: wymień każdą usługę, która ma widzieć datę, tak jak wypisuje ją `chrono services`. Usługę trzeba w tym celu uruchomić ponownie, więc program najpierw pokazuje wszystkie usługi, których to dotyczy, także działające, które jej potrzebują, i pyta o zgodę. Po sesji uruchamia je jeszcze raz, na prawdziwym zegarze. Wymaga terminala otwartego jako administrator. Bez programu sesja trwa do Ctrl+C."
+            },
+            {
+              "flag": "--restart-services", "unreleased": true,
+              "en": "Agrees to that restart in advance, so nobody is asked. A script needs it, because nobody is there to answer. Only with `--service`.",
+              "pl": "Zgadza się na to z góry, więc pytania nie ma. Potrzebuje tego skrypt, bo nie ma w nim kto odpowiedzieć. Tylko razem z `--service`."
+            }
+          ]
+        },
+        {
           "en": "Web pages inside the application",
           "pl": "Strony WWW w programie",
           "flags": [
@@ -333,6 +354,44 @@
       "groups": []
     },
     {
+      "name": "services",
+      "synopsis": "chrono services [part of a name] [--json]", "unreleased": true,
+      "en": "Lists the Windows services of this computer that `--service` can take, whether they run, and why one of them cannot be in a session.",
+      "pl": "Wypisuje usługi Windows tego komputera, które przyjmuje `--service`, to, czy działają, i dlaczego któraś nie może być w sesji.",
+      "groups": [
+        {
+          "en": "Options",
+          "pl": "Opcje",
+          "flags": [
+            {
+              "flag": "--json", "unreleased": true,
+              "en": "Writes the list as JSON (`chronomock.services/1`).",
+              "pl": "Wypisuje listę jako JSON (`chronomock.services/1`)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "running",
+      "synopsis": "chrono running [part of a name] [--json]", "unreleased": true,
+      "en": "Lists the applications running on this computer that `--attach` can put on the session's clock, with the numbers of their processes, and why one of them cannot join.",
+      "pl": "Wypisuje działające na tym komputerze programy, które `--attach` może przestawić na zegar sesji, z numerami ich procesów, i to, dlaczego któryś nie może dołączyć.",
+      "groups": [
+        {
+          "en": "Options",
+          "pl": "Opcje",
+          "flags": [
+            {
+              "flag": "--json", "unreleased": true,
+              "en": "Writes the list as JSON (`chronomock.running/1`).",
+              "pl": "Wypisuje listę jako JSON (`chronomock.running/1`)."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "license",
       "synopsis": "chrono license [options]",
       "en": "Prints the licence, the warranty disclaimer and the components bundled with the program, and where the full texts are on disk. Also `--license`.",
@@ -384,6 +443,14 @@
       "codes": [
         { "code": 0, "en": "The folder was read. A file it refused is part of the answer, not an error.", "pl": "Folder został odczytany. Odrzucony plik jest częścią odpowiedzi, a nie błędem." },
         { "code": 1, "en": "A bad option, or a folder that is missing or cannot be read.", "pl": "Zła opcja albo folder, którego nie ma lub nie da się go odczytać." }
+      ]
+    },
+    {
+      "id": "machine",
+      "codes": [
+        { "code": 0, "en": "The list was read. A service or an application that cannot be in a session is part of the answer, not an error.", "pl": "Lista została odczytana. Usługa albo program, który nie może być w sesji, jest częścią odpowiedzi, a nie błędem." },
+        { "code": 1, "en": "A bad option.", "pl": "Zła opcja." },
+        { "code": 3, "en": "Windows did not give the list.", "pl": "Windows nie podał listy." }
       ]
     }
   ]
