@@ -27,8 +27,9 @@ use chrono_ctl::{abandon_load_gate, close_load_gate, find_pid_slot, open_load_ga
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows::Win32::System::Threading::{
-    GetProcessId, PROCESS_CREATE_THREAD, PROCESS_DUP_HANDLE, PROCESS_QUERY_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE,
-    PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE, THREAD_ALL_ACCESS,
+    GetCurrentThread, GetProcessId, GetThreadPriority, SetThreadPriority, PROCESS_CREATE_THREAD, PROCESS_DUP_HANDLE,
+    PROCESS_QUERY_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE, PROCESS_VM_OPERATION, PROCESS_VM_READ,
+    PROCESS_VM_WRITE, THREAD_ALL_ACCESS, THREAD_PRIORITY, THREAD_PRIORITY_TIME_CRITICAL,
 };
 use windows::core::{s, PCSTR};
 
@@ -52,13 +53,17 @@ use crate::tree::process_entries;
 
 /// How long the process of a service is looked for without a pause. It is there within milliseconds of being
 /// asked for, and each one counts.
-const WITHOUT_A_PAUSE: Duration = Duration::from_secs(2);
+const WITHOUT_A_PAUSE: Duration = Duration::from_millis(250);
 
 /// How long it is looked for altogether, a little over the half a minute Windows itself gives a service.
 const UNTIL_GIVEN_UP: Duration = Duration::from_secs(40);
 
-/// How often the service manager is asked meanwhile. It is a process of its own, and a question to it takes many
-/// times as long as a look at the new processes.
+/// How long only the new processes are looked at, before the service manager is asked which one it is. The
+/// answer comes from another process, which is at work on this very service then, and nobody looks while it is
+/// waited for.
+const ONLY_THE_NEW: Duration = Duration::from_secs(1);
+
+/// How often the service manager is asked from then on.
 const ASK_EVERY: Duration = Duration::from_millis(1);
 
 /// How often a service that has not parked yet is asked about, in milliseconds.
@@ -82,9 +87,13 @@ pub(super) fn start_on_clock(clock: &SharedClock, service: &OpenService, name: &
     // opens. Nothing is started by this process meanwhile that would inherit it.
     let _right = DebugRight::switched_on();
     let mut lookout = Lookout::for_service(service);
+    // Until the process is held, and no longer.
+    let ahead = Ahead::of_the_others();
     let mut asked = Asked::to_start(name);
     let pid = asked.process(service, lookout.as_mut())?;
-    let on_clock = match hold(pid, &asked) {
+    let held = hold(pid, &asked);
+    drop(ahead);
+    let on_clock = match held {
         Ok(Some(held)) => held.put_on(clock, dll_wide),
         Ok(None) => join_late(clock, Running { pid, created: None }, dll_wide),
         Err(why) => Err(why),
@@ -178,11 +187,43 @@ fn service_manager() -> Option<u32> {
 }
 
 /// Wait a moment before the next look, `waited` into the wait.
+///
+/// The processor is not offered to other threads at first. One that takes it may keep it for a whole slice, and
+/// the process that is waited for is in its own code by then: 27 of 90 starts were late that way on Windows
+/// Server 2025 on 2026-12-29. Only on a computer with one processor it has to be, for the service to start.
 fn pause(waited: Duration) {
-    if waited < WITHOUT_A_PAUSE {
+    if waited >= WITHOUT_A_PAUSE {
+        std::thread::sleep(Duration::from_millis(1));
+    } else if std::thread::available_parallelism().is_ok_and(|processors| processors.get() == 1) {
         std::thread::yield_now();
     } else {
-        std::thread::sleep(Duration::from_millis(1));
+        std::hint::spin_loop();
+    }
+}
+
+/// This thread ahead of the ordinary ones of every program, for as long as this lives.
+struct Ahead {
+    before: THREAD_PRIORITY,
+}
+
+impl Ahead {
+    fn of_the_others() -> Ahead {
+        // SAFETY: the pseudo-handle of this thread. A refusal leaves the thread as it is, which only makes it
+        // likelier that a service joins late, and that is said.
+        unsafe {
+            let before = THREAD_PRIORITY(GetThreadPriority(GetCurrentThread()));
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+            Ahead { before }
+        }
+    }
+}
+
+impl Drop for Ahead {
+    fn drop(&mut self) {
+        // SAFETY: as above. What was read cannot be the mark of a failure: this thread may ask about itself.
+        unsafe {
+            let _ = SetThreadPriority(GetCurrentThread(), self.before);
+        }
     }
 }
 
@@ -211,13 +252,13 @@ impl Asked {
 
     /// The process of the service, as soon as it is there.
     fn process(&mut self, service: &OpenService, mut lookout: Option<&mut Lookout>) -> Result<u32, NotDone> {
-        let mut ask_at = Duration::ZERO;
+        let mut ask_at = if lookout.is_some() { ONLY_THE_NEW } else { Duration::ZERO };
         loop {
             if let Some(pid) = lookout.as_mut().and_then(|lookout| lookout.look()) {
                 return Ok(pid);
             }
             let waited = self.began.elapsed();
-            if waited >= ask_at {
+            if waited >= ask_at || self.is_answered() {
                 if let Some(pid) = self.named(service)? {
                     return Ok(pid);
                 }
