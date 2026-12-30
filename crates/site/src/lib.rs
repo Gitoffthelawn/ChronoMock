@@ -170,7 +170,6 @@ pub fn tokens(cfg: &SiteConfig, preset_count: usize, calendar_count: usize) -> B
     t.insert("product".into(), cfg.product.clone());
     t.insert("repo".into(), cfg.repo.clone());
     t.insert("releases".into(), format!("{}/releases/latest", cfg.repo));
-    t.insert("version".into(), env!("CARGO_PKG_VERSION").to_string());
     // The one that justifies this crate depending on chrono-ctl.
     t.insert("channel_count".into(), chrono_ctl::CHANNEL_COUNT.to_string());
     // How those channels split between the session clock and the audit's observed bucket, counted
@@ -184,6 +183,19 @@ pub fn tokens(cfg: &SiteConfig, preset_count: usize, calendar_count: usize) -> B
         t.insert(format!("{SIZE_TOKEN_PREFIX}{name}"), size.clone());
     }
     t
+}
+
+/// The version the pages name: the one being built, or for a release candidate the stable release before it, the
+/// newest that `changelog` dates. The download button leads to the latest stable release, and the pages go live
+/// with the candidate's merge, so its number would send a reader to a file that does not carry it.
+pub fn named_version<'v>(building: &'v str, changelog: &'v str) -> Result<&'v str> {
+    if !building.contains('-') {
+        return Ok(building);
+    }
+    let mut dated = changelog.lines().filter_map(|line| line.strip_prefix("## [")?.split_once("] - ")).map(|(version, _)| version);
+    dated
+        .find(|version| !version.contains('-'))
+        .ok_or_else(|| format!("CHANGELOG.md dates no stable release, and {building} is a release candidate"))
 }
 
 /// The prefix of the tokens that carry a download size - the only tokens a language writes
@@ -715,6 +727,14 @@ mod tests {
             let err = check_download_sizes(&cfg).expect_err(bad);
             assert!(err.contains("cli_zip"), "{err}");
         }
+    }
+
+    #[test]
+    fn a_release_candidate_leaves_the_stable_version_on_the_pages() {
+        let changelog = "## [Unreleased]\n\n## [0.8.0-rc.1] - 2026-12-30\n\n## [0.7.0] - 2026-12-29\n\n## [0.6.1] - 2026-12-09\n";
+        assert_eq!(named_version("0.8.0-rc.1", changelog), Ok("0.7.0"));
+        assert_eq!(named_version("0.8.0", changelog), Ok("0.8.0"));
+        assert!(named_version("0.1.0-rc.1", "## [Unreleased]\n").is_err());
     }
 
     #[test]
